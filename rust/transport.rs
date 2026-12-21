@@ -14,8 +14,8 @@ pub struct Validators {
     pub modified: Option<String>,
 }
 
-pub struct Response {
-    pub body: Option<String>,
+pub struct Response<T = String> {
+    pub body: Option<T>,
     pub bytes: i64,
     pub validators: Validators,
 }
@@ -23,13 +23,16 @@ pub struct Response {
 pub struct Client(Agent);
 impl Client {
     pub fn new() -> Self {
+        Self::with_timeout(Duration::from_secs(60))
+    }
+    pub fn with_timeout(timeout: Duration) -> Self {
         let tls = TlsConfig::builder()
             .provider(TlsProvider::NativeTls)
             .root_certs(RootCerts::PlatformVerifier)
             .build();
         let config = Agent::config_builder()
             .tls_config(tls)
-            .timeout_global(Some(Duration::from_secs(60)))
+            .timeout_global(Some(timeout))
             .max_redirects(0)
             .user_agent(concat!("SpaceSafety/", env!("CARGO_PKG_VERSION")))
             .build();
@@ -37,6 +40,19 @@ impl Client {
     }
 
     pub fn fetch(&self, url: &str, previous: &Validators) -> Result<Response> {
+        self.stream(url, previous, LIMIT, |reader| {
+            let mut body = String::new();
+            reader.read_to_string(&mut body)?;
+            Ok(body)
+        })
+    }
+    pub fn stream<T>(
+        &self,
+        url: &str,
+        previous: &Validators,
+        limit: u64,
+        consume: impl FnOnce(&mut dyn Read) -> Result<T>,
+    ) -> Result<Response<T>> {
         let mut req = self.0.get(url).header("Accept-Encoding", "gzip, deflate");
         if let Some(tag) = &previous.etag {
             req = req.header("If-None-Match", tag)
@@ -70,19 +86,19 @@ impl Client {
                 let encoding = header("content-encoding")
                     .unwrap_or_default()
                     .to_ascii_lowercase();
-                let wire = limited(response.body_mut().as_reader())?;
-                let bytes = i64::try_from(wire.len())?;
+                let mut wire = response.body_mut().as_reader().take(limit + 1);
                 let data = match encoding.trim() {
-                    "" | "identity" => wire,
-                    "gzip" => limited(MultiGzDecoder::new(&wire[..]))?,
-                    "deflate" => limited(ZlibDecoder::new(&wire[..]))?,
+                    "" | "identity" => decode(&mut wire, limit, consume)?,
+                    "gzip" => decode(MultiGzDecoder::new(&mut wire), limit, consume)?,
+                    "deflate" => decode(ZlibDecoder::new(&mut wire), limit, consume)?,
                     _ => return Err("unsupported content encoding".into()),
                 };
-                if data.is_empty() {
-                    return Err("empty response".into());
+                if wire.limit() == 0 || wire.read(&mut [0])? != 0 {
+                    return Err("excess wire bytes".into());
                 }
+                let bytes = i64::try_from(limit + 1 - wire.limit())?;
                 Ok(Response {
-                    body: Some(String::from_utf8(data)?),
+                    body: Some(data),
                     bytes,
                     validators,
                 })
@@ -92,13 +108,20 @@ impl Client {
     }
 }
 
-fn limited(reader: impl Read) -> Result<Vec<u8>> {
-    let mut buf = Vec::new();
-    reader.take(LIMIT + 1).read_to_end(&mut buf)?;
-    if buf.len() as u64 > LIMIT {
-        return Err("environment response exceeds 4 MiB".into());
+fn decode<T>(
+    input: impl Read,
+    limit: u64,
+    consume: impl FnOnce(&mut dyn Read) -> Result<T>,
+) -> Result<T> {
+    let mut reader = input.take(limit + 1);
+    let value = consume(&mut reader)?;
+    if reader.limit() == 0 || reader.read(&mut [0])? != 0 {
+        return Err("response truncated or over configured limit".into());
     }
-    Ok(buf)
+    if reader.limit() == limit + 1 {
+        return Err("empty response".into());
+    }
+    Ok(value)
 }
 
 #[cfg(test)]
@@ -154,6 +177,12 @@ mod tests {
     }
     #[test]
     fn oversize_input_is_rejected() {
-        assert!(limited(std::io::repeat(0)).is_err());
+        assert!(
+            decode(std::io::repeat(0), LIMIT, |r| Ok(std::io::copy(
+                r,
+                &mut std::io::sink()
+            )?))
+            .is_err()
+        );
     }
 }

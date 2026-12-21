@@ -95,3 +95,7 @@ cargo run --locked --release -- atmosphere --db 2026-10-01 43200 400000 0 0 12
 [上游版本差异](https://github.com/spacelibres/STKCraft-SpaceEnv/compare/v0.1.58...v0.1.59) 涉及 GOES 科学模块、文档和版本记录。Rust 模型源码及依赖没有变化。隔离目录升级到 07032ae 后同一历史密度样本的相对误差在 1e-10 内，WMM 对照最大绝对差仍为 0.000719 nT 以内。
 
 `cargo run --locked --release -- goes-brf 0 1 0` 是几何自检。参数为经质量确认的 GOES-16 本体坐标系磁场三分量（nT），例子中的单位向量仅用于检查方向。按[上游仪器约定](https://github.com/spacelibres/STKCraft-SpaceEnv/blob/v0.1.59/models/goes_science/README.md)区分电子与质子五个望远镜，入射速度方向与向外视轴相反，名义半锥角 15 度。缺分量或零向量不可用。这里不读取 NetCDF，不判断姿态状态或反演角响应，不把向量的模视为独立发布的平均场强，也不将 GOES 的结果外推为某个低轨目标的局部环境。
+
+## v0.1.101 公开同步
+
+原 tools/sync-public.ts 与 tools/sync-observations.ts 已由 Rust sync-public 和 sync-public --only observations 接管。验收命令、限额和未验证项见[公开同步记录](PUBLIC-SYNC.md)。旧版解析器仍用于对照测试。上游 [v0.1.59 至 v0.1.61](https://github.com/spacelibres/STKCraft-SpaceEnv/compare/v0.1.59...v0.1.61) 的变化包括历史辐射差分通量和最终 EOP 坐标旋转，Rust 模型源码不变。候选版本 01af81a 隔离回放通过，参考密度 2.75364671947288e-12 kg/m³，WMM 最大差小于 0.000719 nT。新增 Python 模型尚未接入 Rust。

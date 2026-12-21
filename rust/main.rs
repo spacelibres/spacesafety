@@ -1,10 +1,14 @@
 #![forbid(unsafe_code)]
+mod catalogue;
 mod goes;
+mod observations;
+mod public;
 mod scenario;
 mod store;
 mod sync;
 mod transport;
 mod upstream;
+mod utc;
 mod weather;
 use serde_json::{Value, json};
 use std::io::Read;
@@ -34,6 +38,13 @@ fn run(args: &[String]) -> Result<Value> {
     };
     let output = match (cmd.as_str(), a) {
         ("import-environment", [sw, eop]) => store::import(&read(sw)?, &read(eop)?)?,
+        ("sync-public", [only, key, wait])
+            if only == "--only" && key == "gp" && wait == "--wait-due" =>
+        {
+            public::wait_gp()?
+        }
+        ("sync-public", []) => public::run(None)?,
+        ("sync-public", [only, arg]) if only == "--only" => public::run(Some(arg))?,
         ("sync-environment", []) => sync::run()?,
         ("goes-brf", [x, y, z]) => goes::geometry([number(x)?, number(y)?, number(z)?])?,
         ("spaceenv-check", []) => upstream::check()?,
@@ -60,14 +71,20 @@ fn run(args: &[String]) -> Result<Value> {
 }
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    if args == ["sync-environment", "--watch"] {
+    if args == ["sync-environment", "--watch"] || args == ["sync-public", "--watch"] {
         // Check the DB configuration before entering the retry loop.
-        drop(store::open()?);
+        if args[0] == "sync-public" {
+            drop(public::open()?)
+        } else {
+            drop(store::open()?)
+        }
         loop {
             if let Err(err) = execute(&args[..1]) {
-                eprintln!("Environment refresh failed: {err}")
+                eprintln!("Refresh failed: {err}")
             }
-            std::thread::sleep(std::time::Duration::from_secs(15 * 60));
+            std::thread::sleep(std::time::Duration::from_secs(
+                if args[0] == "sync-public" { 300 } else { 900 },
+            ));
         }
     }
     execute(&args)
@@ -75,13 +92,13 @@ fn main() -> Result<()> {
 fn execute(args: &[String]) -> Result<()> {
     let response = run(args)?;
     println!("{}", serde_json::to_string_pretty(&response)?);
-    if response["command"] == "sync-environment"
+    if (response["command"] == "sync-environment" || response["command"] == "sync-public")
         && response["result"].as_object().is_some_and(|rows| {
             rows.values()
                 .any(|r| matches!(r["status"].as_str(), Some("failed" | "retry_later")))
         })
     {
-        return Err("one or more environment sources failed; see per-source status".into());
+        return Err("one or more sources failed; see per-source status".into());
     }
     Ok(())
 }

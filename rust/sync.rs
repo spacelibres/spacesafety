@@ -136,19 +136,15 @@ impl<'a> Ledger<'a> {
             Some(text) => feed.apply(&tx, &text)?,
             None => (0, current.ok_or("304 without a local snapshot")?),
         };
-        let status = if count == 0 { "unchanged" } else { "ok" };
-        if tx.execute("UPDATE source_fetches SET status=?1,bytes=?2,records=?3,sha256=?4,etag=?5,last_modified=?6,
-             finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?7 AND status='running'",
-             params![status,response.bytes,i64::try_from(count)?,digest,response.validators.etag,response.validators.modified,lease.id])?!=1{
-            return Err("lease expired".into())
-        }
-        tx.execute(
-            "UPDATE data_sources SET last_success_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
-            last_error=NULL,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?",
-            [feed.id()],
-        )?;
-        tx.commit()?;
-        Ok(json!({"status":status,"wire_bytes":response.bytes,"processed":count}))
+        complete(
+            tx,
+            feed.id(),
+            &lease.id,
+            count,
+            &digest,
+            response.bytes,
+            &response.validators,
+        )
     }
 
     fn poll(
@@ -204,6 +200,30 @@ pub fn run() -> Result<Value> {
         report[feed.id()] = ledger.poll(feed, |validators| client.fetch(feed.url(), validators))?;
     }
     Ok(report)
+}
+
+pub(crate) fn complete(
+    tx: rusqlite::Transaction,
+    source_id: &str,
+    lease_id: &str,
+    count: usize,
+    digest: &str,
+    bytes: i64,
+    validators: &Validators,
+) -> Result<Value> {
+    let status = if count == 0 { "unchanged" } else { "ok" };
+    if tx.execute("UPDATE source_fetches SET status=?1,bytes=?2,records=?3,sha256=?4,etag=?5,last_modified=?6,
+             finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?7 AND status='running'",
+             params![status,bytes,i64::try_from(count)?,digest,validators.etag,validators.modified,lease_id])?!=1{
+            return Err("lease expired".into())
+        }
+    tx.execute(
+        "UPDATE data_sources SET last_success_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+            last_error=NULL,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?",
+        [source_id],
+    )?;
+    tx.commit()?;
+    Ok(json!({"status":status,"wire_bytes":bytes,"processed":count}))
 }
 
 #[cfg(test)]

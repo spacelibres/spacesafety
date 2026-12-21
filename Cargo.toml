@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety"
-version = "0.1.100"
+version = "0.1.101"
 edition = "2024"
 publish = false
 
@@ -16,3 +16,5 @@ rusqlite = { version = "0.38", default-features = false }
 sha2 = "0.10"
 ureq = {version="3", default-features=false, features=["native-tls"]}
 flate2 = "1"
+csv = "1"
+httpdate = "1"

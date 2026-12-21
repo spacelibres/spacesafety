@@ -1,0 +1,468 @@
+//! Public feeds share the previous site's refresh claims, including failed attempts.
+use crate::{
+    Result, catalogue, observations, sync,
+    transport::{Client, Response, Validators},
+};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    io::Read,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    Radio,
+    Solar,
+    Satcat,
+    Gp,
+    Manifest,
+    Socrates,
+}
+impl Source {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Radio => "radio",
+            Self::Solar => "solar",
+            Self::Satcat => "satcat",
+            Self::Gp => "gp",
+            Self::Manifest => "manifest",
+            Self::Socrates => "socrates",
+        }
+    }
+    pub fn url(self) -> &'static str {
+        match self {
+            Self::Radio => "https://network.satnogs.org/api/observations/?status=good",
+            Self::Solar => "https://services.swpc.noaa.gov/json/goes/primary/xrays-1-day.json",
+            Self::Satcat => "https://celestrak.org/pub/satcat.csv",
+            Self::Gp => "https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=csv",
+            Self::Manifest => "https://api.starlink.com/public-files/ephemerides/MANIFEST.txt",
+            Self::Socrates => "https://celestrak.org/SOCRATES/sort-minRange.csv",
+        }
+    }
+    fn minutes(self) -> i64 {
+        match self {
+            Self::Radio | Self::Solar => 5,
+            Self::Satcat => 1440,
+            Self::Gp | Self::Manifest => 120,
+            Self::Socrates => 480,
+        }
+    }
+    fn limit(self) -> u64 {
+        (match self {
+            Self::Satcat => 24,
+            Self::Socrates => 64,
+            Self::Gp => 12,
+            _ => 4,
+        }) * 1024
+            * 1024
+    }
+    fn observation(self) -> bool {
+        matches!(self, Self::Radio | Self::Solar)
+    }
+    fn format(self) -> &'static str {
+        if self.observation() {
+            "json"
+        } else if self == Self::Manifest {
+            "txt"
+        } else {
+            "csv"
+        }
+    }
+    fn id(self) -> String {
+        format!("public-{}", self.key())
+    }
+}
+
+struct Lease {
+    fetch: String,
+    checked: i64,
+    digest: Option<String>,
+    validators: Validators,
+    modified: Option<String>,
+}
+fn now() -> Result<i64> {
+    Ok(i64::try_from(
+        SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis(),
+    )?)
+}
+
+fn claim(db: &mut Connection, source: Source, at: i64) -> Result<Option<Lease>> {
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let key = source.key();
+    let id = source.id();
+    let iso: String = tx.query_row(
+        "SELECT strftime('%Y-%m-%dT%H:%M:%fZ',?1/1000.0,'unixepoch')",
+        [at],
+        |r| r.get(0),
+    )?;
+    tx.execute(
+        "INSERT INTO data_sources(id,label,kind,format,refresh_minutes,notes,created_at,updated_at)
+       VALUES(?1,?2,'public',?3,?4,?5,?6,?6) ON CONFLICT(id) DO NOTHING",
+        params![
+            id,
+            key,
+            source.format(),
+            source.minutes(),
+            source.url(),
+            iso
+        ],
+    )?;
+    let (enabled, minutes): (bool, i64) = tx.query_row(
+        "SELECT enabled,refresh_minutes FROM data_sources WHERE id=?",
+        [&id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    if !enabled {
+        return Ok(None);
+    }
+    let due = at.saturating_sub(minutes.max(source.minutes()).saturating_mul(60_000));
+    let acquired = if source.observation() {
+        tx.execute("INSERT INTO observation_feed(source,checked_at) VALUES(?1,?2) ON CONFLICT(source) DO UPDATE SET checked_at=?2 WHERE checked_at<=?3",params![key,at,due])?
+    } else {
+        tx.execute("INSERT INTO public_sync(feed,checked) VALUES(?1,?2) ON CONFLICT(feed) DO UPDATE SET checked=?2 WHERE checked<=?3",params![key,at,due])?
+    };
+    if acquired == 0 {
+        tx.commit()?;
+        return Ok(None);
+    }
+    tx.execute("UPDATE source_fetches SET status='aborted',finished_at=?2,error='expired public refresh' WHERE source_id=?1 AND status='running'",params![id,iso])?;
+    let (received, modified): (Option<i64>, Option<String>) = if source.observation() {
+        tx.query_row(
+            "SELECT received_at,NULL FROM observation_feed WHERE source=? AND payload IS NOT NULL",
+            [key],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?
+        .unwrap_or_default()
+    } else {
+        tx.query_row(
+            "SELECT received,modified FROM public_sync WHERE feed=?",
+            [key],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?
+    };
+    let digest: Option<String> = tx
+        .query_row(
+            "SELECT sha256 FROM public_checkpoint WHERE feed=? AND received=?",
+            params![key, received],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let validators=tx.query_row("SELECT etag,last_modified FROM source_fetches WHERE source_id=? AND status IN('ok','unchanged') AND sha256=? ORDER BY seq DESC LIMIT 1",params![id,digest],|r|Ok(Validators{etag:r.get(0)?,modified:r.get(1)?})).optional()?.unwrap_or_default();
+    let fetch: String = tx.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?;
+    tx.execute("INSERT INTO source_fetches(id,source_id,started_at,seq) SELECT ?1,?2,?3,coalesce(max(seq),0)+1 FROM source_fetches",params![fetch,id,iso])?;
+    tx.execute(
+        "UPDATE data_sources SET last_attempt_at=?1,updated_at=?1 WHERE id=?2",
+        params![iso, id],
+    )?;
+    tx.commit()?;
+    Ok(Some(Lease {
+        fetch,
+        checked: at,
+        digest,
+        validators,
+        modified,
+    }))
+}
+
+struct Hashed<'a> {
+    reader: &'a mut dyn Read,
+    hash: Sha256,
+}
+impl Read for Hashed<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.reader.read(buf)?;
+        self.hash.update(&buf[..n]);
+        Ok(n)
+    }
+}
+struct Batch {
+    count: usize,
+    digest: String,
+    payload: Option<Vec<Value>>,
+}
+fn stage(db: &mut Connection, source: Source, reader: &mut dyn Read) -> Result<Batch> {
+    let mut hashed = Hashed {
+        reader,
+        hash: Sha256::new(),
+    };
+    let (count, payload) = if source.observation() {
+        let mut bytes = Vec::new();
+        hashed.read_to_end(&mut bytes)?;
+        let items = observations::parse(source, &bytes, now()?)?;
+        (items.len(), Some(items))
+    } else {
+        (catalogue::stage(db, source, &mut hashed)?, None)
+    };
+    if count < source.min_rows() {
+        return Err(format!("incomplete {} ({count} rows)", source.key()).into());
+    }
+    Ok(Batch {
+        count,
+        digest: format!("{:x}", hashed.hash.finalize()),
+        payload,
+    })
+}
+
+fn finish(
+    db: &mut Connection,
+    source: Source,
+    lease: &Lease,
+    response: Response<Batch>,
+) -> Result<Value> {
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let key = source.key();
+    let modified = response.validators.modified.as_deref();
+    if let (Some(old), Some(new)) = (lease.modified.as_ref(), modified)
+        && httpdate::parse_http_date(old)? > httpdate::parse_http_date(new)?
+    {
+        return Err("older Last-Modified".into());
+    }
+    let digest = response
+        .body
+        .as_ref()
+        .map(|b| b.digest.clone())
+        .or_else(|| lease.digest.clone())
+        .ok_or("304 without stored snapshot")?;
+    let mut count = 0;
+    if let Some(batch) = response.body
+        && Some(&digest) != lease.digest.as_ref()
+    {
+        let received = now()?;
+        count = batch.count;
+        let changed = if let Some(payload) = batch.payload {
+            let older: Option<i64> = tx.query_row(
+                "SELECT json_extract(payload,'$[0].at') FROM observation_feed WHERE source=?",
+                [key],
+                |r| r.get(0),
+            )?;
+            if payload[0]["at"].as_i64() < older {
+                return Err("older observation snapshot".into());
+            }
+            tx.execute("UPDATE observation_feed SET payload=?,received_at=? WHERE source=? AND checked_at=?",params![serde_json::to_string(&payload)?,received,key,lease.checked])?
+        } else {
+            catalogue::publish(&tx, source, count, modified)?;
+            tx.execute("UPDATE public_sync SET rows=?,received=?,modified=?,error=NULL WHERE feed=? AND checked=?",params![i64::try_from(count)?,received,modified,key,lease.checked])?
+        };
+        if changed != 1 {
+            return Err("superseded public refresh".into());
+        }
+        tx.execute("INSERT INTO public_checkpoint(feed,received,sha256) VALUES (?,?,?) ON CONFLICT(feed) DO UPDATE SET received=excluded.received,sha256=excluded.sha256",params![key,received,digest])?;
+    } else if source.observation() {
+        // The legacy site compares received_at to checked_at to indicate a failed poll.
+        // Sample timestamps remain in the payload.
+        let received = now()?;
+        if tx.execute(
+            "UPDATE observation_feed SET received_at=? WHERE source=? AND checked_at=?",
+            params![received, key, lease.checked],
+        )? != 1
+        {
+            return Err("superseded observation refresh".into());
+        }
+        tx.execute(
+            "UPDATE public_checkpoint SET received=? WHERE feed=?",
+            params![received, key],
+        )?;
+    } else {
+        tx.execute(
+            "UPDATE public_sync SET error=NULL WHERE feed=? AND checked=?",
+            params![key, lease.checked],
+        )?;
+    }
+    sync::complete(
+        tx,
+        &source.id(),
+        &lease.fetch,
+        count,
+        &digest,
+        response.bytes,
+        &response.validators,
+    )
+}
+fn poll(db: &mut Connection, source: Source, client: &Client) -> Result<Value> {
+    let Some(lease) = claim(db, source, now()?)? else {
+        let (enabled, error): (bool, Option<String>) = db.query_row(
+            "SELECT enabled,last_error FROM data_sources WHERE id=?",
+            [source.id()],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        let status = if !enabled {
+            "disabled"
+        } else if error.is_some() {
+            "retry_later"
+        } else {
+            "not_due"
+        };
+        return Ok(json!({"status":status,"last_error":error,"wire_bytes":0}));
+    };
+    let result = client
+        .stream(source.url(), &lease.validators, source.limit(), |r| {
+            stage(db, source, r)
+        })
+        .and_then(|response| finish(db, source, &lease, response));
+    db.execute_batch("DROP TABLE IF EXISTS temp.ss_incoming")?;
+    match result {
+        Ok(report) => Ok(report),
+        Err(err) => {
+            let message: String = err.to_string().chars().take(200).collect();
+            let tx = db.transaction()?;
+            if tx.execute("UPDATE source_fetches SET status='failed',error=?,finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='running'",params![message,lease.fetch])?==1{
+                tx.execute("UPDATE data_sources SET last_error=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?",params![message,source.id()])?;
+                if !source.observation(){tx.execute("UPDATE public_sync SET error=? WHERE feed=? AND checked=?",params![message,source.key(),lease.checked])?;}
+            }
+            tx.commit()?;
+            Ok(json!({"status":"failed","error":message}))
+        }
+    }
+}
+pub fn open() -> Result<Connection> {
+    let local = match std::fs::read_to_string(".env.local") {
+        Ok(data) => data,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e.into()),
+    };
+    let setting = |key: &str| {
+        std::env::var_os(key)
+            .map(std::path::PathBuf::from)
+            .or_else(|| {
+                local
+                    .lines()
+                    .filter_map(|l| l.split_once('='))
+                    .find(|(k, _)| k.trim() == key)
+                    .map(|(_, v)| {
+                        std::path::PathBuf::from(v.trim().trim_matches(['"', char::from(39)]))
+                    })
+            })
+    };
+    let path = setting("SPACE_SAFETY_BASE_DB")
+        .or_else(|| setting("SPACE_SAFETY_DATA_DIR").map(|dir| dir.join("spacesafety-base.sqlite")))
+        .or_else(|| setting("SPACE_SAFETY_DB"))
+        .unwrap_or_else(|| "data/spacesafety.sqlite".into());
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?
+    }
+    let db = Connection::open(path)?;
+    db.busy_timeout(std::time::Duration::from_secs(5))?;
+    db.execute_batch("PRAGMA journal_mode=WAL;PRAGMA synchronous=NORMAL;")?;
+    Ok(db)
+}
+pub fn wait_gp() -> Result<Value> {
+    let db = open()?;
+    db.execute_batch(include_str!("public.sql"))?;
+    let last: Option<i64> = db
+        .query_row("SELECT checked FROM public_sync WHERE feed='gp'", [], |r| {
+            r.get(0)
+        })
+        .optional()?;
+    drop(db);
+    if let Some(last) = last {
+        let delay = last.saturating_add(7200000).saturating_sub(now()?);
+        if delay > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(delay as u64 + 1000))
+        }
+    }
+    run(Some("gp"))
+}
+pub fn run(only: Option<&str>) -> Result<Value> {
+    use Source::*;
+    let feeds = [Radio, Solar, Satcat, Gp, Manifest, Socrates];
+    let selected: Vec<_> = feeds
+        .into_iter()
+        .filter(|f| only.is_none_or(|k| f.key() == k || k == "observations" && f.observation()))
+        .collect();
+    if selected.is_empty() {
+        return Err("unknown public source".into());
+    }
+    let mut db = open()?;
+    db.execute_batch(include_str!("public.sql"))?;
+    db.execute_batch(include_str!("ledger.sql"))?;
+    db.execute_batch(
+        "PRAGMA temp_store=FILE;PRAGMA temp.cache_size=-2048;PRAGMA cache_size=-4096;",
+    )?;
+    let client = Client::with_timeout(std::time::Duration::from_secs(360));
+    let short = Client::with_timeout(std::time::Duration::from_secs(20));
+    let mut report = json!({});
+    for source in selected {
+        report[source.key()] = poll(
+            &mut db,
+            source,
+            if source.observation() {
+                &short
+            } else {
+                &client
+            },
+        )?;
+    }
+    Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn db() -> Result<Connection> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch(include_str!("public.sql"))?;
+        db.execute_batch(include_str!("ledger.sql"))?;
+        Ok(db)
+    }
+    #[test]
+    fn respect_legacy_claims_and_no_small_snapshot() -> Result<()> {
+        let mut db = db()?;
+        let ms = now()?;
+        db.execute(
+            "INSERT INTO public_sync(feed,checked) VALUES ('gp',?)",
+            [ms],
+        )?;
+        assert!(claim(&mut db, Source::Gp, ms + 7199999)?.is_none());
+        assert!(claim(&mut db, Source::Gp, ms + 7200000)?.is_some());
+        assert!(
+            stage(
+                &mut db,
+                Source::Manifest,
+                &mut &b"MEME_900_STARLINK-4_12_Nominal_123_UNCLASSIFIED.txt\n"[..]
+            )
+            .is_err()
+        );
+        Ok(())
+    }
+    fn radio(at: i64, digest: &str) -> Response<Batch> {
+        Response {
+            body: Some(Batch {
+                count: 1,
+                digest: digest.to_string(),
+                payload: Some(vec![json!({"at":at})]),
+            }),
+            validators: Validators {
+                etag: Some("abc".into()),
+                modified: None,
+            },
+            bytes: 80,
+        }
+    }
+    #[test]
+    fn retain_newer_observations_and_validators() -> Result<()> {
+        let mut db = db()?;
+        let now = now()?;
+        let src = Source::Radio;
+        let a = claim(&mut db, src, now)?.unwrap();
+        finish(&mut db, src, &a, radio(1000, "hash"))?;
+        assert!(claim(&mut db, src, now + 299999)?.is_none());
+        let b = claim(&mut db, src, now + 300000)?.unwrap();
+        assert_eq!(b.validators.etag.as_deref(), Some("abc"));
+        assert!(finish(&mut db, src, &b, radio(500, "older")).is_err());
+        let newer = claim(&mut db, src, now + 600000)?.unwrap();
+        finish(&mut db, src, &newer, radio(1100, "newer"))?;
+        assert!(finish(&mut db, src, &b, radio(1300, "raced")).is_err());
+        assert_eq!(
+            db.query_row(
+                "SELECT json_extract(payload,'$[0].at') FROM observation_feed",
+                [],
+                |r| r.get::<_, i64>(0)
+            )?,
+            1100
+        );
+        Ok(())
+    }
+}
