@@ -41,6 +41,13 @@ fn invalid_cancel_and_deadline() {
     let flag = AtomicBool::new(false);
     let run = |job| job::execute(job, &flag, Duration::from_secs(10));
     let mut j = crossing();
+    for point in &mut j.secondary.as_mut().unwrap().states {
+        point.epoch_ms += 60_000;
+    }
+    let disjoint = run(j);
+    assert_eq!(disjoint.status(), JobStatus::Failed);
+    assert!(disjoint.error.contains("overlap"));
+    let mut j = crossing();
     j.primary.as_mut().unwrap().states[0].covariance.pop();
     assert_eq!(run(j).status(), JobStatus::Failed);
     let mut j = crossing();

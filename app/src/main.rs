@@ -83,6 +83,10 @@ fn run(args: &[String]) -> Result<Value> {
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     #[cfg(feature = "worker")]
+    if args == ["replay-itc-jobs"] {
+        return worker::ledger::replay();
+    }
+    #[cfg(feature = "worker")]
     if args == ["coordinate-itc"] {
         return worker::coordinator::run();
     }

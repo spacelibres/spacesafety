@@ -122,8 +122,8 @@ fn evaluate(
     drop(tx);
     let result = encounter::screen_with(&first, &second, radius, check)?;
     Ok(result
-        .map(|s| s.events)
-        .unwrap_or_default()
+        .ok_or("no positive-duration trajectory overlap")?
+        .events
         .into_iter()
         .map(approach)
         .collect())

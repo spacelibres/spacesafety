@@ -1,6 +1,7 @@
 //! Optional outbound gRPC compute node. No incoming listener and no database writes.
 pub mod coordinator;
 mod job;
+pub mod ledger;
 #[cfg(test)]
 mod tests;
 mod wire {

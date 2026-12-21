@@ -15,7 +15,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.106" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.107" }
 ```
 
 ```rust
@@ -81,3 +81,15 @@ cargo run --manifest-path app/Cargo.toml --release --locked --features worker --
 每个 NORAD 编号选最新一条 ITC，要求 2 至 64 个目标且无伴随轨迹。最多 16 个节点，每次租约 60 秒，每对最多尝试 3 次。批次限 180 秒、4096 个事件。队列查询的对象名称使用轨迹 ID。成功时标准输出包含按编号排序的 pairs 和按节点统计的 completed_by。失败时以非零状态退出。缺少核实半径时 pc 为 null。重跑会重新创建整个批次。
 
 其他 Rust 库可直接使用 spacesafety::queue::Queue<T, R>。调用方负责分配唯一会话编号、维护单调毫秒时钟，并在断线时调用 disconnect 回收租约。finished 包含失败终态，读取结果时须逐条检查 State::Completed。
+
+## 在内存中验证筛查事务
+
+设置 SPACE_SAFETY_DB 指向现有 SQLite，运行以下命令。
+
+```powershell
+cargo run --manifest-path app/Cargo.toml --release --locked --features worker -- replay-itc-jobs
+```
+
+应用以只读方式选择每个 NORAD 编号的最新独立 ITC，按编号为 2 至 64 个目标生成不重复的目标对。临时队列只复制必要的目标及轨迹元数据，计算节点按 ID 读取原有 ITC。无需联网，未核实硬体半径时不计算 Pc。命令结束后内存中的队列和写入结果全部释放。pairs 中的 events 是该对的近接数，顶层 events 是归组后的事件总数，cdms 是预测记录数。任务未全部成功时命令失败。
+
+同一任务按尝试编号、节点、派发时间及有序轨迹对结算。租约 300 秒，连接超时回收和节点返回超时共用三次尝试上限。无正时长公共区间的轨迹对视为失败。事件以首条预测的 TCA 为中心，前后各 20 分钟含边界。轨迹来源有序，只有相同事件及来源组合会替代旧预测。UTC 毫秒转 GPS 纳秒字符串沿用项目的 18 秒偏移，限 2017 至 2099 年，偏移变化须重新验证。回放不会将真实候选晋升或写入线上目录。
