@@ -117,10 +117,14 @@ pub(crate) fn evaluate(
         return Err("invalid radius".into());
     }
     let radius = (x > 0. && y > 0.).then_some(radius);
-    let tx = db.map(Connection::unchecked_transaction).transpose()?;
+    // Local handoff already holds the write transaction for this job.
+    let tx = db
+        .filter(|db| db.is_autocommit())
+        .map(Connection::unchecked_transaction)
+        .transpose()?;
     let load = |t: &TrajectorySample, side: &str| -> Result<Loaded> {
         check()?;
-        samples(t, tx.as_deref())
+        samples(t, db)
             .map_err(|_| format!("Unable to sample trajectory ({side}={})", t.trajectory_id).into())
     };
     let first = load(a, "primary")?;

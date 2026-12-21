@@ -15,7 +15,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.117" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.118" }
 ```
 
 ```rust
@@ -144,6 +144,25 @@ $body | cargo run --manifest-path app/Cargo.toml --release --locked -- trajector
 - 支持 OEM KVN、Modified ITC、JSpOC、UTC、NASA。拒绝上传 OCM。当前 CLI 与 Rust 计算节点共用 4 MiB、6 至 16384 点的限制。时间跨度 42 秒至 21 天，结束时间不得早于提交前 24 小时，地心距至少 6478.137 km，速度不超过 70 km/s。without_usable_covariance 计入缺失和无法使用的位置协方差。OEM 协方差段尚未参与计算。
 - 对其余目录对象各选一次。来源优先级为 operator_ephemeris、同级的 tle 和 omm、spacex_optical、其他。相同优先级依次比较覆盖长度、结束时间、点数、上传时间，最后按轨迹 ID 升序确定。此处采用项目 catalog-policy 规则，旧上传入口逐行配对时可能多次选中同一对象。生成任务不代表节点支持该伙伴格式或已完成筛查。
 - 假设轨迹不进入目录。候选和正式轨迹只替换本对象同来源的目录项。无伙伴时允许零任务。提交在一个即时事务中完成，写入的 pending 任务对现有调度器可见。测试请使用隔离库。
+
+## 本地业务队列单任务交接
+
+仅限可信主机，使用 worker 功能及显式 SPACE_SAFETY_DB 路径。切换演练先在副本上运行。暂停原调度器派发，等待已派发任务结算。每次命令最多处理队首一对，按 seq、id 排序。此命令不监听网络。
+
+```powershell
+cargo run --manifest-path app/Cargo.toml --release --locked --features worker -- screen-next
+```
+
+- empty 表示没有待处理或已派发任务。busy 表示仍有已派发任务，包括旧租约，交由原调度器处理。两者都不能用来推断轨道风险或历史任务成功率。
+- preview 为只读试算。核对 job_id、轨迹 ID、尝试次数及预计 CDM 数。确认处理时，将返回的 confirmation 作为下方参数 $confirmation。该摘要用于核对输入，不能用于身份认证。
+
+```powershell
+cargo run --manifest-path app/Cargo.toml --release --locked --features worker -- screen-next --apply $confirmation
+```
+
+执行时用 SQLite 即时事务独占写入，重新核对版本、任务、尝试次数、归属、来源、半径和实际采样输入。计算预算 2 秒，按检查点中止，磁盘和提交延迟另计。结果、CDM、事件与候选判定一起提交。没有跨进程租约或额外表。进程中断后先重新预演，已提交的任务不会再次领取。原服务可在事务结束后接回剩余任务。
+
+该命令只提供单次事务互斥。常驻旧服务仍可能在两次命令之间领取任务。遇到写锁冲突、输入变化、无正时长交集、不支持的轨迹、尝试耗尽或不一致的任务记录时，执行失败并保留原任务。不要循环重试同一失败任务。隔离回放文件仍使用 coordinate-resume。
 
 ## 按已有轨迹 ID 筛查
 

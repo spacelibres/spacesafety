@@ -230,10 +230,11 @@ impl<'a> Upload<'a> {
     }
 }
 
-fn reserve(tx: &Transaction<'_>, stream: &str, n: i64) -> Result<i64> {
+pub(crate) fn reserve(tx: &Transaction<'_>, stream: &str, n: i64) -> Result<i64> {
     let sql = match stream {
         "trajectories" => "SELECT coalesce(max(seq),0) FROM trajectories",
         "screening_jobs" => "SELECT coalesce(max(seq),0) FROM screening_jobs",
+        "cdms" => "SELECT coalesce(max(seq),0) FROM cdms",
         _ => return Err("unknown stream".into()),
     };
     let floor: i64 = tx.query_row(sql, [], |r| r.get(0))?;

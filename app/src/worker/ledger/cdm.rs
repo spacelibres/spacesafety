@@ -101,7 +101,11 @@ pub(super) fn persist(
         return Err("invalid pair metadata or event count".into());
     }
     let hypothetical = a.hypothetical || b.hypothetical;
-    for e in approaches {
+    if approaches.is_empty() {
+        return Ok(());
+    }
+    let first = crate::feeds::upload::reserve(tx, "cdms", approaches.len() as i64)?;
+    for (index, e) in approaches.iter().enumerate() {
         if !(1_483_228_800_000..4_102_444_800_000).contains(&e.tca_epoch_ms)
             || [
                 e.miss_distance_km,
@@ -142,12 +146,7 @@ pub(super) fn persist(
         }
         let id = uuid(tx)?;
         let file = document(&id, at, &utc(tx, e.tca_epoch_ms)?, &a, &b, e);
-        let seq: i64 = tx.query_row(
-            "INSERT INTO stream_seq(name,value) VALUES('cdms',1)
-           ON CONFLICT(name) DO UPDATE SET value=value+1 RETURNING value",
-            [],
-            |r| r.get(0),
-        )?;
+        let seq = first + index as i64;
         tx.execute("INSERT INTO cdms(id,event_id,created_at,
           trajectory1_id,trajectory1_source,trajectory1_created_at,object1_id,object1_name,object1_maneuverable,operator1_id,operator1_name,
           trajectory2_id,trajectory2_source,trajectory2_created_at,object2_id,object2_name,object2_maneuverable,operator2_id,operator2_name,

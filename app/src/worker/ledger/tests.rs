@@ -3,7 +3,7 @@ use super::*;
 use serde_json::Value;
 
 const NOW: i64 = 1_735_689_600_123;
-fn setup(db: &Connection) {
+pub(super) fn setup(db: &Connection) {
     db.execute_batch(schema::SCHEMA).unwrap();
     db.execute_batch("INSERT INTO operators(id,name,created_at,updated_at) VALUES('p','op','t','t');
       INSERT INTO objects(id,operator_id,object_name,hard_body_radius,maneuverability,created_at,updated_at)

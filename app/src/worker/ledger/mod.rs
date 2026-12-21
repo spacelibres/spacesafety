@@ -1,6 +1,7 @@
-//! Durable screening transitions. Only isolated replay databases are writable.
+//! Durable screening transitions for isolated replays and explicit local handoff.
 mod cdm;
 pub mod coordinator;
+pub mod local;
 use crate::screening_schema as schema;
 #[cfg(test)]
 mod tests;

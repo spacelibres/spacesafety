@@ -50,6 +50,10 @@ fn run(args: &[String]) -> Result<Value> {
         return Err("expected command, see docs/RUST-LEO-PLAN.md".into());
     };
     let output = match (cmd.as_str(), a) {
+        #[cfg(feature = "worker")]
+        ("screen-next", []) => worker::ledger::local::run(None)?,
+        #[cfg(feature = "worker")]
+        ("screen-next", [flag, key]) if flag == "--apply" => worker::ledger::local::run(Some(key))?,
         ("trajectory-upload", [operator]) => feeds::upload::run(operator, None)?,
         ("trajectory-upload", [operator, flag, id]) if flag == "--apply" => {
             feeds::upload::run(operator, Some(id))?
