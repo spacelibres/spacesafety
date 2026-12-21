@@ -603,8 +603,8 @@ checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 
 [[package]]
 name = "spaceenv"
-version = "0.1.61"
-source = "git+https://github.com/spacelibres/STKCraft-SpaceEnv.git?branch=main#01af81a7fff20b7806fe0497b54d18e0ba8ab643"
+version = "0.1.62"
+source = "git+https://github.com/spacelibres/STKCraft-SpaceEnv.git?branch=main#5ec0a6e7009bbb09baec91a4b17cba8519b2642d"
 dependencies = [
  "libm",
  "stkcraft-time",
@@ -612,7 +612,7 @@ dependencies = [
 
 [[package]]
 name = "spacesafety"
-version = "0.1.101"
+version = "0.1.102"
 dependencies = [
  "csv",
  "flate2",

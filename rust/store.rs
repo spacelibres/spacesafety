@@ -7,7 +7,7 @@ use spaceenv::flux::{CelestrakFile, FluxQualifier};
 pub(crate) fn open() -> Result<Connection> {
     connect(OpenFlags::SQLITE_OPEN_READ_WRITE)
 }
-fn connect(flags: OpenFlags) -> Result<Connection> {
+pub(crate) fn connect(flags: OpenFlags) -> Result<Connection> {
     let path = std::env::var_os("SPACE_SAFETY_DB")
         .ok_or("set SPACE_SAFETY_DB explicitly to an existing SQLite database")?;
     let db = Connection::open_with_flags(path, flags)?;

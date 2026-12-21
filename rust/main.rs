@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 mod catalogue;
 mod goes;
+mod itc;
 mod observations;
+mod propagation;
 mod public;
 mod scenario;
 mod store;
@@ -47,6 +49,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("sync-public", [only, arg]) if only == "--only" => public::run(Some(arg))?,
         ("sync-environment", []) => sync::run()?,
         ("goes-brf", [x, y, z]) => goes::geometry([number(x)?, number(y)?, number(z)?])?,
+        ("itc-backtest", []) => itc::backtest()?,
         ("spaceenv-check", []) => upstream::check()?,
         ("weather", [sw, eop]) => weather::overview(&read(sw)?, &read(eop)?)?,
         ("atmosphere", [sw, date, seconds, height, lat, lon, lst, extra @ ..]) => {
