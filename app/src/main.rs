@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 mod adapter;
 mod batch;
+mod candidates;
 mod catalogue;
 use spacesafety::{covariance, encounter, propagation};
 mod feeds;
@@ -10,6 +11,8 @@ mod itc;
 mod observations;
 mod public;
 mod scenario;
+#[cfg(any(test, feature = "worker"))]
+mod screening_schema;
 mod store;
 mod sync;
 mod transport;
@@ -45,6 +48,8 @@ fn run(args: &[String]) -> Result<Value> {
         return Err("expected command, see docs/RUST-LEO-PLAN.md".into());
     };
     let output = match (cmd.as_str(), a) {
+        ("candidate-review", []) => candidates::run(false)?,
+        ("candidate-review", [option]) if option == "--apply" => candidates::run(true)?,
         ("import-environment", [sw, eop]) => store::import(&read(sw)?, &read(eop)?)?,
         ("sync-public", [only, key, wait])
             if only == "--only" && key == "gp" && wait == "--wait-due" =>

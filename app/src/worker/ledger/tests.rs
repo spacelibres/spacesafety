@@ -12,6 +12,8 @@ fn setup(db: &Connection) {
       uploaded_at,created_at,seq,auto_relinquish_pc_threshold)
       VALUES('a','o1','p','candidate','x','itc','t','t',1,0.01),
       ('b','o2','p','definitive','y','itc','t','t',2,NULL);
+      UPDATE trajectories SET uploaded_at='2025-01-01T00:00:00Z',
+        start_at='2024-12-31T23:00:00Z',end_at='2025-01-01T02:00:00Z';
       INSERT INTO screening_jobs(id,trajectory_id,against_trajectory_id,created_at,seq)
       VALUES('j1','a','b','t',1);").unwrap();
 }

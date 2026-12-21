@@ -1,7 +1,7 @@
 //! Durable screening transitions. Only the isolated in-memory replay calls them today.
 mod cdm;
 pub mod coordinator;
-mod schema;
+use crate::screening_schema as schema;
 #[cfg(test)]
 mod tests;
 
@@ -182,7 +182,7 @@ fn finish(db: &mut Connection, d: &Dispatch, result: &ScreeningResult, now: i64)
           SELECT 1 FROM screening_jobs WHERE trajectory_id=?1 AND status<>'completed')",
             params![d.primary, at],
         )?;
-        promote(&tx, &d.primary, &at)?;
+        crate::candidates::promote(&tx, &d.primary, &at)?;
     } else if result.status() == JobStatus::Failed
         && let Some((id, status)) = d.failure(&result.error)
     {
@@ -193,23 +193,6 @@ fn finish(db: &mut Connection, d: &Dispatch, result: &ScreeningResult, now: i64)
         )?;
     }
     tx.commit()?;
-    Ok(())
-}
-
-fn promote(tx: &rusqlite::Transaction<'_>, id: &str, at: &str) -> Result<()> {
-    let count=tx.execute("UPDATE trajectories SET upload_type='definitive',screened_status='candidate_to_definitive'
-      WHERE id=?1 AND screened_status='screened' AND upload_type='candidate'
-      AND auto_relinquish_pc_threshold BETWEEN 0 AND 1
-      AND EXISTS(SELECT 1 FROM screening_jobs WHERE trajectory_id=?1)
-      AND NOT EXISTS(SELECT 1 FROM screening_jobs WHERE trajectory_id=?1 AND status<>'completed')
-      AND NOT EXISTS(SELECT 1 FROM cdms WHERE (trajectory1_id=?1 OR trajectory2_id=?1)
-      AND (probability_of_collision IS NULL OR probability_of_collision NOT BETWEEN 0 AND auto_relinquish_pc_threshold))",[id])?;
-    if count == 1 {
-        tx.execute("INSERT INTO catalog(object_id,state_source,trajectory_id,updated_at)
-          SELECT object_id,state_source,id,?2 FROM trajectories WHERE id=?1
-          ON CONFLICT(object_id,state_source) DO UPDATE SET trajectory_id=excluded.trajectory_id,updated_at=excluded.updated_at",
-          params![id,at])?;
-    }
     Ok(())
 }
 

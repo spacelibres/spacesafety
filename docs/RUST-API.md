@@ -15,7 +15,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.110" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.111" }
 ```
 
 ```rust
@@ -130,3 +130,28 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- itrf-to-gcrs 2025
 转换在应用层使用 [sofars](https://docs.rs/sofars/0.6.3/sofars/pnp/index.html)。位置乘以天球到地球矩阵的转置，速度包含旋转矩阵的时间导数项。以 0.5 秒步长做二阶差分，在日边界使用单侧差分。仅转换筛查所用 3×3 位置协方差。地固协方差使用矩阵自身历元，RTN 协方差使用已转为惯性系的状态。
 
 OEM 和历史 OCM 接受 ITRS、ECEF、ITRF、ITRF93、ITRF97、ITRF2000、ITRF2005、ITRF2008、ITRF2014、ITRF2020，均作为 ITRS 处理，未调整不同版本的测站基准差。GCRS 进入筛查时沿用项目的惯性系近似。stored-screen 的 used_observed_eop 表示该侧状态或协方差是否使用了地球定向观测。节点须具备相同的观测快照。本阶段不外推未来地固轨迹。
+
+## 历史候选回扫
+
+指定 SPACE_SAFETY_DB 后，以下命令以只读方式检查已有候选。无需 worker 特性，不加载轨迹文件。
+
+```powershell
+cargo run --manifest-path app/Cargo.toml --release --locked -- candidate-review
+```
+
+返回 reviewed、eligible、promoted、按首个阻止原因分组的 counts 和最多 24 条 examples。truncated 仅表示明细截断。没有 CDM 时 maximum_pc 为空，可根据 historical_cdms 与 decision 区分无事件和概率未知。
+
+仅在命令末尾明确添加 --apply 才会更新数据库。此时在 SQLite 即时事务中重新读取全部候选，不沿用预览结果。将通过者设为 definitive 和 candidate_to_definitive，同时按对象与来源更新 catalog。每页 128 个 ID，跨页共享一次提交，失败整批回滚。生产调度未启用此命令。
+
+|决策|含义|
+|---|---|
+|eligible|符合晋升条件，预览不写入|
+|historical_ocm|历史 OCM 只读|
+|not_screened、invalid_threshold|尚未成功筛查或阈值不在 0 至 1 之间|
+|no_primary_jobs、unfinished_jobs|主任务为空或未全部成功|
+|invalid_pair_or_window|缺少配对轨迹、同一对象或无法确认正时长交集|
+|unknown_or_invalid_pc、pc_above_threshold|两侧任一历史 CDM 概率未知、非法或超过阈值，含已失效的预测|
+|newer_trajectory|同对象和来源有更晚上传的 candidate 或 definitive，上传时刻相同按 seq 排序|
+|catalog_conflict|对象或目录关联异常、时间无法解析或时间与序号同时冲突|
+
+相较旧服务，新增时间交集和目录顺序检查。完整且无事件的有效批次可晋升。历史候选若存在缺失的时间或关联数据，会保留原状态。
