@@ -30,10 +30,7 @@ impl Party {
     }
 }
 
-fn uuid(tx: &Transaction<'_>) -> Result<String> {
-    Ok(tx.query_row("SELECT lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)
-        ||'-'||substr('89ab',1+(random() & 3),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))",[],|r|r.get(0))?)
-}
+use crate::store::uuid;
 
 fn event(tx: &Transaction<'_>, a: &Party, b: &Party, gps: i128, at: &str) -> Result<String> {
     let mut q = tx.prepare(

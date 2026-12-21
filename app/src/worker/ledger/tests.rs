@@ -356,3 +356,28 @@ fn failure_attribution_requires_matching_side_and_identifier() {
         );
     }
 }
+
+#[test]
+fn uploaded_job_loads_through_screening_and_commits_once() {
+    let mut db = crate::feeds::upload::tests::queued();
+    let d = claim(&mut db, "worker", NOW).unwrap().unwrap();
+    let (j, _, _) = d.job(&db).unwrap();
+    let mut r = ScreeningResult {
+        job_id: j.job_id.clone(),
+        status: JobStatus::Completed as i32,
+        ..Default::default()
+    };
+    r.approaches = job::evaluate(Some(&db), &mut r.input_sha256, &j, || Ok(())).unwrap();
+    assert_eq!(r.input_sha256.len(), 32);
+    assert!(r.approaches.is_empty());
+    finish(&mut db, &d, &r, NOW + 1).unwrap();
+    assert!(finish(&mut db, &d, &r, NOW + 2).is_err());
+    assert_eq!(
+        text(
+            &db,
+            "SELECT screened_status FROM trajectories WHERE object_id='y'"
+        ),
+        "screened"
+    );
+    assert!(claim(&mut db, "worker", NOW + 3).unwrap().is_none());
+}

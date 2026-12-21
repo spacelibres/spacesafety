@@ -1,7 +1,8 @@
-//! Bounded, read-only screening of previously stored trajectories.
+//! Bounded trajectory ingestion and read-only screening.
 mod parse;
 #[cfg(test)]
 pub(crate) mod tests;
+pub(crate) mod upload;
 use crate::{
     Result,
     encounter::{self, Sample},

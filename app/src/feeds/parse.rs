@@ -58,15 +58,19 @@ fn matrix(v: &[f64]) -> Result<Position> {
     }
     Ok([[v[0], v[1], v[3]], [v[1], v[2], v[4]], [v[3], v[4], v[5]]])
 }
-fn flush(samples: &mut [Sample], cov: &mut Vec<f64>, frame: &str) -> Result<()> {
+fn flush(samples: &mut [Sample], cov: &mut Vec<f64>, frame: &str, upload: bool) -> Result<()> {
     if !cov.is_empty() {
         let s = samples.last_mut().ok_or("covariance without state")?;
-        s.position_covariance_km2 = covariance::position(s.state, basis(frame)?, matrix(cov)?);
+        let p = matrix(cov)?;
+        if upload && (0..3).any(|i| p[i][i] <= 0.) {
+            return Err("non-positive position variance".into());
+        }
+        s.position_covariance_km2 = covariance::position(s.state, basis(frame)?, p);
         cov.clear();
     }
     Ok(())
 }
-fn legacy(format: &str, raw: &str) -> Result<Vec<Sample>> {
+fn legacy(format: &str, raw: &str, upload: bool) -> Result<Vec<Sample>> {
     let mut out = vec![];
     let mut frame = "";
     let mut banner = false;
@@ -120,7 +124,7 @@ fn legacy(format: &str, raw: &str) -> Result<Vec<Sample>> {
             }
             continue;
         }
-        flush(&mut out, &mut cov, frame)?;
+        flush(&mut out, &mut cov, frame, upload)?;
         if out.len() >= MAX_POINTS {
             return Err("too many states".into());
         }
@@ -135,7 +139,7 @@ fn legacy(format: &str, raw: &str) -> Result<Vec<Sample>> {
     if format == "jspoc" && !banner {
         return Err("missing JSpOC banner".into());
     }
-    flush(&mut out, &mut cov, frame)?;
+    flush(&mut out, &mut cov, frame, upload)?;
     Ok(out)
 }
 
@@ -328,8 +332,17 @@ pub(super) fn decode(
     format: &str,
     raw: &str,
 ) -> Result<(Vec<Sample>, bool)> {
+    decode_mode(db, format, raw, false)
+}
+pub(super) fn decode_mode(
+    db: &rusqlite::Connection,
+    format: &str,
+    raw: &str,
+    upload: bool,
+) -> Result<(Vec<Sample>, bool)> {
     let (states, used) = match format {
-        "utc" | "jspoc" | "nasa" | "itc" => (legacy(format, raw)?, false),
+        "utc" | "jspoc" | "nasa" | "itc" => (legacy(format, raw, upload)?, false),
+        "ocm" if upload => return Err("OCM storage disabled".into()),
         "ocm" | "oem" => kvn(db, format == "ocm", raw)?,
         _ => return Err("unsupported trajectory format".into()),
     };

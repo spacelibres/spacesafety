@@ -16,20 +16,7 @@ use std::{sync::atomic::AtomicBool, time::Duration};
 
 const LEASE_MS: i64 = 300_000;
 
-fn utc(db: &Connection, ms: i64) -> Result<String> {
-    Ok(db.query_row(
-        "SELECT strftime('%Y-%m-%dT%H:%M:%fZ',?1/1000.0,'unixepoch')",
-        [ms],
-        |r| r.get(0),
-    )?)
-}
-
-fn now_ms() -> Result<i64> {
-    Ok(std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)?
-        .as_millis()
-        .try_into()?)
-}
+use crate::store::{now_ms, utc};
 
 struct Dispatch {
     id: String,

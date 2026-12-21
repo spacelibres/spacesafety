@@ -7,6 +7,27 @@ use spaceenv::flux::{CelestrakFile, FluxQualifier};
 pub(crate) fn open() -> Result<Connection> {
     connect(OpenFlags::SQLITE_OPEN_READ_WRITE)
 }
+pub(crate) fn utc(db: &Connection, ms: i64) -> Result<String> {
+    Ok(db.query_row(
+        "SELECT strftime('%Y-%m-%dT%H:%M:%fZ',?1/1000.0,'unixepoch')",
+        [ms],
+        |r| r.get(0),
+    )?)
+}
+
+pub(crate) fn now_ms() -> Result<i64> {
+    Ok(std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_millis()
+        .try_into()?)
+}
+
+pub(crate) const UUID_SQL:&str="SELECT lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)
+        ||'-'||substr('89ab',1+(random() & 3),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))";
+pub(crate) fn uuid(tx: &Connection) -> Result<String> {
+    Ok(tx.query_row(UUID_SQL, [], |r| r.get(0))?)
+}
+
 pub(crate) fn connect(flags: OpenFlags) -> Result<Connection> {
     let path = std::env::var_os("SPACE_SAFETY_DB")
         .ok_or("set SPACE_SAFETY_DB explicitly to an existing SQLite database")?;

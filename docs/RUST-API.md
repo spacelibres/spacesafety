@@ -15,7 +15,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.113" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.114" }
 ```
 
 ```rust
@@ -64,6 +64,27 @@ fn main() -> spacesafety::Result<()> {
 |SPACE_SAFETY_DB|按 ID 回读轨迹时需要，指向现有 SQLite|
 
 本阶段仅适用于独立测试队列。支持消息内的惯性状态或按轨迹 ID 与对象 ID 只读加载下述格式。每条最多 16,384 个状态，入站消息最多 12 MiB。节点按完整网格扫描，max_sample_points 仅为提示。协议中的半径以 km 传入，发送方需自行核实。未接入远程下载，混合业务队列保留原有节点。Rust 协调器和全站切换进度见[计划](RUST-LEO-PLAN.md)。
+
+## 本地轨迹提交与任务生成
+
+本机受信操作员可用 Rust CLI 从标准输入读取一个 UTF-8 JSON 请求。SPACE_SAFETY_DB 必须指向已有的兼容数据库。操作员参数要与对象归属一致。该参数不能代替 HTTP 身份认证，禁止将此命令直接暴露为网络服务。
+
+```powershell
+# request.json 仅用于已获授权的非 OCM 轨迹
+$body = Get-Content -LiteralPath ./request.json -Raw -Encoding UTF8
+$preview = $body | cargo run --manifest-path app/Cargo.toml --release --locked -- trajectory-upload $operatorId | ConvertFrom-Json
+$preview.result
+
+# 明确要写入时使用预览返回的 ID，重试沿用同一 ID
+$body | cargo run --manifest-path app/Cargo.toml --release --locked -- trajectory-upload $operatorId --apply $preview.result.id
+```
+
+请求字段沿用轨迹上传接口。object_id 和 file 为必填字符串，upload_type 可用 definitive、candidate 或 hypothetical。state_source 默认 operator_ephemeris，也支持 spacex_optical。可选 auto_relinquish_pc_threshold 为 null 或 0 至 1 的数值。
+
+- 默认只读。jobs 为预计配对数，queued 为实际新增数。预览生成的 UUID v4 不预留目录或锁定输入。提交时按当前状态重新校验。第一次提交写入原文及元数据，同一 ID 重试同一内容返回 existing，queued 为 0。改变内容后复用已提交 ID 会报错。不同 ID 代表独立上传。
+- 支持 OEM KVN、Modified ITC、JSpOC、UTC、NASA。拒绝上传 OCM。当前 CLI 与 Rust 计算节点共用 4 MiB、6 至 16384 点的限制。时间跨度 42 秒至 21 天，结束时间不得早于提交前 24 小时，地心距至少 6478.137 km，速度不超过 70 km/s。without_usable_covariance 计入缺失和无法使用的位置协方差。OEM 协方差段尚未参与计算。
+- 对其余目录对象各选一次。来源优先级为 operator_ephemeris、同级的 tle 和 omm、spacex_optical、其他。相同优先级依次比较覆盖长度、结束时间、点数、上传时间，最后按轨迹 ID 升序确定。此处采用项目 catalog-policy 规则，旧上传入口逐行配对时可能多次选中同一对象。生成任务不代表节点支持该伙伴格式或已完成筛查。
+- 假设轨迹不进入目录。候选和正式轨迹只替换本对象同来源的目录项。无伙伴时允许零任务。提交在一个即时事务中完成，写入的 pending 任务对现有调度器可见。测试请使用隔离库。
 
 ## 按已有轨迹 ID 筛查
 

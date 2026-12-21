@@ -48,6 +48,13 @@ fn run(args: &[String]) -> Result<Value> {
         return Err("expected command, see docs/RUST-LEO-PLAN.md".into());
     };
     let output = match (cmd.as_str(), a) {
+        ("trajectory-upload", [operator]) => feeds::upload::run(operator, None)?,
+        ("trajectory-upload", [operator, flag, id]) if flag == "--apply" => {
+            feeds::upload::run(operator, Some(id))?
+        }
+        ("trajectory-upload", _) => {
+            return Err("expected operator ID and optional --apply UUID".into());
+        }
         ("candidate-review", []) => candidates::run(false)?,
         ("candidate-review", [option]) if option == "--apply" => candidates::run(true)?,
         ("import-environment", [sw, eop]) => store::import(&read(sw)?, &read(eop)?)?,
