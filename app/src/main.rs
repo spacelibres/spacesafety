@@ -1,12 +1,11 @@
 #![forbid(unsafe_code)]
+mod adapter;
 mod batch;
 mod catalogue;
-mod covariance;
-mod encounter;
+use spacesafety::{covariance, encounter, propagation};
 mod goes;
 mod itc;
 mod observations;
-mod propagation;
 mod public;
 mod scenario;
 mod store;
@@ -15,6 +14,8 @@ mod transport;
 mod upstream;
 mod utc;
 mod weather;
+#[cfg(feature = "worker")]
+mod worker;
 use serde_json::{Value, json};
 use std::io::Read;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -52,7 +53,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("sync-public", [only, arg]) if only == "--only" => public::run(Some(arg))?,
         ("sync-environment", []) => sync::run()?,
         ("goes-brf", [x, y, z]) => goes::geometry([number(x)?, number(y)?, number(z)?])?,
-        ("propagate-covariance", [path]) => covariance::run(&read(path)?)?,
+        ("propagate-covariance", [path]) => adapter::run(&read(path)?)?,
         ("itc-closest", [a, b]) => itc::closest(a, b, None)?,
         ("itc-closest", [a, b, r]) => itc::closest(a, b, Some(number(r)?))?,
         ("itc-screen", options) => batch::run(options)?,
@@ -81,6 +82,10 @@ fn run(args: &[String]) -> Result<Value> {
 }
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    #[cfg(feature = "worker")]
+    if args == ["worker"] {
+        return worker::run();
+    }
     if args == ["sync-environment", "--watch"] || args == ["sync-public", "--watch"] {
         // Check the DB configuration before entering the retry loop.
         if args[0] == "sync-public" {

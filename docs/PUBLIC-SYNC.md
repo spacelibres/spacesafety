@@ -7,13 +7,13 @@
 
 ## v0.1.101 Rust 入口
 
-运行 `cargo run --locked --release -- sync-public`。可追加 `--only gp`、`--only satcat`、`--only manifest`、`--only socrates`、`--only radio`、`--only solar` 或 `--only observations`。GP 可用 `--only gp --wait-due` 等待到期后检查一次。单独追加 `--watch` 每五分钟唤醒，按来源到期联网。停止进程后不再定时刷新。原 npm 脚本调用 Cargo，要求 Rust、SQLite 及 TLS 开发环境，见 [构建与迁移计划](RUST-LEO-PLAN.md)。
+运行 `cargo run --manifest-path app/Cargo.toml --locked --release -- sync-public`。可追加 `--only gp`、`--only satcat`、`--only manifest`、`--only socrates`、`--only radio`、`--only solar` 或 `--only observations`。GP 可用 `--only gp --wait-due` 等待到期后检查一次。单独追加 `--watch` 每五分钟唤醒，按来源到期联网。停止进程后不再定时刷新。原 npm 脚本调用 Cargo，要求 Rust、SQLite 及 TLS 开发环境，见 [构建与迁移计划](RUST-LEO-PLAN.md)。
 
 数据库优先使用 SPACE_SAFETY_BASE_DB，再检查 SPACE_SAFETY_DATA_DIR 的拆分库，然后使用 SPACE_SAFETY_DB 或 data/spacesafety.sqlite。逐项读取环境变量及 .env.local 中的路径。采集失败不覆盖有效数据。GP 与清单至少间隔两小时、SATCAT 一天、SOCRATES 八小时、两种观测五分钟。CSV 流式解压，每行最多 16 KiB。GP、SATCAT、SOCRATES 和清单分别限制 12、24、64、4 MiB，两种观测各限 4 MiB。大表使用 SQLite 临时表，不保留原始响应。
 
 本轮实际读取 GP 16,949 条（其中 5,811 条名称不以 STARLINK 开头）、清单 11,138 条，观测窗口一次抽查为 24 条接收记录、1,437 个 X 射线样本。GP 是活动目标根数，不能视为精密实测轨迹。公开目录去重后 71,692 个目标，既有轨迹仍为 8 条。数据库 quick_check 返回 ok，主文件 71,221,248 字节。
 
-运行 `cargo test --locked --release replay_public_snapshots -- --ignored --nocapture` 需 SPACE_SAFETY_DB 指向已有完整数据库。只读导出内存测试样本，经独立临时数据库复核 SATCAT 71,692 条、GP 16,949 条、SOCRATES 171,879 条，除刷新时间外业务字段一致。该回放不能代替下次到期的供应方格式校验。本地目录按编号降序，列表第 1434 页末尾为 NORAD 1。已查验 25544、2、ONEWEB 和空结果。单库模式用 /catalogue?norad=25544，路径型详情需要宽表。
+运行 `cargo test --manifest-path app/Cargo.toml --locked --release replay_public_snapshots -- --ignored --nocapture` 需 SPACE_SAFETY_DB 指向已有完整数据库。只读导出内存测试样本，经独立临时数据库复核 SATCAT 71,692 条、GP 16,949 条、SOCRATES 171,879 条，除刷新时间外业务字段一致。该回放不能代替下次到期的供应方格式校验。本地目录按编号降序，列表第 1434 页末尾为 NORAD 1。已查验 25544、2、ONEWEB 和空结果。单库模式用 /catalogue?norad=25544，路径型详情需要宽表。
 
 ## 2026-12-21 早期实测（历史记录）
 

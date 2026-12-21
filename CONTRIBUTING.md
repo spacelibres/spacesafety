@@ -8,6 +8,8 @@
 ## 1. 技术栈（硬性）
 
 全栈统一 Rust，以便直接复用 SpaceEnv 模型，并对高计算负载做可复现的实测。新代码、页面、测试与工具均用 Rust。旧版 TypeScript、Next.js 和 Node 工具冻结为兼容及验收基线，按功能迁移，切换后移除。禁止新增 TS 业务或用 Rust 包装旧运行时交付。
+根包 spacesafety 是纯 Rust 库，默认构建只编译库。公开接口使用命名结构体、枚举、明确的单位和错误类型。除 Wasm 必需的互操作之外，不新增其他语言实现。数据库、网络、CLI、MCP 和 gRPC 依赖留在调用方，不能由核心库反向引用。改动公共接口时同步 Rust 示例、MCP 工具和 skills/spacesafety，独立 Cargo 项目离线验证。
+
 保留 SQLite 和 SPACE_SAFETY_DB、spacesafety.worker.v1 gRPC、Cesium、VI 样式与多语言契约。Rust 使用结构体、枚举、trait 与 impl 承载下述类型职责。
 
 ## 2. 面向对象开发模式（硬性）
@@ -32,9 +34,9 @@
 
 ## 3. 工具
 
-Cargo.toml 与 Cargo.lock 纳入版本管理，禁止提交 target。每个版本同步 Cargo 与兼容期 npm 根版本，执行 cargo fmt --check、cargo test --locked 及下述兼容检查。迁移完成后由等效 Rust 检查接管。
+根包、app、mcp 三份 Cargo.toml 版本保持一致，与各自的 Cargo.lock 纳入版本管理，禁止提交 target。每个版本同步 Cargo 与兼容期 npm 根版本，分别在根目录、app 和 mcp 执行 cargo fmt --check、cargo test --locked 及下述兼容检查。迁移完成后由等效 Rust 检查接管。
 
-开发和发布前运行 `cargo run --locked -- spaceenv-check`。上游新提交与正式标签均需评估。按迁移计划核对 Rust 接口、非 Rust 科学模块、输入格式与单位。网络失败表示状态未知，不能记录为已同步。只在单独验证后更新 Cargo.lock。
+开发和发布前运行 `cargo run --manifest-path app/Cargo.toml --locked -- spaceenv-check`。上游新提交与正式标签均需评估。按迁移计划核对 Rust 接口、非 Rust 科学模块、输入格式与单位。网络失败表示状态未知，不能记录为已同步。只在单独验证后更新 app/Cargo.lock。
 
 ## 4. 多语言（硬性）
 

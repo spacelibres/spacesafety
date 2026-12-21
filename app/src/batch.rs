@@ -73,12 +73,12 @@ impl Budget {
             events: AtomicUsize::new(0),
         }
     }
-    fn check(&self) -> Result<()> {
+    fn check(&self) -> spacesafety::Result<()> {
         if Instant::now() >= self.deadline {
-            return Err("screening deadline exceeded".into());
+            return Err(spacesafety::Error::Deadline);
         }
         if self.cancelled.load(Ordering::Relaxed) {
-            return Err("screening cancelled".into());
+            return Err(spacesafety::Error::Cancelled);
         }
         Ok(())
     }
@@ -100,14 +100,15 @@ impl Track {
     fn pair(&self, b: &Self, budget: &Budget) -> Result<Value> {
         budget.check()?;
         let r = self.radius.zip(b.radius).map(|(x, y)| x + y);
-        let result = encounter::screen(&self.samples, &b.samples, r, || budget.check())?;
+        let result = encounter::screen_with(&self.samples, &b.samples, r, || budget.check())?;
         let mut output = json!({"primary":self.id,"secondary":b.id});
         if let Some(s) = result {
             budget.reserve(s.events.len())?;
             output["status"] = json!("screened");
             output["minimum_m"] = json!(s.minimum_m);
             output["closest_epoch_ms"] = json!(s.closest_ms);
-            output["events"] = Value::Array(s.events);
+            output["events"] =
+                Value::Array(s.events.into_iter().map(crate::adapter::event).collect());
         } else {
             output["status"] = json!("no_overlap");
         }
@@ -138,7 +139,7 @@ fn snapshot(
         let (samples, mut source) = itc::track(&tx, id)?;
         if samples
             .iter()
-            .any(|p| norm(p.s.r) < 6478.137 || norm(p.s.v) > 70.)
+            .any(|p| norm(p.state.r) < 6478.137 || norm(p.state.v) > 70.)
         {
             return Err(format!("ITC {id} outside screening domain").into());
         }
@@ -149,7 +150,7 @@ fn snapshot(
         let radius = options.radii.get(&id).copied();
         source["radius_m"] = json!(radius);
         source["states"] = json!(samples.len());
-        source["end_epoch_ms"] = json!(samples.last().ok_or("empty ITC")?.ms);
+        source["end_epoch_ms"] = json!(samples.last().ok_or("empty ITC")?.epoch_ms);
         tracks.push(Track {
             id,
             samples,
@@ -242,12 +243,12 @@ mod tests {
     fn track(id: i64, offset: i64) -> Track {
         let samples = [0, 60000]
             .map(|ms| Sample {
-                ms: ms + offset,
-                s: State {
+                epoch_ms: ms + offset,
+                state: State {
                     r: [6900., (ms as f64 - 30000.) * id as f64 / 100., 0.],
                     v: [0., id as f64, 0.],
                 },
-                cov: Some([[0.001, 0., 0.], [0., 0.001, 0.], [0., 0., 0.001]]),
+                position_covariance_km2: Some([[0.001, 0., 0.], [0., 0.001, 0.], [0., 0., 0.001]]),
             })
             .to_vec();
         Track {

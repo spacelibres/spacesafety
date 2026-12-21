@@ -35,7 +35,7 @@
 
 ## v0.1.98 可复现实验
 
-使用 Rust 2024 edition 工具链，运行 `cargo build --locked --release` 与 `cargo test --locked`。下面各行参数追加在 `cargo run --locked --release --` 后。输入文件由调用者提供，命令只读取文件、向标准输出写 JSON，失败返回非零退出码。路径指向本地 [SW CSV](https://celestrak.org/SpaceData/SW-Last5Years.csv) 和 [EOP CSV](https://celestrak.org/SpaceData/EOP-Last5Years.csv) 快照。滚动源每日变化，复核时保留抓取日期及文件摘要。
+使用 Rust 2024 edition 工具链，运行 `cargo build --manifest-path app/Cargo.toml --locked --release` 与 `cargo test --manifest-path app/Cargo.toml --locked`。下面各行参数追加在 `cargo run --manifest-path app/Cargo.toml --locked --release --` 后。输入文件由调用者提供，命令只读取文件、向标准输出写 JSON，失败返回非零退出码。路径指向本地 [SW CSV](https://celestrak.org/SpaceData/SW-Last5Years.csv) 和 [EOP CSV](https://celestrak.org/SpaceData/EOP-Last5Years.csv) 快照。滚动源每日变化，复核时保留抓取日期及文件摘要。
 
 ```text
 weather SW-Last5Years.csv EOP-Last5Years.csv
@@ -63,27 +63,27 @@ planet 6371000 6771000 237 1361 0.3 0 0.01
 
 ## v0.1.99 跟踪上游及观测入库
 
-开发与发布前运行 `cargo run --locked -- spaceenv-check`，读取 Git 远端 main 与最高正式版本标签。每六小时本机 Codex 任务额外检查一次，依赖本机在线和可访问 GitHub。检查不会在应用启动或筛查过程中隐式更新模型。新设备需单独配置定时任务。
+开发与发布前运行 `cargo run --manifest-path app/Cargo.toml --locked -- spaceenv-check`，读取 Git 远端 main 与最高正式版本标签。每六小时本机 Codex 任务额外检查一次，依赖本机在线和可访问 GitHub。检查不会在应用启动或筛查过程中隐式更新模型。新设备需单独配置定时任务。
 
 1. 查看输出中的 compare、最新标签、main 和实际构建提交。遇到分支领先或标签移动，分别核查 CHANGELOG、PUBLICATION.json、Cargo、src、models、接口与数据授权。未能读取远端时按未知处理。
-2. 在隔离工作区用 `cargo update -p spaceenv --precise <已核对的提交哈希>` 更新候选锁文件。对比完整依赖树及数据字段、坐标系、时间、单位、质量标记和故障语义。记录可调用能力、需要的新适配与风险。未通过的升级留在隔离区，现有服务继续使用已验证构建。
-3. 通过 cargo fmt、Clippy、Rust 测试、真实快照回算、适用的独立参考、旧站回归和发布检查后按贡献规范发布。构建时只读 Cargo.lock，结果包含实际 SpaceEnv 版本和 SHA。
+2. 在隔离工作区用 `cargo update --manifest-path app/Cargo.toml -p spaceenv --precise <已核对的提交哈希>` 更新候选锁文件。对比完整依赖树及数据字段、坐标系、时间、单位、质量标记和故障语义。记录可调用能力、需要的新适配与风险。未通过的升级留在隔离区，现有服务继续使用已验证构建。
+3. 通过 cargo fmt、Clippy、Rust 测试、真实快照回算、适用的独立参考、旧站回归和发布检查后按贡献规范发布。应用构建时只读 app/Cargo.lock，结果包含实际 SpaceEnv 版本和 SHA。
 4. 已核对 [v0.1.57 到 v0.1.58 的变更](https://github.com/spacelibres/STKCraft-SpaceEnv/compare/v0.1.57...v0.1.58)。Rust 模型源码无变更。GOES MPS-H 五望远镜的电子和质子差分通量读取在上游 Python 模块。Rust 迁移待验证五分钟时间窗、能量校准、通道质量与不确定度、每 MeV 每平方米换算因子 10⁷，不从差分通量直接输出剂量。
 
 ### 导入真实快照
 
 构建需要 SQLite 开发库。Windows GNU 可将 [SQLite 官方 x64 DLL](https://sqlite.org/download.html) 解压目录设为 SQLITE3_LIB_DIR 并加入当前进程 PATH，运行时确保 DLL 可加载。验证环境使用 SQLite 3.55.0。Linux 使用发行版 SQLite 开发包及 pkg-config。
 
-明确设置 SPACE_SAFETY_DB 指向现有数据库。运行 `cargo run --locked --release -- import-environment SW-Last5Years.csv EOP-Last5Years.csv`。命令不访问网络。先在测试库确认，再用于真实库。检查环境页及 environment_snapshot 中的最后观测日期、导入时间、文件 SHA-256 与行数。时间均为 UTC，最后观测日期不保证为今天。重复的摘要跳过写入，较早截止日期或任一来源失败时两份数据一起回滚。命令只增补或修正观测，不删除原有历史。F10.7 质量标志只表示该日通量，居中均值可能含预报，历史密度仍逐日检查窗口。
+明确设置 SPACE_SAFETY_DB 指向现有数据库。运行 `cargo run --manifest-path app/Cargo.toml --locked --release -- import-environment SW-Last5Years.csv EOP-Last5Years.csv`。命令不访问网络。先在测试库确认，再用于真实库。检查环境页及 environment_snapshot 中的最后观测日期、导入时间、文件 SHA-256 与行数。时间均为 UTC，最后观测日期不保证为今天。重复的摘要跳过写入，较早截止日期或任一来源失败时两份数据一起回滚。命令只增补或修正观测，不删除原有历史。F10.7 质量标志只表示该日通量，居中均值可能含预报，历史密度仍逐日检查窗口。
 
 ## v0.1.100 联网同步与数据库回算
 
 将 SPACE_SAFETY_DB 设为现有 SpaceSafety 数据库路径。Windows GNU 需配置 MinGW 的 dlltool、as、SQLite DLL 和系统信任库，Linux 需要 SQLite、OpenSSL 开发包与 pkg-config。所有命令由 Cargo 直接构建运行。
 
 ```text
-cargo run --locked --release -- sync-environment
-cargo run --locked --release -- sync-environment --watch
-cargo run --locked --release -- atmosphere --db 2026-10-01 43200 400000 0 0 12
+cargo run --manifest-path app/Cargo.toml --locked --release -- sync-environment
+cargo run --manifest-path app/Cargo.toml --locked --release -- sync-environment --watch
+cargo run --manifest-path app/Cargo.toml --locked --release -- atmosphere --db 2026-10-01 43200 400000 0 0 12
 ```
 
 首行执行单次到期检查，失败或退避时保留最后有效数据、打印各源状态并返回非零退出码。第二行是可选常驻模式，每 15 分钟唤醒一次，Ctrl+C 结束。未注册系统启动项。两个来源分别提交，网络请求不持有写锁。默认每源 1440 分钟后才联网，遵循 data_sources.enabled 及 refresh_minutes，5 分钟回收中断任务，失败退避 15 分钟。来源独立，需同一批次全部成功时继续使用离线 import-environment。
@@ -94,7 +94,7 @@ cargo run --locked --release -- atmosphere --db 2026-10-01 43200 400000 0 0 12
 
 [上游版本差异](https://github.com/spacelibres/STKCraft-SpaceEnv/compare/v0.1.58...v0.1.59) 涉及 GOES 科学模块、文档和版本记录。Rust 模型源码及依赖没有变化。隔离目录升级到 07032ae 后同一历史密度样本的相对误差在 1e-10 内，WMM 对照最大绝对差仍为 0.000719 nT 以内。
 
-`cargo run --locked --release -- goes-brf 0 1 0` 是几何自检。参数为经质量确认的 GOES-16 本体坐标系磁场三分量（nT），例子中的单位向量仅用于检查方向。按[上游仪器约定](https://github.com/spacelibres/STKCraft-SpaceEnv/blob/v0.1.59/models/goes_science/README.md)区分电子与质子五个望远镜，入射速度方向与向外视轴相反，名义半锥角 15 度。缺分量或零向量不可用。这里不读取 NetCDF，不判断姿态状态或反演角响应，不把向量的模视为独立发布的平均场强，也不将 GOES 的结果外推为某个低轨目标的局部环境。
+`cargo run --manifest-path app/Cargo.toml --locked --release -- goes-brf 0 1 0` 是几何自检。参数为经质量确认的 GOES-16 本体坐标系磁场三分量（nT），例子中的单位向量仅用于检查方向。按[上游仪器约定](https://github.com/spacelibres/STKCraft-SpaceEnv/blob/v0.1.59/models/goes_science/README.md)区分电子与质子五个望远镜，入射速度方向与向外视轴相反，名义半锥角 15 度。缺分量或零向量不可用。这里不读取 NetCDF，不判断姿态状态或反演角响应，不把向量的模视为独立发布的平均场强，也不将 GOES 的结果外推为某个低轨目标的局部环境。
 
 ## v0.1.101 公开同步
 
@@ -108,7 +108,7 @@ cargo run --locked --release -- atmosphere --db 2026-10-01 43200 400000 0 0 12
 
 ### 回测记录
 
-设置 SPACE_SAFETY_DB 指向已有 SQLite 库，执行 `cargo run --release --locked -- itc-backtest`。此命令仅接受带完整协方差块的 blend 文件，单条上限 4 MiB，最多 64 条。排序仅使用元数据。协方差只校验字段数量和有限值。每条输出文件 SHA-256、起始 UTC 和采样步长，RTN 正向为预测减参考。
+设置 SPACE_SAFETY_DB 指向已有 SQLite 库，执行 `cargo run --manifest-path app/Cargo.toml --release --locked -- itc-backtest`。此命令仅接受带完整协方差块的 blend 文件，单条上限 4 MiB，最多 64 条。排序仅使用元数据。协方差只校验字段数量和有限值。每条输出文件 SHA-256、起始 UTC 和采样步长，RTN 正向为预测减参考。
 
 2026-12-20 UTC 起报的 8 条 Starlink 星历各有 4,321 个状态，跨度 72 小时。使用相同初值和 5 秒步长，对照旧解析器与传播内核，40 组位置差范数的最大差异为 0.055 mm 以内，速度差范数的最大差异小于 6.2e-8 m/s。
 
@@ -135,9 +135,9 @@ cargo run --locked --release -- atmosphere --db 2026-10-01 43200 400000 0 0 12
 
 ### 使用与结果
 
-`cargo run --locked --release -- itc-closest 100001 100002` 只读 SPACE_SAFETY_DB，在同一事务中按起报时间选各目标最新 ITC。每条上限 4 MiB 和 16,384 个状态。可在末尾追加两目标合计硬体半径（米），省略时不推测尺寸。输出包含来源摘要、UTC 毫秒、三维距离与交会平面投影。位置和速度分别线性插值，距离按未取整的最近时刻计算。按位置块校验正定性，未验证完整六维协方差及两目标误差独立性。相对速度低于 0.1 km/s 时保留几何量，停用二维概率。积分采用角向中点和径向 Simpson 公式，逐次加密，无法收敛或发生下溢时 Pc 为空。当前仅返回一对目标的最近点，可能相距很远，不代表安全告警。
+`cargo run --manifest-path app/Cargo.toml --locked --release -- itc-closest 100001 100002` 只读 SPACE_SAFETY_DB，在同一事务中按起报时间选各目标最新 ITC。每条上限 4 MiB 和 16,384 个状态。可在末尾追加两目标合计硬体半径（米），省略时不推测尺寸。输出包含来源摘要、UTC 毫秒、三维距离与交会平面投影。位置和速度分别线性插值，距离按未取整的最近时刻计算。按位置块校验正定性，未验证完整六维协方差及两目标误差独立性。相对速度低于 0.1 km/s 时保留几何量，停用二维概率。积分采用角向中点和径向 Simpson 公式，逐次加密，无法收敛或发生下溢时 Pc 为空。当前仅返回一对目标的最近点，可能相距很远，不代表安全告警。
 
-`cargo run --locked --release -- propagate-covariance state.json` 接受以下独立计算示例。矩阵按 x、y、z、vx、vy、vz 排列，三个分块的单位分别为 km²、km²/s、km²/s²。输入需对称正定，使用 J2、30 秒 RK4、中心差分状态转移矩阵，无过程噪声。双目标回放直接使用星历提供的位置协方差，避免重复传播。
+`cargo run --manifest-path app/Cargo.toml --locked --release -- propagate-covariance state.json` 接受以下独立计算示例。矩阵按 x、y、z、vx、vy、vz 排列，三个分块的单位分别为 km²、km²/s、km²/s²。输入需对称正定，使用 J2、30 秒 RK4、中心差分状态转移矩阵，无过程噪声。双目标回放直接使用星历提供的位置协方差，避免重复传播。
 
 ```json
 {
@@ -163,7 +163,7 @@ cargo run --locked --release -- atmosphere --db 2026-10-01 43200 400000 0 0 12
 
 ### 运行与回放记录
 
-在已设置 SPACE_SAFETY_DB 的环境运行 `cargo run --locked --release -- itc-screen --workers 2 --timeout-ms 10000`。不指定时为 1 个线程和 30 秒。可为每个已核实的目标追加 `--radius NORAD编号=米数`。本地样本的 objects.hard_body_radius 与旧版 Starlink 回退值 1.139 m 相同，来源未确认，批处理不自动采用。输出列明文件摘要、覆盖时间、使用半径、各对最小距离和事件。无共同时间的组合返回 no_overlap。协作式超时在文件、区间与事件之间检查，不能强制打断单次 SQLite 调用或数值积分。
+在已设置 SPACE_SAFETY_DB 的环境运行 `cargo run --manifest-path app/Cargo.toml --locked --release -- itc-screen --workers 2 --timeout-ms 10000`。不指定时为 1 个线程和 30 秒。可为每个已核实的目标追加 `--radius NORAD编号=米数`。本地样本的 objects.hard_body_radius 与旧版 Starlink 回退值 1.139 m 相同，来源未确认，批处理不自动采用。输出列明文件摘要、覆盖时间、使用半径、各对最小距离和事件。无共同时间的组合返回 no_overlap。协作式超时在文件、区间与事件之间检查，不能强制打断单次 SQLite 调用或数值积分。
 
 计算沿用 src/lib/core/screening.ts 的双向筛查和分组规则。不同之处是按两条时间网格的并集检查每个线性区间，距离恒定的极小区间取首次时刻，筛查盒只在极小点判定。该入口不报告全部入盒时间。事件的 primary_rtn_m 以较小 NORAD 编号为主目标。独立的组合按固定顺序分片，共享不可变轨迹。全量队列和跨节点取消仍待迁移。
 
@@ -176,3 +176,25 @@ cargo run --locked --release -- atmosphere --db 2026-10-01 43200 400000 0 0 12
 |4|288|14,327,808|
 
 按进程启动至退出计时，约每 1 ms 轮询 Windows PeakWorkingSet64，三次标准输出一致。单机单次预算检查不作为扩展性或生产吞吐量承诺。
+
+## v0.1.105 Rust 计算节点与旧协调器互通计划
+
+- 基于 proto/worker.proto 生成 Rust 绑定，先实现 WorkerControl.Connect 双向流客户端。复用批量筛查内核。保留原任务 ID 和尝试次数、单位、可选 Pc、心跳与状态枚举。支持直接携带状态或按轨迹 ID 从共享 SQLite 只读解析 ITC，严禁用同目标的新轨迹替换指定版本。旧版混合格式节点与协调器继续运行至等效能力验收。
+- 实现有限在途数、取消、超时、断线清理、退避重连、停止接单与退出。对照旧协议端实际握手、派发、结果接收、断线和重连。快速穿越解析正例 TCA 误差不超过 1 ms、距离不超过 1 mm，Pc 绝对误差不超过 1e-6。真实 ITC 对照本地双目标结果，缺轨迹、畸形输入、超限和取消均不得报告筛查成功。
+- 本地明文仅允许显式选择回环地址。生产必须双向 TLS，验证受信证书成功、缺证书与不受信证书失败。测试不得接入实际待处理队列。节点作为可选 Rust 构建功能，默认采集和回放保持轻量。远程轨迹下载、混合格式、协调器数据库写入与 Health/Queue 服务端另行验收。
+
+### 纯 Rust 库、MCP 与 Skill 优先验收
+
+根包 spacesafety 提供纯 Rust 计算接口。状态、残差、协方差、最近接近、筛查事件和不可计算原因通过公开类型传递。外部 Cargo 项目只依赖库时，离线编译与运行不需要数据库、网络、协议编译器或其他语言。命令行、可选 gRPC 节点和 MCP 标准输入输出服务为独立调用方。新实现与测试使用 Rust，旧站暂作回归基线，Wasm 必需的互操作另行管理。
+
+验收包含独立 Cargo 调用、依赖树、Rust 文档测试、MCP 初始化与工具发现、实际调用和错误输入、Skill 可发现性和示例复现。MCP 只接受计算参数，不开放任意文件、网络或数据库入口。
+
+### v0.1.105 验收记录
+
+2026-12-22 分离三个 Cargo 包和锁文件。根包空缓存离线构建、12 项库测试和文档测试通过。独立调用项目的依赖树仅含自身和 spacesafety。应用开启 worker 后 38 项测试通过，包含公开数据回放、断线重连、容量限制、取消和临时证书双向 TLS 验证。旧协调器在隔离队列通过双向 TLS 派发一对真实 ITC 的轨迹 ID，Rust 节点首次尝试完成，未写入实际业务队列。
+
+MCP 两项单元测试和独立进程测试通过。Skill 校验、安装和发现成功。直接通过已注册服务复现 600 秒传播，x 为 5443.93713047 km。人工交会的 closest 与 screen 均报告第 30 秒、零距离和 Pc 约 0.00099950017。该算例仅验证接口和算法一致性。每六小时上游检查改读 app/Cargo.lock。使用方式见[库和服务指南](RUST-API.md)。
+
+### SpaceEnv v0.1.63 评估
+
+[上游变更](https://github.com/spacelibres/STKCraft-SpaceEnv/compare/v0.1.62...v0.1.63) 增加独立的 Rust MCP、九个只读工具和 Skill。适合后续核对环境模型输入来源和单位。上游适配器与额外依赖不进入 SpaceSafety 核心库。Rust 模型、数据授权与根库依赖未变。隔离目录仅更新 app/Cargo.lock 中的版本和提交，33 项默认应用测试通过，历史密度为 2.75364671947288e-12 kg/m³，400 个 WMM 参考值最大绝对差为 0.000718221 nT 以内。采用 cba77499acd0fbb7b07ea62f61f9fff9bcd6fefb。

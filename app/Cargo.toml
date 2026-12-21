@@ -1,0 +1,53 @@
+[package]
+name = "spacesafety-cli"
+version = "0.1.105"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "spacesafety"
+path = "src/main.rs"
+
+[dependencies]
+spacesafety = { path = ".." }
+spaceenv = { git = "https://github.com/spacelibres/STKCraft-SpaceEnv.git", branch = "main" }
+stkcraft-time = "0.1.30"
+serde_json = "1"
+rusqlite = { version = "0.38", default-features = false }
+sha2 = "0.10"
+ureq = {version="3", default-features=false, features=["native-tls"]}
+flate2 = "1"
+csv = "1"
+httpdate = "1"
+
+[features]
+worker = ["dep:tonic", "dep:tonic-prost", "dep:prost", "dep:tokio", "dep:tokio-stream", "dep:tonic-prost-build", "dep:protoc-bin-vendored-win32"]
+
+[dependencies.tonic]
+version = "0.14"
+features = ["tls-ring"]
+optional = true
+
+[dependencies.tonic-prost]
+version = "0.14"
+optional = true
+
+[dependencies.prost]
+version = "0.14"
+optional = true
+
+[dependencies.tokio]
+version = "1"
+features = ["rt-multi-thread", "macros", "time", "sync", "signal"]
+optional = true
+
+[dependencies.tokio-stream]
+version = "0.1"
+features = ["net"]
+optional = true
+
+[build-dependencies]
+tonic-prost-build = { version = "0.14", optional = true }
+
+[target.'cfg(windows)'.build-dependencies]
+protoc-bin-vendored-win32 = { version = "3", optional = true }

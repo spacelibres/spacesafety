@@ -102,6 +102,17 @@ fn no_inferred_inputs() {
 }
 #[test]
 fn version_matches_compatibility_runtime() {
-    let legacy: serde_json::Value = serde_json::from_str(include_str!("../package.json")).unwrap();
+    let legacy: serde_json::Value =
+        serde_json::from_str(include_str!("../../package.json")).unwrap();
     assert_eq!(legacy["version"], env!("CARGO_PKG_VERSION"));
+    for manifest in [
+        include_str!("../../Cargo.toml"),
+        include_str!("../../mcp/Cargo.toml"),
+    ] {
+        let version = manifest
+            .lines()
+            .find_map(|line| line.strip_prefix("version = "))
+            .unwrap();
+        assert_eq!(version.trim_matches('"'), env!("CARGO_PKG_VERSION"));
+    }
 }

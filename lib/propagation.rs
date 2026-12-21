@@ -5,12 +5,12 @@ use std::array::from_fn;
 const MU: f64 = 398600.4418;
 const RE: f64 = 6378.137;
 const J2: f64 = 1.08262668e-3;
-pub(crate) type Vector = [f64; 3];
+pub type Vector = [f64; 3];
 
 pub(crate) fn dot(a: Vector, b: Vector) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
-pub(crate) fn norm(a: Vector) -> f64 {
+pub fn norm(a: Vector) -> f64 {
     dot(a, a).sqrt()
 }
 pub(crate) fn cross([x, y, z]: Vector, [a, b, c]: Vector) -> Vector {
@@ -26,10 +26,13 @@ pub(crate) fn unit(a: Vector) -> Result<Vector> {
 
 #[derive(Clone, Copy, Debug)]
 pub struct State {
+    /// EME2000 position in kilometres.
     pub r: Vector,
+    /// EME2000 velocity in kilometres per second.
     pub v: Vector,
 }
 
+#[derive(Clone, Copy, Debug)]
 pub struct Residual {
     pub position_m: f64,
     pub velocity_m_s: f64,
@@ -59,6 +62,7 @@ impl State {
             v: from_fn(|i| self.v[i] + h * b.v[i]),
         }
     }
+    /// Two-body + J2 RK4. Signed duration and positive step (0.01–30) in seconds.
     pub fn propagate(mut self, seconds: f64, step: f64) -> Result<Self> {
         self.validate()?;
         if !seconds.is_finite() || !(0.01..=30.).contains(&step) || seconds.abs() / step > 100000. {
@@ -78,6 +82,8 @@ impl State {
         Ok(self)
     }
     pub fn residual(self, reference: Self) -> Result<Residual> {
+        self.validate()?;
+        reference.validate()?;
         let radial = unit(reference.r)?;
         let normal = unit(cross(reference.r, reference.v))?;
         let transverse = cross(normal, radial);

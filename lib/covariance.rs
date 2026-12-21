@@ -1,9 +1,8 @@
 //! Linearized Cartesian covariance transport. No process noise.
 use crate::{
     Result,
-    propagation::{State, Vector, cross, unit},
+    propagation::{State, cross, unit},
 };
-use serde_json::{Value, json};
 use std::array::from_fn;
 
 pub type Matrix<const N: usize> = [[f64; N]; N];
@@ -53,24 +52,31 @@ fn transform<const N: usize>(a: Matrix<N>, c: Matrix<N>) -> Matrix<N> {
     out
 }
 
-pub fn position(s: State, frame: &str, [a, b, c, d, e, f, _]: [f64; 7]) -> Option<Position> {
-    let p = [[a, b, d], [b, c, e], [d, e, f]];
+/// Axes of the position covariance at the state epoch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PositionFrame {
+    Eme2000,
+    Rtn,
+}
+
+/// Rotate a positive-definite position covariance (km²) into EME2000.
+pub fn position(s: State, frame: PositionFrame, p: Position) -> Option<Position> {
+    s.validate().ok()?;
     if !positive(&p) {
         return None;
     }
     match frame {
-        "UVW" | "RTN" | "RSW" => {
+        PositionFrame::Rtn => {
             let r = unit(s.r).ok()?;
             let n = unit(cross(s.r, s.v)).ok()?;
             let t = cross(n, r);
             Some(transform(from_fn(|i| [r[i], t[i], n[i]]), p))
         }
-        "EME2000" | "J2000" => Some(p),
-        _ => None,
+        PositionFrame::Eme2000 => Some(p),
     }
 }
 
-fn transition(state: State, dt: f64) -> Result<Matrix<6>> {
+pub fn transition(state: State, dt: f64) -> Result<Matrix<6>> {
     let mut phi = [[0.; 6]; 6];
     let eps = 1e-4;
     for j in 0..6 {
@@ -93,7 +99,8 @@ fn transition(state: State, dt: f64) -> Result<Matrix<6>> {
     Ok(phi)
 }
 
-fn transport(s: State, c: Matrix<6>, dt: f64) -> Result<Matrix<6>> {
+/// Propagate a symmetric positive definite 6×6 covariance in [km, km/s] units over dt seconds.
+pub fn transport(s: State, c: Matrix<6>, dt: f64) -> Result<Matrix<6>> {
     s.validate()?;
     if !positive(&c) {
         return Err("expected positive definite symmetric covariance".into());
@@ -108,28 +115,6 @@ fn transport(s: State, c: Matrix<6>, dt: f64) -> Result<Matrix<6>> {
     Ok(out)
 }
 
-pub fn run(body: &str) -> Result<Value> {
-    let v: Value = serde_json::from_str(body)?;
-    if v["frame"] != "EME2000" {
-        return Err("expected EME2000 coordinates".into());
-    }
-    let vector = |k: &str| serde_json::from_value::<Vector>(v[k].clone());
-    let state = State {
-        r: vector("position_km")?,
-        v: vector("velocity_km_s")?,
-    };
-    let dt = v["elapsed_s"].as_f64().ok_or("missing elapsed_s")?;
-    let c = transport(
-        state,
-        serde_json::from_value(v["covariance_km_s"].clone())?,
-        dt,
-    )?;
-    let end = state.propagate(dt, 30.)?;
-    Ok(
-        json!({"frame":"EME2000","elapsed_s":dt,"position_km":end.r,"velocity_km_s":end.v,"covariance_km_s":c,"process_noise":false}),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -139,9 +124,21 @@ mod tests {
             r: [0., 6900., 0.],
             v: [-7., 0., 0.],
         };
-        let c = position(s, "UVW", [1., 0.2, 2., 0., 0., 3., 0.]).unwrap();
+        let c = position(
+            s,
+            PositionFrame::Rtn,
+            [[1., 0.2, 0.], [0.2, 2., 0.], [0., 0., 3.]],
+        )
+        .unwrap();
         assert_eq!(c, [[2., -0.2, 0.], [-0.2, 1., 0.], [0., 0., 3.]]);
-        assert!(position(s, "RTN", [1., 2., 1., 0., 0., 1., 0.]).is_none());
+        assert!(
+            position(
+                s,
+                PositionFrame::Rtn,
+                [[1., 2., 0.], [2., 1., 0.], [0., 0., 1.]]
+            )
+            .is_none()
+        );
     }
     #[test]
     fn stm() {

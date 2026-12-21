@@ -1,5 +1,17 @@
 //! Embed dependency provenance without network requests or hard-coded release numbers.
 fn main() {
+    #[cfg(feature = "worker")]
+    {
+        println!("cargo:rerun-if-changed=../proto/worker.proto");
+        let mut config = tonic_prost_build::Config::new();
+        #[cfg(windows)]
+        config.protoc_executable(protoc_bin_vendored_win32::protoc_bin_path());
+        tonic_prost_build::configure()
+            .build_server(true)
+            .build_transport(false)
+            .compile_with_config(config, &["../proto/worker.proto"], &["../proto"])
+            .expect("worker protocol");
+    }
     println!("cargo:rerun-if-changed=Cargo.lock");
     let lock = std::fs::read_to_string("Cargo.lock").expect("Cargo.lock");
     let package = lock

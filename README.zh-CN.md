@@ -2,18 +2,18 @@
 
 # SpaceSafety
 
-**独立的卫星轨道安全与交会筛查平台。**
+**纯 Rust 低轨传播、协方差与交会筛查库。**
 
-[![Version](https://img.shields.io/badge/version-0.1.104-blue)](CHANGELOG.md)
-[![Rust](https://img.shields.io/badge/Rust-migration-orange)](docs/RUST-LEO-PLAN.md)
-[![Next.js](https://img.shields.io/badge/Next.js-15-black)](https://nextjs.org/)
-[![SQLite](https://img.shields.io/badge/SQLite-better--sqlite3-003b57)](https://sqlite.org/)
+[![Version](https://img.shields.io/badge/version-0.1.105-blue)](CHANGELOG.md)
+[![Rust](https://img.shields.io/badge/Rust-2024-orange)](docs/RUST-API.md)
 
 **中文** · [English](README.md)
 
 </div>
 
-[Rust 迁移计划与命令行](docs/RUST-LEO-PLAN.md) · 用 `cargo test --locked` 验证环境计算。迁移期间继续运行现有网站。
+[Rust 库、MCP 与 Skill 使用指南](docs/RUST-API.md) · [迁移计划](docs/RUST-LEO-PLAN.md)
+
+默认构建只包含零依赖 Rust 库。运行 `cargo test --locked` 验证。下方旧版网站和 API 继续提供兼容服务。
 
 ---
 
@@ -103,7 +103,7 @@ KeepTrack 35 224 · 解体事件 673。
 
 ### 首页实测数据
 
-[Rust 公开同步](docs/PUBLIC-SYNC.md) 需要 Cargo 与 SQLite。运行 `cargo run --release --locked -- sync-public --only observations` 初始化当前数据库。此后访问首页会在响应发出后检查是否需要更新，每个来源最多每五分钟请求一次。页面显示最近一次成功的快照和 UTC 观测时间，重新加载可查看已完成的更新。没有访问时不会后台轮询。
+[Rust 公开同步](docs/PUBLIC-SYNC.md) 需要 Cargo 与 SQLite。运行 `cargo run --manifest-path app/Cargo.toml --release --locked -- sync-public --only observations` 初始化当前数据库。此后访问首页会在响应发出后检查是否需要更新，每个来源最多每五分钟请求一次。页面显示最近一次成功的快照和 UTC 观测时间，重新加载可查看已完成的更新。没有访问时不会后台轮询。
 
 - [SatNOGS Network](https://network.satnogs.org/about/) 的接收记录按 CC BY-SA 提供。首页从最近一页中筛选已结束、状态为 good 且有解调记录的观测，最多展示 25 条。地面站收到了信号不等于测得了卫星位置。
 - [NOAA GOES](https://www.swpc.noaa.gov/products/goes-x-ray-flux) 曲线使用 0.1–0.8 nm 波段的 flux，显示最近 24 小时的可用值。缺测时段不连线。

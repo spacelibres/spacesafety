@@ -1,0 +1,22 @@
+---
+name: spacesafety
+description: 使用 SpaceSafety Rust 库或同名 MCP 工具做低轨卫星短时轨道传播、双目标最近接近和交会筛查。适用于 EME2000 状态、位置协方差、TCA 与 Pc 的计算及结果解释。
+---
+
+# SpaceSafety
+
+优先使用已连接的 spacesafety MCP 服务。需要嵌入 Rust 时，直接依赖 `spacesafety` 库，使用 `State::propagate`、`transport`、`closest` 或 `screen`。在项目源码中可通过 `cargo run --locked --release --manifest-path mcp/Cargo.toml` 启动 stdio 服务。只传计算参数，不上传 OCM 或传文件路径。
+
+先确认位置和速度为 EME2000，单位分别是 km 和 km/s。不要将 TEME、ECEF、RTN 或经纬度直接当作该坐标系。时间戳用 UTC Unix 毫秒。需要转换但缺时间或参考系时，先说明缺失项。
+
+- `propagate` 输入 `position_km`、`velocity_km_s`、`elapsed_s`。可选 `covariance_km_s` 为按 x、y、z、vx、vy、vz 排列的 6×6 正定矩阵。采用二体加 J2 和 30 秒 RK4，不含阻力、机动或过程噪声。
+- `closest` 在两条轨迹的公共时间窗找三维最小距离。`screen` 找落入任一目标 RTN 筛查盒的局部最近点，20 分钟内保留较近者。双方 `primary` 和 `secondary` 各需 2 至 2048 个递增历元，点包含 `epoch_ms`、`position_km`、`velocity_km_s` 和可选 `position_covariance_km2`（EME2000 3×3）。
+- 双目标的可选 `combined_radius_m` 为两目标硬体半径之和，单位米。不要猜测半径或补零协方差。Pc 为空时给出 `pc_unavailable` 原因，区分无交集、无盒内事件和计算失败。
+
+传播自检可用以下构造输入，600 秒后 x 坐标约为 5443.937 km。
+
+```json
+{"position_km":[6900,0,0],"velocity_km_s":[0,5.3,5.4],"elapsed_s":600}
+```
+
+汇报数据来源、覆盖时间、距离和相对速度单位。区分三维距离与交会平面投影。说明线性插值、独立误差和短时高斯模型的适用范围，不从一次空筛查推断整个星座安全。

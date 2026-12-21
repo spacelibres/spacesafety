@@ -1,0 +1,66 @@
+# SpaceSafety Rust 库与调用入口
+
+在其他项目里复用轨道计算时，只需依赖仓库根包。根包的 Cargo.lock 只包含自身。应用与 MCP 各自有独立的清单与锁文件，修改它们不会给库使用方增加编译器、数据库或网络依赖。新功能使用 Rust，Wasm 必需的互操作代码单独隔离。
+
+|包|入口|用途|
+|---|---|---|
+|spacesafety|[lib/lib.rs](../lib/lib.rs)|纯 Rust 计算，公开结构体和枚举，零第三方依赖|
+|spacesafety-mcp|[mcp/main.rs](../mcp/main.rs)|本机 stdio 工具，依赖核心库和 Rust JSON 编解码|
+|spacesafety-cli|[app/src/main.rs](../app/src/main.rs)|SQLite、公开数据、SpaceEnv、ITC 与可选计算节点|
+
+## 嵌入 Rust 项目
+
+在调用方 Cargo.toml 中使用本地相对路径，按实际目录调整。也可直接引用已发布 Git 标签。当前未发布到 crates.io。
+
+```toml
+[dependencies]
+spacesafety = { path = "../spacesafety" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.105" }
+```
+
+```rust
+use spacesafety::State;
+
+fn main() -> spacesafety::Result<()> {
+    let initial = State { r: [6900., 0., 0.], v: [0., 5.3, 5.4] };
+    let predicted = initial.propagate(600., 30.)?;
+    println!("{:?}", predicted.r);
+    Ok(())
+}
+```
+
+在仓库根目录运行 `cargo run --locked --offline --example encounter` 可复现[独立调用示例](../examples/encounter.rs)。用 `cargo doc --locked --offline --no-deps` 生成 API 文档。
+
+- `State` 使用 EME2000，r 为 km，v 为 km/s。传播时长可为负，步长 0.01 至 30 秒，最多 100,000 步。二体加 J2 未包含阻力和机动。
+- `transport` 传播六维正定协方差。状态顺序为 x、y、z、vx、vy、vz。位置、交叉和速度块分别使用 km²、km²/s、km²/s²。`covariance::position` 可将 `PositionFrame::Rtn` 位置块旋转到 EME2000。
+- `Sample` 含 epoch_ms、state、position_covariance_km2。时间以 UTC Unix 毫秒计，严格递增，每条轨迹至少两个点。只有位置协方差时使用 3×3 矩阵，未知时传 None。
+- `closest` 返回 `Approach`，`screen` 返回可选 `Screening`，`screen_with` 支持通过回调返回 `Error::Cancelled` 或 `Error::Deadline`。无有效重叠区间时 closest 报错，screen 返回 Ok(None)。有交集且未命中筛查盒时 events 为空。
+- 合计硬体半径、三维距离和交会平面投影距离均为米。Pc 是独立的 Result，缺半径、低速、时间边界、无可用协方差或积分失败都保留原因。线性插值和独立高斯误差假设限制了适用范围。不可把估算当作避碰指令。
+
+## MCP 与 Skill
+
+使用 `cargo build --release --locked --manifest-path mcp/Cargo.toml` 构建。默认程序位置是 `mcp/target/release/spacesafety-mcp`，Windows 文件名带 .exe。将客户端 stdio command 指向其绝对路径，不传参数。Codex 使用 `codex mcp add spacesafety -- <绝对路径>` 注册，使用 `codex mcp get spacesafety` 核对。将 [skills/spacesafety](../skills/spacesafety/SKILL.md) 整个目录安装到用户的 Codex skills 目录。新会话可用 `$spacesafety` 调用。
+
+[stdio 协议](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 每行一条 JSON-RPC 消息。客户端完成 [初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) 后使用 [tools/list 和 tools/call](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。支持 propagate、closest、screen。单行上限 1 MiB，每条轨迹 2 至 2048 个点。服务器仅处理传入数据，无文件访问、数据库工具、网络请求或写入工具。示例使用人工状态。
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"example","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list"}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"propagate","arguments":{"position_km":[6900,0,0],"velocity_km_s":[0,5.3,5.4],"elapsed_s":600}}}
+```
+
+## 可选 gRPC 节点
+
+`cargo run --manifest-path app/Cargo.toml --release --locked --features worker -- worker` 启动外连节点。应用需要 SQLite 开发库，worker 还需要 TLS 原生编译工具链，非 Windows 构建需可用的 protoc。此功能依赖 [worker.proto](../proto/worker.proto)。节点不监听入站端口。客户端协议版本 1.0.0 与包版本分开管理。
+
+|环境变量|作用|
+|---|---|
+|SPACE_SAFETY_GRPC_HOST|协调器主机与端口，默认 127.0.0.1:50051|
+|SPACE_SAFETY_GRPC_CA、SPACE_SAFETY_GRPC_CERT、SPACE_SAFETY_GRPC_KEY|双向 TLS 所需的 CA、客户端证书和私钥 PEM 路径|
+|SPACE_SAFETY_GRPC_INSECURE|仅在非生产环境对数字回环地址设为 1 才允许明文|
+|SPACE_SAFETY_WORKER_CONCURRENCY、SPACE_SAFETY_WORKER_TIMEOUT_S|在途上限 1 至 4，默认 2。超时 1 至 300 秒，默认 30|
+|SPACE_SAFETY_WORKER_ID|可选稳定标识，每个实例必须唯一|
+|SPACE_SAFETY_DB|仅按 ID 回读 ITC 时需要，指向现有 SQLite|
+
+本阶段仅适用于独立测试队列。支持消息内的惯性状态或按指定轨迹 ID 与对象 ID 加载无伴随文件的 ITC。每条最多 16,384 个状态，入站消息最多 12 MiB。节点按完整网格精确扫描，max_sample_points 仅为提示。协议中的半径以 km 传入，发送方需自行核实。当前未接入远程下载、伴随轨迹选择和其余格式，混合业务队列保留原有节点。节点不会写入数据库。Rust 协调器和全站切换进度见[计划](RUST-LEO-PLAN.md)。

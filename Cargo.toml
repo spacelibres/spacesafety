@@ -1,20 +1,10 @@
 [package]
 name = "spacesafety"
-version = "0.1.104"
+version = "0.1.105"
 edition = "2024"
 publish = false
+description = "Pure Rust orbital propagation, covariance transport and conjunction screening"
+include = ["lib/**/*.rs", "examples/*.rs", "Cargo.toml"]
 
-[[bin]]
-name = "spacesafety"
-path = "rust/main.rs"
-
-[dependencies]
-spaceenv = { git = "https://github.com/spacelibres/STKCraft-SpaceEnv.git", branch = "main" }
-stkcraft-time = "0.1.30"
-serde_json = "1"
-rusqlite = { version = "0.38", default-features = false }
-sha2 = "0.10"
-ureq = {version="3", default-features=false, features=["native-tls"]}
-flate2 = "1"
-csv = "1"
-httpdate = "1"
+[lib]
+path = "lib/lib.rs"

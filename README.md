@@ -2,18 +2,18 @@
 
 # SpaceSafety
 
-**An independent space situational awareness platform for satellite conjunction screening.**
+**A pure Rust library for orbit propagation, covariance transport and conjunction screening.**
 
-[![Version](https://img.shields.io/badge/version-0.1.104-blue)](CHANGELOG.md)
-[![Rust](https://img.shields.io/badge/Rust-migration-orange)](docs/RUST-LEO-PLAN.md)
-[![Next.js](https://img.shields.io/badge/Next.js-15-black)](https://nextjs.org/)
-[![SQLite](https://img.shields.io/badge/SQLite-better--sqlite3-003b57)](https://sqlite.org/)
+[![Version](https://img.shields.io/badge/version-0.1.105-blue)](CHANGELOG.md)
+[![Rust](https://img.shields.io/badge/Rust-2024-orange)](docs/RUST-API.md)
 
 [中文](README.zh-CN.md) · **English**
 
 </div>
 
-[Rust migration plan and CLI](docs/RUST-LEO-PLAN.md) · Run `cargo test --locked` for the environment kernel. The existing web service remains active during migration.
+[Rust library, MCP and Skill](docs/RUST-API.md) · [Migration plan](docs/RUST-LEO-PLAN.md)
+
+The default build is the dependency-free Rust library. Run `cargo test --locked`. The legacy web and API services below remain available during migration.
 
 ---
 
@@ -106,7 +106,7 @@ Screening uses **2D Alfano** collision probability when usable covariance is ava
 
 ### Observations
 
-[Rust public feeds](docs/PUBLIC-SYNC.md) require Cargo and SQLite. Run `cargo run --release --locked -- sync-public --only observations` to initialise the current database. Subsequent home page requests trigger a refresh after the response, at most once per feed every five minutes. Reload to see completed updates. No scheduler runs while the site is idle.
+[Rust public feeds](docs/PUBLIC-SYNC.md) require Cargo and SQLite. Run `cargo run --manifest-path app/Cargo.toml --release --locked -- sync-public --only observations` to initialise the current database. Subsequent home page requests trigger a refresh after the response, at most once per feed every five minutes. Reload to see completed updates. No scheduler runs while the site is idle.
 
 The home page summarises up to 25 completed good receptions with demodulated data from [SatNOGS Network](https://network.satnogs.org/about/) (CC BY-SA) and 24 hours of 0.1–0.8 nm X-ray flux from [NOAA GOES](https://www.swpc.noaa.gov/products/goes-x-ray-flux). Reception alone does not establish position. These measurements remain separate from predicted trajectories and conjunction screening.
 

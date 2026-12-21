@@ -4,14 +4,14 @@ use crate::{
     covariance::{Position, positive},
     propagation::{State, Vector, cross, dot, norm, unit},
 };
-use serde_json::{Value, json};
 use std::array::from_fn;
 
-#[derive(Clone, Copy)]
+/// One EME2000 state. UTC Unix milliseconds, km, km/s and optional position covariance in km².
+#[derive(Clone, Copy, Debug)]
 pub struct Sample {
-    pub ms: i64,
-    pub s: State,
-    pub cov: Option<Position>,
+    pub epoch_ms: i64,
+    pub state: State,
+    pub position_covariance_km2: Option<Position>,
 }
 
 fn sub(a: Vector, b: Vector) -> Vector {
@@ -23,22 +23,22 @@ fn blend(a: Vector, b: Vector, f: f64) -> Vector {
 
 impl Sample {
     fn at(self, next: Self, t: f64) -> Self {
-        if t == self.ms as f64 {
+        if t == self.epoch_ms as f64 {
             return self;
         }
-        if t == next.ms as f64 {
+        if t == next.epoch_ms as f64 {
             return next;
         }
-        let f = (t - self.ms as f64) / (next.ms - self.ms) as f64;
+        let f = (t - self.epoch_ms as f64) / (next.epoch_ms - self.epoch_ms) as f64;
         Self {
-            ms: t.round() as i64,
-            s: State {
-                r: blend(self.s.r, next.s.r, f),
-                v: blend(self.s.v, next.s.v, f),
+            epoch_ms: t.round() as i64,
+            state: State {
+                r: blend(self.state.r, next.state.r, f),
+                v: blend(self.state.v, next.state.v, f),
             },
-            cov: self
-                .cov
-                .zip(next.cov)
+            position_covariance_km2: self
+                .position_covariance_km2
+                .zip(next.position_covariance_km2)
                 .map(|(a, b)| from_fn(|i| blend(a[i], b[i], f))),
         }
     }
@@ -59,12 +59,18 @@ fn scan(
     mut visit: impl FnMut(Minimum, f64, bool) -> Result<()>,
 ) -> Result<Option<Minimum>> {
     for track in [a, b] {
-        if track.len() < 2 || track.windows(2).any(|w| w[0].ms >= w[1].ms) {
+        for p in track {
+            p.state.validate()?;
+            if !(-8_640_000_000_000_000..=8_640_000_000_000_000).contains(&p.epoch_ms) {
+                return Err("epoch outside millisecond range".into());
+            }
+        }
+        if track.len() < 2 || track.windows(2).any(|w| w[0].epoch_ms >= w[1].epoch_ms) {
             return Err("invalid time grid".into());
         }
     }
-    let start = a[0].ms.max(b[0].ms);
-    let end = a[a.len() - 1].ms.min(b[b.len() - 1].ms);
+    let start = a[0].epoch_ms.max(b[0].epoch_ms);
+    let end = a[a.len() - 1].epoch_ms.min(b[b.len() - 1].epoch_ms);
     if start >= end {
         return Ok(None);
     }
@@ -73,17 +79,17 @@ fn scan(
     let mut lo = start;
     let mut best: Option<Minimum> = None;
     while lo < end {
-        while a[i + 1].ms <= lo {
+        while a[i + 1].epoch_ms <= lo {
             i += 1
         }
-        while b[j + 1].ms <= lo {
+        while b[j + 1].epoch_ms <= lo {
             j += 1
         }
-        let hi = a[i + 1].ms.min(b[j + 1].ms);
+        let hi = a[i + 1].epoch_ms.min(b[j + 1].epoch_ms);
         let at = |t| (a[i].at(a[i + 1], t), b[j].at(b[j + 1], t));
         let gap = |t| {
             let (x, y) = at(t);
-            sub(y.s.r, x.s.r)
+            sub(y.state.r, x.state.r)
         };
         let r = gap(lo as f64);
         let d = sub(gap(hi as f64), r);
@@ -95,7 +101,7 @@ fn scan(
         };
         let t = lo as f64 + f * (hi - lo) as f64;
         let (x, y) = at(t);
-        let range = norm(sub(y.s.r, x.s.r));
+        let range = norm(sub(y.state.r, x.state.r));
         let candidate = Minimum {
             t,
             a: x,
@@ -190,28 +196,37 @@ impl Plane {
     }
 }
 
-pub fn closest(a: &[Sample], b: &[Sample], radius_m: Option<f64>) -> Result<Value> {
+/// Geometry at the minimum. A failed probability estimate preserves the geometry and reason.
+#[derive(Clone, Copy, Debug)]
+pub struct Approach {
+    pub tca_epoch_ms: i64,
+    pub distance_m: f64,
+    pub relative_speed_km_s: f64,
+    pub overlap_boundary: bool,
+    pub combined_radius_m: Option<f64>,
+    pub pc: Result<f64>,
+    /// Projected covariance in xx, xy, yy order.
+    pub plane_covariance_km2: Option<[f64; 3]>,
+    pub plane_miss_m: Option<f64>,
+}
+impl Approach {
+    pub fn low_relative_speed(&self) -> bool {
+        self.relative_speed_km_s < 0.1
+    }
+}
+
+/// Minimize piecewise-linear separation within the common interval. Radius is the sum in metres.
+pub fn closest(a: &[Sample], b: &[Sample], radius_m: Option<f64>) -> Result<Approach> {
     if radius_m.is_some_and(|r| !r.is_finite() || r <= 0.) {
         return Err("expected positive combined radius in metres".into());
     }
     let m = scan(a, b, |_, _, _| Ok(()))?.ok_or("no positive-duration overlap")?;
     Ok(describe(m, radius_m))
 }
-fn describe(m: Minimum, radius_m: Option<f64>) -> Value {
-    let r = sub(m.b.s.r, m.a.s.r);
-    let v = sub(m.b.s.v, m.a.s.v);
+fn describe(m: Minimum, radius_m: Option<f64>) -> Approach {
+    let r = sub(m.b.state.r, m.a.state.r);
+    let v = sub(m.b.state.v, m.a.state.v);
     let speed = norm(v);
-    let mut result = json!({
-        "tca_epoch_ms":m.t.round() as i64,
-        "distance_m":m.range*1000.,
-        "relative_speed_km_s":speed,
-        "overlap_boundary":m.boundary,
-        "low_relative_speed":speed<0.1,
-        "combined_radius_m":radius_m,
-        "pc":null,
-        "interpolation":"linear EME2000",
-        "model":"independent position errors, short encounter, Gaussian 2D"
-    });
     let assess = || -> Result<Plane> {
         if m.boundary {
             return Err("minimum at overlap boundary".into());
@@ -220,25 +235,32 @@ fn describe(m: Minimum, radius_m: Option<f64>) -> Value {
             return Err("low relative speed".into());
         }
         let (ca, cb) =
-            m.a.cov
-                .zip(m.b.cov)
+            m.a.position_covariance_km2
+                .zip(m.b.position_covariance_km2)
                 .ok_or("missing or invalid position covariance")?;
+        if !positive(&ca) || !positive(&cb) {
+            return Err("invalid position covariance".into());
+        }
         Plane::project(r, v, from_fn(|i| from_fn(|j| ca[i][j] + cb[i][j])))
     };
-    let pc = assess().and_then(|plane| {
-        result["plane_covariance_km2"] = json!(plane.cov);
-        result["plane_miss_m"] = json!(1000. * plane.miss[0].hypot(plane.miss[1]));
-        plane.probability(radius_m.ok_or("missing combined radius")? / 1000.)
-    });
-    match pc {
-        Ok(p) => result["pc"] = json!(p),
-        Err(e) => result["pc_unavailable"] = json!(e.to_string()),
+    let plane = assess();
+    Approach {
+        tca_epoch_ms: m.t.round() as i64,
+        distance_m: m.range * 1000.,
+        relative_speed_km_s: speed,
+        overlap_boundary: m.boundary,
+        combined_radius_m: radius_m,
+        plane_covariance_km2: plane.as_ref().ok().map(|p| p.cov),
+        plane_miss_m: plane
+            .as_ref()
+            .ok()
+            .map(|p| 1000. * p.miss[0].hypot(p.miss[1])),
+        pc: plane.and_then(|p| p.probability(radius_m.ok_or("missing combined radius")? / 1000.)),
     }
-    result
 }
 
-pub(crate) const BOX_KM: Vector = [2., 44., 51.];
-pub(crate) const GROUP_MS: i64 = 20 * 60_000;
+pub const BOX_KM: Vector = [2., 44., 51.];
+pub const GROUP_MS: i64 = 20 * 60_000;
 
 fn inside(rtn_m: Vector) -> bool {
     rtn_m
@@ -260,9 +282,9 @@ impl Event {
         if m.range > norm(BOX_KM) + 1e-9 {
             return Ok(None);
         }
-        let rtn = m.b.s.residual(m.a.s)?.rtn_m;
+        let rtn = m.b.state.residual(m.a.state)?.rtn_m;
         let in_primary = inside(rtn);
-        let in_secondary = inside(m.a.s.residual(m.b.s)?.rtn_m);
+        let in_secondary = inside(m.a.state.residual(m.b.state)?.rtn_m);
         Ok((in_primary || in_secondary).then_some(Self {
             minimum: m,
             rtn,
@@ -270,29 +292,48 @@ impl Event {
             in_secondary,
         }))
     }
-    fn describe(self, radius: Option<f64>) -> Value {
-        let mut v = describe(self.minimum, radius);
-        v["primary_rtn_m"] = json!(self.rtn);
-        v["inside_primary"] = json!(self.in_primary);
-        v["inside_secondary"] = json!(self.in_secondary);
-        v
+    fn describe(self, radius: Option<f64>) -> ScreeningEvent {
+        ScreeningEvent {
+            approach: describe(self.minimum, radius),
+            primary_rtn_m: self.rtn,
+            inside_primary: self.in_primary,
+            inside_secondary: self.in_secondary,
+        }
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct ScreeningEvent {
+    pub approach: Approach,
+    pub primary_rtn_m: Vector,
+    pub inside_primary: bool,
+    pub inside_secondary: bool,
+}
+
+#[derive(Debug)]
 pub struct Screening {
     pub minimum_m: f64,
     pub closest_ms: i64,
-    pub events: Vec<Value>,
+    pub events: Vec<ScreeningEvent>,
 }
 
 // For a convex quadratic on a segment, an interior minimum is final. A right
 // endpoint must wait for the next slope. Keep the first time of a flat minimum.
-pub fn screen(
+/// Screen both RTN boxes. No common time interval yields Ok(None).
+pub fn screen(a: &[Sample], b: &[Sample], radius_m: Option<f64>) -> Result<Option<Screening>> {
+    screen_with(a, b, radius_m, || Ok(()))
+}
+
+/// As screen, checking for cancellation between segments and probability evaluations.
+pub fn screen_with(
     a: &[Sample],
     b: &[Sample],
     radius: Option<f64>,
     mut check: impl FnMut() -> Result<()>,
 ) -> Result<Option<Screening>> {
+    if radius.is_some_and(|r| !r.is_finite() || r <= 0.) {
+        return Err("expected positive combined radius in metres".into());
+    }
     let mut pending = None;
     let mut first = true;
     let mut events: Vec<Event> = Vec::new();
@@ -357,41 +398,41 @@ mod screening_tests {
     use super::*;
     fn point(ms: i64, x: f64, y: f64) -> Sample {
         Sample {
-            ms,
-            s: State {
+            epoch_ms: ms,
+            state: State {
                 r: [6900. + x, y, 0.],
                 v: [0., 7.5, 0.],
             },
-            cov: None,
+            position_covariance_km2: None,
         }
     }
-    fn events(nodes: &[(i64, f64)]) -> Vec<Value> {
+    fn events(nodes: &[(i64, f64)]) -> Vec<ScreeningEvent> {
         let a = [
             point(0, 0., 0.),
             point(1777, 0., 0.),
             point(nodes.last().unwrap().0, 0., 0.),
         ];
         let b: Vec<_> = nodes.iter().map(|&(t, y)| point(t, 1., y)).collect();
-        screen(&a, &b, None, || Ok(())).unwrap().unwrap().events
+        screen(&a, &b, None).unwrap().unwrap().events
     }
     #[test]
     fn fast_crossing_and_knots() {
         let e = events(&[(0, -300.), (60000, 300.)]);
         assert_eq!(e.len(), 1);
-        assert_eq!(e[0]["tca_epoch_ms"], 30000);
-        assert!((e[0]["distance_m"].as_f64().unwrap() - 1000.).abs() < 0.001);
-        assert!(e[0]["pc"].is_null());
+        assert_eq!(e[0].approach.tca_epoch_ms, 30000);
+        assert!((e[0].approach.distance_m - 1000.).abs() < 0.001);
+        assert!(e[0].approach.pc.is_err());
         for nodes in [
             &[(0, 55.), (5000, 0.), (10000, 0.), (15000, 55.)],
             &[(0, 55.), (5000, 0.), (10000, 1.), (15000, 55.)],
         ] {
             let e = events(nodes);
             assert_eq!(e.len(), 1);
-            assert_eq!(e[0]["tca_epoch_ms"], 5000);
+            assert_eq!(e[0].approach.tca_epoch_ms, 5000);
         }
         let e = events(&[(0, 3.), (5000, 2.), (10000, 2.), (15000, 1.)]);
-        assert_eq!(e[0]["tca_epoch_ms"], 15000);
-        assert_eq!(events(&[(0, 0.), (60000, 0.)])[0]["tca_epoch_ms"], 0);
+        assert_eq!(e[0].approach.tca_epoch_ms, 15000);
+        assert_eq!(events(&[(0, 0.), (60000, 0.)])[0].approach.tca_epoch_ms, 0);
     }
     #[test]
     fn group_by_retained_minimum() {
@@ -405,8 +446,8 @@ mod screening_tests {
             (2500000, 60.),
         ]);
         assert_eq!(e.len(), 2);
-        assert_eq!(e[0]["tca_epoch_ms"], 1209999);
-        assert_eq!(e[1]["tca_epoch_ms"], 2409999);
+        assert_eq!(e[0].approach.tca_epoch_ms, 1209999);
+        assert_eq!(e[1].approach.tca_epoch_ms, 2409999);
     }
     #[test]
     fn bidirectional() {
@@ -415,15 +456,19 @@ mod screening_tests {
         let a = [point(0, 0., 0.), point(60000, 0., 0.)];
         let mut b = [point(0, 0., 48.), point(60000, 0., 48.)];
         for s in &mut b {
-            s.s.v = [0., 0., 7.5]
+            s.state.v = [0., 0., 7.5]
         }
         for (x, y, side) in [(&a, &b, "inside_secondary"), (&b, &a, "inside_primary")] {
-            let e = screen(x, y, None, || Ok(())).unwrap().unwrap().events;
+            let e = screen(x, y, None).unwrap().unwrap().events;
             assert_eq!(e.len(), 1);
-            assert_eq!(e[0][side], true);
+            assert!(if side == "inside_primary" {
+                e[0].inside_primary
+            } else {
+                e[0].inside_secondary
+            });
         }
         let c = [point(60000, 0., 0.), point(120000, 0., 0.)];
-        assert!(screen(&a, &c, None, || Ok(())).unwrap().is_none());
+        assert!(screen(&a, &c, None).unwrap().is_none());
     }
 }
 
@@ -432,12 +477,12 @@ mod tests {
     use super::*;
     fn sample(ms: i64, x: f64, v: f64) -> Sample {
         Sample {
-            ms,
-            s: State {
+            epoch_ms: ms,
+            state: State {
                 r: [6900., x, 0.],
                 v: [0., v, 0.],
             },
-            cov: Some([[0.001, 0., 0.], [0., 0.001, 0.], [0., 0., 0.001]]),
+            position_covariance_km2: Some([[0.001, 0., 0.], [0., 0.001, 0.], [0., 0., 0.001]]),
         }
     }
     #[test]
@@ -445,15 +490,15 @@ mod tests {
         let a = [sample(0, 0., 0.), sample(700, 0., 0.), sample(2000, 0., 0.)];
         let mut b = [sample(200, -1., 1.), sample(2200, 1., 1.)];
         for p in &mut b {
-            p.s.r[2] = 0.003
+            p.state.r[2] = 0.003
         }
         let m = closest(&a, &b, Some(2.)).unwrap();
-        assert_eq!(m["tca_epoch_ms"], 1200);
-        assert!((m["distance_m"].as_f64().unwrap() - 3.).abs() < 0.001);
-        assert!(m["pc"].as_f64().unwrap() > 0.);
-        assert!(closest(&a, &b, None).unwrap()["pc"].is_null());
-        b[0].cov = None;
-        assert!(closest(&a, &b, Some(2.)).unwrap()["pc"].is_null());
+        assert_eq!(m.tca_epoch_ms, 1200);
+        assert!((m.distance_m - 3.).abs() < 0.001);
+        assert!(m.pc.unwrap() > 0.);
+        assert!(closest(&a, &b, None).unwrap().pc.is_err());
+        b[0].position_covariance_km2 = None;
+        assert!(closest(&a, &b, Some(2.)).unwrap().pc.is_err());
         assert!(closest(&a, &[sample(2000, 0., 1.), sample(3000, 0., 1.)], None).is_err());
     }
     #[test]
@@ -464,7 +509,7 @@ mod tests {
             [sample(0, -0.01, 0.02), sample(1000, 0.01, 0.02)],
         ] {
             let m = closest(&a, &b, Some(1.)).unwrap();
-            assert!(m["pc"].is_null() && m["pc_unavailable"].is_string());
+            assert!(m.pc.is_err());
         }
     }
     #[test]
@@ -476,12 +521,12 @@ mod tests {
             sample(2000, 1., 1.),
             sample(4000, -1., -1.),
         ];
-        b[0].cov = None;
-        b[2].cov = None;
+        b[0].position_covariance_km2 = None;
+        b[2].position_covariance_km2 = None;
         let result = closest(&a, &b, Some(2.)).unwrap();
-        assert_eq!(result["tca_epoch_ms"], 1000);
-        assert_eq!(result["distance_m"], 0.);
-        assert!(result["pc"].as_f64().unwrap() > 0.);
+        assert_eq!(result.tca_epoch_ms, 1000);
+        assert_eq!(result.distance_m, 0.);
+        assert!(result.pc.unwrap() > 0.);
         assert!(closest(&a, &b, Some(-1.)).is_err());
     }
     #[test]

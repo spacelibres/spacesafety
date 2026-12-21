@@ -216,12 +216,20 @@ pub fn backtest() -> Result<Value> {
 }
 
 pub(crate) fn track(db: &rusqlite::Connection, id: i64) -> Result<(Vec<Sample>, Value)> {
+    lookup(db, id, None)
+}
+
+pub(crate) fn lookup(
+    db: &rusqlite::Connection,
+    id: i64,
+    requested: Option<&str>,
+) -> Result<(Vec<Sample>, Value)> {
     let mut q = db.prepare(
         "SELECT i.epoch,t.start_at,t.end_at,t.point_count,t.id FROM itc_origins i
- JOIN trajectories t ON t.id=i.trajectory_id WHERE i.norad_id=?1 AND t.file_format='itc'
+ JOIN trajectories t ON t.id=i.trajectory_id WHERE i.norad_id=?1 AND t.file_format='itc' AND (?2 IS NULL OR t.id=?2)
  ORDER BY i.epoch DESC,i.received_at DESC,t.id LIMIT 1",
     )?;
-    let mut rows = q.query([id])?;
+    let mut rows = q.query(rusqlite::params![id, requested])?;
     let row = rows.next()?.ok_or_else(|| format!("no ITC for {id}"))?;
     let label = row.get_ref(0)?.as_str()?;
     let start = timestamp(label)?.1;
@@ -245,10 +253,20 @@ pub(crate) fn track(db: &rusqlite::Connection, id: i64) -> Result<(Vec<Sample>, 
             if samples.len() >= 16384 {
                 return Err("ITC sample limit exceeded".into());
             }
+            let [a, b, c, d, e, f, _] = block;
+            let basis = match frame {
+                "UVW" | "RTN" | "RSW" => covariance::PositionFrame::Rtn,
+                "EME2000" | "J2000" => covariance::PositionFrame::Eme2000,
+                _ => return Err("unknown covariance frame".into()),
+            };
             samples.push(Sample {
-                ms,
-                s,
-                cov: covariance::position(s, frame, block),
+                epoch_ms: ms,
+                state: s,
+                position_covariance_km2: covariance::position(
+                    s,
+                    basis,
+                    [[a, b, d], [b, c, e], [d, e, f]],
+                ),
             });
             Ok(())
         },
@@ -270,7 +288,7 @@ pub fn closest(a: &str, b: &str, r: Option<f64>) -> Result<Value> {
     let (first, x) = track(&tx, a)?;
     let (second, y) = track(&tx, b)?;
     tx.commit()?;
-    let mut result = encounter::closest(&first, &second, r)?;
+    let mut result = crate::adapter::approach(encounter::closest(&first, &second, r)?);
     result["sources"] = json!([x, y]);
     Ok(result)
 }
