@@ -178,15 +178,19 @@ fn public_row(db: &Connection, id: i64) -> Api<Value> {
         .ok_or_else(missing)?;
     if db.table_exists(None, "catalogue_choice")? {
         let mut q = db.prepare("SELECT field,source FROM catalogue_choice WHERE norad_id=?1")?;
-        let mut rows = q.query([id])?;
-        while let Some(r) = rows.next()? {
-            let field: String = r.get(0)?;
-            if FIELDS.contains(&field.as_str()) {
-                row[format!("{field}__chosen")] = Value::String(r.get(1)?);
-            }
-        }
+        load_choices(&mut row, &mut q, id)?;
     }
     Ok(row)
+}
+fn load_choices(row: &mut Value, q: &mut rusqlite::Statement<'_>, id: i64) -> Api<()> {
+    let mut rows = q.query([id])?;
+    while let Some(r) = rows.next()? {
+        let field: String = r.get(0)?;
+        if FIELDS.contains(&field.as_str()) {
+            row[format!("{field}__chosen")] = Value::String(r.get(1)?);
+        }
+    }
+    Ok(())
 }
 fn detail(db: &Connection, id: i64, legacy: bool) -> Api<Reply> {
     let row = if legacy {
@@ -295,6 +299,153 @@ pub(super) fn patch(db: &Connection, v: &Value) -> Api<Reply> {
         json!({"ok":true,"norad_id":id,"field":field,"source":source}),
     ))
 }
+pub(super) fn export_rows(
+    main: &Connection,
+    out: &mut export::Download,
+    norad: Option<i64>,
+    name: Option<&str>,
+) -> Api<usize> {
+    if let Some(path) = WIDE_PATH.as_ref() {
+        let mut db = wide(path, false)?;
+        let tx = db.transaction()?;
+        let n = export_from(main, &tx, out, norad, name, true)?;
+        tx.commit()?;
+        Ok(n)
+    } else {
+        export_from(main, main, out, norad, name, false)
+    }
+}
+fn export_from(
+    main: &Connection,
+    db: &Connection,
+    out: &mut export::Download,
+    norad: Option<i64>,
+    name: Option<&str>,
+    legacy: bool,
+) -> Api<usize> {
+    // Match the displayed name. Read the other fields only for the returned page.
+    let chosen = db.table_exists(None, "catalogue_choice")?;
+    if !legacy
+        && !db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='public_index' AND type='view')",
+            [],
+            |r| r.get::<_, bool>(0),
+        )?
+    {
+        return Err(unavailable());
+    }
+    let (key, from) = if legacy {
+        ("norad_id", "catalogue_wide")
+    } else {
+        ("p.norad", "public_index p")
+    };
+    let mut filter = format!("FROM {from}");
+    let mut args: Vec<rusqlite::types::Value> = Vec::new();
+    let mut predicates = Vec::new();
+    if let Some(id) = norad {
+        predicates.push(format!("{key}=?"));
+        args.push(id.into());
+    }
+    if let Some(pattern) = name {
+        let (choice, columns): (&str, &[(&str, &str)]) = if legacy {
+            (
+                "name__chosen",
+                &[
+                    ("spacetrack", "name__spacetrack"),
+                    ("spacebook", "name__spacebook"),
+                    ("discos", "name__discos"),
+                    ("keeptrack", "name__keeptrack"),
+                    ("sbsup", "name__sbsup"),
+                ],
+            )
+        } else {
+            filter.push_str(" LEFT JOIN ct_satcat s ON s.norad=p.norad LEFT JOIN ct_gp g ON g.norad=p.norad LEFT JOIN sl_index m ON m.norad=p.norad");
+            let choice = if chosen {
+                filter.push_str(
+                    " LEFT JOIN catalogue_choice c ON c.norad_id=p.norad AND c.field='name'",
+                );
+                "c.source"
+            } else {
+                "NULL"
+            };
+            (
+                choice,
+                &[
+                    ("satcat", "s.name"),
+                    ("gp", "g.name"),
+                    ("manifest", "m.name"),
+                ],
+            )
+        };
+        // Only constant identifiers enter the SQL. Keep the user filter bound.
+        let mut options = Vec::new();
+        for &(source, col) in columns {
+            options.push(format!(
+                "CASE WHEN {choice}='{source}' AND trim({col})<>'' THEN {col} END"
+            ));
+        }
+        for &(_, col) in columns {
+            options.push(format!("CASE WHEN trim({col})<>'' THEN {col} END"));
+        }
+        predicates.push(format!("coalesce({}) LIKE ?", options.join(",")));
+        args.push(pattern.to_owned().into());
+    }
+    if !predicates.is_empty() {
+        filter.push_str(&format!(" WHERE {}", predicates.join(" AND ")))
+    }
+    let matched: i64 = db.query_row(
+        &format!("SELECT count(*) {filter}"),
+        rusqlite::params_from_iter(&args),
+        |r| r.get(0),
+    )?;
+    let mut query = db.prepare(&format!("SELECT {key} {filter} ORDER BY {key} LIMIT 1000"))?;
+    let ids = query.query_map(rusqlite::params_from_iter(&args), |r| r.get::<_, i64>(0))?;
+    let mut classification = if main.table_exists(None, "object_classification")? {
+        Some(main.prepare("SELECT constellation,regime,purpose_group AS purposeGroup FROM object_classification WHERE norad_id=?1")?)
+    } else {
+        None
+    };
+    let mut data = db.prepare(if legacy {
+        "SELECT * FROM catalogue_wide WHERE norad_id=?1"
+    } else {
+        PUBLIC_SQL
+    })?;
+    let mut choices = if !legacy && chosen {
+        Some(db.prepare("SELECT field,source FROM catalogue_choice WHERE norad_id=?1")?)
+    } else {
+        None
+    };
+    for id in ids {
+        let id = id?;
+        let mut raw = data.query_row([id], lists::project)?;
+        if let Some(stmt) = &mut choices {
+            load_choices(&mut raw, stmt, id)?
+        }
+        let mut item = json!({"noradId":id,"constellation":null,"regime":null,"purposeGroup":null});
+        if let Some(stmt) = &mut classification
+            && let Some(cls) = stmt.query_row([id], lists::project).optional()?
+        {
+            for key in ["constellation", "regime", "purposeGroup"] {
+                item[key] = cls[key].clone()
+            }
+        }
+        for (field, key) in [
+            ("name", "name"),
+            ("cospar_id", "cosparId"),
+            ("object_class", "objectClass"),
+            ("country", "country"),
+            ("mass_kg", "massKg"),
+            ("hard_body_radius_m", "hardBodyRadiusM"),
+            ("inclination_deg", "inclinationDeg"),
+            ("decay_date", "decayDate"),
+        ] {
+            item[key] = compare(&raw, field, legacy).value;
+        }
+        out.push(item)?;
+    }
+    usize::try_from(matched).map_err(|_| Failure::internal())
+}
+
 #[test]
 #[ignore = "requires local public snapshots"]
 fn observed_catalogue() {

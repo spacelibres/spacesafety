@@ -2,6 +2,7 @@
 mod catalogue;
 mod conjunctions;
 mod directory;
+mod export;
 mod kvn;
 mod lists;
 mod paging;
@@ -231,6 +232,18 @@ impl State {
         Ok(action)
     }
     async fn dispatch(self: Arc<Self>, req: Request<Incoming>, peer: Option<String>) -> Api<Reply> {
+        // Only the existing public page download is outside the operator API.
+        if req.uri().path() == "/api/export" && matches!(*req.method(), Method::GET | Method::HEAD)
+        {
+            self.limits
+                .lock()
+                .map_err(|_| Failure::internal())?
+                .charge("public:export", req.method(), Instant::now())?;
+            let uri = req.into_parts().0.uri;
+            return tokio::task::spawn_blocking(move || export::download(&uri))
+                .await
+                .map_err(|_| Failure::internal())?;
+        }
         let fp = peer
             .ok_or_else(|| Failure(401, "unauthorized", "RBAC: access denied".into(), json!({})))?;
         let (parts, body) = req.into_parts();

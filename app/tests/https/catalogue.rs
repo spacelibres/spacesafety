@@ -82,6 +82,19 @@ fn catalogue_modes() {
     assert_eq!(name["disagrees"], true);
     assert_eq!(name["value"], "B");
     assert_eq!(name["values"]["manifest"], "C");
+    let exported = |s: &Server, q: &str| {
+        let (_, body) = request(
+            s,
+            &pki,
+            false,
+            &format!("/api/export?what=catalogue&format=json&q={q}"),
+            None,
+            200,
+        );
+        serde_json::from_str::<Value>(&body).unwrap()
+    };
+    assert_eq!(exported(&ro, "B")["result"][0]["name"], "B");
+    assert_eq!(exported(&ro, "A")["matched"], 0);
     db.execute("UPDATE ct_gp SET name=''", []).unwrap();
     let unavailable = get(&ro);
     let name = &unavailable["fields"]["name"];
@@ -97,10 +110,11 @@ fn catalogue_modes() {
     patch(&s, legacy.clone(), 503);
     assert!(!wide.exists());
     let other = Connection::open(&wide).unwrap();
-    other.execute_batch("CREATE TABLE catalogue_wide(norad_id INTEGER PRIMARY KEY,name__spacetrack TEXT,name__discos TEXT,name__chosen TEXT);
-        INSERT INTO catalogue_wide VALUES(42,'one','two',NULL);").unwrap();
+    other.execute_batch("CREATE TABLE catalogue_wide(norad_id INTEGER PRIMARY KEY,name__spacetrack TEXT,name__discos TEXT,name__chosen TEXT,name__spacebook TEXT,name__keeptrack TEXT,name__sbsup TEXT);
+        INSERT INTO catalogue_wide VALUES(42,'one','two',NULL,NULL,NULL,NULL);").unwrap();
     patch(&s, legacy.clone(), 200);
     assert_eq!(get(&s)["fields"]["name"]["value"], "two");
+    assert_eq!(exported(&s, "two")["result"][0]["name"], "two");
     patch(&s, clear, 200);
     assert_eq!(get(&s)["fields"]["name"]["value"], "one");
     db.execute("UPDATE credentials SET revoked_at='now'", [])

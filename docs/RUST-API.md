@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.126" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.127" }
 ```
 
 ```rust
@@ -380,6 +380,20 @@ fn predict(elements: &Elements) -> Result<State, Error> {
 - `source=space-track` 从固定 HTTPS 地址获取原文。`SPACE_SAFETY_SPACETRACK_USER` 和 `SPACE_SAFETY_SPACETRACK_PASS` 由进程环境提供。只在内存复用登录会话，查询至少间隔 3 秒，重新登录至少间隔 10 分钟。忙、冷却或缺凭据返回 503，上游错误或校验失败返回 502。
 - 省略来源时，有凭据默认 Space-Track，否则 JSON 使用 CelesTrak。在线失败不会自动更换来源。`format=text` 或 `format=3le` 仅提供 Space-Track 原文，无传播结果。
 - `propagate` 为自根数历元起算的小时数，0 至 168。步长 1 至 3600 秒，精确到毫秒，默认 60 秒。含起点最多 10,081 个采样时刻，超限返回 400。JSON 只含成功点，检查 `failures` 和逐点时间。无协方差，不能据此推断碰撞概率，也不能把从旧历元起算的七天当作未来七天。
+
+## 浏览器表格下载
+
+沿用旧站公开下载范围，回环 HTTPS 上的 `GET /api/export` 和对应 HEAD 无需客户端证书。所有下载共享独立限流额度，使用只读连接。不要将该路径代理到不允许公开对象目录的网络。运营商联系人、凭据、轨迹和内部事件不在导出列内。其他 API 的身份检查保持不变。
+
+|查询|筛选和排序|返回上限|
+|---|---|---|
+|`?what=objects&format=csv`（默认）|`alive=true` 或 `false`、`name` 子串、`norad`，按名称和 ID 升序|50000|
+|`?what=catalogue&format=json`|`q` 匹配当前显示名称、`norad`，按编号升序。支持宽表或主库公开快照|1000|
+|`?what=conjunctions&format=json`|`upcoming=1` 只保留未来交会。仅使用 Space-Track 已发布 CDM。未来优先，然后按概率降序、TCA 升序|50000|
+
+每类均支持 csv 和 json。无效格式、类别、NORAD 或 alive 返回 400，缺少所需目录或公开交会表返回 503。目录响应头 `X-Matched-Rows` 和 `X-Returned-Rows` 对应 JSON 的 matched 与 returned。其他两类 JSON 的 count 仅表示实际返回数。响应超过 34 MiB 整体返回 413。
+
+CSV 带 UTF-8 BOM、CRLF 和附件名。可能被表格软件解释为公式的文本加单引号，JSON 保留原始文本。对象 CSV 的 `hard_body_radius_km` 以千米计，旧版误填米值。JSON `hardBodyRadius` 与目录 CSV `hard_body_radius_m` 仍以米计。公开交会按无序目标对及相邻 TCA 间隔不超过 60 秒合并，使用最新消息，缺失概率为 null，风险等级为 unknown。
 
 ## 多来源目录
 

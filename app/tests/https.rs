@@ -3,6 +3,8 @@
 mod catalogue;
 #[path = "https/directory.rs"]
 mod directory;
+#[path = "https/export.rs"]
+mod export;
 #[cfg(feature = "worker")]
 #[path = "https/pipeline.rs"]
 mod pipeline;

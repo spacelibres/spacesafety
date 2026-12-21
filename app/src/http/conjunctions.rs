@@ -77,23 +77,25 @@ pub(super) fn list(db: &Connection, owner: &str, uri: &hyper::Uri, pages: &Token
 }
 
 // Keep the sorting windows narrow. Fetch both object descriptions only for the winning message.
-fn published(db: &Connection, now: i64) -> Api<Reply> {
-    let utc = store::utc(db, now).map_err(|_| Failure::internal())?;
-    let mut stmt=db.prepare("WITH pairs AS (
+// Integer milliseconds avoid rounding a gap of exactly 60 seconds above the boundary.
+pub(super) const PUBLIC_CLUSTERS:&str="WITH pairs AS (
         SELECT cdm_id,created,min(sat1_norad,sat2_norad) lo,max(sat1_norad,sat2_norad) hi,
-        julianday(tca) jd FROM space_track_cdm_public
+        round((julianday(tca)-2440587.5)*86400000) t_ms FROM space_track_cdm_public
     ), gaps AS (
-        SELECT *,jd-lag(jd) OVER (PARTITION BY lo,hi ORDER BY jd,cdm_id) gap FROM pairs
+        SELECT *,t_ms-lag(t_ms) OVER (PARTITION BY lo,hi ORDER BY t_ms,cdm_id) gap FROM pairs
     ), clusters AS (
-        SELECT *,sum(gap IS NULL OR gap>60.0/86400) OVER
-        (PARTITION BY lo,hi ORDER BY jd,cdm_id ROWS UNBOUNDED PRECEDING) cluster FROM gaps
+        SELECT *,sum(gap IS NULL OR gap>60000) OVER
+        (PARTITION BY lo,hi ORDER BY t_ms,cdm_id ROWS UNBOUNDED PRECEDING) cluster FROM gaps
     ), ranked AS (
         SELECT cdm_id,count(*) OVER (PARTITION BY lo,hi,cluster) message_count,
         row_number() OVER (PARTITION BY lo,hi,cluster ORDER BY created DESC,cdm_id DESC) rn FROM clusters
-    ) SELECT cdm_id AS id,created AS created_at,tca,pc AS probability_of_collision,min_range_km AS miss_distance_km,
+    )";
+fn published(db: &Connection, now: i64) -> Api<Reply> {
+    let utc = store::utc(db, now).map_err(|_| Failure::internal())?;
+    let mut stmt=db.prepare(&format!("{PUBLIC_CLUSTERS} SELECT cdm_id AS id,created AS created_at,tca,pc AS probability_of_collision,min_range_km AS miss_distance_km,
         message_count,sat1_norad,sat1_name,sat1_object_type,sat2_norad,sat2_name,sat2_object_type,tca>=?1 AS is_active
         FROM ranked JOIN space_track_cdm_public USING(cdm_id) WHERE rn=1
-        ORDER BY is_active DESC,pc DESC NULLS LAST,tca,cdm_id LIMIT 500")?;
+        ORDER BY is_active DESC,pc DESC NULLS LAST,tca,cdm_id LIMIT 500"))?;
     let mut body = br#"{"result":["#.to_vec();
     for (i, row) in stmt.query_map([utc], project)?.enumerate() {
         let mut item = row?;
