@@ -33,6 +33,7 @@ pub(super) fn get(
         };
     }
     match parts.as_slice() {
+        ["catalogue", _] => catalogue::get(db, id),
         ["trajectory", _, "screening"] => screening::progress(db, id, owner),
         ["event", _, "cdms"] => conjunctions::history(db, id, false),
         ["cdm", _, "metadata"] => conjunctions::metadata(db, id, owner),
@@ -175,6 +176,7 @@ pub(super) fn write(
     }
     op.authorize(&tx, owner, admin)?;
     let res = match op {
+        directory::Mutation::Choice => catalogue::patch(&tx, &v)?,
         directory::Mutation::Trajectory => upload(&tx, owner, &v)?,
         directory::Mutation::Operator(id) => directory::operator(&tx, id.as_deref(), admin, &v)?,
         directory::Mutation::Object(id) => directory::object(&tx, id.as_deref(), owner, &v)?,

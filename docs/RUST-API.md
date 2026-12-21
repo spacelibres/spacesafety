@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.125" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.126" }
 ```
 
 ```rust
@@ -380,6 +380,17 @@ fn predict(elements: &Elements) -> Result<State, Error> {
 - `source=space-track` 从固定 HTTPS 地址获取原文。`SPACE_SAFETY_SPACETRACK_USER` 和 `SPACE_SAFETY_SPACETRACK_PASS` 由进程环境提供。只在内存复用登录会话，查询至少间隔 3 秒，重新登录至少间隔 10 分钟。忙、冷却或缺凭据返回 503，上游错误或校验失败返回 502。
 - 省略来源时，有凭据默认 Space-Track，否则 JSON 使用 CelesTrak。在线失败不会自动更换来源。`format=text` 或 `format=3le` 仅提供 Space-Track 原文，无传播结果。
 - `propagate` 为自根数历元起算的小时数，0 至 168。步长 1 至 3600 秒，精确到毫秒，默认 60 秒。含起点最多 10,081 个采样时刻，超限返回 400。JSON 只含成功点，检查 `failures` 和逐点时间。无协方差，不能据此推断碰撞概率，也不能把从旧历元起算的七天当作未来七天。
+
+## 多来源目录
+
+使用已登记的客户端证书访问 Rust HTTPS 服务。首次访问目录时选择数据后端，切换配置或新建宽表后需重启服务。
+
+- 配置 `SPACE_SAFETY_WIDE_DB` 或默认的 `data/catalogue-wide.sqlite` 存在时使用旧宽表。显式指定的文件缺失时返回 503，不会新建文件或改写主库偏好。兼容 spacetrack、spacebook、discos、keeptrack 和 sbsup。选择写入对应的 `__chosen` 列，旧版工具重建宽表会重置这些值。
+- 无宽表时使用主库 `ct_satcat`、`ct_gp` 和 `sl_index`。来源标识分别为 satcat、gp 和 manifest。名称和国际编号优先 SATCAT，倾角优先 GP。没有来源值的字段保留 null。首次显式指定有效来源才会创建 `catalogue_choice`，每个目标每个已选字段至多一行，清空时删除对应行。
+
+`GET /api/v1/catalogue/44714` 返回 `catalogue`、`norad_id`、`fields`、`gp_epoch` 和 `received_ms`。后两者分别表示 GP 历元和每个公开来源最近成功接收的 UTC Unix 毫秒，未知时不补当前时间。每个字段含 `values`、`chosen`、`effective_source`、`value` 与 `disagrees`。比较排除缺失值和空白，保留数值零。指定来源暂时缺失时保留选择，按字段优先级回退，来源恢复后再采用。
+
+`PATCH /api/v1/catalogue/choice` 需要 `serve-api --write`，请求体上限 4096 字节。例如单库模式下发送 `{"norad_id":44714,"field":"name","source":"gp"}`。显式传 `"source":null` 恢复默认。未知目标返回 404，错误字段、错误来源或单库来源没有该值返回 400。旧宽表沿用允许预选缺值来源的行为。选择由所有已授权调用者共享，仅用于目录展示，不会修改 GP、运营方对象、原始轨迹或筛查参数。
 
 ## 工作节点批量读取
 

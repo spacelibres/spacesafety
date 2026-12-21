@@ -15,6 +15,7 @@ pub(super) fn admin_fingerprint(write: bool) -> Result<Option<String>> {
 }
 
 pub(super) enum Mutation {
+    Choice,
     Trajectory,
     Operator(Option<String>),
     Object(Option<String>),
@@ -24,6 +25,7 @@ impl Mutation {
         let id = |s: &str| routes::decode_id(s).map(|v| Some(v.into_owned()));
         let parts: Vec<_> = path.split('/').collect();
         match (method, parts.as_slice()) {
+            (Method::PATCH, ["", "api", "v1", "catalogue", "choice"]) => Ok(Self::Choice),
             (Method::POST, ["", "api", "v1", "trajectory"]) => Ok(Self::Trajectory),
             (Method::POST, ["", "api", "v1", "operator"]) => Ok(Self::Operator(None)),
             (Method::PATCH, ["", "api", "v1", "operator", raw]) => Ok(Self::Operator(id(raw)?)),

@@ -1,4 +1,5 @@
 //! Direct HTTPS endpoint. Only the verified TLS peer can supply an identity.
+mod catalogue;
 mod conjunctions;
 mod directory;
 mod kvn;
@@ -253,7 +254,12 @@ impl State {
             Action::Reply(r) => return Ok(r),
             Action::Write(o, op, admin) => (o, op, admin),
         };
-        let bytes = read_body(&parts.headers, body, MAX_BODY).await?;
+        let limit = if matches!(op, directory::Mutation::Choice) {
+            4096
+        } else {
+            MAX_BODY
+        };
+        let bytes = read_body(&parts.headers, body, limit).await?;
         tokio::task::spawn_blocking(move || routes::write(&fp, &owner, bytes, op, admin))
             .await
             .map_err(|_| Failure::internal())?

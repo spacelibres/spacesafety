@@ -1,0 +1,120 @@
+use super::*;
+
+#[test]
+#[ignore = "requires SS_TEST_PKI"]
+fn catalogue_modes() {
+    let pki = PathBuf::from(std::env::var_os("SS_TEST_PKI").unwrap())
+        .canonicalize()
+        .unwrap();
+    let dir = std::env::temp_dir().join(format!(
+        "ss-choice-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("main.sqlite");
+    let wide = dir.join("wide.sqlite");
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(schema::SCHEMA).unwrap();
+    db.execute_batch(include_str!("../../src/public.sql"))
+        .unwrap();
+    db.execute_batch(
+        "CREATE TABLE credentials(fingerprint,operator_id,revoked_at,last_seen_at);
+    INSERT INTO operators(id,name,created_at,updated_at) VALUES('a','A','t','t');
+    INSERT INTO ct_satcat(norad,name,inclination) VALUES(42,'A',12);
+    INSERT INTO ct_gp(norad,name,inclination,epoch) VALUES(42,'B',0,'2026-01-01T00:00:00Z');
+    INSERT INTO sl_index VALUES(42,'C');",
+    )
+    .unwrap();
+    let fp = format!(
+        "{:x}",
+        Sha256::digest(
+            CertificateDer::from_pem_file(pki.join("client.crt"))
+                .unwrap()
+                .as_ref()
+        )
+    );
+    db.execute("INSERT INTO credentials VALUES(?1,'a',NULL,NULL)", [fp])
+        .unwrap();
+    let service = |write, legacy| {
+        launch_with(&path, &pki, write, 600, None, None, |cmd| {
+            cmd.current_dir(&dir);
+            if legacy {
+                cmd.env("SPACE_SAFETY_WIDE_DB", &wide);
+            }
+        })
+    };
+    let patch = |s: &Server, b: Value, status| {
+        let (code, _, text) = exchange(s, &pki, true, "catalogue/choice", "PATCH", &b.to_string());
+        assert_eq!(code, status, "{text}");
+        serde_json::from_str::<Value>(&text).unwrap()
+    };
+    let get = |s: &Server| {
+        serde_json::from_str::<Value>(&request(s, &pki, true, "catalogue/42", None, 200).1).unwrap()
+    };
+    let choice = json!({"norad_id":42,"field":"name","source":"gp"});
+    let clear = json!({"norad_id":42,"field":"name","source":null});
+    let ro = service(false, false);
+    request(&ro, &pki, false, "catalogue/42", None, 401);
+    request(&ro, &pki, true, "catalogue/1", None, 404);
+    assert_eq!(get(&ro)["fields"]["inclination_deg"]["value"], 0.0);
+    patch(&ro, choice.clone(), 405);
+    assert!(!db.table_exists(None, "catalogue_choice").unwrap());
+    let s = service(true, false);
+    for (v, status) in [
+        (json!({"norad_id":42,"field":"name"}), 400),
+        (
+            json!({"norad_id":42,"field":"name;DROP TABLE ct_gp","source":"gp"}),
+            400,
+        ),
+        (json!({"norad_id":42,"field":"country","source":"gp"}), 400),
+        (json!({"norad_id":42,"field":"name","source":"other"}), 400),
+        (json!({"norad_id":1,"field":"name","source":"gp"}), 404),
+    ] {
+        patch(&s, v, status);
+    }
+    assert_eq!(patch(&s, choice.clone(), 200)["source"], "gp");
+    let detail = get(&ro);
+    let name = &detail["fields"]["name"];
+    assert_eq!(name["disagrees"], true);
+    assert_eq!(name["value"], "B");
+    assert_eq!(name["values"]["manifest"], "C");
+    db.execute("UPDATE ct_gp SET name=''", []).unwrap();
+    let unavailable = get(&ro);
+    let name = &unavailable["fields"]["name"];
+    assert_eq!(name["effective_source"], "satcat");
+    assert_eq!(name["chosen"], "gp");
+    db.execute("UPDATE ct_gp SET name='B2'", []).unwrap();
+    assert_eq!(get(&ro)["fields"]["name"]["value"], "B2");
+    patch(&s, clear.clone(), 200);
+    assert_eq!(get(&ro)["fields"]["name"]["value"], "A");
+    drop(s);
+    let s = service(true, true);
+    let legacy = json!({"norad_id":"42","field":"name","source":"discos"});
+    patch(&s, legacy.clone(), 503);
+    assert!(!wide.exists());
+    let other = Connection::open(&wide).unwrap();
+    other.execute_batch("CREATE TABLE catalogue_wide(norad_id INTEGER PRIMARY KEY,name__spacetrack TEXT,name__discos TEXT,name__chosen TEXT);
+        INSERT INTO catalogue_wide VALUES(42,'one','two',NULL);").unwrap();
+    patch(&s, legacy.clone(), 200);
+    assert_eq!(get(&s)["fields"]["name"]["value"], "two");
+    patch(&s, clear, 200);
+    assert_eq!(get(&s)["fields"]["name"]["value"], "one");
+    db.execute("UPDATE credentials SET revoked_at='now'", [])
+        .unwrap();
+    patch(&s, legacy, 403);
+    assert!(
+        other
+            .query_row("SELECT name__chosen IS NULL FROM catalogue_wide", [], |r| r
+                .get::<_, bool>(0))
+            .unwrap()
+    );
+    drop((s, ro, db, other));
+    for file in [path, wide] {
+        std::fs::remove_file(file).unwrap()
+    }
+    std::fs::remove_dir(dir).unwrap();
+}

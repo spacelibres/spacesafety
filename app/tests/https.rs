@@ -1,4 +1,6 @@
 #![cfg(feature = "http")]
+#[path = "https/catalogue.rs"]
+mod catalogue;
 #[path = "https/directory.rs"]
 mod directory;
 #[cfg(feature = "worker")]
@@ -48,7 +50,20 @@ fn launch(
     pin: Option<&str>,
     worker: Option<&str>,
 ) -> Server {
+    launch_with(db, pki, write, rate, pin, worker, |_| {})
+}
+fn launch_with(
+    db: &Path,
+    pki: &Path,
+    write: bool,
+    rate: u32,
+    pin: Option<&str>,
+    worker: Option<&str>,
+    configure: impl FnOnce(&mut Command),
+) -> Server {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_spacesafety"));
+    cmd.env_remove("SPACE_SAFETY_WIDE_DB");
+    configure(&mut cmd);
     cmd.env_remove("SPACE_SAFETY_SPACETRACK_USER")
         .env_remove("SPACE_SAFETY_SPACETRACK_PASS");
     cmd.env_remove("SPACE_SAFETY_WORKER_TOKEN")

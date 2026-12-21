@@ -1,0 +1,324 @@
+//! Catalogue display preferences. Never use a chosen field as a screening input.
+use super::*;
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
+use std::{collections::BTreeMap, path::PathBuf, sync::LazyLock};
+
+const FIELDS: [&str; 26] = [
+    "name",
+    "cospar_id",
+    "object_class",
+    "country",
+    "launch_site",
+    "launch_date",
+    "decay_date",
+    "inclination_deg",
+    "period_min",
+    "apogee_km",
+    "perigee_km",
+    "rcs_size",
+    "mass_kg",
+    "hard_body_radius_m",
+    "cross_section_avg_m2",
+    "cross_section_max_m2",
+    "cross_section_min_m2",
+    "span_m",
+    "diameter_m",
+    "ballistic_coefficient",
+    "shape",
+    "manufacturer",
+    "bus",
+    "orbit_type",
+    "dry_mass_kg",
+    "length_m",
+];
+const WIDE: [&str; 5] = ["spacetrack", "spacebook", "discos", "keeptrack", "sbsup"];
+const PUBLIC: [&str; 3] = ["satcat", "gp", "manifest"];
+// Resolve once so a temporarily unavailable wide file never redirects writes to the public DB.
+static WIDE_PATH: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
+    let default = PathBuf::from("data/catalogue-wide.sqlite");
+    env::var_os("SPACE_SAFETY_WIDE_DB")
+        .map(PathBuf::from)
+        .or_else(|| {
+            if matches!(default.try_exists(), Ok(false)) {
+                None
+            } else {
+                Some(default)
+            }
+        })
+});
+fn unavailable() -> Failure {
+    Failure(
+        503,
+        "service_unavailable",
+        "catalogue unavailable".into(),
+        json!({}),
+    )
+}
+fn missing() -> Failure {
+    Failure::missing("unknown catalogue object".into())
+}
+fn wide(path: &std::path::Path, write: bool) -> Api<Connection> {
+    if !path.is_file() {
+        return Err(unavailable());
+    }
+    let flags = if write {
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+    } else {
+        OpenFlags::SQLITE_OPEN_READ_ONLY
+    };
+    let db = Connection::open_with_flags(path, flags).map_err(|_| unavailable())?;
+    db.busy_timeout(Duration::from_secs(3))?;
+    if !db.table_exists(None, "catalogue_wide")? {
+        return Err(unavailable());
+    }
+    Ok(db)
+}
+fn present(v: &Value) -> bool {
+    !v.is_null() && v.as_str().is_none_or(|s| !s.trim().is_empty())
+}
+fn preference(field: &str, legacy: bool) -> &'static [&'static str] {
+    if !legacy {
+        return if field == "inclination_deg" {
+            &["gp", "satcat"]
+        } else {
+            &PUBLIC
+        };
+    }
+    match field {
+        "cospar_id" | "object_class" => &["spacetrack", "discos", "spacebook"],
+        "mass_kg" => &["discos", "spacebook", "keeptrack"],
+        "diameter_m" => &["keeptrack", "spacebook", "discos"],
+        "shape" => &["discos", "keeptrack"],
+        "cross_section_max_m2" | "cross_section_min_m2" => &["discos"],
+        "hard_body_radius_m"
+        | "ballistic_coefficient"
+        | "manufacturer"
+        | "bus"
+        | "orbit_type"
+        | "dry_mass_kg"
+        | "length_m" => &["spacebook"],
+        "cross_section_avg_m2" | "span_m" => &["spacebook", "discos"],
+        _ => &WIDE,
+    }
+}
+
+#[derive(serde::Serialize)]
+struct Comparison {
+    field: &'static str,
+    values: BTreeMap<&'static str, Value>,
+    chosen: Option<String>,
+    effective_source: Option<&'static str>,
+    value: Value,
+    disagrees: bool,
+}
+
+fn compare(row: &Value, field: &'static str, legacy: bool) -> Comparison {
+    let sources: &[&'static str] = if legacy { &WIDE } else { &PUBLIC };
+    let values: BTreeMap<_, _> = sources
+        .iter()
+        .map(|&s| (s, row[format!("{field}__{s}")].clone()))
+        .collect();
+    let chosen = row[format!("{field}__chosen")]
+        .as_str()
+        .filter(|s| sources.contains(s))
+        .map(String::from);
+    let available = |s: &&str| present(&values[*s]);
+    let effective_source = sources
+        .iter()
+        .copied()
+        .find(|s| Some(*s) == chosen.as_deref() && available(s))
+        .or_else(|| {
+            preference(field, legacy)
+                .iter()
+                .chain(sources)
+                .copied()
+                .find(available)
+        });
+    let value = effective_source
+        .map(|s| values[s].clone())
+        .unwrap_or_default();
+    let distinct = values
+        .values()
+        .filter(|v| present(v))
+        .map(|v| match v {
+            Value::String(s) => s.clone(),
+            Value::Number(n) => n.as_f64().unwrap_or_default().to_string(),
+            _ => v.to_string(),
+        })
+        .collect::<std::collections::BTreeSet<_>>();
+    Comparison {
+        field,
+        values,
+        chosen,
+        effective_source,
+        value,
+        disagrees: distinct.len() > 1,
+    }
+}
+
+const PUBLIC_SQL: &str = "SELECT s.name AS name__satcat,s.intl AS cospar_id__satcat,
+ s.kind AS object_class__satcat,s.owner AS country__satcat,s.site AS launch_site__satcat,
+ s.launch AS launch_date__satcat,s.decay AS decay_date__satcat,s.period AS period_min__satcat,
+ s.inclination AS inclination_deg__satcat,s.apogee AS apogee_km__satcat,
+ s.perigee AS perigee_km__satcat,s.orbit_type AS orbit_type__satcat,
+ g.name AS name__gp,g.intl AS cospar_id__gp,g.inclination AS inclination_deg__gp,
+ g.epoch AS gp_epoch,m.name AS name__manifest
+ FROM (SELECT ?1 AS id) k LEFT JOIN ct_satcat s ON s.norad=k.id
+ LEFT JOIN ct_gp g ON g.norad=k.id LEFT JOIN sl_index m ON m.norad=k.id
+ WHERE s.norad IS NOT NULL OR g.norad IS NOT NULL OR m.norad IS NOT NULL";
+fn public_row(db: &Connection, id: i64) -> Api<Value> {
+    for table in ["ct_satcat", "ct_gp", "sl_index"] {
+        if !db.table_exists(None, table)? {
+            return Err(unavailable());
+        }
+    }
+    let mut row = db
+        .query_row(PUBLIC_SQL, [id], lists::project)
+        .optional()?
+        .ok_or_else(missing)?;
+    if db.table_exists(None, "catalogue_choice")? {
+        let mut q = db.prepare("SELECT field,source FROM catalogue_choice WHERE norad_id=?1")?;
+        let mut rows = q.query([id])?;
+        while let Some(r) = rows.next()? {
+            let field: String = r.get(0)?;
+            if FIELDS.contains(&field.as_str()) {
+                row[format!("{field}__chosen")] = Value::String(r.get(1)?);
+            }
+        }
+    }
+    Ok(row)
+}
+fn detail(db: &Connection, id: i64, legacy: bool) -> Api<Reply> {
+    let row = if legacy {
+        db.query_row(
+            "SELECT * FROM catalogue_wide WHERE norad_id=?1",
+            [id],
+            lists::project,
+        )
+        .optional()?
+        .ok_or_else(missing)?
+    } else {
+        public_row(db, id)?
+    };
+    let fields: BTreeMap<_, _> = FIELDS
+        .iter()
+        .map(|&f| (f, compare(&row, f, legacy)))
+        .collect();
+    let mut received = BTreeMap::new();
+    if !legacy && db.table_exists(None, "public_sync")? {
+        for key in PUBLIC {
+            let ms: Option<i64> = db
+                .query_row(
+                    "SELECT received FROM public_sync WHERE feed=?1",
+                    [key],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .flatten();
+            received.insert(key, ms);
+        }
+    }
+    Ok(json_reply(
+        200,
+        json!({"norad_id":id,"catalogue":if legacy{"wide"}else{"public"},
+        "fields":fields,"received_ms":received,"gp_epoch":row["gp_epoch"]}),
+    ))
+}
+pub(super) fn get(db: &Connection, id: &str) -> Api<Reply> {
+    let id = id
+        .parse::<i64>()
+        .ok()
+        .filter(|n| *n > 0)
+        .ok_or_else(|| lists::bad("norad_id"))?;
+    if let Some(path) = WIDE_PATH.as_ref() {
+        detail(&wide(path, false)?, id, true)
+    } else {
+        detail(db, id, false)
+    }
+}
+
+pub(super) fn patch(db: &Connection, v: &Value) -> Api<Reply> {
+    let id = v["norad_id"]
+        .as_i64()
+        .or_else(|| v["norad_id"].as_str()?.parse().ok())
+        .filter(|id| *id > 0)
+        .ok_or_else(|| lists::bad("norad_id"))?;
+    let field = v["field"]
+        .as_str()
+        .filter(|s| FIELDS.contains(s))
+        .ok_or_else(|| lists::bad("field"))?;
+    let source = match v.get("source") {
+        Some(Value::Null) => None,
+        Some(Value::String(s)) => Some(s.as_str()),
+        _ => return Err(lists::bad("source")),
+    };
+    if let Some(path) = WIDE_PATH.as_ref() {
+        if source.is_some_and(|s| !WIDE.contains(&s)) {
+            return Err(lists::bad("source"));
+        }
+        let mut wide = wide(path, true)?;
+        let tx = wide.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        // The identifier comes exclusively from the fixed FIELDS allowlist.
+        let sql = format!("UPDATE catalogue_wide SET {field}__chosen=?1 WHERE norad_id=?2");
+        if tx.execute(&sql, params![source, id])? != 1 {
+            return Err(missing());
+        }
+        tx.commit()?;
+    } else {
+        if source.is_some_and(|s| !PUBLIC.contains(&s)) {
+            return Err(lists::bad("source"));
+        }
+        let row = public_row(db, id)?;
+        if let Some(source) = source {
+            if !present(&row[format!("{field}__{source}")]) {
+                return Err(Failure::bad("source has no value for this field"));
+            }
+            db.execute_batch(
+                "CREATE TABLE IF NOT EXISTS catalogue_choice(
+                norad_id INTEGER NOT NULL,field TEXT NOT NULL,source TEXT NOT NULL,
+                PRIMARY KEY(norad_id,field)) WITHOUT ROWID;",
+            )?;
+            db.execute(
+                "INSERT INTO catalogue_choice(norad_id,field,source) VALUES(?1,?2,?3)
+                ON CONFLICT(norad_id,field) DO UPDATE SET source=excluded.source",
+                params![id, field, source],
+            )?;
+        } else if db.table_exists(None, "catalogue_choice")? {
+            db.execute(
+                "DELETE FROM catalogue_choice WHERE norad_id=?1 AND field=?2",
+                params![id, field],
+            )?;
+        }
+    }
+    Ok(json_reply(
+        200,
+        json!({"ok":true,"norad_id":id,"field":field,"source":source}),
+    ))
+}
+#[test]
+#[ignore = "requires local public snapshots"]
+fn observed_catalogue() {
+    let mut db = database(false).unwrap();
+    let tx = db.transaction().unwrap();
+    let id=tx.query_row("SELECT g.norad FROM ct_gp g JOIN ct_satcat s USING(norad) JOIN sl_index m USING(norad) ORDER BY g.norad LIMIT 1",[],|r|r.get::<_,i64>(0)).unwrap();
+    let row = public_row(&tx, id).unwrap();
+    let name = compare(&row, "name", false);
+    assert_eq!(name.values.values().filter(|v| present(v)).count(), 3);
+    let inc = compare(&row, "inclination_deg", false);
+    assert!(inc.value.is_number());
+    assert_eq!(detail(&tx, id, false).unwrap().status(), 200);
+    eprintln!(
+        "NORAD {id}, three public sources, GP epoch {}",
+        row["gp_epoch"]
+    );
+}
+#[test]
+fn wide_defaults() {
+    let row = json!({"mass_kg__discos":0,"mass_kg__spacebook":1,"diameter_m__discos":1,"diameter_m__keeptrack":2,
+        "name__spacetrack":"","name__sbsup":"new","period_min__spacetrack":1.0,"period_min__discos":"1"});
+    assert_eq!(compare(&row, "mass_kg", true).value, 0);
+    assert_eq!(compare(&row, "diameter_m", true).value, 2);
+    assert_eq!(compare(&row, "name", true).value, "new");
+    assert!(!compare(&row, "period_min", true).disagrees);
+    assert_eq!(FIELDS.len(), 26);
+}
