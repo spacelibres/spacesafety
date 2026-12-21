@@ -15,7 +15,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.118" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.119" }
 ```
 
 ```rust
@@ -144,6 +144,23 @@ $body | cargo run --manifest-path app/Cargo.toml --release --locked -- trajector
 - 支持 OEM KVN、Modified ITC、JSpOC、UTC、NASA。拒绝上传 OCM。当前 CLI 与 Rust 计算节点共用 4 MiB、6 至 16384 点的限制。时间跨度 42 秒至 21 天，结束时间不得早于提交前 24 小时，地心距至少 6478.137 km，速度不超过 70 km/s。without_usable_covariance 计入缺失和无法使用的位置协方差。OEM 协方差段尚未参与计算。
 - 对其余目录对象各选一次。来源优先级为 operator_ephemeris、同级的 tle 和 omm、spacex_optical、其他。相同优先级依次比较覆盖长度、结束时间、点数、上传时间，最后按轨迹 ID 升序确定。此处采用项目 catalog-policy 规则，旧上传入口逐行配对时可能多次选中同一对象。生成任务不代表节点支持该伙伴格式或已完成筛查。
 - 假设轨迹不进入目录。候选和正式轨迹只替换本对象同来源的目录项。无伙伴时允许零任务。提交在一个即时事务中完成，写入的 pending 任务对现有调度器可见。测试请使用隔离库。
+
+## 常驻本地调度
+
+仅适用于可信主机的单文件业务库。用 worker 功能构建 spacesafety，显式设置 SPACE_SAFETY_DB。首次演练使用副本，避免启动指向生产库的第二个调度器。以下命令使用已构建的二进制。
+
+| 命令 | 行为 |
+| --- | --- |
+| `spacesafety scheduler status` | 只读。省略 status 也只读。routing 表示任务归属，pending 为两侧积压总数，next_job_id 为归属方的队首 |
+| `spacesafety scheduler start --apply` | 先暂停旧派发并排空 dispatched。命令接管已有和后续任务，留在前台运行 |
+| `spacesafety scheduler resume --apply $generation` | 使用 status 返回的 result.owner.generation 显式接替，旧编号立即失效。新进程留在前台运行 |
+| `spacesafety scheduler release --apply $generation` | 将未完成的 rust_pending 恢复为 pending，删除本次接管创建的表和两个触发器。交还后可恢复原服务 |
+
+每次交接和每对计算各使用一个 SQLite 即时事务。接管创建 ss_scheduler 表，以及 ss_scheduler_insert 和 ss_scheduler_requeue 两个触发器。新增或重新入队的 pending 在提交前转为 rust_pending。旧版页面只统计 pending，接管期间会低估积压。此时用 scheduler status 查看，单任务 screen-next 暂停使用。
+
+空闲时每秒只读检查一次。每轮工作在取得写锁后再次核对代次，沿用单任务的输入检查和 2 秒计算预算。锁竞争时等待重试。遇到无效队首、采样或结算失败时停止进程并保留队列，检查 next_job_id，修复输入后恢复或交回旧服务。不会跳过失败任务并宣告整批完成。
+
+进程退出、崩溃或 Ctrl+C 都保留调度归属。owner.pid_at_start 是启动时进程号，不能证明存活。owner.completed 仅统计本代次已提交的任务。请在另一个终端检查状态，选择恢复或交还。不要手工删除表或修改队列状态。该功能不接管原同步进程，也不派发到远程 gRPC 节点。
 
 ## 本地业务队列单任务交接
 

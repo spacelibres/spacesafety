@@ -51,6 +51,8 @@ fn run(args: &[String]) -> Result<Value> {
     };
     let output = match (cmd.as_str(), a) {
         #[cfg(feature = "worker")]
+        ("scheduler", args) => worker::ledger::local::scheduler::run(args)?,
+        #[cfg(feature = "worker")]
         ("screen-next", []) => worker::ledger::local::run(None)?,
         #[cfg(feature = "worker")]
         ("screen-next", [flag, key]) if flag == "--apply" => worker::ledger::local::run(Some(key))?,
