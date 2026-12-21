@@ -30,6 +30,7 @@ import {
 } from "./palette-derive";
 
 export interface ViPalette {
+  readonly harmony?: HarmonyMode;
   /** Preset name in the VI repository. */
   readonly name: string;
   /** Harmony relationship the engine used to derive the accents. */
@@ -95,6 +96,7 @@ export function presetPalette(id: string): ViPalette {
  */
 export function customPalette(primaryHex: string, mode: HarmonyMode = "auto"): ViPalette {
   return {
+    harmony: mode,
     name: `custom-${primaryHex.toUpperCase()}`,
     mode: mode === "auto" ? resolveHarmony(primaryHex, "auto") : mode,
     ...derivePalette(primaryHex, mode),
@@ -130,34 +132,35 @@ export interface ThemeSurfaces {
  */
 export function themeSurfaces(palette: ViPalette, mode: "dark" | "light"): ThemeSurfaces {
   if (mode === "dark") {
+    const card = mix(palette.deep, palette.surface, 0.08);
     return {
       mode,
       bg: palette.deep,
-      bgElev: mix(palette.deep, palette.primary, 0.06),
+      bgElev: mix(palette.deep, palette.surface, 0.06),
       bgElev2: mix(palette.deep, palette.primary, 0.1),
-      card: mix(palette.deep, palette.primary, 0.04),
-      text: mix(palette.deep, "#FFFFFF", 0.92),
-      textDim: mix(palette.deep, "#FFFFFF", 0.6),
+      card,
+      text: palette.surface,
+      textDim: mix(palette.deep, palette.surface, 0.72),
       // Faint is the smallest text in the UI (token labels, axis legends), so it
       // is body copy and must clear 4.5:1 — measured against the *card*, which is
       // lighter than the page background and therefore the harder target. The raw
       // 42% blend measured 4.06:1 on the background and 3.91:1 on cards, which is
       // below the VI's readability floor.
       textFaint: legibleOnSurfaces(mix(palette.deep, "#FFFFFF", 0.42), [
-        mix(palette.deep, palette.primary, 0.04),
+        card,
         palette.deep,
       ]),
-      border: mix(palette.deep, palette.primary, 0.2),
+      border: mix(palette.deep, palette.surface, 0.22),
       borderStrong: mix(palette.deep, palette.primary, 0.34),
       primary: legibleOnSurfaces(palette.primaryOnDark, [
         palette.deep,
-        mix(palette.deep, palette.primary, 0.04),
+        card,
       ]),
       // Status colours are tuned for white paper; lift them onto the dark canvas
       // and onto the cards that sit on it.
-      success: legibleOnSurfaces(palette.success, [palette.deep, mix(palette.deep, palette.primary, 0.04)]),
-      warning: legibleOnSurfaces(palette.warning, [palette.deep, mix(palette.deep, palette.primary, 0.04)]),
-      danger: legibleOnSurfaces(palette.danger, [palette.deep, mix(palette.deep, palette.primary, 0.04)]),
+      success: legibleOnSurfaces(palette.success, [palette.deep, card]),
+      warning: legibleOnSurfaces(palette.warning, [palette.deep, card]),
+      danger: legibleOnSurfaces(palette.danger, [palette.deep, card]),
     };
   }
   return {

@@ -250,6 +250,11 @@ export function parseStarlinkEphemeris(
   };
 }
 
+/** Ingest validates and normalises the body itself. Avoid building two state arrays. */
+export function fetchItcText(entry: ManifestEntry, opts?: FetchOptions): Promise<string> {
+  return fetchText(entry.url, opts);
+}
+
 export async function fetchEphemeris(
   entry: ManifestEntry,
   opts?: FetchOptions,

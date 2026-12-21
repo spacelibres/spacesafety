@@ -82,7 +82,14 @@ function testDatabase(): Database.Database {
 }
 
 /** A syntactically valid TLE with a correct checksum for `norad`. */
-function makeTle(norad: number, epochDay = "26301.50000000"): [string, string] {
+function currentEpoch(): string {
+  const now = new Date();
+  const year = now.getUTCFullYear();
+  const day = 1 + Math.floor((now.getTime() - Date.UTC(year, 0, 1)) / 86400000);
+  return String(year).slice(-2) + String(day).padStart(3, "0") + ".00000000";
+}
+
+function makeTle(norad: number, epochDay = currentEpoch()): [string, string] {
   const id = String(norad).padStart(5, "0");
   const body1 = `1 ${id}U 19074B   ${epochDay}  .00032843  00000-0  29201-3 0  999`;
   const line1 = `${body1}${checksum(body1)}`;

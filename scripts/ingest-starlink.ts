@@ -1,21 +1,8 @@
-/**
- * Ingest both vendor feeds for Starlink objects.
- *
- * Stores the OCM (identity + 7-day arc) and the Modified ITC (covariance) for each
- * object and links the pair. Idempotent: unchanged files are detected by content
- * hash and not rewritten.
- *
- *   npm run ingest:starlink -- --objects STARLINK-38128,STARLINK-37711
- *   npm run ingest:starlink -- --all-local     # every STARLINK-* object we hold
- *   npm run ingest:starlink -- --manifest 5    # first N from the public manifest
- *   npm run ingest:starlink -- --objects A,B --ocm-only   # skip the ITC fetch
- */
-
+/** Import explicitly selected Starlink Modified ITC files. */
 async function main() {
   const { loadEnvLocal } = await import("./env");
   loadEnvLocal();
 
-  /** Where pre-downloaded ephemerides live; see `tools/download-starlink.py`. */
   const CACHE_DIR = process.env.SPACE_SAFETY_CACHE_DIR ?? "./data/ephemeris-cache";
 
   const { getDb } = await import("../src/db");
@@ -24,6 +11,8 @@ async function main() {
   const { fetchManifest } = await import("../src/lib/sources/starlink-public");
 
   const argv = process.argv.slice(2);
+  if (argv.includes("--ocm-only")) throw new Error("OCM storage disabled. Use --objects for ITC.");
+  const localOnly = argv.includes("--local-only");
   const flag = (name: string): string | undefined => {
     const i = argv.indexOf(name);
     return i === -1 ? undefined : argv[i + 1];
@@ -66,7 +55,7 @@ async function main() {
     process.exit(2);
   }
 
-  console.log(`\nSpace Safety — Starlink dual-feed ingest (${targets.length} object(s))\n`);
+  console.log(`\nSpace Safety — Starlink ITC ingest (${targets.length} object(s))\n`);
 
   // The manifest is needed for the ITC side even when the object names came from
   // the database, because ITC files are only reachable through it.
@@ -74,7 +63,12 @@ async function main() {
   const ensureManifest = async () => {
     if (!manifest) {
       console.log("  fetching manifest…");
-      manifest = await fetchManifest();
+      if (localOnly) {
+        const { readFileSync } = await import("node:fs");
+        const { join } = await import("node:path");
+        const { parseManifest } = await import("../src/lib/sources/starlink-public");
+        manifest = parseManifest(readFileSync(join(CACHE_DIR, "MANIFEST.txt"), "utf8"));
+      } else manifest = await fetchManifest();
       console.log(`  manifest: ${manifest.length} entries\n`);
     }
     return manifest;
@@ -88,20 +82,10 @@ async function main() {
       (await ensureManifest()).find((e) => e.objectName === target.objectName) ??
       null;
 
-    if (!entry) {
-      console.log(`  ${target.objectName}: no manifest entry, OCM only`);
-    }
-
     try {
       const result = await ingestStarlinkObject(target.objectName, entry, {
         onLog: (m) => console.log(m),
-        // Files downloaded ahead of time by `tools/download-starlink.py` are used
-        // directly, so an import does not re-fetch hundreds of megabytes.
-        cacheDir: CACHE_DIR,
-        // Screening needs one feed per object, and the OCM is the better one: a
-        // 7-day arc with covariance, against the ITC's 3 days. Skipping the ITC
-        // turns a bulk import from network-bound into pure parse-and-write.
-        skipItc: argv.includes("--ocm-only"),
+        cacheDir: CACHE_DIR, localOnly,
       });
       summary.push({
         name: result.objectName,
@@ -122,6 +106,7 @@ async function main() {
     );
     for (const w of s.warnings) console.log(`      ! ${w}`);
   }
+  if (summary.some((s) => !s.feeds.length)) process.exitCode = 1;
   console.log();
 }
 

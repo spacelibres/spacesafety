@@ -21,7 +21,7 @@
  * In LEO the disk is tiny relative to the uncertainty (R ~ 5 m, sigma ~ 1 km);
  * integrating around the mean then requires resolving a very thin ring and
  * underflows. Centring on the disk keeps the integrand O(1) across the whole
- * domain, so a modest angular grid is accurate to ~1e-12 relative.
+ * domain. Accuracy depends on the ratio of radius to projected uncertainty.
  *
  * The vendor documents that 2D methods lose accuracy at very low relative
  * velocities, so we return `null` for degenerate encounters; callers then emit
@@ -117,17 +117,19 @@ export function alfano2d(input: AlfanoInput): AlfanoResult | null {
     lowRelativeSpeed: vRel < LOW_RELATIVE_SPEED_WARN_KM_S,
   };
 
-  // Prediction collapsed onto the miss point.
+  // A singular projection does not define a 2D density. Never turn it into
+  // a deterministic 0 or 1, which downstream users interpret as known Pc.
   const det = sxx * syy - sxy * sxy;
   const varScale = Math.max(Math.abs(sxx), Math.abs(syy), 1e-30);
-  if (Math.abs(det) < 1e-30 || Math.abs(det) < 1e-14 * varScale * varScale) {
-    return { ...shared, probability: miss2d <= R ? 1 : 0 };
-  }
-
-  // Miss inside the hard body: certain collision.
-  if (miss2d <= R) return { ...shared, probability: 1 };
+  if (!(sxx > 0 && syy > 0 && det > 0) || !Number.isFinite(det) ||
+      det < 1e-14 * varScale * varScale) return null;
+  // The mean being inside does not determine the probability. Only round to
+  // one when the omitted 2D Gaussian tail is <= exp(-81/2), below half an ulp.
+  const maxVariance = (sxx + syy + Math.hypot(sxx - syy, 2 * sxy)) / 2;
+  if (R - miss2d >= 9 * Math.sqrt(maxVariance)) return { ...shared, probability: 1 };
 
   const probability = integrateOverDisk(missX, missY, sxx, sxy, syy, R);
+  if (!Number.isFinite(probability)) return null;
   return { ...shared, probability: Math.min(1, Math.max(0, probability)) };
 }
 

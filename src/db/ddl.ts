@@ -7,6 +7,13 @@
  * cannot disagree with the real database.
  */
 export const SCHEMA_DDL = `
+CREATE TABLE IF NOT EXISTS observation_feed (
+  source TEXT PRIMARY KEY,
+  checked_at INTEGER NOT NULL,
+  received_at INTEGER,
+  payload TEXT
+);
+
 CREATE TABLE IF NOT EXISTS stream_seq (
   name TEXT PRIMARY KEY,
   value INTEGER NOT NULL DEFAULT 0
@@ -72,6 +79,13 @@ CREATE TABLE IF NOT EXISTS trajectories (
 CREATE TABLE IF NOT EXISTS trajectory_files (
   trajectory_id TEXT PRIMARY KEY,
   file_text TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS itc_origins (
+  trajectory_id TEXT PRIMARY KEY,
+  norad_id INTEGER NOT NULL,
+  manifest_file TEXT NOT NULL,
+  epoch TEXT NOT NULL,
+  received_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS trajectories_object_idx ON trajectories(object_id);
 CREATE INDEX IF NOT EXISTS trajectories_operator_idx ON trajectories(operator_id);
@@ -172,11 +186,13 @@ CREATE TABLE IF NOT EXISTS screening_jobs (
 );
 CREATE INDEX IF NOT EXISTS jobs_status_idx ON screening_jobs(status);
 CREATE INDEX IF NOT EXISTS jobs_traj_idx ON screening_jobs(trajectory_id);
+CREATE INDEX IF NOT EXISTS jobs_open_idx ON screening_jobs(trajectory_id) WHERE status <> 'completed';
 
 CREATE TABLE IF NOT EXISTS pagination_tokens (
   token TEXT PRIMARY KEY,
   stream TEXT NOT NULL,
   cursor INTEGER NOT NULL,
+  page_boundary TEXT,
   filter_hash TEXT NOT NULL,
   created_at TEXT NOT NULL,
   last_used_at TEXT NOT NULL

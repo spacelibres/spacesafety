@@ -271,20 +271,23 @@ console.log("\nScreening — probability handling");
   );
 }
 
-// 7. Pc grows with covariance for a fixed geometry.
+// 7. At zero miss, the radial CDF of the combined isotropic Gaussian is exact.
 {
   const geometry = vShaped("N", 30);
   const small = screen(job(primaryTrack(), offsetTrack("S", geometry, { covScale: 1 }))).approaches[0];
   const large = screen(
     job(primaryTrack("P2"), offsetTrack("S2", geometry, { covScale: 5 })),
   ).approaches[0];
-  check(
-    "Pc grows with covariance size",
-    small?.probabilityOfCollision !== undefined &&
-      large?.probabilityOfCollision !== undefined &&
-      large.probabilityOfCollision >= small.probabilityOfCollision,
-    `small=${small?.probabilityOfCollision?.toExponential(3)} large=${large?.probabilityOfCollision?.toExponential(3)}`,
-  );
+  for (const [scale, approach] of [[1, small], [5, large]] as const) {
+    const variance = 0.1 ** 2 * (1 + scale ** 2);
+    const expected = -Math.expm1(-(0.01 ** 2) / (2 * variance));
+    const actual = approach?.probabilityOfCollision;
+    check(
+      "zero miss Pc matches radial CDF at covariance scale " + scale,
+      actual !== undefined && Math.abs(actual - expected) <= expected * 0.001,
+      "expected=" + expected + " actual=" + actual,
+    );
+  }
 }
 
 // 8. Pc stays a probability.

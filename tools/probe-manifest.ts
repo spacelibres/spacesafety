@@ -21,10 +21,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { EphemerisDownloader } from "./lib/downloader";
-import { parseManifest } from "./fetch-ephemeris";
+import { parseManifest } from "../src/lib/sources/starlink-public";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const CACHE = join(ROOT, "data", "ephemeris-cache");
+const CACHE = process.env.SPACE_SAFETY_CACHE_DIR ?? join(ROOT, "data", "ephemeris-cache");
 const BASE = "https://api.starlink.com/public-files/ephemerides";
 
 /** `OBJECT_DESIGNATOR` from an OCM body, or null. */
@@ -48,7 +48,7 @@ export class ManifestProbe {
       concurrency: 4,
     });
     const manifestPath = join(this.cacheDir, "MANIFEST.txt");
-    const fetched = await downloader.download(`${BASE}/MANIFEST.txt`, manifestPath, "ocm");
+    const fetched = await downloader.download(`${BASE}/MANIFEST.txt`, manifestPath, "text");
     if (!fetched.ok) {
       console.error(`manifest fetch failed: ${fetched.error}`);
       return 1;
@@ -75,10 +75,10 @@ export class ManifestProbe {
         continue;
       }
       const designator = objectDesignator(await readFile(file, "utf8"));
-      const ok = designator === entry.noradId;
+      const ok = designator === String(entry.noradId);
       if (ok) matches += 1;
       console.log(
-        `  ${entry.objectName.padEnd(16)} manifest[0]=${entry.noradId.padEnd(8)} ` +
+        `  ${entry.objectName.padEnd(16)} manifest[0]=${String(entry.noradId).padEnd(8)} ` +
           `OCM=${String(designator).padEnd(8)} ${ok ? "match" : "MISMATCH"}`,
       );
     }

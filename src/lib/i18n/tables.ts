@@ -10,6 +10,7 @@
  */
 
 import { type Locale, type Messages, Translator, REFERENCE_LOCALE } from "./index";
+import { publicLocales } from "./messages/public";
 import { de } from "./messages/de";
 import { en } from "./messages/en";
 import { es } from "./messages/es";
@@ -21,6 +22,7 @@ import { zhCN } from "./messages/zh-CN";
 export const LOCALE_COOKIE = "locale";
 
 const TABLES: Record<Locale, Messages> = {
+  ...publicLocales,
   "zh-CN": zhCN,
   en,
   es,

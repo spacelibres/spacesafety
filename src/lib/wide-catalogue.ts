@@ -365,16 +365,16 @@ function computeCoverage(): WideStats["coverage"] {
  * single-row update rather than a rebuild: a user changing one cell should not
  * cost 40 seconds of recomputation.
  */
-export function setFieldChoice(noradId: number, field: WideField, source: SourceId | null): void {
+export function setFieldChoice(noradId: number, field: WideField, source: SourceId | null): boolean {
   if (!wideReady()) throw new Error("the wide catalogue is not attached");
   if (!(WIDE_FIELDS as readonly string[]).includes(field)) throw new Error(`unknown field: ${field}`);
   if (source !== null && !(SOURCE_IDS as readonly string[]).includes(source)) {
     throw new Error(`unknown source: ${source}`);
   }
   const { sqlite } = getDb();
-  sqlite
+  return sqlite
     .prepare(`UPDATE wide.catalogue_wide SET ${field}__chosen = ? WHERE norad_id = ?`)
-    .run(source, noradId);
+    .run(source, noradId).changes === 1;
 }
 
 /**

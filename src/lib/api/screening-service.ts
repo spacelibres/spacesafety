@@ -121,8 +121,11 @@ export function enqueueScreening(params: {
  * Called by the gRPC dispatcher. Returns rows the caller should ship to a
  * worker; if the worker dies, `requeueStale` puts them back.
  */
+export const MAX_JOB_ATTEMPTS = 3;
+
 export function claimPendingJobs(limit: number, workerId: string): {
   id: string;
+  attempt: number;
   trajectoryId: string;
   againstTrajectoryId: string | null;
 }[] {
@@ -141,16 +144,17 @@ export function claimPendingJobs(limit: number, workerId: string): {
     if (rows.length === 0) return [];
 
     db.update(screeningJobs)
-      .set({ status: "dispatched", workerId, dispatchedAt: now })
+      .set({ status: "dispatched", workerId, dispatchedAt: now, completedAt: null, attempts: sql`${screeningJobs.attempts} + 1` })
       .where(inArray(screeningJobs.id, rows.map((r) => r.id)))
       .run();
 
     return rows.map((r) => ({
       id: r.id,
+      attempt: r.attempts + 1,
       trajectoryId: r.trajectoryId,
       againstTrajectoryId: r.againstTrajectoryId,
     }));
-  })();
+  }).immediate();
 }
 
 /** Return jobs that were dispatched but never completed. */
@@ -159,13 +163,12 @@ export function requeueStale(staleAfterMs = 5 * 60 * 1000): number {
   const cutoff = new Date(Date.now() - staleAfterMs).toISOString();
   const res = db
     .update(screeningJobs)
-    .set({ status: "pending", workerId: null, dispatchedAt: null })
-    .where(
-      and(
-        eq(screeningJobs.status, "dispatched"),
-        sql`${screeningJobs.dispatchedAt} < ${cutoff}`,
-      ),
-    )
+    .set({
+      status: sql`CASE WHEN ${screeningJobs.attempts} >= ${MAX_JOB_ATTEMPTS} THEN 'failed' ELSE 'pending' END`,
+      completedAt: sql`CASE WHEN ${screeningJobs.attempts} >= ${MAX_JOB_ATTEMPTS} THEN ${new Date().toISOString()} ELSE NULL END`,
+      lastError: "Dispatch lease expired", workerId: null, dispatchedAt: null,
+    })
+    .where(and(eq(screeningJobs.status, "dispatched"), sql`${screeningJobs.dispatchedAt} < ${cutoff}`))
     .run();
   return res.changes;
 }
@@ -359,24 +362,18 @@ export function ingestScreeningResult(params: {
       if (eventId) eventIds.push(eventId);
     }
 
-    // The screened trajectory may still be `superseded` by a newer upload; the
-    // caller decides. Mark it screened unless it already failed.
-    for (const id of [t1.id, t2.id]) {
-      db.update(trajectories)
-        .set({ screenedStatus: "screened", screenedAt: now })
-        .where(
-          and(
-            eq(trajectories.id, id),
-            eq(trajectories.screenedStatus, "not_screened"),
-          ),
-        )
-        .run();
-    }
-
     db.update(screeningJobs)
       .set({ status: "completed", completedAt: now, lastError: null })
       .where(eq(screeningJobs.id, params.jobId))
       .run();
+
+    // The uploaded primary owns the batch. A successful pair says nothing
+    // about the secondary's own batch or unfinished siblings.
+    if (sqlite.prepare(
+      "SELECT 1 FROM screening_jobs WHERE id = ? AND trajectory_id = ?"
+    ).get(params.jobId, t1.id) && !sqlite.prepare(
+      "SELECT 1 FROM screening_jobs WHERE trajectory_id = ? AND status <> 'completed' LIMIT 1"
+    ).get(t1.id)) markTrajectoryStatus(t1.id, "screened", now);
 
     return { cdmIds, eventIds };
   })();
@@ -451,6 +448,10 @@ function findOrCreateEvent(params: {
  * threshold, per the documented upload semantics.
  */
 export function promoteCandidates(): number {
+  return getDb().sqlite.transaction(promoteCompletedCandidates).immediate();
+}
+
+function promoteCompletedCandidates(): number {
   const { db } = getDb();
   const candidates = db
     .select()
@@ -460,18 +461,22 @@ export function promoteCandidates(): number {
 
   let promoted = 0;
   for (const t of candidates) {
-    if (t.autoRelinquishPcThreshold === null) continue;
+    if (t.autoRelinquishPcThreshold === null || t.screenedStatus !== "screened") continue;
+    const jobs = getDb().sqlite.prepare(
+      "SELECT COUNT(*) AS total, SUM(status <> 'completed') AS incomplete FROM screening_jobs WHERE trajectory_id = ?"
+    ).get(t.id) as { total: number; incomplete: number };
+    if (!jobs.total || jobs.incomplete) continue;
 
     const rows = db
       .select({ pc: cdmsTable.probabilityOfCollision })
       .from(cdmsTable)
-      .where(eq(cdmsTable.trajectory1Id, t.id))
+      .where(or(eq(cdmsTable.trajectory1Id, t.id), eq(cdmsTable.trajectory2Id, t.id)))
       .all();
 
-    const worst = rows.reduce(
-      (m, r) => Math.max(m, r.pc ?? 0),
-      0,
-    );
+    // Unknown Pc is never evidence of safety. An empty result is valid
+    // only after a non-empty batch completed without any close approaches.
+    if (rows.some(({ pc }) => pc === null || !Number.isFinite(pc) || pc < 0 || pc > 1)) continue;
+    const worst = rows.reduce((m, r) => Math.max(m, r.pc!), 0);
     if (worst <= t.autoRelinquishPcThreshold) {
       db.update(trajectories)
         .set({ uploadType: "definitive", screenedStatus: "candidate_to_definitive" })

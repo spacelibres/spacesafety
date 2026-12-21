@@ -158,7 +158,7 @@ const counts: Array<{ table: string; label: string; from?: string }> = [
   { table: "socrates_event", label: "SOCRATES 交会" },
   { table: "master_object", label: "L1 主表对象" },
   { table: "object_field_claim", label: "L0 字段声明" },
-  { table: "trajectories", label: "星历行（TLE/OMM/OCM）", from: "ingest:tle" },
+  { table: "trajectories", label: "星历行（TLE/OMM/ITC/历史 OCM）", from: "ingest:tle" },
   { table: "object_sources", label: "各源轨道元素", from: "sources:refresh" },
   { table: "master_element_set", label: "选定规范星历", from: "master:build" },
   { table: "derived_state", label: "L2 派生值", from: "master:build" },

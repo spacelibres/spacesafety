@@ -5,6 +5,7 @@ import { getTranslator } from "@/lib/i18n/registry";
 import { pageMetadata } from "@/lib/i18n/page-title";
 import { DownloadMenu } from "@/components/DownloadMenu";
 import { Topbar } from "@/components/Shell";
+import { SkyCatalogue } from "@/components/Sky";
 import {
   countWideObjects,
   FIELD_LABEL_KEYS,
@@ -27,7 +28,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function CataloguePage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; norad?: string; page?: string }>;
+  searchParams: Promise<{ q?: string; norad?: string; page?: string; tracked?: string; view?: string }>;
 }) {
   const t = await getTranslator();
   const sp = await searchParams;
@@ -35,25 +36,16 @@ export default async function CataloguePage({
 
   const page = Math.max(Number(sp.page ?? "1") || 1, 1);
   const norad = sp.norad ? Number(sp.norad) : undefined;
+  if (!available) return <SkyCatalogue params={sp} />;
 
-  const rows = available
-    ? listWideObjects({
-        limit: PAGE_SIZE,
-        offset: (page - 1) * PAGE_SIZE,
-        nameContains: sp.q || undefined,
-        noradId: Number.isFinite(norad) ? norad : undefined,
-      })
-    : [];
-  const matched = available
-    ? countWideObjects({
-        nameContains: sp.q || undefined,
-        noradId: Number.isFinite(norad) ? norad : undefined,
-      })
-    : 0;
+  const filters = { nameContains: sp.q || undefined, noradId: Number.isFinite(norad) ? norad : undefined };
+  const rows = listWideObjects({ ...filters, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
+  const matched = countWideObjects(filters);
   const total = matched;
-  const stats = available ? wideStats() : { objects: 0, coverage: [] };
+  const stats = wideStats();
   const pages = Math.max(Math.ceil(total / PAGE_SIZE), 1);
-  const query = sp.q ? `&q=${encodeURIComponent(sp.q)}` : "";
+  const query = (sp.q ? `&q=${encodeURIComponent(sp.q)}` : "") +
+    (sp.norad ? `&norad=${encodeURIComponent(sp.norad)}` : "");
   const exportQuery = new URLSearchParams({ what: "catalogue" });
   if (sp.q) exportQuery.set("q", sp.q);
   if (sp.norad) exportQuery.set("norad", sp.norad);
@@ -77,18 +69,6 @@ export default async function CataloguePage({
               { label: t.t("download.json"), href: `/api/export?${exportQuery.toString()}&format=json` },
             ]}
           />
-
-        {!available ? (
-          <div className="card">
-            <div className="table-wrap">
-              <p className="empty">
-                {t.t("catalogue.notBuilt")}{" "}
-                <code className="mono">npx tsx tools/build-wide-catalogue.ts</code>
-              </p>
-            </div>
-          </div>
-        ) : (
-          <>
             <div className="filters">
               <span className="count">{t.t("catalogue.sources")}</span>
               <span className="count muted">
@@ -220,8 +200,7 @@ export default async function CataloguePage({
                 </table>
               </div>
             </div>
-          </>
-        )}
+
       </div>
     </>
   );

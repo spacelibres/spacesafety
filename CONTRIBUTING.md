@@ -79,6 +79,10 @@ git commit -m "vX.Y.Z: 一句话摘要"   # 正文写动机与验证
 # 5) 打 tag（名字必须带 v 前缀，且等于 package.json 的版本）
 git tag vX.Y.Z
 
+# 仅候选检查允许最新一条、紧邻上一标签的补丁版本暂时无标签。
+# 推送前必须在干净工作区严格校验发布版本与 HEAD。
+npm run check:release
+
 # 6) 推送：分支与 tag 都推
 git push origin main
 git push origin --tags
@@ -99,7 +103,7 @@ npm run release:verify
 | 1 | `package.json` | `version` = X.Y.Z | `npm run check` |
 | 2 | `package-lock.json` | 根对象与 `packages[""]` 的 `version` = X.Y.Z | `npm run check` |
 | 3 | `CHANGELOG.md` | 首条 = `## [X.Y.Z]` | `npm run check` |
-| 4 | git tag | 存在 `vX.Y.Z`，且指向 HEAD | `npm run check` + `npm run release:verify` |
+| 4 | git tag | 存在 `vX.Y.Z`，且指向 HEAD | `npm run check:release` + `npm run release:verify` |
 | 5 | **远端** | `origin` 上有该提交与该 tag | `npm run release:verify` |
 | 6 | **每条历史 tag** | `git show vX.Y.Z:package.json` 的 version 与 `git show vX.Y.Z:CHANGELOG.md` 的首条都等于 X.Y.Z | `npm run check` 逐条校验全部 tag |
 

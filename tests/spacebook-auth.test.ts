@@ -131,7 +131,7 @@ async function main() {
 
   check(
     "default token path lives under data/",
-    defaultTokenPath("/repo").endsWith("data/.spacebook-token.json"),
+    defaultTokenPath("/repo").endsWith(join("data", ".spacebook-token.json")),
   );
 
   await rm(dir, { recursive: true, force: true });

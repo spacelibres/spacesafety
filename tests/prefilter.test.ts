@@ -12,6 +12,7 @@
  *   npm run test:prefilter
  */
 
+import { EPOCH, itcFixture } from "../tools/lib/acceptance";
 import { existsSync, readFileSync } from "node:fs";
 
 import { RE_EARTH } from "../src/lib/core/propagator";
@@ -214,15 +215,9 @@ console.log("\nPre-filter — kernel agreement (the property that matters)");
   // Here we use the strongest available evidence directly: a real pair of close
   // approaches from cached Starlink ephemerides.
   const cache = process.env.SPACE_SAFETY_CACHE ?? "./data/ephemeris-cache";
-  // `.itc` holds the Modified ITC; `.txt` holds the OCM. This test wants the ITC
-  // because `parseStarlinkEphemeris` reads that format.
-  const itcFile = `${cache}/STARLINK-38128.itc`;
-  const legacy = `${cache}/STARLINK-38128.txt`;
-  const file = existsSync(itcFile) ? itcFile : legacy;
-  if (!existsSync(file)) {
-    console.log("  skip  kernel agreement (no cached ephemeris; run npm run demo:seed)");
-  } else {
-    const eph = parseStarlinkEphemeris(readFileSync(file, "utf8"));
+  const file = cache + "/STARLINK-38128.itc";
+  {
+    const eph = parseStarlinkEphemeris(existsSync(file) ? readFileSync(file, "utf8") : itcFixture(0, EPOCH, 181));
     const first = eph.states[0];
     const toMsg = (id: string, states: typeof eph.states) => ({
       trajectoryId: id,

@@ -66,6 +66,8 @@ Operator 1---N Object 1---N Trajectory
 
 **支持格式**：OEM、OCM、Modified ITC、JSpOC、UTC、NASA（按文件头自动判别）
 
+> **本项目已确认的差异（v0.1.97 候选版起）**　上列为参考规格。轻量模式保留 OCM 内存解析与历史原文读取，`POST /api/v1/trajectory` 对新 OCM 返回 HTTP 400，不入库、不入队。验收见[实施计划 A1、A2](./LIGHTWEIGHT-PLAN.md)。
+
 **`screened_status`**：
 `not_screened` → `screened` | `superseded` | `failed_interpolation` | `unknown_trajectory_fetching_error` | `candidate_to_definitive`
 

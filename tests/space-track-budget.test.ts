@@ -9,10 +9,13 @@
  */
 
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-const STATE = join("data", "space-track-budget.json");
+const dir = mkdtempSync(join(tmpdir(), "ss-budget-"));
+process.env.SPACE_SAFETY_ST_BUDGET_DIR = dir;
+const STATE = join(dir, "space-track-budget.sqlite");
 
 function reset(): void {
   rmSync(STATE, { force: true });
@@ -92,9 +95,31 @@ export async function run(): Promise<void> {
     assert.equal(budgetStatus().hourly, 60);
   });
 
+  await test("unwritable state refuses even the first request", async () => {
+    const { claimQuery } = await load();
+    const file = join(dir, "not-a-dir");
+    writeFileSync(file, "");
+    process.env.SPACE_SAFETY_ST_BUDGET_DIR = file;
+    try { assert.match(claimQuery()?.reason ?? "", /unavailable/); }
+    finally { process.env.SPACE_SAFETY_ST_BUDGET_DIR = dir; }
+  });
+
+  await test("legacy counts survive upgrade and upstream block stops queries", async () => {
+    reset();
+    const { claimQuery, blockCurrentHour, budgetStatus } = await load();
+    const now = new Date("2026-11-05T11:05:00Z");
+    writeFileSync(join(dir, "space-track-budget.json"), JSON.stringify({
+      hour: "2026-11-05T11", day: "2026-11-05", hourCount: 4, dayCount: 7
+    }));
+    assert.equal(budgetStatus(now).dayCount, 7);
+    blockCurrentHour(now);
+    assert.ok(claimQuery(now));
+    assert.equal(budgetStatus(now).dayCount, 7);
+  });
+
   delete process.env.SPACE_SAFETY_ST_HOURLY_LIMIT;
   delete process.env.SPACE_SAFETY_ST_DAILY_LIMIT;
-  reset();
+  rmSync(dir, { recursive: true, force: true });
 
   console.log(`\n  ${passed} passed, ${failed} failed\n`);
   if (failed > 0) process.exitCode = 1;

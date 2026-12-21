@@ -28,7 +28,7 @@
 
 import { parseTleFile, type Tle, type TleParseError } from "../orbit/tle";
 import { download } from "../net/download";
-import { claimQuery } from "./space-track-budget";
+import { blockCurrentHour, claimQuery } from "./space-track-budget";
 
 export const SPACETRACK_BASE = "https://www.space-track.org";
 
@@ -167,19 +167,11 @@ export async function spaceTrackGet(
     return { ok: false, data: null, notConfigured: true, error: "Space-Track credentials not configured" };
   }
 
-  // Every Space-Track call passes through here, so this is where the local budget is
-  // enforced. On 2026-11-05 the account was warned for 667 queries in one hour, all of
-  // them from a script that paged the API for 42 000 objects. Refusing locally is the
-  // only thing that actually stops that, because the failure mode was not an error —
-  // it was the absence of one.
-  const refusal = claimQuery();
-  if (refusal) {
-    return { ok: false, data: null, error: refusal.reason };
-  }
-
   const url = `${cfg.base ?? SPACETRACK_BASE}/basicspacedata/query/${path}`;
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    const refusal = claimQuery();
+    if (refusal) return { ok: false, data: null, error: refusal.reason };
     const cookie = await sessionCookie(cfg, attempt > 0);
 
     try {
@@ -197,13 +189,17 @@ export async function spaceTrackGet(
         },
         {
           timeoutMs: cfg.timeoutMs ?? 45_000,
-          retries: 1,
+          retries: 0, // every retry must claim a separate query
           headers: { cookie, accept: "text/plain,*/*" },
           // TLE text is tiny (one 3LE entry is ~160 bytes), so the generic
           // "large enough" heuristic must not apply here.
         },
       );
 
+      if (res.status === 429 || /rate limit/i.test(res.body.toString("utf8", 0, 2048))) {
+        try { blockCurrentHour(); } catch { /* claimQuery also fails closed */ }
+        return { ok: false, data: null, error: "Space-Track rate limit exceeded" };
+      }
       if (res.status === 401 || res.status === 403) {
         // Session expired mid-sweep; the next iteration re-authenticates.
         clearSession();

@@ -1,4 +1,4 @@
-import { and, eq, gt, or, sql } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { cdms, trajectories } from "@/db/schema";
@@ -6,9 +6,8 @@ import { ApiError } from "@/lib/api/errors";
 import { json, route } from "@/lib/api/http";
 import {
   hashFilters,
-  issueToken,
+  TimePage,
   MAX_PAGE_SIZE,
-  resolveCursor,
 } from "@/lib/api/pagination";
 
 /**
@@ -33,23 +32,23 @@ export const GET = route(async ({ params, request, principal }) => {
   const url = new URL(request.url);
   const token = url.searchParams.get("token") ?? undefined;
   const filterHash = hashFilters({ trajectory_id: id });
-  const cursor = resolveCursor("trajectory_cdms", token, filterHash);
+  const page = new TimePage("trajectory_cdms", token, filterHash);
 
   const rows = db
     .select()
     .from(cdms)
     .where(
       and(
-        gt(cdms.seq, cursor),
+        page.condition,
         or(eq(cdms.trajectory1Id, id), eq(cdms.trajectory2Id, id))!,
         sql`(${cdms.isHypothetical} = 0 OR ${cdms.operator1Id} = ${principal.operatorId})`,
       ),
     )
-    .orderBy(cdms.seq)
-    .limit(MAX_PAGE_SIZE)
+    .orderBy(cdms.createdAt, cdms.id)
+    .limit(MAX_PAGE_SIZE + 1)
     .all();
 
-  const nextCursor = rows.length ? rows[rows.length - 1].seq : cursor;
+  const nextToken = page.finish(rows, row => row.createdAt);
 
   return json(200, {
     result: rows.map((c) => ({
@@ -80,7 +79,7 @@ export const GET = route(async ({ params, request, principal }) => {
       trajectory2_source: c.trajectory2Source,
       trajectory2_created_at: c.trajectory2CreatedAt,
     })),
-    token: issueToken("trajectory_cdms", nextCursor, filterHash),
+    token: nextToken,
   });
 });
 

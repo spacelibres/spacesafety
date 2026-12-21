@@ -1,10 +1,10 @@
 <div align="center">
 
-# Space Safety
+# SpaceSafety
 
 **独立的卫星轨道安全与交会筛查平台。**
 
-[![Version](https://img.shields.io/badge/version-0.1.94-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.97-blue)](CHANGELOG.md)
 [![TypeScript](https://img.shields.io/badge/TypeScript-100%25-3178c6)](https://www.typescriptlang.org/)
 [![Next.js](https://img.shields.io/badge/Next.js-15-black)](https://nextjs.org/)
 [![SQLite](https://img.shields.io/badge/SQLite-better--sqlite3-003b57)](https://sqlite.org/)
@@ -46,7 +46,7 @@ graph TD
     L1 --> L3["L3 冲突<br/>未裁决的分歧"]
     L2 --> API["REST API<br/>/api/v1 /api/v2"]
     L1 --> API
-    API --> UI["Web UI<br/>Next.js + Three.js"]
+    API --> UI["Web UI<br/>Next.js + Cesium"]
 ```
 
 ---
@@ -97,7 +97,25 @@ KeepTrack 35 224 · 解体事件 673。
 
 两者对得上，事件得证；对不上，说明有一方根数已过期——**这正是比对的意义**。
 
-碰撞概率用 **Alfano 方法**计算（与 Starlink 公开文档一致），`2D` 与 `3D` 规格均实现。
+在协方差可用时，交会筛查采用 **Alfano 二维方法**计算碰撞概率。
+
+### 首页实测数据
+
+运行 `npm run observations:sync` 初始化当前数据库。此后访问首页会在响应发出后检查是否需要更新，每个来源最多每五分钟请求一次。页面显示最近一次成功的快照和 UTC 观测时间，重新加载可查看已完成的更新。没有访问时不会后台轮询。
+
+- [SatNOGS Network](https://network.satnogs.org/about/) 的接收记录按 CC BY-SA 提供。首页从最近一页中筛选已结束、状态为 good 且有解调记录的观测，最多展示 25 条。地面站收到了信号不等于测得了卫星位置。
+- [NOAA GOES](https://www.swpc.noaa.gov/products/goes-x-ray-flux) 曲线使用 0.1–0.8 nm 波段的 flux，显示最近 24 小时的可用值。缺测时段不连线。
+- 这两路观测独立于 Starlink 轨迹预报和 SOCRATES 接近预测，未作为定位或碰撞概率计算输入。观测时间距今超过 30 分钟时会提示，刷新失败保留原快照。
+
+### 轻量存储
+
+每轮改动先查阅[轻量化实施与验收计划书](docs/LIGHTWEIGHT-PLAN.md)，再按编号更新[候选版本验收记录](docs/LIGHTWEIGHT-ACCEPTANCE.md)。
+
+- 保留历史 OCM 读取和内存解析。上传接口 `POST /api/v1/trajectory` 对新 OCM 返回 HTTP 400。需保存并按 ID 取回的轨迹可使用 CCSDS OEM 或 Modified ITC。
+- `npm run fetch:ephemeris -- --manifest` 只保存公开清单。按需运行 `npm run ingest:starlink -- --objects STARLINK-38128` 导入指定目标的 ITC。旧 OCM 下载参数和 `--ocm-only` 已停用。`ingest:all` 仅读取已有的 .itc 文件和本地 MANIFEST.txt。
+- ITC 覆盖时间可能较短。缺少可用协方差时 Pc 保持未知。升级不会删除历史 OCM。
+- 完成 `npm run build` 后，依次运行 `npm run accept:resources`、`npm run accept:contracts`、`npm run accept:numerics`。三项分别使用隔离小样本、本机回环服务和解析算例。正式发布另需 `npm run check:release` 和远端验证。
+- 使用同一 Space-Track 账号的进程应共享可写计数目录，默认是 `data`，可用 `SPACE_SAFETY_ST_BUDGET_DIR` 指定。升级前停止旧进程，首次启动时 SQLite 计数器继承旧 JSON 计数。
 
 ---
 
@@ -107,7 +125,7 @@ KeepTrack 35 224 · 解体事件 673。
 | ------------ | --------------------------------------------- |
 | 语言         | TypeScript（含全部脚本与工具，**无 Python**） |
 | Web          | Next.js 15 App Router + React 19              |
-| 三维         | Three.js / Cesium —— 轨道可视化               |
+| 三维         | Cesium —— 轨道可视化               |
 | 存储         | SQLite（`better-sqlite3`）                    |
 | 计算节点通信 | gRPC 双向流（`proto/worker.proto`）           |
 | 认证         | mTLS 客户端证书（`npm run cert:issue`）       |
@@ -274,7 +292,7 @@ SPACE_SAFETY_ALLOW_X_OPERATOR=1 SPACE_SAFETY_DEMO=1 npx next start -p 3000
 
 | 格式               | 支持              |
 | ------------------ | ----------------- |
-| CCSDS OCM          | ✅ 含机动计划解析 |
+| CCSDS OCM          | 历史只读，关闭新增上传 |
 | CCSDS OEM          | ✅ 协方差段暂忽略 |
 | Modified ITC       | ✅                |
 | JSpOC / UTC / NASA | 已识别，解析待补  |

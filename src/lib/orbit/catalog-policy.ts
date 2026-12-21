@@ -50,6 +50,7 @@ export interface CatalogCandidate {
   pointCount?: number;
   /** Coverage span in milliseconds, when known. */
   spanMs?: number;
+  endMs?: number;
 }
 
 /**
@@ -73,6 +74,10 @@ export function selectReference(candidates: CatalogCandidate[]): CatalogCandidat
 
     const span = (b.spanMs ?? 0) - (a.spanMs ?? 0);
     if (span !== 0) return span;
+
+    // Replaying an older delivery must not move equal-length coverage backwards.
+    const end = (b.endMs ?? 0) - (a.endMs ?? 0);
+    if (end) return end;
 
     const points = (b.pointCount ?? 0) - (a.pointCount ?? 0);
     if (points !== 0) return points;

@@ -38,7 +38,7 @@
  */
 
 import { createWriteStream } from "node:fs";
-import { mkdir, open, rename, rm, stat } from "node:fs/promises";
+import { mkdir, open, rename, rm, stat, writeFile } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
@@ -208,6 +208,9 @@ export class EphemerisDownloader {
   /** Download one URL to `dest`, rotating nodes on failure. */
   async download(url: string, dest: string, kind: EphemerisKind): Promise<FetchResult> {
     const started = Date.now();
+    if (kind === "ocm" || /\/STARLINK-\d+\.txt$/i.test(new URL(url).pathname)) {
+      return { ok: false, bytes: 0, ms: 0, node: null, error: "OCM storage disabled" };
+    }
     await mkdir(dirname(dest), { recursive: true });
     const part = `${dest}.part`;
     let lastError = "";
@@ -237,6 +240,15 @@ export class EphemerisDownloader {
   private async fetchTo(url: URL, dest: string, node: string | null): Promise<void> {
     const response = await fetchThroughSocket(url, node ? this.dialers.get(node)! : null, this.options.timeoutMs);
     if (response.status !== 200) throw new Error(`HTTP ${response.status}`);
+    if (url.pathname.endsWith("/MANIFEST.txt")) {
+      // Validate in memory before opening any local file, including .part.
+      const text = await response.text();
+      if (!/^MEME_\d+_/m.test(text) || /CCSDS_OCM_VERS/i.test(text)) {
+        throw new Error("Expected Starlink manifest");
+      }
+      await writeFile(dest, text);
+      return;
+    }
     await pipeline(Readable.fromWeb(response.body as never), createWriteStream(dest));
   }
 

@@ -17,8 +17,8 @@ import { ELECTRIC_ORBIT } from "@/lib/vi/palette";
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Space Safety",
-    short_name: "Space Safety",
+    name: "SpaceSafety",
+    short_name: "SpaceSafety",
     description: "Satellite orbit safety and conjunction assessment",
     id: "/",
     start_url: "/",

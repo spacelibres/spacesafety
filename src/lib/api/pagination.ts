@@ -24,10 +24,10 @@
 
 import { randomBytes } from "node:crypto";
 
-import { eq, lt } from "drizzle-orm";
+import { eq, lt, sql } from "drizzle-orm";
 
 import { getDb } from "@/db";
-import { paginationTokens } from "@/db/schema";
+import { cdms, paginationTokens, trajectories } from "@/db/schema";
 
 import { ApiError } from "./errors";
 
@@ -109,13 +109,15 @@ export function issueToken(
   stream: string,
   cursor: number,
   filterHash: string,
+  boundary?: { until: number; at: string; id: string },
 ): string {
   const { db } = getDb();
   const token = randomBytes(24).toString("base64url");
   const now = new Date().toISOString();
 
   db.insert(paginationTokens)
-    .values({ token, stream, cursor, filterHash, createdAt: now, lastUsedAt: now })
+    .values({ token, stream, cursor, filterHash, createdAt: now, lastUsedAt: now,
+      pageBoundary: boundary ? JSON.stringify(boundary) : null })
     .run();
 
   // Opportunistic cleanup so the table cannot grow without bound.
@@ -131,3 +133,42 @@ export function issueToken(
 
 /** Page size cap, matching the vendor's documented 1000-row batches. */
 export const MAX_PAGE_SIZE = 1000;
+
+/**
+ * Freeze the upper sequence while walking a chronological snapshot. The next
+ * poll picks up late arrivals even when their timestamp sorts before the page.
+ * Older tokens without a boundary remain valid sequence cursors.
+ */
+export class TimePage {
+  readonly condition;
+  private readonly after: number;
+  private readonly until: number;
+
+  constructor(private readonly stream: "trajectories" | "cdms" | "trajectory_cdms",
+              token: string | undefined, private readonly filter: string) {
+    this.after = resolveCursor(stream, token, filter);
+    const { db, sqlite } = getDb();
+    const raw = token && db.select({ boundary: paginationTokens.pageBoundary }).from(paginationTokens)
+      .where(eq(paginationTokens.token, token)).get()?.boundary;
+    const edge: { until: number; at: string; id: string } | null = raw ? JSON.parse(raw) : null;
+    const isTrajectory = stream === "trajectories";
+    const table = isTrajectory ? trajectories : cdms;
+    const at = isTrajectory ? trajectories.uploadedAt : cdms.createdAt;
+    this.until = edge?.until ?? Math.max(this.after, Number(sqlite.prepare(isTrajectory
+      ? "SELECT COALESCE(MAX(seq),0) FROM trajectories"
+      : "SELECT COALESCE(MAX(seq),0) FROM cdms").pluck().get()));
+    const range = sql`${table.seq} > ${this.after} AND ${table.seq} <= ${this.until}`;
+    this.condition = edge
+      ? sql`${range} AND (${at}, ${table.id}) > (${edge.at}, ${edge.id})`
+      : range;
+  }
+
+  finish<T extends { id: string }>(rows: T[], timestamp: (row: T) => string): string {
+    if (rows.length <= MAX_PAGE_SIZE) return issueToken(this.stream, this.until, this.filter);
+    rows.length = MAX_PAGE_SIZE;
+    const last = rows[MAX_PAGE_SIZE - 1];
+    return issueToken(this.stream, this.after, this.filter, {
+      until: this.until, at: timestamp(last), id: last.id,
+    });
+  }
+}

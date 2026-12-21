@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { route } from "@/lib/api/http";
 
 import {
   setFieldChoice,
@@ -26,7 +27,7 @@ interface Body {
  * wide table (`npx tsx tools/build-wide-catalogue.ts`) resets every choice — worth
  * knowing before running it.
  */
-export async function PATCH(request: Request): Promise<NextResponse> {
+export const PATCH = route(async ({ request }) => {
   if (!wideCatalogueAvailable()) {
     return NextResponse.json(
       { error: "wide catalogue not built; run `npx tsx tools/build-wide-catalogue.ts`" },
@@ -41,7 +42,7 @@ export async function PATCH(request: Request): Promise<NextResponse> {
     return NextResponse.json({ error: "request body is not valid JSON" }, { status: 400 });
   }
 
-  const noradId = Number(body.norad_id);
+  const noradId = Number(body?.norad_id);
   if (!Number.isInteger(noradId) || noradId <= 0) {
     return NextResponse.json({ error: "norad_id must be a positive integer" }, { status: 400 });
   }
@@ -60,10 +61,12 @@ export async function PATCH(request: Request): Promise<NextResponse> {
   }
 
   try {
-    setFieldChoice(noradId, field as WideField, raw === null ? null : (String(raw) as SourceId));
-  } catch (err) {
-    return NextResponse.json({ error: (err as Error).message }, { status: 500 });
+    if (!setFieldChoice(noradId, field as WideField, raw === null ? null : (String(raw) as SourceId))) {
+      return NextResponse.json({ error: "unknown catalogue object" }, { status: 404 });
+    }
+  } catch {
+    return NextResponse.json({ error: "catalogue update failed" }, { status: 500 });
   }
 
   return NextResponse.json({ ok: true, norad_id: noradId, field, source: raw });
-}
+});

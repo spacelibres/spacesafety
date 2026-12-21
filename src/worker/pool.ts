@@ -122,6 +122,8 @@ export interface ScreeningPool {
   run(job: ScreeningJobMsg, sources: SourceMap, companions?: SourceMap): Promise<ScreeningResultMsg>;
   /** Number of jobs currently executing on threads. */
   readonly busy: number;
+  /** Threads that have completed module initialization, including busy slots. */
+  readonly readyThreads: number;
   /** Packed bytes currently resident across all threads. */
   readonly residentBytes: number;
   shutdown(): Promise<void>;
@@ -175,6 +177,7 @@ export function createPool(opts: PoolOptions = {}): ScreeningPool {
     return {
       threads: 0,
       busy: 0,
+      readyThreads: 0,
       residentBytes: 0,
       run: async (job, sources, companions) => {
         const { loadTrajectory, loadCompanion, runInline } = await load();
@@ -693,6 +696,9 @@ export function createPool(opts: PoolOptions = {}): ScreeningPool {
 
   return {
     threads: count,
+    get readyThreads() {
+      return slots.filter((s) => s.ready).length;
+    },
     get busy() {
       return slots.filter((s) => s.jobId !== null).length;
     },

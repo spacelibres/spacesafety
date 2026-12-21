@@ -23,10 +23,6 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
 let pass = 0;
 let fail = 0;
 async function check(
@@ -45,8 +41,7 @@ async function check(
   }
 }
 
-const workDir = mkdtempSync(join(tmpdir(), "spacesafety-upload-"));
-process.env.SPACE_SAFETY_DB = join(workDir, "upload.sqlite");
+process.env.SPACE_SAFETY_DB = ":memory:";
 // The `x-space-safety-operator` principal shortcut needs both flags: the bypass
 // alone is not enough, by design (see `src/lib/api/auth.ts`).
 process.env.SPACE_SAFETY_ALLOW_X_OPERATOR = "1";
@@ -185,8 +180,9 @@ async function main(): Promise<void> {
       seq: 1,
     })
     .run();
+  const historicalOcm = ocmFile();
   db.insert(schema.trajectoryFiles)
-    .values({ trajectoryId: partnerTrajectory, fileText: ocmFile() })
+    .values({ trajectoryId: partnerTrajectory, fileText: historicalOcm })
     .run();
   db.insert(schema.catalog)
     .values({
@@ -229,7 +225,46 @@ async function main(): Promise<void> {
     };
   }
 
-  const file = ocmFile();
+  const oemFile = (offset = 3_600_000) => ocmFile(20, offset)
+    .replace("CCSDS_OCM_VERS = 3.0", "CCSDS_OEM_VERS = 2.0")
+    .replace("META_STOP", "REF_FRAME = EME2000\nMETA_STOP")
+    .replace(/TRAJ_START[\s\S]*?TRAJ_UNITS[^\n]*\n/, "")
+    .split("TRAJ_STOP")[0];
+  const file = oemFile();
+  await check("OCM uploads fail without writing metadata, files, or jobs", async () => {
+    const counts = () => [schema.trajectories, schema.trajectoryFiles, schema.screeningJobs, schema.catalog]
+      .map((table) => db.select().from(table).all().length);
+    const before = counts();
+    const res = await upload({ object_id: myObject, file: ocmFile(), upload_type: "definitive" });
+    assert.equal(res.status, 400);
+    assert.match(JSON.stringify(res.body), /OCM/);
+    assert.deepEqual(counts(), before);
+  });
+
+  await check("历史 OCM 经原文接口仍可逐字节读回", async () => {
+    const res = await GET_ONE(
+      new Request(`http://localhost/api/v1/trajectory/${partnerTrajectory}`, {
+        headers: { "x-space-safety-operator": me },
+      }),
+      { params: Promise.resolve({ id: partnerTrajectory }) },
+    );
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("x-trajectory-format"), "ocm");
+    assert.deepEqual(Buffer.from(await res.arrayBuffer()), Buffer.from(historicalOcm));
+  });
+
+  await check("a queue failure rolls back the file and metadata", async () => {
+    const { sqlite } = getDb();
+    sqlite.exec("CREATE TEMP TRIGGER fail_queue BEFORE INSERT ON screening_jobs BEGIN SELECT RAISE(ABORT, 'test queue failure'); END");
+    try {
+      const res = await upload({ object_id: myObject, file, upload_type: "definitive" });
+      assert.equal(res.status, 500);
+      assert.equal(db.select().from(schema.trajectoryFiles).all().length, 1);
+      assert.equal(db.select().from(schema.trajectories).all().length, 1);
+    } finally {
+      sqlite.exec("DROP TRIGGER fail_queue");
+    }
+  });
 
   // ------------------------------------------------------------ the happy path
   const created = await upload({
@@ -308,7 +343,7 @@ async function main(): Promise<void> {
     );
     assert.equal(res.status, 200, `status=${res.status}`);
     assert.match(res.headers.get("content-type") ?? "", /^text\/plain/, "content-type 不是 text/plain");
-    assert.equal(res.headers.get("x-trajectory-format"), "ocm");
+    assert.equal(res.headers.get("x-trajectory-format"), "oem");
     assert.equal(await res.text(), file, "读回的文本与上传的不一致");
   });
 
@@ -316,7 +351,7 @@ async function main(): Promise<void> {
     const stored = getTrajectoryFile(createdId);
     assert.ok(stored, "读不到文件");
     assert.equal(stored.text, file);
-    assert.equal(stored.format, "ocm", `format=${stored.format}`);
+    assert.equal(stored.format, "oem", `format=${stored.format}`);
   });
 
   // ---------------------------------------------------------- rejection paths
@@ -350,13 +385,13 @@ async function main(): Promise<void> {
     // The rule is on the *end* of the window: `lastMs < now - 24h`. A window that
     // started 24 h ago but ends 23h40m ago is still accepted, so the fixture has to
     // sit comfortably outside the boundary.
-    const past = ocmFile(20, -2 * 86_400_000);
+    const past = oemFile(-2 * 86_400_000);
     const res = await upload({ object_id: myObject, file: past, upload_type: "definitive" });
     assert.equal(res.status, 400, `status=${res.status}`);
   });
 
   await check("窗口刚过去 23 小时仍然接受（24 小时是边界，不是起点）", async () => {
-    const recent = ocmFile(20, -23 * 3_600_000);
+    const recent = oemFile(-23 * 3_600_000);
     const res = await upload({ object_id: myObject, file: recent, upload_type: "definitive" });
     assert.equal(res.status, 201, `status=${res.status}`);
   });

@@ -1,5 +1,5 @@
 /**
- * Ingest every downloaded OCM, in batches.
+ * Ingest cached Modified ITC files, in batches.
  *
  * `npm run ingest:starlink -- --objects A,B,…` takes the object list on the
  * command line, which is fine for a handful and hopeless for 11 000: the
@@ -21,7 +21,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const CACHE = join(ROOT, "data", "ephemeris-cache");
+const CACHE = process.env.SPACE_SAFETY_CACHE_DIR ?? join(ROOT, "data", "ephemeris-cache");
 
 export interface IngestOptions {
   cacheDir: string;
@@ -57,7 +57,7 @@ export class BatchIngest {
     if (!existsSync(this.options.cacheDir)) return [];
     const entries = await readdir(this.options.cacheDir);
     return entries
-      .filter((n) => n.endsWith(".txt"))
+      .filter((n) => /^STARLINK-\d+\.itc$/.test(n))
       .map((n) => n.slice(0, -4))
       .sort();
   }
@@ -73,7 +73,7 @@ export class BatchIngest {
           "scripts/ingest-starlink.ts",
           "--objects",
           objects.join(","),
-          "--ocm-only",
+          "--local-only",
         ],
         { cwd: ROOT, env: process.env },
       );
@@ -94,7 +94,7 @@ export class BatchIngest {
   async run(): Promise<number> {
     let names = await this.names();
     if (names.length === 0) {
-      this.options.log(`no OCM files in ${this.options.cacheDir}`);
+      this.options.log(`no ITC files in ${this.options.cacheDir}`);
       return 1;
     }
 

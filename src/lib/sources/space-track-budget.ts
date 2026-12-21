@@ -37,10 +37,9 @@
  * Raising them for a one-off is a conscious act, which is the point.
  */
 
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeSync } from "node:fs";
-import { dirname, join } from "node:path";
-
-const STATE_FILE = join("data", "space-track-budget.json");
+import Database from "better-sqlite3";
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 interface Budget {
   /** `YYYY-MM-DDTHH` in UTC. */
@@ -73,35 +72,42 @@ function dayKey(now: Date): string {
   return now.toISOString().slice(0, 10);
 }
 
-function read(now: Date): Budget {
-  const empty: Budget = { hour: hourKey(now), hourCount: 0, day: dayKey(now), dayCount: 0 };
-  if (!existsSync(STATE_FILE)) return empty;
-  try {
-    const raw = JSON.parse(readFileSync(STATE_FILE, "utf8")) as Partial<Budget>;
-    return {
-      // A stale hour or day resets only its own counter: crossing midnight must not
-      // zero the hourly budget, and crossing the top of the hour must not zero the
-      // daily one.
-      hour: hourKey(now),
-      hourCount: raw.hour === hourKey(now) ? Number(raw.hourCount) || 0 : 0,
-      day: dayKey(now),
-      dayCount: raw.day === dayKey(now) ? Number(raw.dayCount) || 0 : 0,
-    };
-  } catch {
-    return empty;
-  }
-}
+/** One small, shared row. BEGIN IMMEDIATE serializes claims across processes. */
+class QueryBudget {
+  private readonly dir = process.env.SPACE_SAFETY_ST_BUDGET_DIR || "data";
 
-function write(b: Budget): void {
-  try {
-    mkdirSync(dirname(STATE_FILE), { recursive: true });
-    const fd = openSync(STATE_FILE, "w");
-    writeSync(fd, JSON.stringify(b));
-    closeSync(fd);
-  } catch {
-    // The budget is protection against a runaway script, not a safety-critical
-    // record: if the file cannot be written, the in-process counter still limits
-    // this run, and failing the request instead would be worse.
+  private legacy(): Budget | undefined {
+    try {
+      return JSON.parse(readFileSync(join(this.dir, "space-track-budget.json"), "utf8"));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw err;
+    }
+  }
+
+  run<T>(now: Date, action: (b: Budget) => T): T {
+    mkdirSync(this.dir, { recursive: true });
+    const db = new Database(join(this.dir, "space-track-budget.sqlite"), { timeout: 5000 });
+    try {
+      return db.transaction(() => {
+        db.exec("CREATE TABLE IF NOT EXISTS budget (id INTEGER PRIMARY KEY CHECK(id=1), hour TEXT, day TEXT, hourCount INTEGER, dayCount INTEGER)");
+        const old = (db.prepare("SELECT * FROM budget WHERE id=1").get() as Budget | undefined) ?? this.legacy();
+        if (old !== undefined && (!old || typeof old.hour !== "string" || typeof old.day !== "string" ||
+            ![old.hourCount, old.dayCount].every(v => Number.isSafeInteger(v) && v >= 0))) {
+          throw new Error("Invalid Space-Track budget");
+        }
+        const hour = hourKey(now), day = dayKey(now);
+        const b = { hour, day, hourCount: old?.hour === hour ? old.hourCount : 0,
+          dayCount: old?.day === day ? old.dayCount : 0 };
+        const result = action(b);
+        if (!old || old.hour !== hour || old.day !== day || old.hourCount !== b.hourCount || old.dayCount !== b.dayCount) {
+          db.prepare("INSERT OR REPLACE INTO budget VALUES(1, @hour, @day, @hourCount, @dayCount)").run(b);
+        }
+        return result;
+      }).immediate();
+    } finally {
+      db.close();
+    }
   }
 }
 
@@ -123,7 +129,15 @@ export interface BudgetRefusal {
  */
 export function claimQuery(now = new Date()): BudgetRefusal | null {
   const { hourly, daily } = limits();
-  const b = read(now);
+  try {
+    return new QueryBudget().run(now, b => spend(b, hourly, daily));
+  } catch {
+    return { refused: true, reason: "Space-Track budget unavailable. Refusing to send.",
+      hourly, daily, hourCount: -1, dayCount: -1 };
+  }
+}
+
+function spend(b: Budget, hourly: number, daily: number): BudgetRefusal | null {
 
   if (b.hourCount >= hourly) {
     return {
@@ -151,7 +165,8 @@ export function claimQuery(now = new Date()): BudgetRefusal | null {
     };
   }
 
-  write({ ...b, hourCount: b.hourCount + 1, dayCount: b.dayCount + 1 });
+  b.hourCount++;
+  b.dayCount++;
   return null;
 }
 
@@ -162,7 +177,12 @@ export function budgetStatus(now = new Date()): {
   hourly: number;
   daily: number;
 } {
-  const b = read(now);
+  const b = new QueryBudget().run(now, state => state);
   const { hourly, daily } = limits();
   return { hourCount: b.hourCount, dayCount: b.dayCount, hourly, daily };
+}
+
+// An upstream refusal also stops other local clients until the next UTC hour.
+export function blockCurrentHour(now = new Date()): void {
+  new QueryBudget().run(now, b => { b.hourCount = Math.max(b.hourCount, limits().hourly); });
 }

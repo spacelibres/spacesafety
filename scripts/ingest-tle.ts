@@ -142,7 +142,7 @@ async function main() {
       const res = await fetchGp({ noradIds: norads, limit: norads.length * 2 });
       if (res.error) {
         console.log(`  batch ${start + 1}-${start + batch.length} FAILED: ${res.error}`);
-        if (/budget exhausted/i.test(res.error)) {
+        if (/budget (?:exhausted|unavailable)|rate limit|HTTP 429/i.test(res.error)) {
           budgetRefused = true;
           console.log(
             `  额度已用尽，停止补齐。剩余 ${missing.length - start} 个对象只能走归档路径，` +
@@ -156,7 +156,7 @@ async function main() {
       const ommRes = await fetchOmm({ noradIds: norads, limit: norads.length * 2 });
       if (ommRes.error) {
         console.log(`  OMM batch failed: ${ommRes.error}`);
-        if (/budget exhausted/i.test(ommRes.error)) budgetRefused = true;
+        if (/budget (?:exhausted|unavailable)|rate limit|HTTP 429/i.test(ommRes.error)) budgetRefused = true;
       }
       for (const r of ommRes.records) ommByNorad.set(r.noradId, r);
     }

@@ -95,7 +95,7 @@ export function startWorker(opts: WorkerOptions): RunningWorker {
   // Trajectory files are fetched on demand from the API host when not cached
   // locally. Keeping them out of the gRPC stream avoids shipping megabytes per
   // job while still letting a stateless worker run anywhere.
-  const remoteCache = new Map<string, string>();
+  const remoteCache = new RemoteFiles();
   /**
    * Second feed per trajectory id (a Starlink object's OCM and ITC are linked).
    *
@@ -372,11 +372,34 @@ export async function materialise(
   };
 }
 
+/** Bound both payload and entry count on long-lived compute nodes. */
+class RemoteFiles {
+  private readonly files = new Map<string, string>();
+  private chars = 0;
+
+  get(id: string) { return this.files.get(id); }
+
+  put(id: string, text: string, links: Map<string, string>) {
+    const limit = 16 * 1024 * 1024;
+    if (text.length > limit) return;
+    this.chars -= this.files.get(id)?.length ?? 0;
+    this.files.delete(id);
+    while (this.files.size && (this.files.size >= 256 || this.chars + text.length > limit)) {
+      const oldest = this.files.keys().next().value!;
+      this.chars -= this.files.get(oldest)!.length;
+      this.files.delete(oldest);
+      links.delete(oldest);
+    }
+    this.files.set(id, text);
+    this.chars += text.length;
+  }
+}
+
 /** Fetch raw trajectory files from the API host and cache them in memory. */
 function createRemoteFetcher(
   apiOrigin: string,
   token: string,
-  cache: Map<string, string>,
+  cache: RemoteFiles,
   companionCache: Map<string, string>,
   log: (m: string) => void,
 ) {
@@ -398,7 +421,7 @@ function createRemoteFetcher(
       };
       const hit = data.trajectories?.find((t) => t.id === id);
       if (!hit) return null;
-      cache.set(id, hit.file);
+      cache.put(id, hit.file, companionCache);
 
       // Cache the companion too. It arrives in the same response, and keeping it
       // means the pair is resolved for free once either side is fetched -- which
@@ -406,8 +429,8 @@ function createRemoteFetcher(
       // same two files would otherwise be re-downloaded for each.
       const companion = data.companions?.[id];
       if (companion?.file) {
-        cache.set(companion.id, companion.file);
-        companionCache.set(id, companion.id);
+        cache.put(companion.id, companion.file, companionCache);
+        if (cache.get(id)) companionCache.set(id, companion.id);
       }
 
       return hit.file;

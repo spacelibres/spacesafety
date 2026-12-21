@@ -12,10 +12,11 @@
 
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 
-import { DEFAULT_LOCALE, type Locale, type Translator } from "./index";
+import { DEFAULT_LOCALE, type Locale, type Messages, Translator } from "./index";
 // From `tables`, never `registry`: the latter imports `next/headers`, which a
 // client component cannot ship.
-import { LOCALE_COOKIE, translator } from "./tables";
+import { zhCN } from "./messages/zh-CN";
+const LOCALE_COOKIE = "locale";
 
 interface I18nContextValue {
   locale: Locale;
@@ -27,12 +28,14 @@ const I18nContext = createContext<I18nContextValue | null>(null);
 
 export function I18nProvider({
   locale,
+  messages,
   children,
 }: {
   locale: Locale;
+  messages: Messages;
   children: ReactNode;
 }) {
-  const t = useMemo(() => translator(locale), [locale]);
+  const t = useMemo(() => new Translator({locale, messages}), [locale, messages]);
 
   const setLocale = useCallback((next: Locale) => {
     // One year, path-wide: the choice is a preference, not a session value.
@@ -58,8 +61,7 @@ export function I18nProvider({
 export function useTranslator(fallback?: Translator): Translator {
   const ctx = useContext(I18nContext);
   if (ctx) return ctx.t;
-  // `translator` is imported from `tables`, which carries no server-only code.
-  return fallback ?? translator(DEFAULT_LOCALE);
+  return fallback ?? new Translator({locale: DEFAULT_LOCALE, messages: zhCN});
 }
 
 export function useLocale(): Locale {

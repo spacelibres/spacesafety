@@ -16,7 +16,7 @@
  * id, and that the OCM path is preferred over catalogue name-matching.
  *
  * The header tests run against captured text so they work offline; the live
- * fetch test is skipped unless the network is available.
+ * fetch test is opt-in and never stores the response.
  */
 
 import { parseStarlinkOcmHeader, parseManifest } from "../src/lib/sources/starlink-public";
@@ -137,7 +137,10 @@ console.log("\nManifest — NORAD is the first field, delivery sequence the thir
 }
 
 async function liveFeed() {
-  console.log("\nOCM — live feed (skipped when offline)");
+  if (process.env.SPACE_SAFETY_TEST_LIVE !== "1") {
+    console.log("  skip  live OCM read (SPACE_SAFETY_TEST_LIVE=1)");
+    return;
+  }
 
 {
   let fetched: Awaited<ReturnType<typeof import("../src/lib/sources/starlink-public").fetchStarlinkOcm>> | null = null;

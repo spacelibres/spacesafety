@@ -8,9 +8,6 @@
  * Run with: npm run test:api
  */
 
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 import { elementsFromState } from "../src/lib/core/kinematics";
 import { screen } from "../src/lib/core/screening";
@@ -29,8 +26,7 @@ function check(name: string, cond: boolean, detail = "") {
   }
 }
 
-const workDir = mkdtempSync(join(tmpdir(), "spacesafety-test-"));
-process.env.SPACE_SAFETY_DB = join(workDir, "test.sqlite");
+process.env.SPACE_SAFETY_DB = ":memory:";
 process.env.SPACE_SAFETY_ALLOW_X_OPERATOR = "1";
 process.env.SPACE_SAFETY_DEMO = "1";
 // NODE_ENV is readonly at the type level.
@@ -229,6 +225,7 @@ async function main() {
       `Pc=${out.approaches[0]?.probabilityOfCollision?.toExponential(3) ?? "null"} reason=${out.approaches[0]?.pcFailureReason ?? "-"}`,
     );
 
+    db.insert(schema.screeningJobs).values({ ...job!, id: "sibling", seq: job!.seq + 1 }).run();
     const result = ingestScreeningResult({
       jobId: job!.id,
       approaches: out.approaches,
@@ -244,9 +241,25 @@ async function main() {
     check("CDM is active", cdm.isActive === true);
     check("CDM links to an event", cdm.eventId !== null);
 
+    check("one pair cannot complete the batch", db.select().from(schema.trajectories).all()
+      .every(t => t.screenedStatus === "not_screened"));
+    ingestScreeningResult({ jobId: "sibling", approaches: [], primaryTrajectoryId: tA, secondaryTrajectoryId: tB });
+    check("secondary keeps its own status", db.select().from(schema.trajectories).all()
+      .find(t => t.id === tB)?.screenedStatus === "not_screened");
     const trajA = db.select().from(schema.trajectories)
       .where((await import("drizzle-orm")).eq(schema.trajectories.id, tA)).get();
     check("trajectory marked screened", trajA?.screenedStatus === "screened", trajA?.screenedStatus);
+
+    const { promoteCandidates } = await import("../src/lib/api/screening-service");
+    // Exercise the reverse side of a CDM with missing Pc, then roll back the fixture.
+    sqlite.exec("SAVEPOINT promotion");
+    try {
+      sqlite.prepare("UPDATE trajectories SET upload_type='candidate', auto_relinquish_pc_threshold=1 WHERE id=?").run(tA);
+      sqlite.exec("UPDATE cdms SET probability_of_collision=NULL");
+      check("unknown Pc prevents promotion", promoteCandidates() === 0);
+    } finally {
+      sqlite.exec("ROLLBACK TO promotion; RELEASE promotion");
+    }
 
     // --- CDM serialization
     const json = JSON.parse(cdm.fileJson);
@@ -339,7 +352,6 @@ async function main() {
   }
 
   closeDb();
-  rmSync(workDir, { recursive: true, force: true });
 
   console.log(`\n${pass} passed, ${fail} failed\n`);
   process.exit(fail ? 1 : 0);

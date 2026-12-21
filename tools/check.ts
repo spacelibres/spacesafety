@@ -310,12 +310,11 @@ function checkVersion(): void {
   const version = JSON.parse(pkgRaw).version as string;
 
   const lockRaw = read("package-lock.json");
-  if (lockRaw) {
-    const lockVersion = JSON.parse(lockRaw).version as string;
-    if (lockVersion !== version) {
-      fail("version", `package-lock.json ${lockVersion} != package.json ${version}`);
-    }
+  const lock = lockRaw && JSON.parse(lockRaw);
+  if (!lock || lock.version !== version || lock.packages?.[""]?.version !== version) {
+    fail("version", "both package-lock.json version fields must match package.json");
   }
+  const release = process.argv.includes("--release");
 
   // Every entry, not only the newest. Checking the first line alone let four
   // tagged releases ship without an entry and two entries exist with no tag,
@@ -338,9 +337,10 @@ function checkVersion(): void {
       .map((t) => t.trim().replace(/^v/, ""))
       .filter(Boolean);
   } catch {
-    notes.push("version: not a git working tree; skipped tag comparison");
+    fail("version", "cannot inspect git tags");
   }
 
+  if (!tags.length) fail("version", "no release history available; fetch tags before checking");
   if (tags.length) {
     // Every tag's own tree must carry its own version.
     //
@@ -379,7 +379,13 @@ function checkVersion(): void {
     const tagged = new Set(tags);
     const documentedSet = new Set(documented);
     const tagWithoutEntry = tags.filter((t) => !documentedSet.has(t));
-    const entryWithoutTag = documented.filter((v) => !tagged.has(v) && !UNTAGGED_BY_DESIGN.has(v));
+    const previous = documented[1];
+    const candidate = !release && !tagged.has(version) && first === version &&
+      tagged.has(previous) && /^0\.1\.\d+$/.test(previous) &&
+      version === `0.1.${Number(previous.split(".")[2]) + 1}` &&
+      !tags.some(t => /^0\.1\.\d+$/.test(t) && Number(t.split(".")[2]) >= Number(version.split(".")[2]));
+    const entryWithoutTag = documented.filter((v) =>
+      !tagged.has(v) && !UNTAGGED_BY_DESIGN.has(v) && !(candidate && v === version));
     if (tagWithoutEntry.length) {
       fail("version", `${tagWithoutEntry.length} tag(s) have no CHANGELOG entry: ${tagWithoutEntry.join(", ")}`);
     }
@@ -389,15 +395,19 @@ function checkVersion(): void {
     // The tag for the current release must also be the one on HEAD.
     const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
     if (!tagged.has(version)) {
-      notes.push(`version: HEAD is not tagged v${version} yet (tag it once this commit passes)`);
+      if (candidate) notes.push(`version: untagged candidate v${version}; release checks still required`);
+      else fail("version", `missing release tag v${version}`);
     } else {
       const taggedAt = execFileSync("git", ["rev-list", "-n", "1", `v${version}`], {
         cwd: ROOT,
         encoding: "utf8",
       }).trim();
       if (taggedAt !== head) {
-        notes.push(`version: HEAD is ahead of v${version} (tag it once this commit passes)`);
+        fail("version", `v${version} does not point at HEAD`);
       }
+    }
+    if (release && execFileSync("git", ["status", "--porcelain"], { cwd: ROOT, encoding: "utf8" }).trim()) {
+      fail("version", "release check requires a clean working tree");
     }
   }
 
@@ -648,16 +658,8 @@ function checkVi(): void {
     if (brandBlock === "") {
       fail("vi", "Shell.tsx has no .sidebar-brand block");
     } else {
-      const inline = brandBlock.includes("LOGO_MARKS");
-      const image = brandBlock.includes("<img") || brandBlock.includes("<picture");
-      if (!inline && !image) {
-        fail("vi", "the sidebar brand renders neither the inline VI mark nor an <img> master");
-      }
-      if (!text.includes("LOGO_MARKS") && !text.includes("logoFor(")) {
-        fail(
-          "vi",
-          "the sidebar brand does not read a generated master (LOGO_MARKS / logoFor) — the mark must come from the VI generator",
-        );
+      if (!brandBlock.includes("LOGO_MARKS.icon") || /LOGO_MARKS\.(horizontal|stacked)/.test(brandBlock)) {
+        fail("vi", "SpaceSafety navigation must use the VI icon without the parent wordmark");
       }
     }
   }

@@ -5,9 +5,10 @@
 @import "./vi-tokens.css";
 
 :root {
-  --radius: 4px;
+  --radius: 24px;
+  --control-radius: 12px;
   --mono: Consolas, ui-monospace, "SF Mono", Menlo, monospace;
-  --sans: Arial, "Noto Sans SC", "System-ui", sans-serif;
+  --sans: Arial, "Microsoft YaHei", sans-serif;
 }
 
 * {
@@ -36,8 +37,8 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--sans);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 16px;
+  line-height: 1.65;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -107,28 +108,11 @@ code,
   overscroll-behavior: contain;
 }
 
-.sidebar-brand {
-  display: flex;
-  justify-content: center;
-  /* VI clear space: 25% of the mark's canvas height on every side. The horizontal
-     master is 810x180, so at the VI's 240px minimum display width it is 53.3px
-     tall and needs 13.3px of clear space — 14px here, which the rail's own width
-     (--sidebar-w: 272px, generated from this same arithmetic) has room for. */
-  padding: 20px 14px 16px;
-}
-.brand-mark {
+/* The navigation supplies 16px clear space around the 48px VI icon. */
+.sidebar-brand svg {
   display: block;
-  line-height: 0;
-}
-.brand-mark svg {
-  display: block;
-  /* The canvas ratio is 810:180: the VI's minimum decides the width and the
-     height follows, so the mark can never be stretched in the flex row. */
-  width: 240px;
-  height: auto;
-}
-.brand-mark-compact {
-  display: none;
+  width: 48px;
+  height: 48px;
 }
 
 /* Visually hidden, still read by screen readers. A general utility; no component
@@ -150,50 +134,6 @@ code,
      it still scrolls with the sidebar on a short window. */
   flex: 1 1 auto;
   min-height: 12px;
-}
-
-.pref-dock {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 16px 16px;
-  border-top: 1px solid var(--border);
-}
-
-.pref-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.pref-label {
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
-
-.pref-field select {
-  width: 100%;
-  appearance: none;
-  background: var(--bg-elev);
-  color: var(--text-dim);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  font-family: inherit;
-  font-size: 11.5px;
-  padding: 5px 8px;
-  cursor: pointer;
-}
-
-.pref-field select:hover {
-  border-color: var(--border-strong);
-  color: var(--text);
-}
-
-.pref-field select:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
 }
 
 /* Country names over the globe. Positioned per frame from the projected anchor;
@@ -222,7 +162,7 @@ code,
   color: var(--text-dim);
   background: var(--overlay);
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: var(--control-radius);
   pointer-events: none;
   font-variant-numeric: tabular-nums;
 }
@@ -254,7 +194,7 @@ code,
   width: 100%;
   background: transparent;
   border: 1px solid var(--border-strong);
-  border-radius: 3px;
+  border-radius: var(--control-radius);
   color: var(--text);
   font: inherit;
   font-size: 11.5px;
@@ -575,7 +515,7 @@ table.data a:hover {
   justify-content: center;
   border: 1px solid var(--border-strong);
   background: transparent;
-  border-radius: 3px;
+  border-radius: var(--control-radius);
   color: var(--text-dim);
   cursor: pointer;
   font-size: 12px;
@@ -594,7 +534,7 @@ table.data a:hover {
   padding: 0 14px;
   border: 1px solid var(--border-strong);
   background: transparent;
-  border-radius: 3px;
+  border-radius: var(--control-radius);
   color: var(--text-dim);
   cursor: pointer;
   font: inherit;
@@ -618,7 +558,7 @@ table.data a:hover {
 .filter-group {
   display: inline-flex;
   border: 1px solid var(--border-strong);
-  border-radius: 3px;
+  border-radius: var(--control-radius);
   overflow: hidden;
   height: 28px;
 }
@@ -838,7 +778,7 @@ table.data td.is-absent {
   gap: 10px;
   padding: 12px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--control-radius);
   background: var(--bg-elev-1);
 }
 /* A fixed aspect ratio keeps the grid from reflowing while previews load. */
@@ -919,7 +859,7 @@ table.data td.is-absent {
   justify-content: space-between;
   gap: 8px;
   padding: 4px 7px;
-  border-radius: 3px;
+  border-radius: var(--control-radius);
   font-size: 12px;
   color: var(--text-dim);
   text-decoration: none;
@@ -960,7 +900,7 @@ table.data td.is-absent {
   height: 28px;
   padding: 0 10px;
   border: 1px solid var(--border-strong);
-  border-radius: 3px;
+  border-radius: var(--control-radius);
   font-size: 11.5px;
   color: var(--text-dim);
   cursor: pointer;
@@ -988,7 +928,7 @@ table.data td.is-absent {
 }
 .stat-card {
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--control-radius);
   background: var(--bg-elev-1);
   padding: 14px 16px;
 }
@@ -1139,7 +1079,7 @@ table.data td.is-absent {
   padding: 9px 14px;
   font-size: 12px;
   border: 1px solid;
-  border-radius: var(--radius);
+  border-radius: var(--control-radius);
   margin-bottom: 16px;
 }
 .banner.info {
@@ -1159,7 +1099,7 @@ button.btn {
   color: var(--text);
   background: var(--bg-elev-2);
   border: 1px solid var(--border-strong);
-  border-radius: 3px;
+  border-radius: var(--control-radius);
   padding: 6px 12px;
   cursor: pointer;
   display: inline-flex;
@@ -1202,7 +1142,7 @@ button.btn.primary:hover {
 .toggle-row {
   display: inline-flex;
   border: 1px solid var(--border-strong);
-  border-radius: 3px;
+  border-radius: var(--control-radius);
   overflow: hidden;
 }
 .toggle-row > button {
@@ -1240,7 +1180,7 @@ button.btn.primary:hover {
   margin: 18px 0 20px;
   background: var(--border);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--control-radius);
   overflow: hidden;
 }
 
@@ -1364,21 +1304,6 @@ button.btn.primary:hover {
   .sidebar {
     width: 56px;
   }
-  .brand-mark-wide {
-    display: none;
-  }
-  .brand-mark-compact {
-    display: block;
-  }
-  .brand-mark svg {
-    /* The VI allows the icon master down to 48px; 48px tall means 12px of clear
-       space (25% of the canvas height). */
-    width: 48px;
-    height: 48px;
-  }
-  .sidebar-brand {
-    padding: 14px 12px 12px;
-  }
   .sidebar-clock,
   .sidebar-search,
   .nav-item span {
@@ -1400,7 +1325,7 @@ button.btn.primary:hover {
   width: 100%;
   position: relative;
   background: radial-gradient(ellipse at 50% 45%, var(--viewer-center) 0%, var(--bg) 72%);
-  border-radius: var(--radius);
+  border-radius: var(--control-radius);
   overflow: hidden;
 }
 
@@ -1419,7 +1344,7 @@ button.btn.primary:hover {
   padding: 8px 10px;
   background: var(--overlay);
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: var(--control-radius);
   font-size: 10.5px;
   line-height: 1.55;
   pointer-events: none;
@@ -1485,7 +1410,7 @@ button.btn.primary:hover {
   padding: 10px 12px 12px;
   background: var(--overlay);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
+  border-radius: var(--control-radius);
   font-size: 11px;
   backdrop-filter: blur(3px);
 }
@@ -1551,7 +1476,7 @@ button.btn.primary:hover {
   color: var(--text-faint);
   background: var(--overlay);
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: var(--control-radius);
   pointer-events: none;
 }
 
@@ -1616,7 +1541,7 @@ button.btn.primary:hover {
   padding: 10px 12px;
   background: var(--bg-elev);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--control-radius);
   overflow-x: auto;
   font-size: 11.5px;
   line-height: 1.6;
@@ -1650,7 +1575,7 @@ button.btn.primary:hover {
   gap: 1px;
   background: var(--border);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--control-radius);
   overflow: hidden;
   margin-bottom: 16px;
 }
@@ -1749,7 +1674,7 @@ button.btn.primary:hover {
   );
   background-size: 200% 100%;
   animation: skeleton-sweep 1.4s ease-in-out infinite;
-  border-radius: 3px;
+  border-radius: var(--control-radius);
 }
 .skeleton-title {
   width: 220px;
@@ -1783,7 +1708,7 @@ button.btn.primary:hover {
   padding: 8px 12px;
   background: var(--bg-elev);
   border: 1px solid var(--color-accent);
-  border-radius: 3px;
+  border-radius: var(--control-radius);
   color: var(--text);
   text-decoration: none;
 }
@@ -1819,7 +1744,7 @@ button.btn.primary:hover {
   padding: 4px;
   background: var(--bg-elev);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
+  border-radius: var(--control-radius);
   box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
   display: flex;
   flex-direction: column;

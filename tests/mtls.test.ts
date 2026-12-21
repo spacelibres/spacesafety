@@ -11,7 +11,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -142,7 +142,7 @@ async function main() {
 
     // A certificate we never issued (self-signed, not in the DB).
     const rogueDir = join(workDir, "rogue");
-    execFileSync("mkdir", ["-p", rogueDir]);
+    mkdirSync(rogueDir, { recursive: true });
     execFileSync(
       "openssl",
       [

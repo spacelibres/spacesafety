@@ -56,7 +56,17 @@ const rDirect = alfano2d({
   combinedCovariance: isoCov(1e-4),
   hardBodyRadiusKm: 0.01,
 });
-check("miss inside hard body -> P=1", rDirect?.probability === 1);
+check("mean 95 sigma inside disk rounds to P=1", rDirect?.probability === 1);
+const central = {
+  relativePosition: [0, 0, 0] as [number, number, number],
+  relativeVelocity: [0, 10, 0] as [number, number, number],
+  hardBodyRadiusKm: 0.01,
+};
+const spread = alfano2d({ ...central, combinedCovariance: isoCov(0.1) });
+check("central encounter retains Gaussian uncertainty",
+  !!spread && Math.abs(spread.probability + Math.expm1(-0.005)) < 1e-8);
+check("singular projected covariance leaves Pc unknown",
+  alfano2d({ ...central, combinedCovariance: isoCov(0) }) === null);
 
 check(
   "zero relative velocity -> null",

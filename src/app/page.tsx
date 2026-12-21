@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SkyOverview } from "@/components/Sky";
 
 import { Topbar } from "@/components/Shell";
 import { ConstellationGlobe } from "@/components/cesium/ConstellationGlobe";
@@ -18,7 +19,8 @@ import { countdownTo, countdownUnits, formatGps } from "@/lib/space-safety/gps";
 
 export const dynamic = "force-dynamic";
 
-export default async function HomePage() {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+  if ((await searchParams).view !== "advanced") return <SkyOverview />;
   const overview = getOverview();
   const conjunctions = listConjunctions(12);
   const health = getSystemHealth();

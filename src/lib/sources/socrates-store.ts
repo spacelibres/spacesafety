@@ -76,7 +76,7 @@ export class SocratesStore {
           now,
         );
       }
-      for (const [k, v] of Object.entries({ ...meta, fetched_at: now })) {
+      for (const [k, v] of Object.entries({ scope: "full", ...meta, fetched_at: now })) {
         metaStmt.run(k, v);
       }
     })(rows);

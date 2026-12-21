@@ -1,6 +1,6 @@
 {
   "name": "spacesafety",
-  "version": "0.1.96",
+  "version": "0.1.97",
   "private": true,
   "description": "Space Safety — satellite orbit safety & conjunction assessment dashboard",
   "scripts": {
@@ -50,6 +50,12 @@
     "screen:parallel": "node --conditions=react-server --import tsx scripts/screen-parallel.ts",
     "screen:sharded": "node --conditions=react-server --import tsx scripts/screen-sharded.ts",
     "check": "node --conditions=react-server --import tsx tools/check.ts",
+    "check:release": "node --conditions=react-server --import tsx tools/check.ts --release",
+    "public:sync": "node --conditions=react-server --import tsx tools/sync-public.ts",
+    "observations:sync": "node --conditions=react-server --import tsx tools/sync-observations.ts",
+    "accept:resources": "node --conditions=react-server --import tsx tools/accept-resources.ts",
+    "accept:contracts": "node --conditions=react-server --import tsx tools/accept-contracts.ts",
+    "accept:numerics": "node --conditions=react-server --import tsx tools/accept-numerics.ts",
     "serve": "node --conditions=react-server --import tsx tools/serve.ts",
     "fetch:ephemeris": "node --conditions=react-server --import tsx tools/fetch-ephemeris.ts",
     "fetch:docs": "node --conditions=react-server --import tsx tools/fetch-docs.ts",
@@ -132,7 +138,7 @@
     "zod": "^3.24.1"
   },
   "allowScripts": {
-    "better-sqlite3": true,
+    "better-sqlite3": false,
     "esbuild": true,
     "protobufjs@7.6.6": true
   },

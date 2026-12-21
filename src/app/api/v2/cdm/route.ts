@@ -1,4 +1,4 @@
-import { and, eq, gt, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, or, sql, type SQL } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { cdms } from "@/db/schema";
@@ -6,9 +6,8 @@ import { ApiError } from "@/lib/api/errors";
 import { boolParam, floatParam, intParam, json, route } from "@/lib/api/http";
 import {
   hashFilters,
-  issueToken,
+  TimePage,
   MAX_PAGE_SIZE,
-  resolveCursor,
 } from "@/lib/api/pagination";
 
 export const dynamic = "force-dynamic";
@@ -95,15 +94,13 @@ export const GET = route(async ({ request, principal }) => {
   }
 
   const filterHash = hashFilters(filters);
-  const cursor = resolveCursor("cdms", token, filterHash);
+  const page = new TimePage("cdms", token, filterHash);
 
   const { db } = getDb();
-  const conditions: SQL[] = [gt(cdms.seq, cursor)];
+  const conditions: SQL[] = [page.condition];
 
-  // Hypothetical CDMs are private to the operator that generated them.
-  conditions.push(
-    sql`(${cdms.isHypothetical} = 0 OR ${cdms.operator1Id} = ${principal.operatorId})`,
-  );
+  // Hypothetical outcomes are only available through their private trajectory.
+  conditions.push(eq(cdms.isHypothetical, false));
 
   if (filters.operator1_id) {
     if (filters.operator2_id) {
@@ -193,12 +190,11 @@ export const GET = route(async ({ request, principal }) => {
     .select()
     .from(cdms)
     .where(and(...conditions))
-    .orderBy(cdms.seq)
-    .limit(MAX_PAGE_SIZE)
+    .orderBy(cdms.createdAt, cdms.id)
+    .limit(MAX_PAGE_SIZE + 1)
     .all();
 
-  const nextCursor = rows.length ? rows[rows.length - 1].seq : cursor;
-  const nextToken = issueToken("cdms", nextCursor, filterHash);
+  const nextToken = page.finish(rows, row => row.createdAt);
 
   return json(200, {
     result: rows.map((r) => serialize(r, filters.include_cdm_file === true)),

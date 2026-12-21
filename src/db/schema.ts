@@ -1,6 +1,15 @@
 import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
+/** A small provenance record, with no second copy of the ephemeris. */
+export const itcOrigins = sqliteTable("itc_origins", {
+  trajectoryId: text("trajectory_id").primaryKey(),
+  noradId: integer("norad_id").notNull(),
+  manifestFile: text("manifest_file").notNull(),
+  epoch: text("epoch").notNull(),
+  receivedAt: text("received_at").notNull(),
+});
+
 /**
  * Persistence for the Space Safety replica.
  *
@@ -13,6 +22,14 @@ import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm
  *     vendor's opaque pagination tokens without relying on timestamps (two CDMs
  *     can share a creation millisecond).
  */
+
+/** One bounded summary per observation feed. Timestamps are Unix milliseconds. */
+export const observationFeed = sqliteTable("observation_feed", {
+  source: text("source").primaryKey(),
+  checkedAt: integer("checked_at").notNull(),
+  receivedAt: integer("received_at"),
+  payload: text("payload"),
+});
 
 /** Monotonic counter used to build opaque pagination tokens. */
 export const streamSeq = sqliteTable("stream_seq", {
@@ -299,6 +316,7 @@ export const screeningJobs = sqliteTable(
   (t) => [
     index("jobs_status_idx").on(t.status),
     index("jobs_traj_idx").on(t.trajectoryId),
+    index("jobs_open_idx").on(t.trajectoryId).where(sql`${t.status} <> 'completed'`),
   ],
 );
 
@@ -505,6 +523,7 @@ export const paginationTokens = sqliteTable(
     stream: text("stream").notNull(),
     /** Last consumed seq. */
     cursor: integer("cursor").notNull(),
+    pageBoundary: text("page_boundary"),
     /** Filters the token was minted with, serialized. */
     filterHash: text("filter_hash").notNull(),
     createdAt: text("created_at").notNull(),

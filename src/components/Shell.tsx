@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslator } from "@/lib/i18n/client";
 import { LOGO_MARKS } from "@/lib/vi/logo-marks";
 
-import { PreferenceDock } from "./PreferenceDock";
+import { LanguagePicker, PreferenceDock, type Preferences } from "./PreferenceDock";
 
 /**
  * Navigation items.
@@ -106,7 +106,63 @@ export function Icon({ name }: { name: string }) {
  * used to accept was never read by the body — a prop implying a mechanism it did
  * not have.
  */
-export function Sidebar() {
+export function Sidebar({ preferences }: { preferences: Preferences }) {
+  const pathname = usePathname();
+  const t = useTranslator();
+  const productName = t.t("app.name");
+  const panel = useRef<HTMLDialogElement>(null);
+  useEffect(() => { panel.current?.close(); }, [pathname]);
+  const primary = [
+    ["/", "sky.overview"],
+    ["/catalogue", "sky.satellites"],
+    ["/screening/socrates", "sky.near"],
+  ] as const;
+  return (
+    <header className="sky-nav">
+      <div className="sky-wrap">
+        <Link className="sky-logo" href="/" aria-label={productName}>
+          <div className="sidebar-brand">
+            <span
+              aria-hidden="true"
+              dangerouslySetInnerHTML={{ __html: LOGO_MARKS.icon.replace(/<title>[^<]*<\/title>/, "") }}
+            />
+          </div>
+          {/* Match the horizontal VI master: five ink letters, then the orbit colour. */}
+          <bdi className="sky-wordmark" dir="ltr">
+            <span>{productName.slice(0, 5)}</span><span>{productName.slice(5)}</span>
+          </bdi>
+        </Link>
+        <nav aria-label={t.t("a11y.sidebar")}>
+          {primary.map(([href, label]) => (
+            <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}>
+              {t.t(label)}
+            </Link>
+          ))}
+        </nav>
+        <div className="sky-actions">
+          {process.env.NEXT_PUBLIC_SPACE_SAFETY_ENV !== "production" &&
+            <small>{process.env.NEXT_PUBLIC_SPACE_SAFETY_ENV ?? t.t("sky.staging")}</small>}
+          <LanguagePicker />
+          <button type="button" onClick={() => panel.current?.showModal()} aria-haspopup="dialog">
+            <svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.7"
+              fill="none" strokeLinecap="round" aria-hidden="true"><path d="M2 5h16M2 10h16M2 15h16" /></svg>
+            <span>{t.t("sky.tools")}</span>
+          </button>
+        </div>
+      </div>
+      <PreferenceDock {...preferences} />
+      <dialog ref={panel} className="sky-drawer" aria-label={t.t("sky.tools")}
+        onClick={e => {
+          if (e.target === e.currentTarget || (e.target as Element).closest("a")) panel.current?.close();
+        }}>
+        <button className="sky-close" aria-label={t.t("sky.close")} onClick={() => panel.current?.close()}>×</button>
+        <AllTools />
+      </dialog>
+    </header>
+  );
+}
+
+function AllTools() {
   const pathname = usePathname();
   const t = useTranslator();
   const [clock, setClock] = useState("");
@@ -142,6 +198,8 @@ export function Sidebar() {
       const tag = active?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || active?.isContentEditable) return;
       event.preventDefault();
+      const panel = searchRef.current?.closest("dialog");
+      if (panel && !panel.open) panel.showModal();
       searchRef.current?.focus();
     };
     window.addEventListener("keydown", onKey);
@@ -162,36 +220,6 @@ export function Sidebar() {
 
   return (
     <aside className="sidebar">
-      {/*
-        The VI is explicit that the mark is a vector master, not lettering
-        (§编排: 网站导航 uses the horizontal master; "标志 … 不得用文字代替").
-        This rendered `{t.t("app.name")}` — the CSS beside it had been written
-        for an <img> the whole time, which is how the logo ended up styled and
-        never mounted.
-
-        The compact breakpoint swaps to the icon master rather than shrinking
-        the horizontal mark below the VI's 240 px minimum (24–32 px is where the
-        VI warns the tips and thin gaps degrade).
-
-        Rendered inline rather than as an `<img>`: the mark's two colour roles are
-        bound to `var(--color-planet)` / `var(--color-primary)`, so one artifact
-        follows both the theme and whichever colour scheme the reader picked —
-        the VI requires the SVG mark to move with the rest of the page.
-      */}
-      <div className="sidebar-brand">
-        <span
-          className="brand-mark brand-mark-wide"
-          role="img"
-          aria-label={t.t("app.name")}
-          dangerouslySetInnerHTML={{ __html: LOGO_MARKS.horizontal }}
-        />
-        <span
-          className="brand-mark brand-mark-compact"
-          role="img"
-          aria-label={t.t("app.name")}
-          dangerouslySetInnerHTML={{ __html: LOGO_MARKS.icon }}
-        />
-      </div>
       {showBanner && <div className="sidebar-env">{env}</div>}
       <div className="sidebar-clock">{clock}</div>
 
@@ -213,6 +241,9 @@ export function Sidebar() {
       </form>
 
       <nav className="sidebar-nav" aria-label={t.t("a11y.sidebar")}>
+        <Link className="nav-item" href="/?view=advanced">
+          <Icon name="globe" /><span>{t.t("sky.advanced")}</span>
+        </Link>
         {NAV.map((item) => {
           if (!isGroup(item)) {
             const active =
@@ -283,7 +314,6 @@ export function Sidebar() {
         })}
       </nav>
 
-      <PreferenceDock />
     </aside>
   );
 }

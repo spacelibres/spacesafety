@@ -1,10 +1,10 @@
 <div align="center">
 
-# Space Safety
+# SpaceSafety
 
 **An independent space situational awareness platform for satellite conjunction screening.**
 
-[![Version](https://img.shields.io/badge/version-0.1.94-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.97-blue)](CHANGELOG.md)
 [![TypeScript](https://img.shields.io/badge/TypeScript-100%25-3178c6)](https://www.typescriptlang.org/)
 [![Next.js](https://img.shields.io/badge/Next.js-15-black)](https://nextjs.org/)
 [![SQLite](https://img.shields.io/badge/SQLite-better--sqlite3-003b57)](https://sqlite.org/)
@@ -45,7 +45,7 @@ graph TD
     L1 --> L3["L3 conflict<br/>undecided disagreements"]
     L2 --> API["REST API<br/>/api/v1 /api/v2"]
     L1 --> API
-    API --> UI["Web UI<br/>Next.js + Three.js"]
+    API --> UI["Web UI<br/>Next.js + Cesium"]
 ```
 
 ---
@@ -100,8 +100,21 @@ two different claims:
 Where they agree the event is corroborated. Where they disagree, one element set has
 gone stale — **that is precisely what the comparison is for.**
 
-Collision probability is computed with the **Alfano method**, matching the published
-Starlink documentation. Both the `2D` and `3D` specifications are implemented.
+Screening uses **2D Alfano** collision probability when usable covariance is available.
+
+### Observations
+
+Run `npm run observations:sync` to initialise the current database. Subsequent home page requests trigger a refresh after the response, at most once per feed every five minutes. Reload to see completed updates. No scheduler runs while the site is idle.
+
+The home page summarises up to 25 completed good receptions with demodulated data from [SatNOGS Network](https://network.satnogs.org/about/) (CC BY-SA) and 24 hours of 0.1–0.8 nm X-ray flux from [NOAA GOES](https://www.swpc.noaa.gov/products/goes-x-ray-flux). Reception alone does not establish position. These measurements remain separate from predicted trajectories and conjunction screening.
+
+### Lightweight storage
+
+- The service reads historical OCM files and supports in-memory parsing. New OCM uploads to `POST /api/v1/trajectory` return HTTP 400. Use CCSDS OEM or Modified ITC for persistent uploads.
+- `npm run fetch:ephemeris -- --manifest` stores only the public manifest. Use `npm run ingest:starlink -- --objects STARLINK-38128` for selected ITC arcs. The old OCM download options and `--ocm-only` are disabled. `ingest:all` reads existing .itc files with a local MANIFEST.txt.
+- ITC coverage can be shorter. Missing covariance leaves Pc unknown. No historical OCM files are removed.
+- After `npm run build`, run `npm run accept:resources`, `npm run accept:contracts` and `npm run accept:numerics` in order. These use isolated fixtures, loopback services and analytic cases. See the [plan](docs/LIGHTWEIGHT-PLAN.md) and [evidence](docs/LIGHTWEIGHT-ACCEPTANCE.md). Release checks also require `npm run check:release` and remote verification.
+- Space-Track clients sharing a quota must use the same writable directory (default `data`, override with `SPACE_SAFETY_ST_BUDGET_DIR`). Stop old processes before upgrading. The new SQLite counter imports the legacy JSON once.
 
 ---
 
@@ -111,7 +124,7 @@ Starlink documentation. Both the `2D` and `3D` specifications are implemented.
 | ------------ | ---------------------------------------------------------- |
 | Language     | TypeScript — every script and tool included, **no Python** |
 | Web          | Next.js 15 App Router + React 19                           |
-| 3D           | Three.js / Cesium for orbit visualisation                  |
+| 3D           | Cesium for orbit visualisation                  |
 | Storage      | SQLite (`better-sqlite3`)                                  |
 | Worker comms | gRPC bidirectional stream (`proto/worker.proto`)           |
 | Auth         | mTLS client certificates (`npm run cert:issue`)            |
@@ -220,7 +233,7 @@ semi-major axis drifts 23.6 km over 7 days, with covariance-trace conservation e
 
 | Format             | Support                             |
 | ------------------ | ----------------------------------- |
-| CCSDS OCM          | ✅ including manoeuvre plan parsing |
+| CCSDS OCM          | Read-only, no new uploads |
 | CCSDS OEM          | ✅ covariance blocks not yet read   |
 | Modified ITC       | ✅                                  |
 | JSpOC / UTC / NASA | recognised, parser not yet written  |

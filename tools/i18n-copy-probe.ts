@@ -46,8 +46,9 @@ export class CopyProbe {
     const { ElementsChart } = (await import("../src/components/Charts2")) as {
       ElementsChart: import("react").ComponentType<{ series: never[] }>;
     };
+    const { messagesFor } = await import("../src/lib/i18n/tables");
     const { I18nProvider } = (await import("../src/lib/i18n/client")) as {
-      I18nProvider: import("react").ComponentType<{ locale: string; children?: unknown }>;
+      I18nProvider: import("react").ComponentType<{ locale: string; messages: Record<string, string>; children?: unknown }>;
     };
 
     // A report with no samples takes the branch that renders the short message.
@@ -57,7 +58,7 @@ export class CopyProbe {
     for (const locale of LOCALES) {
       const wrap = (node: unknown): string =>
         renderToStaticMarkup(
-          this.React.createElement(I18nProvider, { locale }, node as never),
+          this.React.createElement(I18nProvider, { locale, messages: messagesFor(locale) }, node as never),
         );
       out[locale] = {
         accuracy: textOf(wrap(this.React.createElement(AccuracyPanels, { report: emptyReport } as never))),

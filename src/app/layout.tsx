@@ -3,13 +3,14 @@ import type { Metadata, Viewport } from "next";
 import { PwaRegister } from "@/components/PwaRegister";
 import { Sidebar } from "@/components/Shell";
 import { I18nProvider } from "@/lib/i18n/client";
-import { currentLocale, translator } from "@/lib/i18n/registry";
+import { currentLocale, messagesFor, translator } from "@/lib/i18n/registry";
 import { getTranslator } from "@/lib/i18n/registry";
-import { currentPalette, currentTheme } from "@/lib/vi/theme";
+import { currentPalette, currentThemePreference } from "@/lib/vi/theme";
 import { tokenCss } from "@/lib/vi/tokens";
 
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import "./globals.css";
+import "./sky.css";
 
 /**
  * Title and description come from the dictionary, so they follow the reader's
@@ -20,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const palette = await currentPalette();
   return {
     title: t.t("app.name"),
-    description: `${t.t("app.tagline")} — space-safety.starlink.com replica`,
+    description: t.t("app.tagline"),
     // Installability comes from `src/app/manifest.ts` (served by the metadata
     // route) plus the service worker; the manifest link is additionally sent as an
     // HTTP `Link` header because Chrome ignores one that lands outside `<head>`.
@@ -45,7 +46,7 @@ export async function generateViewport(): Promise<Viewport> {
   return {
     themeColor: [
       { media: "(prefers-color-scheme: dark)", color: palette.deep },
-      { media: "(prefers-color-scheme: light)", color: palette.surface },
+      { media: "(prefers-color-scheme: light)", color: palette.primary },
     ],
   };
 }
@@ -56,7 +57,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const locale = await currentLocale();
   // Resolved on the server so the first paint already carries the right
   // palette; a browser-only switch would flash the wrong theme.
-  const theme = await currentTheme();
+  const appearance = await currentThemePreference();
+  const theme = appearance === "light" ? "light" : "dark";
   // The static stylesheet carries the default scheme. A reader who picked another
   // one gets the same generator's output injected here — the VI derives the whole
   // scheme from a single primary, so this is a token block, not sixteen choices.
@@ -66,7 +68,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const derivedTokens = palette.name === "01-electric-orbit" ? null : tokenCss(palette);
 
   return (
-    <html lang={locale} data-theme={theme}>
+    <html lang={locale} dir={["ar","fa","he"].includes(locale) ? "rtl" : "ltr"} data-theme={theme}>
       <body>
         {/*
           Rendered here rather than only in `generateMetadata` because that path is
@@ -83,7 +85,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {derivedTokens ? (
           <style id="vi-palette-tokens" dangerouslySetInnerHTML={{ __html: derivedTokens }} />
         ) : null}
-        <I18nProvider locale={locale}>
+        <I18nProvider locale={locale} messages={messagesFor(locale)}>
           <div className="app">
             {/*
               First focusable element in the document. The sidebar holds 14 links,
@@ -93,7 +95,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <a className="skip-link" href="#main-content">
               {skipLabel}
             </a>
-            <Sidebar />
+            <Sidebar preferences={{ appearance, scheme: palette.name.startsWith("custom-") ? "custom" : palette.name,
+              primary: palette.primary, harmony: palette.harmony ?? "auto" }} />
             <div className="main" id="main-content">
               {children}
             </div>

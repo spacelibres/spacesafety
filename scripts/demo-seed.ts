@@ -122,7 +122,7 @@ async function main() {
       }
     }
 
-    if (!raw) {
+    if (!raw || /CCSDS_OCM_VERS/i.test(raw)) {
       console.log(`  ${entry.objectName}: skipped`);
       continue;
     }

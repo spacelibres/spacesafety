@@ -213,6 +213,7 @@ async function main() {
     }
   }
 
+  (await import("../src/db")).closeDb();
   rmSync(workDir, { recursive: true, force: true });
   console.log(`\n${pass} passed, ${fail} failed\n`);
   process.exit(fail ? 1 : 0);

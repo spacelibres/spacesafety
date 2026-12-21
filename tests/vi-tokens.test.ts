@@ -228,7 +228,7 @@ check("六套预设各自展开成不同的方案", () => {
 });
 
 check("运行时注入的 token 与构建产物逐字节相同（默认方案）", () => {
-  const committed = readFileSync("src/app/vi-tokens.css", "utf8");
+  const committed = readFileSync("src/app/vi-tokens.css", "utf8").replace(/\r\n/g, "\n");
   assert.equal(tokenCss(ELECTRIC_ORBIT), committed);
 });
 

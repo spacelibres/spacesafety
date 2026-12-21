@@ -15,6 +15,7 @@
  * worse than using more memory, so it is tested explicitly.
  */
 
+import { EPOCH, itcFixture } from "../tools/lib/acceptance";
 import { existsSync, readFileSync } from "node:fs";
 
 import { createPool } from "../src/worker/pool";
@@ -59,19 +60,8 @@ function job(primaryId: string, secondaryId: string, id: string) {
 }
 
 async function main() {
-  // `.itc` holds the Modified ITC (what `parseStarlinkEphemeris` reads); `.txt`
-  // holds the OCM. Both may exist, and the ITC is the smaller arc this test wants
-  // so its memory budget arithmetic stays meaningful.
-  const CACHE = existsSync("./data/ephemeris-cache/STARLINK-38128.itc")
-    ? "./data/ephemeris-cache/STARLINK-38128.itc"
-    : "./data/ephemeris-cache/STARLINK-38128.txt";
-  if (!existsSync(CACHE)) {
-    console.log("  skip  all (no cached ephemeris; run npm run demo:seed)");
-    console.log(`\n${pass} passed, ${fail} failed\n`);
-    process.exit(fail ? 1 : 0);
-  }
-
-  const raw = readFileSync(CACHE, "utf8");
+  const CACHE = "./data/ephemeris-cache/STARLINK-38128.itc";
+  const raw = existsSync(CACHE) ? readFileSync(CACHE, "utf8") : itcFixture(0, EPOCH, 4321);
 
   // Discover how big one packed arc is, so budgets can be expressed in arcs.
   const { packStates } = await import("../src/lib/core/screening");

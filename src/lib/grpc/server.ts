@@ -24,9 +24,10 @@ import { readFileSync } from "node:fs";
 import { eq, sql } from "drizzle-orm";
 
 import { getDb } from "@/db";
-import { screeningJobs } from "@/db/schema";
+import { objects, screeningJobs, trajectories } from "@/db/schema";
 import {
   claimPendingJobs,
+  MAX_JOB_ATTEMPTS,
   ingestScreeningResult,
   markTrajectoryStatus,
   requeueStale,
@@ -40,6 +41,7 @@ import {
   type HealthResponseMsg,
   type QueueResponseMsg,
   type ScreeningResultMsg,
+  type TrajectorySampleMsg,
   type ServerMessageMsg,
   type WorkerControlService,
   type WorkerMessageMsg,
@@ -51,6 +53,7 @@ const REQUEUE_INTERVAL_MS = 60_000;
 
 interface WorkerSession {
   id: string;
+  draining: boolean;
   label: string;
   version: string;
   concurrency: number;
@@ -68,7 +71,7 @@ export class ComputeChannel {
   private port = 0;
 
   /** Bind the gRPC server. Idempotent. */
-  async start(port = Number(process.env.SPACE_SAFETY_GRPC_PORT ?? 50051)): Promise<number> {
+  async start(port = Number(process.env.SPACE_SAFETY_GRPC_PORT ?? 50051), host = "0.0.0.0"): Promise<number> {
     if (this.server) return this.port;
 
     const proto = loadProto();
@@ -88,7 +91,7 @@ export class ComputeChannel {
     const credentials = serverCredentials();
 
     const bound = await new Promise<number>((resolve, reject) => {
-      server.bindAsync(`0.0.0.0:${port}`, credentials, (err, actual) => {
+      server.bindAsync(`${host}:${port}`, credentials, (err, actual) => {
         if (err) reject(err);
         else resolve(actual);
       });
@@ -182,9 +185,17 @@ export class ComputeChannel {
 
     call.on("data", (msg: WorkerMessageMsg) => {
       if (msg.hello) {
+        if (session) return;
         const id = msg.hello.workerId || randomUUID();
+        const previous = this.workers.get(id);
+        if (previous) {
+          this.workers.delete(id);
+          previous.stream.end();
+          releaseAssignments(id);
+        }
         session = {
           id,
+          draining: false,
           label: msg.hello.hostLabel || id.slice(0, 8),
           version: msg.hello.version,
           concurrency: Math.max(1, msg.hello.concurrency || 1),
@@ -201,6 +212,7 @@ export class ComputeChannel {
         return;
       }
 
+      if (!session || this.workers.get(session.id) !== session) return;
       if (msg.heartbeat && session) {
         session.inFlight = msg.heartbeat.jobsInFlight;
         session.avgComputeMs = msg.heartbeat.avgComputeMs;
@@ -209,14 +221,17 @@ export class ComputeChannel {
       }
 
       if (msg.draining && session) {
+        session.draining = true;
         console.log(`[space-safety] worker ${session.label} is draining`);
         return;
       }
 
       if (msg.result && session) {
-        session.inFlight = Math.max(0, session.inFlight - 1);
         try {
-          handleResult(msg.result, session.id);
+          const { result } = msg;
+          const workerId = session.id;
+          const accepted = getDb().sqlite.transaction(() => handleResult(result, workerId)).immediate();
+          if (accepted) session.inFlight = Math.max(0, session.inFlight - 1);
         } catch (err) {
           console.error(
             `[space-safety] failed to ingest result ${msg.result.jobId}:`,
@@ -228,8 +243,9 @@ export class ComputeChannel {
     });
 
     const drop = () => {
-      if (session) {
+      if (session && this.workers.get(session.id) === session) {
         this.workers.delete(session.id);
+        releaseAssignments(session.id);
         console.log(`[space-safety] worker ${session.label} disconnected`);
       }
     };
@@ -244,6 +260,7 @@ export class ComputeChannel {
   /** Push queued work to every worker with free capacity. */
   private refill(): void {
     for (const worker of this.workers.values()) {
+      if (worker.draining) continue;
       let capacity = worker.concurrency - worker.inFlight;
 
       while (capacity > 0) {
@@ -256,12 +273,21 @@ export class ComputeChannel {
             requeueJob(job.id);
             continue;
           }
+          const primary = trajectoryStub(job.trajectoryId);
+          const secondary = job.againstTrajectoryId && trajectoryStub(job.againstTrajectoryId);
+          if (!primary || !secondary) {
+            getDb().db.update(screeningJobs).set({
+              status: "failed", lastError: "Missing trajectory or object radius", completedAt: new Date().toISOString(),
+            }).where(eq(screeningJobs.id, job.id)).run();
+            continue;
+          }
           worker.stream.write({
             dispatch: {
               job: {
-                jobId: job.id,
-                primary: { trajectoryId: job.trajectoryId } as never,
-                secondary: { trajectoryId: job.againstTrajectoryId ?? "" } as never,
+                // The wire ID is opaque to the worker. Fence every retry, even on the same stream.
+                jobId: `${job.id}:${job.attempt}`,
+                primary,
+                secondary,
                 maxSamplePoints: 4000,
               },
             },
@@ -274,31 +300,55 @@ export class ComputeChannel {
   }
 }
 
-function handleResult(result: ScreeningResultMsg, workerId: string): void {
+function trajectoryStub(id: string): TrajectorySampleMsg | null {
+  const row = getDb().db.select({
+    trajectoryId: trajectories.id, objectId: objects.id, objectName: objects.objectName,
+    stateSource: trajectories.stateSource, radius: objects.hardBodyRadius,
+  }).from(trajectories).innerJoin(objects, eq(objects.id, trajectories.objectId))
+    .where(eq(trajectories.id, id)).get();
+  if (!row || !row.radius || row.radius <= 0 || !Number.isFinite(row.radius)) return null;
+  return { ...row, hardBodyRadiusKm: row.radius / 1000, states: [] };
+}
+
+function releaseAssignments(workerId: string) {
+  getDb().sqlite.prepare(`UPDATE screening_jobs SET
+    status=CASE WHEN attempts >= ? THEN 'failed' ELSE 'pending' END,
+    completed_at=CASE WHEN attempts >= ? THEN ? ELSE NULL END,
+    last_error='Worker disconnected', worker_id=NULL, dispatched_at=NULL
+    WHERE status='dispatched' AND worker_id=?`
+  ).run(MAX_JOB_ATTEMPTS, MAX_JOB_ATTEMPTS, new Date().toISOString(), workerId);
+}
+
+function handleResult(result: ScreeningResultMsg, workerId: string): boolean {
   const { db } = getDb();
+  const split = result.jobId.lastIndexOf(":");
+  if (split < 1) return false;
+  const id = result.jobId.slice(0, split);
   const job = db
     .select()
     .from(screeningJobs)
-    .where(eq(screeningJobs.id, result.jobId))
+    .where(eq(screeningJobs.id, id))
     .get();
 
   if (!job) {
     console.warn(`[space-safety] result for unknown job ${result.jobId}`);
-    return;
+    return false;
   }
-  if (job.status === "completed") {
+  if (job.status !== "dispatched" || job.workerId !== workerId ||
+      result.jobId !== `${job.id}:${job.attempts}`) {
     // Reconnect can replay a result; ignore it.
-    return;
+    return false;
   }
 
   if (result.status !== "JOB_STATUS_COMPLETED") {
-    const failed = result.status !== "JOB_STATUS_TIMEOUT";
+    const failed = result.status !== "JOB_STATUS_TIMEOUT" || job.attempts >= MAX_JOB_ATTEMPTS;
     db.update(screeningJobs)
       .set({
         status: failed ? "failed" : "pending",
         lastError: result.error || result.status,
-        completedAt: new Date().toISOString(),
-        workerId,
+        completedAt: failed ? new Date().toISOString() : null,
+        workerId: failed ? workerId : null,
+        dispatchedAt: failed ? job.dispatchedAt : null,
       })
       .where(eq(screeningJobs.id, job.id))
       .run();
@@ -309,13 +359,12 @@ function handleResult(result: ScreeningResultMsg, workerId: string): void {
     // `not_screened` made a stuck trajectory look like a pending one.
     if (failed) {
       const status = statusForFailure(result.error);
-      if (status) {
-        for (const id of [job.trajectoryId, job.againstTrajectoryId]) {
-          if (id) markTrajectoryStatus(id, status);
-        }
-      }
+      // A missing secondary does not imply the primary failed to load.
+      const side = /\((primary|secondary)=([^,()]+)\)/.exec(result.error ?? "");
+      const affected = side?.[1] === "secondary" ? job.againstTrajectoryId : job.trajectoryId;
+      if (status && affected && side?.[2] === affected) markTrajectoryStatus(affected, status);
     }
-    return;
+    return true;
   }
 
   if (!job.againstTrajectoryId) {
@@ -323,7 +372,7 @@ function handleResult(result: ScreeningResultMsg, workerId: string): void {
       .set({ status: "completed", completedAt: new Date().toISOString() })
       .where(eq(screeningJobs.id, job.id))
       .run();
-    return;
+    return true;
   }
 
   ingestScreeningResult({
@@ -332,6 +381,7 @@ function handleResult(result: ScreeningResultMsg, workerId: string): void {
     primaryTrajectoryId: job.trajectoryId,
     secondaryTrajectoryId: job.againstTrajectoryId,
   });
+  return true;
 }
 
 function requeueJob(jobId: string): void {

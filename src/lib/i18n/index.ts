@@ -23,18 +23,33 @@
  * `TRAJ_REF_FRAME` or a unit symbol would make the data wrong, not localized.
  */
 
-export const LOCALES = ["zh-CN", "en", "es", "fr", "de", "ja"] as const;
+export const LOCALES = ["zh-CN","zh-TW","en","ja","ko","es","pt","fr","de","it","ru","ar","hi","id","vi","th","tr","nl","pl","fa","uk","he"] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "zh-CN";
 
-/** Language names for the switcher, each written in its own language. */
 export const LOCALE_LABELS: Record<Locale, string> = {
   "zh-CN": "简体中文",
-  en: "English",
-  es: "Español",
-  fr: "Français",
-  de: "Deutsch",
-  ja: "日本語",
+  "zh-TW": "繁體中文",
+  "en": "English",
+  "ja": "日本語",
+  "ko": "한국어",
+  "es": "Español",
+  "pt": "Português",
+  "fr": "Français",
+  "de": "Deutsch",
+  "it": "Italiano",
+  "ru": "Русский",
+  "ar": "العربية",
+  "hi": "हिन्दी",
+  "id": "Bahasa Indonesia",
+  "vi": "Tiếng Việt",
+  "th": "ไทย",
+  "tr": "Türkçe",
+  "nl": "Nederlands",
+  "pl": "Polski",
+  "fa": "فارسی",
+  "uk": "Українська",
+  "he": "עברית"
 };
 
 /** `en` is the reference: every other locale must have exactly its keys. */
@@ -50,11 +65,12 @@ export function isLocale(value: unknown): value is Locale {
 /** Accept `zh`, `zh-cn`, `en-US` and friends; return a supported locale. */
 export function normaliseLocale(value: string | null | undefined): Locale {
   if (!value) return DEFAULT_LOCALE;
-  const lower = value.toLowerCase();
+  const lower = value.toLowerCase().replaceAll("_", "-");
+  if (/^zh-.*(hant|tw|mo|hk)/.test(lower)) return "zh-TW";
   if (lower === "zh" || lower.startsWith("zh-")) return "zh-CN";
   for (const locale of LOCALES) {
     if (locale.toLowerCase() === lower) return locale;
-    if (lower.startsWith(locale.slice(0, 2))) return locale;
+    if (lower.startsWith(locale + "-")) return locale;
   }
   return DEFAULT_LOCALE;
 }

@@ -15,6 +15,7 @@
  *   npm run test:pool
  */
 
+import { EPOCH, itcFixture } from "../tools/lib/acceptance";
 import { existsSync, readFileSync } from "node:fs";
 
 import { createPool, resolveThreadCount } from "../src/worker/pool";
@@ -33,7 +34,7 @@ function check(name: string, cond: boolean, detail = "") {
   }
 }
 
-const CACHE = "./data/ephemeris-cache/STARLINK-38128.txt";
+const CACHE = "./data/ephemeris-cache/STARLINK-38128.itc";
 
 function stub(id: string) {
   return {
@@ -87,13 +88,7 @@ async function main() {
     await pool.shutdown();
   }
 
-  if (!existsSync(CACHE)) {
-    console.log("  skip  thread tests (no cached ephemeris; run npm run demo:seed)");
-    console.log(`\n${pass} passed, ${fail} failed\n`);
-    process.exit(fail ? 1 : 0);
-  }
-
-  const raw = readFileSync(CACHE, "utf8");
+  const raw = existsSync(CACHE) ? readFileSync(CACHE, "utf8") : itcFixture(0, EPOCH, 181);
   const sources: Record<string, string> = { primary: raw };
   for (let k = 0; k < 3; k += 1) sources[`sec-${k}`] = raw;
 
@@ -135,10 +130,17 @@ async function main() {
   console.log("\nPool — fan-out");
 
   {
-    // Measure, do not assert a ratio: CI machines are noisy and a hard threshold
-    // would flake. The signal we need is that more threads means more throughput.
+    // A fast job can finish before the other threads have even loaded.
+    const waitForThreads = async (pool: ReturnType<typeof createPool>) => {
+      const deadline = performance.now() + 15000;
+      while (pool.readyThreads < pool.threads && performance.now() < deadline) {
+        await new Promise(r => setTimeout(r, 10));
+      }
+      check("all requested threads are ready", pool.readyThreads === pool.threads);
+    };
     const measure = async (threads: number, jobs: number) => {
       const pool = createPool({ threads });
+      await waitForThreads(pool);
       // Warm every slot. A cold thread pays the main-thread pack (already paid
       // once) plus a `postMessage` of the shared buffer; without this the number
       // is startup cost, not throughput.
@@ -197,16 +199,10 @@ async function main() {
     await Promise.all(Array.from({ length: 4 }, (_, i) => pool.run(build(i, 1), sources)));
     check("idle pool reports zero busy", pool.busy === 0);
 
-    // Slots are claimed only once a thread signals ready, so poll rather than
-    // assert immediately after submit — a freshly spawned thread takes a moment
-    // to load its module.
+    await waitForThreads(pool);
+    // With all threads ready, run() assigns each slot synchronously.
     const inFlight = Array.from({ length: 4 }, (_, i) => pool.run(build(i, 1), sources));
-    let peak = 0;
-    for (let i = 0; i < 200; i += 1) {
-      peak = Math.max(peak, pool.busy);
-      if (peak >= 4) break;
-      await new Promise((r) => setTimeout(r, 10));
-    }
+    const peak = pool.busy;
     check("four submitted jobs occupy up to four slots", peak === 4, `peak busy=${peak}`);
     await Promise.all(inFlight);
     check("busy returns to zero when the jobs finish", pool.busy === 0);

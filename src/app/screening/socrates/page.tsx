@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { PassTimeline } from "@/components/Sky";
 import { Topbar } from "@/components/Shell";
 import { getDb } from "@/db";
 import { getTranslator } from "@/lib/i18n/registry";
@@ -87,7 +88,7 @@ const RANGES: { key: string; maxKm: number | null }[] = [
 export default async function SocratesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string; upcoming?: string; page?: string; paired?: string }>;
+  searchParams: Promise<{ view?: string; range?: string; upcoming?: string; page?: string; paired?: string }>;
 }) {
   const sp = await searchParams;
   const t = await getTranslator();
@@ -99,6 +100,9 @@ export default async function SocratesPage({
       .get() as { n: number }
   ).n > 0;
 
+  if (sp.view !== "advanced" && !sp.range && !sp.paired) {
+    return <PassTimeline t={t} available={tableExists} params={sp} />;
+  }
   const active = RANGES.find((r) => r.key === sp.range) ?? RANGES[0];
   const onlyUpcoming = sp.upcoming === "1";
   // Co-orbiting pairs are on by default. See `CO_ORBITING_KM_S`.
@@ -187,7 +191,7 @@ export default async function SocratesPage({
   }
 
   const href = (patch: { range?: string; upcoming?: boolean; paired?: boolean }) => {
-    const q = new URLSearchParams();
+    const q = new URLSearchParams({view:"advanced"});
     const range = patch.range ?? active.key;
     if (range !== "all") q.set("range", range);
     const up = patch.upcoming ?? onlyUpcoming;
@@ -200,7 +204,7 @@ export default async function SocratesPage({
   };
 
   const pageHref = (n: number) => {
-    const q = new URLSearchParams();
+    const q = new URLSearchParams({view:"advanced"});
     if (active.key !== "all") q.set("range", active.key);
     if (onlyUpcoming) q.set("upcoming", "1");
     if (!hidePaired) q.set("paired", "1");
@@ -219,9 +223,10 @@ export default async function SocratesPage({
           <div>
             <h1 className="page-title">{t.t("socrates.title")}</h1>
             <span className="page-sub">
-              {t.t("socrates.subtitle", { count: bandCounts.get("all") ?? 0 })}
+              {t.t(meta.scope === "sample" ? "socrates.sample" : "socrates.subtitle", { count: bandCounts.get("all") ?? 0 })}
             </span>
           </div>
+          <Link className="btn" href="/screening/socrates">{t.t("sky.timeline")}</Link>
           <span className="count">{t.t("socrates.matched", { count: total })}</span>
         </div>
 
@@ -330,7 +335,7 @@ export default async function SocratesPage({
         )}
 
         <p className="footnote">
-          {t.t("socrates.footnote")}
+          {t.t(meta.scope === "sample" ? "socrates.sampleNote" : "socrates.footnote")}
           {meta.source_last_modified
             ? ` ${t.t("socrates.sourceStamp", {
                 at: meta.source_last_modified.replace("GMT", "UTC"),

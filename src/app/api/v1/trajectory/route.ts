@@ -1,4 +1,4 @@
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import { getDb, nextSeq } from "@/db";
 import { objects, trajectoryFiles, trajectories } from "@/db/schema";
@@ -10,9 +10,8 @@ import {
 } from "@/lib/api/http";
 import {
   hashFilters,
-  issueToken,
+  TimePage,
   MAX_PAGE_SIZE,
-  resolveCursor,
 } from "@/lib/api/pagination";
 import { enqueueScreening } from "@/lib/api/screening-service";
 import {
@@ -61,10 +60,10 @@ export const GET = route(async ({ request, principal }) => {
   const token = url.searchParams.get("token") ?? undefined;
   const filterHash = hashFilters(filters);
 
-  const cursor = resolveCursor("trajectories", token, filterHash);
+  const page = new TimePage("trajectories", token, filterHash);
 
   const { db } = getDb();
-  const conditions = [gt(trajectories.seq, cursor)];
+  const conditions = [page.condition];
 
   if (filters.object_id) conditions.push(eq(trajectories.objectId, filters.object_id));
   if (filters.operator_id) conditions.push(eq(trajectories.operatorId, filters.operator_id));
@@ -100,12 +99,11 @@ export const GET = route(async ({ request, principal }) => {
     .select()
     .from(trajectories)
     .where(and(...conditions))
-    .orderBy(trajectories.seq)
-    .limit(MAX_PAGE_SIZE)
+    .orderBy(trajectories.uploadedAt, trajectories.id)
+    .limit(MAX_PAGE_SIZE + 1)
     .all();
 
-  const nextCursor = rows.length ? rows[rows.length - 1].seq : cursor;
-  const nextToken = issueToken("trajectories", nextCursor, filterHash);
+  const nextToken = page.finish(rows, row => row.uploadedAt);
 
   return json(200, { result: rows.map(serialize), token: nextToken });
 });
@@ -193,42 +191,52 @@ export const POST = route(async ({ request, principal }) => {
     throw ApiError.forbidden("trajectories may only be uploaded for your own objects");
   }
 
+  // POST implies durable, byte-for-byte retrieval by ID. Do not issue a
+  // successful upload receipt for an in-memory-only format.
+  if (/CCSDS_OCM_VERS/i.test(file)) {
+    throw ApiError.badRequest("OCM storage disabled", {
+      fields: [{ field: "file", reason: "OCM uploads are disabled. Use CCSDS OEM or Modified ITC." }],
+    });
+  }
+
   // Parse + validate (throws a TrajectoryValidationError with all issues).
   const normalised = normaliseTrajectory(file);
 
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
   const { sqlite } = getDb();
-  const seq = nextSeq(sqlite, "trajectories");
+  const queued = sqlite.transaction(() => {
+    const seq = nextSeq(sqlite, "trajectories");
 
-  db.insert(trajectories)
-    .values({
-      id,
+    db.insert(trajectories)
+      .values({
+        id,
+        objectId,
+        operatorId: principal.operatorId,
+        uploadType: uploadType as TrajectoryUploadTypeInput,
+        stateSource,
+        screenedStatus: "not_screened",
+        fileFormat: normalised.format,
+        startAt: normalised.startAt,
+        endAt: normalised.endAt,
+        pointCount: normalised.states.length,
+        uploadedAt: now,
+        createdAt: now,
+        autoRelinquishPcThreshold: threshold,
+        seq,
+      })
+      .run();
+
+    // The file lives in its own table so metadata queries never page through it.
+    db.insert(trajectoryFiles).values({ trajectoryId: id, fileText: file }).run();
+
+    return enqueueScreening({
+      trajectoryId: id,
       objectId,
-      operatorId: principal.operatorId,
-      uploadType: uploadType as TrajectoryUploadTypeInput,
+      uploadType: uploadType as string,
       stateSource,
-      screenedStatus: "not_screened",
-      fileFormat: normalised.format,
-      startAt: normalised.startAt,
-      endAt: normalised.endAt,
-      pointCount: normalised.states.length,
-      uploadedAt: now,
-      createdAt: now,
-      autoRelinquishPcThreshold: threshold,
-      seq,
-    })
-    .run();
-
-  // The file lives in its own table so metadata queries never page through it.
-  db.insert(trajectoryFiles).values({ trajectoryId: id, fileText: file }).run();
-
-  const queued = enqueueScreening({
-    trajectoryId: id,
-    objectId,
-    uploadType: uploadType as string,
-    stateSource,
-  });
+    });
+  }).immediate();
 
   return json(
     201,

@@ -144,6 +144,11 @@ function applySchema(sqlite: Database.Database) {
 function migrate(sqlite: Database.Database): void {
   const additions: Array<{ table: string; column: string; ddl: string }> = [
     {
+      table: "pagination_tokens",
+      column: "page_boundary",
+      ddl: "ALTER TABLE pagination_tokens ADD COLUMN page_boundary TEXT",
+    },
+    {
       table: "source_fetches",
       column: "etag",
       ddl: "ALTER TABLE source_fetches ADD COLUMN etag TEXT",
