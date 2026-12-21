@@ -3,22 +3,12 @@
 本文件是项目的**约束性规范**。任何代码改动、提交、发布都必须满足这里的条款；
 与之冲突的实现不予合入。规则的修改本身也需要走版本流程，并写入 `CHANGELOG.md`。
 
-版本：这一版对应 `0.1.80`。
-
----
+版本为 0.1.98，执行 [Rust 迁移计划](docs/RUST-LEO-PLAN.md)。
 
 ## 1. 技术栈（硬性）
 
-| 层 | 技术 | 约束 |
-|---|---|---|
-| 语言 | **TypeScript** | 全仓库只用 TS。禁止新增 Python、Shell 业务脚本、.mjs 工具 |
-| 框架 | **Next.js 15**（App Router） | 页面与 API 路由都放在 `src/app` |
-| 渲染 | **Cesium** | 轨道可视化统一用 Cesium（`src/components/cesium/`）；从 `/cesium/Cesium.js` 单独加载，不进打包器；禁止引入第二套 3D/WebGL 封装 |
-| UI | React 19 + 现有 CSS 变量体系 | 不引入 UI 框架，保持与官方界面截图一致 |
-| 存储 | SQLite（better-sqlite3 + drizzle） | 单文件数据库，路径由 `SPACE_SAFETY_DB` 指定 |
-| 计算端通信 | gRPC（`@grpc/grpc-js`） | 入口层与计算节点分离，包名 `spacesafety.worker.v1` |
-
-**不允许**偏离上述技术选型。若确实需要，先改本文件并说明理由。
+全栈统一 Rust，以便直接复用 SpaceEnv 模型，并对高计算负载做可复现的实测。新代码、页面、测试与工具均用 Rust。旧版 TypeScript、Next.js 和 Node 工具冻结为兼容及验收基线，按功能迁移，切换后移除。禁止新增 TS 业务或用 Rust 包装旧运行时交付。
+保留 SQLite 和 SPACE_SAFETY_DB、spacesafety.worker.v1 gRPC、Cesium、VI 样式与多语言契约。Rust 使用结构体、枚举、trait 与 impl 承载下述类型职责。
 
 ## 2. 面向对象开发模式（硬性）
 
@@ -40,12 +30,9 @@
 `cachedChars`）应收敛为一个 `ThreadScratch` 类。此前这里写着"见 CHANGELOG 0.1.4"，
 而该条目并不存在 —— 记为已知欠账，不假装已排期。
 
-## 3. 脚本与工具统一用 TypeScript
+## 3. 工具
 
-- `tools/*.py` **全部删除**，对应能力以 `tools/*.ts` 重写，通过 `package.json` 的
-  `npm run` 脚本暴露；不再要求用户装 Python 虚拟环境。
-- 前端、后端、脚本、测试共用同一套 `tsconfig` 与类型。
-- 唯一允许的非 TS 是**文件形态的交付物**（文档、证书、`.gitignore`），不是可执行逻辑。
+Cargo.toml 与 Cargo.lock 纳入版本管理，禁止提交 target。每个版本同步 Cargo 与兼容期 npm 根版本，执行 cargo fmt --check、cargo test --locked 及下述兼容检查。迁移完成后由等效 Rust 检查接管。
 
 ## 4. 多语言（硬性）
 

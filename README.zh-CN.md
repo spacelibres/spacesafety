@@ -4,14 +4,16 @@
 
 **独立的卫星轨道安全与交会筛查平台。**
 
-[![Version](https://img.shields.io/badge/version-0.1.97-blue)](CHANGELOG.md)
-[![TypeScript](https://img.shields.io/badge/TypeScript-100%25-3178c6)](https://www.typescriptlang.org/)
+[![Version](https://img.shields.io/badge/version-0.1.98-blue)](CHANGELOG.md)
+[![Rust](https://img.shields.io/badge/Rust-migration-orange)](docs/RUST-LEO-PLAN.md)
 [![Next.js](https://img.shields.io/badge/Next.js-15-black)](https://nextjs.org/)
 [![SQLite](https://img.shields.io/badge/SQLite-better--sqlite3-003b57)](https://sqlite.org/)
 
 **中文** · [English](README.md)
 
 </div>
+
+[Rust 迁移计划与命令行](docs/RUST-LEO-PLAN.md) · 用 `cargo test --locked` 验证环境计算。迁移期间继续运行现有网站。
 
 ---
 

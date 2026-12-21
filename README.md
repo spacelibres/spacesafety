@@ -4,14 +4,16 @@
 
 **An independent space situational awareness platform for satellite conjunction screening.**
 
-[![Version](https://img.shields.io/badge/version-0.1.97-blue)](CHANGELOG.md)
-[![TypeScript](https://img.shields.io/badge/TypeScript-100%25-3178c6)](https://www.typescriptlang.org/)
+[![Version](https://img.shields.io/badge/version-0.1.98-blue)](CHANGELOG.md)
+[![Rust](https://img.shields.io/badge/Rust-migration-orange)](docs/RUST-LEO-PLAN.md)
 [![Next.js](https://img.shields.io/badge/Next.js-15-black)](https://nextjs.org/)
 [![SQLite](https://img.shields.io/badge/SQLite-better--sqlite3-003b57)](https://sqlite.org/)
 
 [中文](README.zh-CN.md) · **English**
 
 </div>
+
+[Rust migration plan and CLI](docs/RUST-LEO-PLAN.md) · Run `cargo test --locked` for the environment kernel. The existing web service remains active during migration.
 
 ---
 
