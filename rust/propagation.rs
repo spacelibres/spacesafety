@@ -5,18 +5,18 @@ use std::array::from_fn;
 const MU: f64 = 398600.4418;
 const RE: f64 = 6378.137;
 const J2: f64 = 1.08262668e-3;
-type Vector = [f64; 3];
+pub(crate) type Vector = [f64; 3];
 
-fn dot(a: Vector, b: Vector) -> f64 {
+pub(crate) fn dot(a: Vector, b: Vector) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
-fn norm(a: Vector) -> f64 {
+pub(crate) fn norm(a: Vector) -> f64 {
     dot(a, a).sqrt()
 }
-fn cross([x, y, z]: Vector, [a, b, c]: Vector) -> Vector {
+pub(crate) fn cross([x, y, z]: Vector, [a, b, c]: Vector) -> Vector {
     [y * c - z * b, z * a - x * c, x * b - y * a]
 }
-fn unit(a: Vector) -> Result<Vector> {
+pub(crate) fn unit(a: Vector) -> Result<Vector> {
     let n = norm(a);
     if !n.is_finite() || n <= 1e-12 {
         return Err("undefined RTN basis".into());

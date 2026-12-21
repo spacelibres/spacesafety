@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 mod catalogue;
+mod covariance;
+mod encounter;
 mod goes;
 mod itc;
 mod observations;
@@ -49,6 +51,9 @@ fn run(args: &[String]) -> Result<Value> {
         ("sync-public", [only, arg]) if only == "--only" => public::run(Some(arg))?,
         ("sync-environment", []) => sync::run()?,
         ("goes-brf", [x, y, z]) => goes::geometry([number(x)?, number(y)?, number(z)?])?,
+        ("propagate-covariance", [path]) => covariance::run(&read(path)?)?,
+        ("itc-closest", [a, b]) => itc::closest(a, b, None)?,
+        ("itc-closest", [a, b, r]) => itc::closest(a, b, Some(number(r)?))?,
         ("itc-backtest", []) => itc::backtest()?,
         ("spaceenv-check", []) => upstream::check()?,
         ("weather", [sw, eop]) => weather::overview(&read(sw)?, &read(eop)?)?,

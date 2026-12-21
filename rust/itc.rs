@@ -1,5 +1,9 @@
 //! Strict replay of operator blend ITC files with 21 covariance entries per epoch.
 use crate::{Result, number, propagation::State, store, utc::timestamp};
+use crate::{
+    covariance,
+    encounter::{self, Sample},
+};
 use rusqlite::OpenFlags;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -88,7 +92,13 @@ impl<'a> ArcHeader<'a> {
     }
 }
 
-fn replay(body: &str, start: i64, end: i64, count: i64, horizons: &[i64]) -> Result<Value> {
+fn visit<'a>(
+    body: &'a str,
+    start: i64,
+    end: i64,
+    count: i64,
+    mut accept: impl FnMut(i64, State, &str, [f64; 7]) -> Result<()>,
+) -> Result<ArcHeader<'a>> {
     let mut lines = body.lines();
     let header = ArcHeader::parse(&mut lines)?;
     if (start, end, count)
@@ -100,8 +110,6 @@ fn replay(body: &str, start: i64, end: i64, count: i64, horizons: &[i64]) -> Res
     {
         return Err("ITC metadata disagreement".into());
     }
-    let mut initial = None;
-    let mut samples = Vec::new();
     for index in 0..count {
         let mut parts = lines
             .next()
@@ -118,22 +126,38 @@ fn replay(body: &str, start: i64, end: i64, count: i64, horizons: &[i64]) -> Res
             v: [vx, vy, vz],
         }
         .validate()?;
-        // Verify block shape and finiteness only. No uncertainty estimate is made.
-        for _ in 0..3 {
+        let mut block = || {
             fields::<7>(
                 lines
                     .next()
                     .ok_or("truncated covariance")?
                     .split_ascii_whitespace(),
-            )?;
-        }
+            )
+        };
+        let first = block()?;
+        block()?;
+        block()?;
+        accept(t, reference, header.frame, first)?;
+    }
+    if lines.next().is_some() {
+        return Err("extra ITC data".into());
+    }
+    Ok(header)
+}
+
+fn replay(body: &str, start: i64, end: i64, count: i64, horizons: &[i64]) -> Result<Value> {
+    let mut initial = None;
+    let mut samples = Vec::new();
+    let header = visit(body, start, end, count, |t, reference, _, _| {
+        let elapsed = (t - start) / 1000;
         let seed = *initial.get_or_insert(reference);
         if horizons.get(samples.len()) == Some(&elapsed) {
             let error = seed.propagate(elapsed as f64, 5.)?.residual(reference)?;
             samples.push(json!({"elapsed_s":elapsed,"position_m":error.position_m,"velocity_m_s":error.velocity_m_s,"rtn_m":error.rtn_m}));
         }
-    }
-    if lines.next().is_some() || samples.len() != horizons.len() {
+        Ok(())
+    })?;
+    if samples.len() != horizons.len() {
         return Err("extra ITC data or missing holdout".into());
     }
     Ok(
@@ -189,6 +213,66 @@ pub fn backtest() -> Result<Value> {
     Ok(
         json!({"model":"two-body + J2","integration_step_s":5,"frame":"EME2000","reference":"same-file operator blend ephemeris","independent_observations":false,"difference":"prediction minus reference in reference RTN","arcs":arcs}),
     )
+}
+
+fn track(db: &rusqlite::Connection, id: i64) -> Result<(Vec<Sample>, Value)> {
+    let mut q = db.prepare(
+        "SELECT i.epoch,t.start_at,t.end_at,t.point_count,t.id FROM itc_origins i
+ JOIN trajectories t ON t.id=i.trajectory_id WHERE i.norad_id=?1 AND t.file_format='itc'
+ ORDER BY i.epoch DESC,i.received_at DESC,t.id LIMIT 1",
+    )?;
+    let mut rows = q.query([id])?;
+    let row = rows.next()?.ok_or_else(|| format!("no ITC for {id}"))?;
+    let label = row.get_ref(0)?.as_str()?;
+    let start = timestamp(label)?.1;
+    if timestamp(row.get_ref(1)?.as_str()?)?.1 != start {
+        return Err("ITC origin epoch mismatch".into());
+    }
+    let mut files=db.prepare("SELECT file_text FROM trajectory_files WHERE trajectory_id=?1 AND length(CAST(file_text AS BLOB))<=4194304")?;
+    let mut file = files.query([row.get_ref(4)?.as_str()?])?;
+    let body = file
+        .next()?
+        .ok_or("missing or oversized ITC")?
+        .get_ref(0)?
+        .as_str()?;
+    let mut samples = Vec::new();
+    let header = visit(
+        body,
+        start,
+        timestamp(row.get_ref(2)?.as_str()?)?.1,
+        row.get(3)?,
+        |ms, s, frame, block| {
+            if samples.len() >= 16384 {
+                return Err("ITC sample limit exceeded".into());
+            }
+            samples.push(Sample {
+                ms,
+                s,
+                cov: covariance::position(s, frame, block),
+            });
+            Ok(())
+        },
+    )?;
+    Ok((
+        samples,
+        json!({"norad_id":id,"epoch":label,"covariance_frame":header.frame,"sha256":format!("{:x}",Sha256::digest(body))}),
+    ))
+}
+
+pub fn closest(a: &str, b: &str, r: Option<f64>) -> Result<Value> {
+    let a = a.parse::<i64>()?;
+    let b = b.parse::<i64>()?;
+    if a <= 0 || b <= 0 || a == b {
+        return Err("expected distinct positive NORAD IDs".into());
+    }
+    let mut db = store::connect(OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let tx = db.transaction()?;
+    let (first, x) = track(&tx, a)?;
+    let (second, y) = track(&tx, b)?;
+    tx.commit()?;
+    let mut result = encounter::closest(&first, &second, r)?;
+    result["sources"] = json!([x, y]);
+    Ok(result)
 }
 
 #[cfg(test)]
