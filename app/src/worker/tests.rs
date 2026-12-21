@@ -9,7 +9,7 @@ use wire::{
     worker_control_server::{WorkerControl, WorkerControlServer},
 };
 
-fn crossing() -> ScreeningJob {
+pub(super) fn crossing() -> ScreeningJob {
     let track = |id: &str, dy: f64| TrajectorySample {
         trajectory_id: id.into(),
         hard_body_radius_km: 0.001,

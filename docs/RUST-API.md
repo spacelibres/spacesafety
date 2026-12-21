@@ -15,7 +15,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.105" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.106" }
 ```
 
 ```rust
@@ -64,3 +64,20 @@ fn main() -> spacesafety::Result<()> {
 |SPACE_SAFETY_DB|仅按 ID 回读 ITC 时需要，指向现有 SQLite|
 
 本阶段仅适用于独立测试队列。支持消息内的惯性状态或按指定轨迹 ID 与对象 ID 加载无伴随文件的 ITC。每条最多 16,384 个状态，入站消息最多 12 MiB。节点按完整网格精确扫描，max_sample_points 仅为提示。协议中的半径以 km 传入，发送方需自行核实。当前未接入远程下载、伴随轨迹选择和其余格式，混合业务队列保留原有节点。节点不会写入数据库。Rust 协调器和全站切换进度见[计划](RUST-LEO-PLAN.md)。
+## 双向 TLS 只读批次
+
+协调器与节点分别设置上表中的 CA、CERT、KEY，使用对应身份的证书。服务端证书需覆盖连接地址。每个进程设置 SPACE_SAFETY_DB 指向相同的 ITC 快照。以下命令分别在三个终端执行。
+
+```powershell
+$env:SPACE_SAFETY_GRPC_BIND = "127.0.0.1:50052"
+cargo run --manifest-path app/Cargo.toml --release --locked --features worker -- coordinate-itc
+
+# 两个节点分别使用 one 和 two
+$env:SPACE_SAFETY_GRPC_HOST = "127.0.0.1:50052"
+$env:SPACE_SAFETY_WORKER_ID = "one"
+cargo run --manifest-path app/Cargo.toml --release --locked --features worker -- worker
+```
+
+每个 NORAD 编号选最新一条 ITC，要求 2 至 64 个目标且无伴随轨迹。最多 16 个节点，每次租约 60 秒，每对最多尝试 3 次。批次限 180 秒、4096 个事件。队列查询的对象名称使用轨迹 ID。成功时标准输出包含按编号排序的 pairs 和按节点统计的 completed_by。失败时以非零状态退出。缺少核实半径时 pc 为 null。重跑会重新创建整个批次。
+
+其他 Rust 库可直接使用 spacesafety::queue::Queue<T, R>。调用方负责分配唯一会话编号、维护单调毫秒时钟，并在断线时调用 disconnect 回收租约。finished 包含失败终态，读取结果时须逐条检查 State::Completed。

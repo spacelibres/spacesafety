@@ -13,6 +13,8 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做低轨卫星短�
 - `closest` 在两条轨迹的公共时间窗找三维最小距离。`screen` 找落入任一目标 RTN 筛查盒的局部最近点，20 分钟内保留较近者。双方 `primary` 和 `secondary` 各需 2 至 2048 个递增历元，点包含 `epoch_ms`、`position_km`、`velocity_km_s` 和可选 `position_covariance_km2`（EME2000 3×3）。
 - 双目标的可选 `combined_radius_m` 为两目标硬体半径之和，单位米。不要猜测半径或补零协方差。Pc 为空时给出 `pc_unavailable` 原因，区分无交集、无盒内事件和计算失败。
 
+多节点 ITC 回放需要独立的 Rust CLI 与只读数据库，参见仓库 docs/RUST-API.md。MCP 的三个计算工具不管理节点或持久化任务。嵌入式调度使用 spacesafety::queue::Queue，参见 examples/queue.rs。任务结束后检查每对的完成状态，失败或超时不能视作零事件。
+
 传播自检可用以下构造输入，600 秒后 x 坐标约为 5443.937 km。
 
 ```json

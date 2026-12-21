@@ -1,4 +1,5 @@
 //! Optional outbound gRPC compute node. No incoming listener and no database writes.
+pub mod coordinator;
 mod job;
 #[cfg(test)]
 mod tests;
@@ -184,7 +185,8 @@ impl Jobs {
                     match msg.payload.ok_or("empty coordinator message")? {
                         In::Shutdown(true) => {
                             draining = true;
-                            send(&tx, Out::Draining(true)).await?;
+                            // A peer can close the stream immediately after Shutdown.
+                            let _ = send(&tx, Out::Draining(true)).await;
                         }
                         In::Shutdown(false) => {}
                         In::Cancel(c) => if let Some(flag) = self.flags.get(&c.job_id) {
