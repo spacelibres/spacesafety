@@ -15,7 +15,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.122" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.123" }
 ```
 
 ```rust
@@ -344,3 +344,12 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- candidate-review
 |catalog_conflict|对象或目录关联异常、时间无法解析或时间与序号同时冲突|
 
 相较旧服务，新增时间交集和目录顺序检查。完整且无事件的有效批次可晋升。历史候选若存在缺失的时间或关联数据，会保留原状态。
+
+## 工作节点批量读取
+
+`serve-api` 的 `POST /api/internal/trajectory/batch` 在只读和写入模式下都使用只读连接。仅监听回环地址。独立于运营商凭据，默认关闭。工作节点能按 ID 跨运营商读取原文，只应将专用客户端证书和随机令牌交给受信任的计算节点。
+
+- 服务端设置 `SPACE_SAFETY_WORKER_FINGERPRINT` 为受信客户端叶证书 DER 的 SHA-256 十六进制指纹（64 位），并设置 `SPACE_SAFETY_WORKER_TOKEN`。客户端通过 mTLS 和单个 `x-worker-token` 请求头认证。撤销时移除配置并重启服务。未提供证书返回 401，缺配置、错误指纹、无效或重复令牌返回 403。
+- 请求体如 `{"ids":["a","b"]}`。只接受 ids，最多 64 项，每项 1 至 128 字节且不能全为空白。无效输入返回 400。请求体上限 16 KiB，响应 JSON 上限 34 MiB。超限返回 413，调用方应拆分批次，单文件仍超限时停止重试。每次计 10 个限流单位。
+- `trajectories` 按首次出现排列，跳过不存在或缺文件的 ID。调用方需核对返回 ID 后再计算。每项包含 id、object_id、object_name、hard_body_radius_km、state_source、format、has_covariance 和 file。半径由米换算至千米。
+- 非空请求还返回 `companions`，以主轨迹 ID 为键。仅返回同对象同运营商的直接伴随文件。缺失、错配、自引用或已列为主轨迹时值为 null。历史 OCM 可读，禁止上传。本接口不写缓存，不触发筛查。

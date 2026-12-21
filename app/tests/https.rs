@@ -6,6 +6,8 @@ mod directory;
 mod pipeline;
 #[path = "../src/screening_schema.rs"]
 mod schema;
+#[path = "https/worker_batch.rs"]
+mod worker_batch;
 
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -34,7 +36,23 @@ fn start(db: &Path, pki: &Path, write: bool, rate: u32) -> Server {
     configured(db, pki, write, rate, None)
 }
 fn configured(db: &Path, pki: &Path, write: bool, rate: u32, pin: Option<&str>) -> Server {
+    launch(db, pki, write, rate, pin, None)
+}
+fn launch(
+    db: &Path,
+    pki: &Path,
+    write: bool,
+    rate: u32,
+    pin: Option<&str>,
+    worker: Option<&str>,
+) -> Server {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_spacesafety"));
+    cmd.env_remove("SPACE_SAFETY_WORKER_TOKEN")
+        .env_remove("SPACE_SAFETY_WORKER_FINGERPRINT");
+    if let Some(worker) = worker {
+        cmd.env("SPACE_SAFETY_WORKER_TOKEN", "test-secret")
+            .env("SPACE_SAFETY_WORKER_FINGERPRINT", worker);
+    }
     cmd.arg("serve-api")
         .env("SPACE_SAFETY_DB", db)
         .env("SPACE_SAFETY_HTTP_BIND", "127.0.0.1:0")
@@ -124,13 +142,24 @@ fn exchange(
     method: &str,
     body: &str,
 ) -> (u16, String, String) {
+    send(s, pki, cert, path, method, body, "")
+}
+fn send(
+    s: &Server,
+    pki: &Path,
+    cert: bool,
+    path: &str,
+    method: &str,
+    body: &str,
+    extra: &str,
+) -> (u16, String, String) {
     let mut tls = connect(s, pki, cert.then_some("client"));
     let url = if path.starts_with("/api/") {
         path.to_owned()
     } else {
         format!("/api/v1/{path}")
     };
-    write!(tls,"{method} {url} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nX-Space-Safety-Operator: other\r\nX-Client-Cert: bogus\r\nContent-Length: {}\r\n\r\n{body}",body.len()).unwrap();
+    write!(tls,"{method} {url} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nX-Space-Safety-Operator: other\r\nX-Client-Cert: bogus\r\n{extra}Content-Length: {}\r\n\r\n{body}",body.len()).unwrap();
     tls.flush().unwrap();
     let mut response = String::new();
     tls.read_to_string(&mut response).unwrap();

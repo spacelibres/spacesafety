@@ -6,6 +6,7 @@ mod lists;
 mod paging;
 mod routes;
 mod screening;
+mod worker_batch;
 use crate::{Result, store};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{
@@ -213,6 +214,17 @@ impl State {
         let fp = peer
             .ok_or_else(|| Failure(401, "unauthorized", "RBAC: access denied".into(), json!({})))?;
         let (parts, body) = req.into_parts();
+        if parts.uri.path() == worker_batch::PATH && parts.method == Method::POST {
+            worker_batch::authorize(&fp, &parts.headers)?;
+            self.limits
+                .lock()
+                .map_err(|_| Failure::internal())?
+                .charge(&format!("worker:{fp}"), &parts.method, Instant::now())?;
+            let bytes = read_body(&parts.headers, body, 16384).await?;
+            return tokio::task::spawn_blocking(move || worker_batch::read(bytes))
+                .await
+                .map_err(|_| Failure::internal())?;
+        }
         let auth = fp.clone();
         let action =
             tokio::task::spawn_blocking(move || self.authorize(&auth, parts.method, parts.uri))
@@ -222,24 +234,7 @@ impl State {
             Action::Reply(r) => return Ok(r),
             Action::Write(o, op, admin) => (o, op, admin),
         };
-        let len = parts
-            .headers
-            .get("content-length")
-            .and_then(|h| h.to_str().ok()?.parse::<u64>().ok());
-        if len.is_some_and(|n| n > MAX_BODY as u64) {
-            return Err(Failure::large(len));
-        }
-        let bytes = Limited::new(body, MAX_BODY)
-            .collect()
-            .await
-            .map_err(|e| {
-                if e.is::<http_body_util::LengthLimitError>() {
-                    Failure::large(len)
-                } else {
-                    Failure::bad("invalid request body")
-                }
-            })?
-            .to_bytes();
+        let bytes = read_body(&parts.headers, body, MAX_BODY).await?;
         tokio::task::spawn_blocking(move || routes::write(&fp, &owner, bytes, op, admin))
             .await
             .map_err(|_| Failure::internal())?
@@ -361,6 +356,36 @@ pub(crate) fn serve(write: bool) -> Result<()> {
             });
         }
     })
+}
+
+async fn read_body(headers: &hyper::HeaderMap, body: Incoming, limit: usize) -> Api<Bytes> {
+    let large = |len| {
+        Failure(
+            413,
+            "payload_too_large",
+            "request body is too large".into(),
+            json!({"max_bytes":limit,"received_bytes":len}),
+        )
+    };
+    let len = headers
+        .get("content-length")
+        .and_then(|h| h.to_str().ok()?.parse::<u64>().ok());
+    if len.is_some_and(|n| n > limit as u64) {
+        return Err(large(len));
+    }
+    let bytes = Limited::new(body, limit)
+        .collect()
+        .await
+        .map_err(|e| {
+            if e.is::<http_body_util::LengthLimitError>() {
+                large(len)
+            } else {
+                Failure::bad("invalid request body")
+            }
+        })?
+        .to_bytes();
+
+    Ok(bytes)
 }
 
 #[cfg(test)]
