@@ -1178,11 +1178,11 @@ dependencies = [
 
 [[package]]
 name = "spacesafety"
-version = "0.1.115"
+version = "0.1.116"
 
 [[package]]
 name = "spacesafety-cli"
-version = "0.1.115"
+version = "0.1.116"
 dependencies = [
  "csv",
  "flate2",

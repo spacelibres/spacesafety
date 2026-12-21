@@ -100,7 +100,12 @@ fn request(
     let mut tls = connect(s, pki, cert.then_some("client"));
     let method = if body.is_some() { "POST" } else { "GET" };
     let body = body.unwrap_or_default();
-    write!(tls,"{method} /api/v1/{path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nX-Space-Safety-Operator: other\r\nX-Client-Cert: bogus\r\nContent-Length: {}\r\n\r\n{body}",body.len()).unwrap();
+    let url = if path.starts_with("/api/") {
+        path.to_owned()
+    } else {
+        format!("/api/v1/{path}")
+    };
+    write!(tls,"{method} {url} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nX-Space-Safety-Operator: other\r\nX-Client-Cert: bogus\r\nContent-Length: {}\r\n\r\n{body}",body.len()).unwrap();
     tls.flush().unwrap();
     let mut response = String::new();
     tls.read_to_string(&mut response).unwrap();
@@ -292,6 +297,177 @@ fn https_authorization_upload_and_visibility() {
         ))
         .unwrap()
     );
+    drop(ro);
+    drop(db);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+#[ignore = "requires SS_TEST_PKI"]
+fn https_lists_and_continuations() {
+    let pki = PathBuf::from(std::env::var_os("SS_TEST_PKI").unwrap());
+    let path = std::env::temp_dir().join(format!(
+        "ss-pages-{}-{}.sqlite",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::File::create_new(&path).unwrap();
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(schema::SCHEMA).unwrap();
+    db.execute_batch("CREATE TABLE credentials(id TEXT PRIMARY KEY,operator_id TEXT NOT NULL,fingerprint TEXT NOT NULL,revoked_at TEXT,last_seen_at TEXT);
+        CREATE TABLE pagination_tokens(token TEXT PRIMARY KEY,stream TEXT NOT NULL,cursor INTEGER NOT NULL,page_boundary TEXT,
+            filter_hash TEXT NOT NULL,created_at TEXT NOT NULL,last_used_at TEXT NOT NULL);
+        INSERT INTO operators(id,name,created_at,updated_at) VALUES('mine','Mine','t','t'),('other','Other','t','t');
+        INSERT INTO objects(id,operator_id,object_name,norad_id,hard_body_radius,maneuverability,created_at,updated_at)
+            VALUES('y','other','LEO B',2,1,0,'t','t'),('x','mine','LEO A',1,1,1,'t','t');
+        WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<1001)
+        INSERT INTO trajectories(id,object_id,operator_id,upload_type,state_source,file_format,uploaded_at,created_at,seq)
+            SELECT printf('t%04d',i),'x','mine','definitive','operator_ephemeris','utc','2026-01-02','t',i FROM n;
+        INSERT INTO trajectories(id,object_id,operator_id,upload_type,state_source,file_format,uploaded_at,created_at,seq)
+            VALUES('private','y','other','hypothetical','operator_ephemeris','utc','2026-01-01','t',1002),
+            ('optical','y','other','definitive','spacex_optical','utc','2026-01-01','t',1003);
+        INSERT INTO cdms(id,created_at,trajectory1_id,trajectory1_source,object1_id,object1_name,operator1_id,operator1_name,
+            trajectory2_id,trajectory2_source,object2_id,object2_name,operator2_id,operator2_name,probability_of_collision,tca_gps_nanos,file_json,is_hypothetical,seq)
+            VALUES ('a','2026-01-01','t0001','operator_ephemeris','x','X','mine','A','optical','spacex_optical','y','Y','other','B',NULL,'1451234567890000000','{}',0,1),
+            ('b','2026-01-01','t0001','operator_ephemeris','x','X','mine','A','optical','spacex_optical','y','Y','other','B',0.001,'1451234567890000001','{}',0,2),
+            ('c','2026-01-01','private','operator_ephemeris','y','Y','other','B','t0001','operator_ephemeris','x','X','mine','A',1,'1451234567890000002','{}',1,3);
+        INSERT INTO pagination_tokens VALUES('legacy','trajectories',1000,NULL,'','t',strftime('%Y-%m-%dT%H:%M:%fZ','now'));").unwrap();
+    let fp = format!(
+        "{:x}",
+        Sha256::digest(
+            CertificateDer::from_pem_file(pki.join("client.crt"))
+                .unwrap()
+                .as_ref()
+        )
+    );
+    db.execute(
+        "INSERT INTO credentials VALUES('key','mine',?1,NULL,NULL)",
+        [fp],
+    )
+    .unwrap();
+    let get = |s: &Server, url: &str, code: u16| -> Value {
+        serde_json::from_str(&request(s, &pki, true, url, None, code).1).unwrap()
+    };
+    let s = start(&path, &pki, true, 600);
+    assert_eq!(get(&s, "operator", 200)[0]["name"], "Mine");
+    assert_eq!(
+        get(
+            &s,
+            "object?object_name=leo+A&norad_id=1&operator_id=mine",
+            200
+        )[0]["id"],
+        "x"
+    );
+    assert_eq!(get(&s, "object?limit=1&offset=1", 200)[0]["id"], "y");
+    get(&s, "object?limit=50001", 400);
+    get(&s, "object?offset=-1", 400);
+    assert_eq!(
+        get(&s, "trajectory?token=legacy", 200)["result"][0]["id"],
+        "t1001"
+    );
+    let page = get(&s, "trajectory", 200);
+    assert_eq!(page["result"].as_array().unwrap().len(), 1000);
+    assert_eq!(page["result"][0]["id"], "t0001");
+    assert_eq!(page["result"][999]["id"], "t1000");
+    let token = page["token"].as_str().unwrap();
+    get(
+        &s,
+        &format!("trajectory?operator_id=mine&token={token}"),
+        400,
+    );
+    get(&s, &format!("/api/v2/cdm?object1_id=x&token={token}"), 400);
+    db.execute_batch("INSERT INTO trajectories(id,object_id,operator_id,upload_type,state_source,file_format,uploaded_at,created_at,seq)
+        VALUES('late','x','mine','definitive','operator_ephemeris','utc','2025-12-31','t',1004)").unwrap();
+    drop(s);
+    let s = start(&path, &pki, true, 600);
+    let second = get(&s, &format!("trajectory?token={token}"), 200);
+    assert_eq!(second["result"].as_array().unwrap().len(), 1);
+    assert_eq!(second["result"][0]["id"], "t1001");
+    let next = get(
+        &s,
+        &format!("trajectory?token={}", second["token"].as_str().unwrap()),
+        200,
+    );
+    assert_eq!(next["result"][0]["id"], "late");
+    let empty = format!("trajectory?token={}", next["token"].as_str().unwrap());
+    for _ in 0..2 {
+        let poll = get(&s, &empty, 200);
+        assert_eq!(poll["result"], json!([]));
+        assert!(poll["token"].is_string());
+    }
+    assert_eq!(
+        get(&s, "trajectory?state_source=spacex_optical", 200)["result"][0]["id"],
+        "optical"
+    );
+    assert_eq!(
+        get(&s, "trajectory?upload_type=hypothetical", 200)["result"],
+        json!([])
+    );
+    get(&s, "/api/v2/cdm", 400);
+    get(&s, "/api/v2/cdm?operator1_id=mine&pc_min=NaN", 400);
+    get(&s, "/api/v2/cdm?operator1_id=mine&only_active=1", 400);
+    let cdms = get(&s, "/api/v2/cdms?operator1_id=other&operator2_id=mine", 200);
+    assert_eq!(cdms["result"].as_array().unwrap().len(), 2);
+    assert!(cdms["result"][0]["probability_of_collision"].is_null());
+    assert!(cdms["result"][0].get("file").is_none());
+    assert_eq!(
+        get(
+            &s,
+            &format!(
+                "/api/v2/cdm?operator2_id=mine&operator1_id=other&token={}",
+                cdms["token"].as_str().unwrap()
+            ),
+            200
+        )["result"],
+        json!([])
+    );
+    let exact = get(
+        &s,
+        "/api/v2/cdm?object1_id=y&object2_id=x&tca_min=1451234567890000001&include_cdm_file=true",
+        200,
+    );
+    assert_eq!(exact["result"].as_array().unwrap().len(), 1);
+    assert_eq!(exact["result"][0]["file"], "{}");
+    assert_eq!(exact["result"][0]["tca_gps_nanos"], "1451234567890000001");
+    assert_eq!(
+        get(&s, "/api/v2/trajectory/t0001/cdms", 200)["result"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    get(&s, "/api/v2/trajectory/private/cdms", 404);
+    db.execute_batch("UPDATE credentials SET operator_id='other'")
+        .unwrap();
+    get(&s, &empty, 400);
+    assert_eq!(
+        get(&s, "/api/v2/trajectory/private/cdms", 200)["result"][0]["id"],
+        "c"
+    );
+    db.execute_batch("UPDATE credentials SET operator_id='mine'; UPDATE pagination_tokens SET last_used_at='2000-01-01T00:00:00Z'").unwrap();
+    assert_eq!(get(&s, &empty, 400)["error_type"], "pagination_too_old");
+    drop(s);
+    let count = || {
+        db.query_row("SELECT count(*) FROM pagination_tokens", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .unwrap()
+    };
+    let before = count();
+    let ro = start(&path, &pki, false, 600);
+    let p = get(&ro, "trajectory?state_source=spacex_optical", 200);
+    let url = format!(
+        "trajectory?state_source=spacex_optical&token={}",
+        p["token"].as_str().unwrap()
+    );
+    assert_eq!(get(&ro, &url, 200)["result"], json!([]));
+    drop(ro);
+    let ro = start(&path, &pki, false, 600);
+    assert_eq!(get(&ro, &url, 400)["error_type"], "pagination_too_old");
+    assert_eq!(before, count());
     drop(ro);
     drop(db);
     std::fs::remove_file(path).unwrap();

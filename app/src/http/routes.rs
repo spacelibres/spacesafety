@@ -3,7 +3,15 @@ use crate::feeds::upload::Upload;
 use percent_encoding::percent_decode_str;
 use rusqlite::{OptionalExtension, TransactionBehavior};
 
-pub(super) fn get(db: &Connection, owner: &str, uri: &hyper::Uri) -> Api<Reply> {
+pub(super) fn get(
+    db: &Connection,
+    owner: &str,
+    uri: &hyper::Uri,
+    pages: &paging::Tokens,
+) -> Api<Reply> {
+    if lists::handles(uri.path()) {
+        return lists::get(db, owner, uri, pages);
+    }
     let path = uri
         .path()
         .strip_prefix("/api/v1/")
@@ -19,26 +27,13 @@ pub(super) fn get(db: &Connection, owner: &str, uri: &hyper::Uri) -> Api<Reply> 
         return Err(Failure::bad("invalid id"));
     }
     let id = id.as_ref();
-    let data=match parts.as_slice(){
-        ["operator",_]=>db.query_row("SELECT name,coalesce(email,''),coalesce(phone,''),max_objects FROM operators WHERE id=?1",[id],|r|Ok(json!({
-            "id":id,"name":r.get::<_,String>(0)?,"email":r.get::<_,String>(1)?,"phone":r.get::<_,String>(2)?,"max_objects":r.get::<_,i64>(3)?
-        }))).optional()?,
-        ["object",_]=>db.query_row("SELECT operator_id,object_name,norad_id,hard_body_radius,maneuverability,alive FROM objects WHERE id=?1",[id],|r|Ok(json!({
-            "id":id,"operator_id":r.get::<_,String>(0)?,"object_name":r.get::<_,String>(1)?,"norad_id":r.get::<_,Option<i64>>(2)?,
-            "hard_body_radius":r.get::<_,f64>(3)?,"maneuverability":r.get::<_,bool>(4)?,"alive":r.get::<_,bool>(5)?
-        }))).optional()?,
-        ["trajectory",_,"metadata"]=>db.query_row("SELECT object_id,operator_id,upload_type,state_source,screened_status,screened_at,uploaded_at,created_at,start_at,end_at,auto_relinquish_pc_threshold
-            FROM trajectories WHERE id=?1 AND (upload_type<>'hypothetical' OR operator_id=?2)",[id,owner],|r|Ok(json!({
-            "id":id,"object_id":r.get::<_,String>(0)?,"operator_id":r.get::<_,String>(1)?,"upload_type":r.get::<_,String>(2)?,
-            "state_source":r.get::<_,String>(3)?,"screened_status":r.get::<_,String>(4)?,"screened_at":r.get::<_,Option<String>>(5)?,
-            "uploaded_at":r.get::<_,String>(6)?,"created_at":r.get::<_,String>(7)?,"start_at":r.get::<_,Option<String>>(8)?,
-            "end_at":r.get::<_,Option<String>>(9)?,"auto_relinquish_pc_threshold":r.get::<_,Option<f64>>(10)?
-        }))).optional()?,
-        ["trajectory",_]=>return original(db,owner,id,uri.query().unwrap_or_default()),
-        _=>return Err(Failure::missing("route not found".into()))
-    };
-    data.map(|v| json_reply(200, v))
-        .ok_or_else(|| Failure::missing(format!("{} {id} not found", parts[0])))
+    match parts.as_slice() {
+        [kind @ ("operator" | "object"), _] | [kind @ "trajectory", _, "metadata"] => {
+            lists::detail(db, kind, id, owner)
+        }
+        ["trajectory", _] => original(db, owner, id, uri.query().unwrap_or_default()),
+        _ => Err(Failure::missing("route not found".into())),
+    }
 }
 
 fn original(db: &Connection, owner: &str, id: &str, query: &str) -> Api<Reply> {

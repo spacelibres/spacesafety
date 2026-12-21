@@ -15,7 +15,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.115" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.116" }
 ```
 
 ```rust
@@ -90,7 +90,23 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 
 服务直接终止 TLS，忽略 X-Client-Cert 和 X-Space-Safety-Operator。未提供证书可完成握手以接收 401，证书链校验失败时握手终止。未登记、重复登记、已撤销或无关联运营商返回 403。上传在写事务内再次核对凭据。应用错误包含 correlation_id、error_type、error 和 metadata，响应头带 X-Correlation-Id。SPACE_SAFETY_RATE_LIMIT_PER_MINUTE 默认为每运营商每分钟 600 个单位，读取消耗 1，写入消耗 10，限流返回 503 和 Retry-After。
 
-当前仅支持 HTTP/1.1。连接上限 8，同时处理 2 个请求。请求体和原文读取上限均为 34 MiB，上传的轨迹文本仍限 4 MiB 和 16384 点。尚未实现列表分页、坐标转换导出、代理认证和演示头兼容。该服务沿用 gRPC 的 ring 提供方，当前 rustls 标记其不支持后量子算法。生产切换前另行评估。
+当前仅支持 HTTP/1.1。连接上限 8，同时处理 2 个请求。请求体和原文读取上限均为 34 MiB，上传的轨迹文本仍限 4 MiB 和 16384 点。尚未实现坐标转换导出、代理认证和演示头兼容。该服务沿用 gRPC 的 ring 提供方，当前 rustls 标记其不支持后量子算法。生产切换前另行评估。
+
+### 列表与增量查询
+
+| GET 路径 | 查询方式 |
+| --- | --- |
+| /api/v1/operator | 返回运营商数组，按名称、ID 排序 |
+| /api/v1/object | 返回对象数组，支持 operator_id、norad_id、object_name、limit 和 offset。名称按完整值匹配，ASCII 忽略大小写。显式 limit 为 1 到 50000，offset 从 0 开始 |
+| /api/v1/trajectory | 支持 object_id、operator_id、upload_type、state_source、min_update_time。默认 operator_ephemeris。假设轨迹仅本人可见 |
+| /api/v2/cdm 与 /api/v2/cdms | 同一数据流。operator1_id、object1_id、trajectory_id 至少提供一个。可用 operator2_id 和 object2_id 指定无序配对，通用流排除假设结果 |
+| /api/v2/trajectory/{id}/cdms | 轨迹可位于任一侧。其他运营商的假设轨迹返回 404，假设结果仅提交方可见 |
+
+通用 CDM 流还支持 min_creation_time、pc_min、tca_min、tca_max、only_active、trajectory1_source、trajectory2_source、exclude_self_on_self、include_cdm_file 和 format。时间界限采用十进制 GPS 纳秒整数，响应中的 tca_gps_nanos 为字符串。布尔值填写 true 或 false。概率为 null 表示没有可用计算结果。include_cdm_file=true 才读取并附带原有 file 字符串，format 接受 json 或 kvn，与旧版一样不执行转码。
+
+轨迹及 CDM 返回 result 数组与 token。每页至多 1000 条，按时间和 ID 排序。下一次用相同条件附加 token 参数。即使 result 为空也保留新 token 继续轮询。翻页中新增且时间较早的数据在下一轮返回。列表响应正文约限 34 MiB，较大查询请缩小范围或关闭文件字段。
+
+新令牌绑定运营商、流及过滤条件。参数顺序不影响复用。未知或闲置超过 24 小时返回 400 pagination_too_old，需从首轮重新开始。只读模式在进程内保存最近使用的 4096 枚令牌，重启或淘汰会使旧令牌失效。写入模式使用 pagination_tokens 表，可在重启后续读。旧服务签发的令牌没有身份字段，Rust 会重新检查每行可见性并签发绑定当前身份的新令牌。回退旧服务时需重新开始轮询。
 
 ## 本地轨迹提交与任务生成
 

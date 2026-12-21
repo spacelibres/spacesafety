@@ -1,4 +1,6 @@
 //! Direct HTTPS endpoint. Only the verified TLS peer can supply an identity.
+mod lists;
+mod paging;
 mod routes;
 use crate::{Result, store};
 use http_body_util::{BodyExt, Full, Limited};
@@ -123,6 +125,7 @@ impl Limits {
     }
 }
 struct State {
+    pages: paging::Tokens,
     write: bool,
     limits: Mutex<Limits>,
     slots: Arc<Semaphore>,
@@ -163,14 +166,23 @@ enum Action {
 impl State {
     fn authorize(&self, fp: &str, method: Method, uri: hyper::Uri) -> Api<Action> {
         let mut db = database(self.write)?;
-        let tx = db.transaction()?;
+        let streams = self.write
+            && matches!(method, Method::GET | Method::HEAD)
+            && lists::is_stream(uri.path());
+        let tx = if streams {
+            db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?
+        } else {
+            db.transaction()?
+        };
         let operator = principal(&tx, fp)?;
         self.limits
             .lock()
             .map_err(|_| Failure::internal())?
             .charge(&operator, &method, Instant::now())?;
         let action = match method {
-            Method::GET | Method::HEAD => Action::Reply(routes::get(&tx, &operator, &uri)?),
+            Method::GET | Method::HEAD => {
+                Action::Reply(routes::get(&tx, &operator, &uri, &self.pages)?)
+            }
             Method::POST if self.write && uri.path() == "/api/v1/trajectory" => {
                 Action::Upload(operator)
             }
@@ -183,7 +195,7 @@ impl State {
                 ));
             }
         };
-        drop(tx);
+        tx.commit()?;
         if self.write {
             let _=db.execute("UPDATE credentials SET last_seen_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE fingerprint=?1 AND revoked_at IS NULL",[fp]);
         }
@@ -311,6 +323,7 @@ pub(crate) fn serve(write: bool) -> Result<()> {
         .filter(|n| n.is_finite() && *n > 0.)
         .unwrap_or(600.);
     let state = Arc::new(State {
+        pages: paging::Tokens::new(write)?,
         write,
         limits: Mutex::new(Limits {
             capacity,
