@@ -75,3 +75,23 @@ planet 6371000 6771000 237 1361 0.3 0 0.01
 构建需要 SQLite 开发库。Windows GNU 可将 [SQLite 官方 x64 DLL](https://sqlite.org/download.html) 解压目录设为 SQLITE3_LIB_DIR 并加入当前进程 PATH，运行时确保 DLL 可加载。验证环境使用 SQLite 3.55.0。Linux 使用发行版 SQLite 开发包及 pkg-config。
 
 明确设置 SPACE_SAFETY_DB 指向现有数据库。运行 `cargo run --locked --release -- import-environment SW-Last5Years.csv EOP-Last5Years.csv`。命令不访问网络。先在测试库确认，再用于真实库。检查环境页及 environment_snapshot 中的最后观测日期、导入时间、文件 SHA-256 与行数。时间均为 UTC，最后观测日期不保证为今天。重复的摘要跳过写入，较早截止日期或任一来源失败时两份数据一起回滚。命令只增补或修正观测，不删除原有历史。F10.7 质量标志只表示该日通量，居中均值可能含预报，历史密度仍逐日检查窗口。
+
+## v0.1.100 联网同步与数据库回算
+
+将 SPACE_SAFETY_DB 设为现有 SpaceSafety 数据库路径。Windows GNU 需配置 MinGW 的 dlltool、as、SQLite DLL 和系统信任库，Linux 需要 SQLite、OpenSSL 开发包与 pkg-config。所有命令由 Cargo 直接构建运行。
+
+```text
+cargo run --locked --release -- sync-environment
+cargo run --locked --release -- sync-environment --watch
+cargo run --locked --release -- atmosphere --db 2026-10-01 43200 400000 0 0 12
+```
+
+首行执行单次到期检查，失败或退避时保留最后有效数据、打印各源状态并返回非零退出码。第二行是可选常驻模式，每 15 分钟唤醒一次，Ctrl+C 结束。未注册系统启动项。两个来源分别提交，网络请求不持有写锁。默认每源 1440 分钟后才联网，遵循 data_sources.enabled 及 refresh_minutes，5 分钟回收中断任务，失败退避 15 分钟。来源独立，需同一批次全部成功时继续使用离线 import-environment。
+
+第三行只读 SQLite，精确取 UTC 日前后各 40 日实测驱动，输出实际输入窗口的摘要。居中平均值需要后续观测，所以这个入口用于历史回算。上游修订时仅变更有差异的行，窗口中撤回观测资格的日期从派生输入表移除，不改旧站历史记录。任意日期数据缺失均不可用于该窗口的回算。两个数据源一致性、时效判定与公开地址见 [数据源盘点](DATA-SOURCES.md)。
+
+### SpaceEnv v0.1.59 评估
+
+[上游版本差异](https://github.com/spacelibres/STKCraft-SpaceEnv/compare/v0.1.58...v0.1.59) 涉及 GOES 科学模块、文档和版本记录。Rust 模型源码及依赖没有变化。隔离目录升级到 07032ae 后同一历史密度样本的相对误差在 1e-10 内，WMM 对照最大绝对差仍为 0.000719 nT 以内。
+
+`cargo run --locked --release -- goes-brf 0 1 0` 是几何自检。参数为经质量确认的 GOES-16 本体坐标系磁场三分量（nT），例子中的单位向量仅用于检查方向。按[上游仪器约定](https://github.com/spacelibres/STKCraft-SpaceEnv/blob/v0.1.59/models/goes_science/README.md)区分电子与质子五个望远镜，入射速度方向与向外视轴相反，名义半锥角 15 度。缺分量或零向量不可用。这里不读取 NetCDF，不判断姿态状态或反演角响应，不把向量的模视为独立发布的平均场强，也不将 GOES 的结果外推为某个低轨目标的局部环境。

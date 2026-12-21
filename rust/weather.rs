@@ -21,7 +21,7 @@ fn date(s: &str) -> Result<ActivityDate> {
     }
     Ok(d)
 }
-fn eop(text: &str) -> Result<Value> {
+pub(crate) fn eop(text: &str) -> Result<Value> {
     let mut lines = text.lines();
     if lines.next() != Some("DATE,MJD,X,Y,UT1-UTC,LOD,DPSI,DEPS,DX,DY,DAT,DATA_TYPE") {
         return Err("unexpected EOP header".into());
@@ -56,6 +56,12 @@ fn eop(text: &str) -> Result<Value> {
 }
 
 pub fn overview(sw: &str, orientation: &str) -> Result<Value> {
+    Ok(
+        json!({"source":"CelesTrak format, caller-supplied snapshots","eop":eop(orientation)?,"weather":space_weather(sw)?}),
+    )
+}
+
+pub(crate) fn space_weather(sw: &str) -> Result<Value> {
     let file = CelestrakFile::parse(sw)?;
     let mut counts = [0usize; 4];
     let mut last = None;
@@ -76,9 +82,8 @@ pub fn overview(sw: &str, orientation: &str) -> Result<Value> {
     }
     let r = last.ok_or("no measured F10.7")?;
     Ok(
-        json!({"source":"CelesTrak format, caller-supplied snapshots","eop":eop(orientation)?,
-        "weather":{"quality_counts":{"OBS":counts[0],"INT":counts[1],"PRD":counts[2],"PRM":counts[3]},"last_flux_observed_utc":iso(r.date),"kp_tenths":r.kp_tenths,"ap_3h":r.ap_3h,"ap_daily":r.ap_daily,
-        "observed_sfu":r.f107_observed_sfu,"adjusted_sfu":r.f107_adjusted_sfu,"center81_sfu_may_include_predictions":r.observed_center81_sfu,"trailing81_sfu":r.observed_last81_sfu}}),
+        json!({"quality_counts":{"OBS":counts[0],"INT":counts[1],"PRD":counts[2],"PRM":counts[3]},"last_flux_observed_utc":iso(r.date),"kp_tenths":r.kp_tenths,"ap_3h":r.ap_3h,"ap_daily":r.ap_daily,
+        "observed_sfu":r.f107_observed_sfu,"adjusted_sfu":r.f107_adjusted_sfu,"center81_sfu_may_include_predictions":r.observed_center81_sfu,"trailing81_sfu":r.observed_last81_sfu}),
     )
 }
 
@@ -142,13 +147,13 @@ pub fn atmosphere(sw: &str, utc: &str, p: Point, extra: &[String]) -> Result<Val
     Ok(result)
 }
 
+pub(crate) const SW_HEADER: &str = "DATE,BSRN,ND,KP1,KP2,KP3,KP4,KP5,KP6,KP7,KP8,KP_SUM,AP1,AP2,AP3,AP4,AP5,AP6,AP7,AP8,AP_AVG,CP,C9,ISN,F10.7_OBS,F10.7_ADJ,F10.7_DATA_TYPE,F10.7_OBS_CENTER81,F10.7_OBS_LAST81,F10.7_ADJ_CENTER81,F10.7_ADJ_LAST81\n";
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     pub(crate) fn csv() -> String {
-        let mut text = String::from(
-            "DATE,BSRN,ND,KP1,KP2,KP3,KP4,KP5,KP6,KP7,KP8,KP_SUM,AP1,AP2,AP3,AP4,AP5,AP6,AP7,AP8,AP_AVG,CP,C9,ISN,F10.7_OBS,F10.7_ADJ,F10.7_DATA_TYPE,F10.7_OBS_CENTER81,F10.7_OBS_LAST81,F10.7_ADJ_CENTER81,F10.7_ADJ_LAST81\n",
-        );
+        let mut text = String::from(SW_HEADER);
         for i in -40..=40 {
             let (y, m, d) = jdn_to_gregorian(day(date("2024-03-01").unwrap()) + i);
             let flux = 150 + i;

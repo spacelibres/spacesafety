@@ -1,5 +1,16 @@
 # 数据源盘点
 
+## 2026-12-21 Rust 环境同步
+
+|来源 ID|地址|首次联网响应正文|观测截止 UTC|
+|---|---|---:|---|
+|celestrak-sw-csv|[空间天气](https://celestrak.org/SpaceData/SW-Last5Years.csv)|269,904 字节|2026-12-20|
+|celestrak-eop-csv|[地球定向](https://celestrak.org/SpaceData/EOP-Last5Years.csv)|238,557 字节|2026-12-20|
+
+首次实际请求均收到 ETag 和 Last-Modified，地球定向摘要与旧快照一致。重复运行因未到期跳过，正文为零。HTTP 304 由本地服务器测试验证，未据此声称远端已返回 304。每次显式协商 gzip、deflate，压缩前后各限 4 MiB，仅在内存中解码。记录来源、最后检查时间和年龄。按 UTC 日差超过 2 天或日期在未来标记 stale，最近请求失败另列 last_error。两源按各自时间使用，不推定同一观测时刻。详见 [Rust 工作计划](RUST-LEO-PLAN.md)。
+
+## 2026-10-30 历史基线
+
 **结论先行**：下载了 29 类数据，其中 **14 类从未入库**（约 90 MB），包括
 Space-Track 官方再入预测 26,184 条、公开 CDM 3,161 条、DISCOS 碎片事件 673 条。
 这些不是无用的副产物，正好补上编目里最缺的几块。

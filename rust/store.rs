@@ -4,14 +4,46 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use spaceenv::flux::{CelestrakFile, FluxQualifier};
 
-pub fn import(sw: &str, eop: &str) -> Result<Value> {
+pub(crate) fn open() -> Result<Connection> {
+    connect(OpenFlags::SQLITE_OPEN_READ_WRITE)
+}
+fn connect(flags: OpenFlags) -> Result<Connection> {
     let path = std::env::var_os("SPACE_SAFETY_DB")
         .ok_or("set SPACE_SAFETY_DB explicitly to an existing SQLite database")?;
-    let mut db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    let db = Connection::open_with_flags(path, flags)?;
     db.busy_timeout(std::time::Duration::from_secs(3))?;
-    apply(&mut db, sw, eop)
+    Ok(db)
+}
+pub fn import(sw: &str, eop: &str) -> Result<Value> {
+    apply(&mut open()?, sw, eop)
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Feed {
+    Weather,
+    Orientation,
+}
+impl Feed {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Weather => "CelesTrak SW CSV",
+            Self::Orientation => "CelesTrak EOP CSV",
+        }
+    }
+    pub(crate) fn apply(self, tx: &Transaction, data: &str) -> Result<(usize, String)> {
+        let (summary, key) = match self {
+            Self::Weather => (weather::space_weather(data)?, "last_flux_observed_utc"),
+            Self::Orientation => (weather::eop(data)?, "last_observed_utc"),
+        };
+        let snapshot = Snapshot::new(
+            self.label(),
+            data,
+            summary[key].as_str().ok_or("missing observation date")?,
+        );
+        let count = snapshot.write(tx, self, data)?;
+        Ok((count, snapshot.digest))
+    }
+}
 struct Snapshot<'a> {
     source: &'a str,
     digest: String,
@@ -43,6 +75,17 @@ impl<'a> Snapshot<'a> {
         }
         Ok(true)
     }
+    fn write(&self, tx: &Transaction, feed: Feed, data: &str) -> Result<usize> {
+        if !self.changed(tx)? {
+            return Ok(0);
+        }
+        let count = match feed {
+            Feed::Weather => write_weather(tx, data)?,
+            Feed::Orientation => write_eop(tx, data)?,
+        };
+        self.save(tx, count)?;
+        Ok(count)
+    }
     fn save(&self, tx: &Transaction, count: usize) -> Result<()> {
         if count == 0 {
             return Err("no usable observations".into());
@@ -72,16 +115,8 @@ fn apply(db: &mut Connection, sw: &str, eop: &str) -> Result<Value> {
     );
     let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     tx.execute_batch(include_str!("environment.sql"))?;
-    let mut nw = 0;
-    let mut ne = 0;
-    if weather.changed(&tx)? {
-        nw = write_weather(&tx, sw)?;
-        weather.save(&tx, nw)?;
-    }
-    if orientation.changed(&tx)? {
-        ne = write_eop(&tx, eop)?;
-        orientation.save(&tx, ne)?;
-    }
+    let nw = weather.write(&tx, Feed::Weather, sw)?;
+    let ne = orientation.write(&tx, Feed::Orientation, eop)?;
     tx.commit()?;
     summary["import"] = json!({"weather_processed":nw,"eop_processed":ne,"weather_sha256":weather.digest,"eop_sha256":orientation.digest});
     Ok(summary)
@@ -92,14 +127,17 @@ fn write_weather(tx: &Transaction, sw: &str) -> Result<usize> {
         VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(day) DO UPDATE SET
         bsrn=excluded.bsrn,nd=excluded.nd,kp_sum=excluded.kp_sum,ap_avg=excluded.ap_avg,
         cp=excluded.cp,c9=excluded.c9,isn=excluded.isn,f107_obs=excluded.f107_obs,f107_ctr81=excluded.f107_ctr81,
-        f107_adj_ctr81=excluded.f107_adj_ctr81,kp_json=excluded.kp_json")?;
+        f107_adj_ctr81=excluded.f107_adj_ctr81,kp_json=excluded.kp_json
+        WHERE (bsrn,nd,kp_sum,ap_avg,cp,c9,isn,f107_obs,f107_ctr81,f107_adj_ctr81,kp_json) IS NOT (excluded.bsrn,excluded.nd,excluded.kp_sum,excluded.ap_avg,excluded.cp,excluded.c9,excluded.isn,excluded.f107_obs,excluded.f107_ctr81,excluded.f107_adj_ctr81,excluded.kp_json)")?;
     let mut driver=tx.prepare("INSERT INTO environment_driver (day,ap_json,adjusted_sfu,trailing81_sfu,adjusted_trailing81_sfu,flux_quality)
         VALUES (?,?,?,?,?,'OBS') ON CONFLICT(day) DO UPDATE SET ap_json=excluded.ap_json,
         adjusted_sfu=excluded.adjusted_sfu,trailing81_sfu=excluded.trailing81_sfu,
-        adjusted_trailing81_sfu=excluded.adjusted_trailing81_sfu")?;
+        adjusted_trailing81_sfu=excluded.adjusted_trailing81_sfu
+        WHERE (ap_json,adjusted_sfu,trailing81_sfu,adjusted_trailing81_sfu) IS NOT (excluded.ap_json,excluded.adjusted_sfu,excluded.trailing81_sfu,excluded.adjusted_trailing81_sfu)")?;
     let parsed = CelestrakFile::parse(sw)?;
     let mut lines = sw.lines().filter(|s| !s.trim().is_empty()).skip(1);
     let mut count = 0;
+    let mut days = Vec::new();
     for r in parsed.records() {
         let line = lines.next().ok_or("missing SW record")?;
         if r.qualifier != FluxQualifier::Observed {
@@ -132,6 +170,7 @@ fn write_weather(tx: &Transaction, sw: &str) -> Result<usize> {
         {
             return Err(format!("incomplete or invalid observation {date}").into());
         }
+        days.push(date.clone());
         daily.execute(params![
             date,
             integer(1)?,
@@ -155,6 +194,19 @@ fn write_weather(tx: &Transaction, sw: &str) -> Result<usize> {
         ])?;
         count += 1;
     }
+    // Withdraw only the derived eligibility of dates missing or downgraded in this window.
+    // Older history and the daily archive stay intact.
+    if let (Some(first), Some(last)) = (parsed.records().first(), days.last()) {
+        tx.execute(
+            "DELETE FROM environment_driver WHERE day BETWEEN ? AND ?
+           AND day NOT IN (SELECT value FROM json_each(?))",
+            params![
+                weather::iso(first.date),
+                last,
+                serde_json::to_string(&days)?
+            ],
+        )?;
+    }
     Ok(count)
 }
 
@@ -162,7 +214,8 @@ fn write_eop(tx: &Transaction, text: &str) -> Result<usize> {
     let mut stmt=tx.prepare("INSERT INTO earth_orientation (mjd,x_arcsec,y_arcsec,ut1_utc_s,lod_s,dpsi_arcsec,deps_arcsec,dx_arcsec,dy_arcsec,dat_s)
         VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(mjd) DO UPDATE SET
         x_arcsec=excluded.x_arcsec,y_arcsec=excluded.y_arcsec,ut1_utc_s=excluded.ut1_utc_s,lod_s=excluded.lod_s,
-        dpsi_arcsec=excluded.dpsi_arcsec,deps_arcsec=excluded.deps_arcsec,dx_arcsec=excluded.dx_arcsec,dy_arcsec=excluded.dy_arcsec,dat_s=excluded.dat_s")?;
+        dpsi_arcsec=excluded.dpsi_arcsec,deps_arcsec=excluded.deps_arcsec,dx_arcsec=excluded.dx_arcsec,dy_arcsec=excluded.dy_arcsec,dat_s=excluded.dat_s
+        WHERE (x_arcsec,y_arcsec,ut1_utc_s,lod_s,dpsi_arcsec,deps_arcsec,dx_arcsec,dy_arcsec,dat_s) IS NOT (excluded.x_arcsec,excluded.y_arcsec,excluded.ut1_utc_s,excluded.lod_s,excluded.dpsi_arcsec,excluded.deps_arcsec,excluded.dx_arcsec,excluded.dy_arcsec,excluded.dat_s)")?;
     let mut count = 0;
     for line in text.lines().skip(1) {
         let c: Vec<_> = line.split(',').collect();
@@ -190,6 +243,52 @@ fn write_eop(tx: &Transaction, text: &str) -> Result<usize> {
     Ok(count)
 }
 
+pub(crate) fn atmosphere(date: &str, geo: weather::Point, extra: &[String]) -> Result<Value> {
+    let db = connect(OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let input = window(&db, date)?;
+    let mut value = weather::atmosphere(&input, date, geo, extra)?;
+    value["mode"] = json!("historical model, SQLite observation window");
+    value["driver_window_sha256"] = json!(format!("{:x}", Sha256::digest(input.as_bytes())));
+    Ok(value)
+}
+
+// The same SpaceEnv reader and history policy handle both input paths.
+// Only populate measured drivers. Never synthesize ancillary fields.
+fn window(db: &Connection, date: &str) -> Result<String> {
+    let mut stmt = db.prepare(
+        "SELECT w.day,w.f107_obs,w.f107_ctr81,w.ap_avg,d.ap_json
+        FROM space_weather w JOIN environment_driver d ON d.day=w.day
+        WHERE d.flux_quality='OBS' AND w.day BETWEEN date(?1,'-40 days') AND date(?1,'+40 days')
+        ORDER BY w.day LIMIT 82",
+    )?;
+    let mut rows = stmt.query([date])?;
+    let mut text = String::from(weather::SW_HEADER);
+    let mut count = 0;
+    while let Some(r) = rows.next()? {
+        let mut fields: [String; 31] = Default::default();
+        fields[0] = r.get::<_, String>(0)?;
+        fields[24] = r.get::<_, f64>(1)?.to_string();
+        if let Some(avg) = r.get::<_, Option<f64>>(2)? {
+            fields[27] = avg.to_string()
+        }
+        fields[20] = r.get::<_, f64>(3)?.to_string();
+        let ap: [f64; 8] = serde_json::from_str(&r.get::<_, String>(4)?)?;
+        for (i, value) in ap.into_iter().enumerate() {
+            fields[12 + i] = value.to_string()
+        }
+        fields[26] = "OBS".into();
+        text.push_str(&fields.join(","));
+        text.push('\n');
+        count += 1;
+    }
+    if count != 81 {
+        return Err(
+            format!("requires 81 daily observations centered on {date}, found {count}").into(),
+        );
+    }
+    Ok(text)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -209,6 +308,35 @@ mod tests {
         assert_eq!(repeat["import"]["weather_processed"], 0);
         assert_eq!(db.total_changes(), before);
         assert!(apply(&mut db, &s.replace("188,199,OBS", "188,199,PRD"), EOP).is_err());
+    }
+    #[test]
+    fn database_and_file_inputs_agree_and_downgrades_block_replay() -> Result<()> {
+        let mut db = Connection::open_in_memory()?;
+        let src = csv();
+        let date = "2024-03-01";
+        apply(&mut db, &src, EOP)?;
+        let from_db = window(&db, date)?;
+        for i in 0..8 {
+            let point = || weather::Point {
+                utc_seconds: f64::from(i) * 10800.,
+                altitude_m: 400000.,
+                latitude_rad: 0.,
+                longitude_rad: 0.,
+                solar_hours: 12.,
+            };
+            assert_eq!(
+                weather::atmosphere(&src, date, point(), &[])?,
+                weather::atmosphere(&from_db, date, point(), &[])?
+            );
+        }
+        assert!(window(&db, "2024-03-02").is_err());
+        let before = db.total_changes();
+        apply(&mut db, &src.replace("149,199,OBS", "150,199,OBS"), EOP)?;
+        // One revised daily observation and one snapshot. No rewrite of unchanged history.
+        assert_eq!(db.total_changes() - before, 2);
+        apply(&mut db, &src.replace("149,199,OBS", "149,199,INT"), EOP)?;
+        assert!(window(&db, date).is_err());
+        Ok(())
     }
     #[test]
     fn failed_second_source_rolls_back_first() {

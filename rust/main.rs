@@ -1,6 +1,9 @@
 #![forbid(unsafe_code)]
+mod goes;
 mod scenario;
 mod store;
+mod sync;
+mod transport;
 mod upstream;
 mod weather;
 use serde_json::{Value, json};
@@ -31,6 +34,8 @@ fn run(args: &[String]) -> Result<Value> {
     };
     let output = match (cmd.as_str(), a) {
         ("import-environment", [sw, eop]) => store::import(&read(sw)?, &read(eop)?)?,
+        ("sync-environment", []) => sync::run()?,
+        ("goes-brf", [x, y, z]) => goes::geometry([number(x)?, number(y)?, number(z)?])?,
         ("spaceenv-check", []) => upstream::check()?,
         ("weather", [sw, eop]) => weather::overview(&read(sw)?, &read(eop)?)?,
         ("atmosphere", [sw, date, seconds, height, lat, lon, lst, extra @ ..]) => {
@@ -41,7 +46,11 @@ fn run(args: &[String]) -> Result<Value> {
                 longitude_rad: number(lon)?,
                 solar_hours: number(lst)?,
             };
-            weather::atmosphere(&read(sw)?, date, geo, extra)?
+            if sw == "--db" {
+                store::atmosphere(date, geo, extra)?
+            } else {
+                weather::atmosphere(&read(sw)?, date, geo, extra)?
+            }
         }
         _ => scenario::evaluate(cmd, a)?,
     };
@@ -51,7 +60,29 @@ fn run(args: &[String]) -> Result<Value> {
 }
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    println!("{}", serde_json::to_string_pretty(&run(&args)?)?);
+    if args == ["sync-environment", "--watch"] {
+        // Check the DB configuration before entering the retry loop.
+        drop(store::open()?);
+        loop {
+            if let Err(err) = execute(&args[..1]) {
+                eprintln!("Environment refresh failed: {err}")
+            }
+            std::thread::sleep(std::time::Duration::from_secs(15 * 60));
+        }
+    }
+    execute(&args)
+}
+fn execute(args: &[String]) -> Result<()> {
+    let response = run(args)?;
+    println!("{}", serde_json::to_string_pretty(&response)?);
+    if response["command"] == "sync-environment"
+        && response["result"].as_object().is_some_and(|rows| {
+            rows.values()
+                .any(|r| matches!(r["status"].as_str(), Some("failed" | "retry_later")))
+        })
+    {
+        return Err("one or more environment sources failed; see per-source status".into());
+    }
     Ok(())
 }
 
