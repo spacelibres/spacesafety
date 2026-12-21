@@ -1,4 +1,6 @@
 //! Direct HTTPS endpoint. Only the verified TLS peer can supply an identity.
+mod conjunctions;
+mod kvn;
 mod lists;
 mod paging;
 mod routes;
@@ -168,7 +170,7 @@ impl State {
         let mut db = database(self.write)?;
         let streams = self.write
             && matches!(method, Method::GET | Method::HEAD)
-            && lists::is_stream(uri.path());
+            && (lists::is_stream(uri.path()) || conjunctions::is_stream(uri.path()));
         let tx = if streams {
             db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?
         } else {

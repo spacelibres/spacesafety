@@ -111,6 +111,7 @@ impl Page {
         }
         let until = match bound {
             Some(n) => n,
+            None if stream == "events" => after,
             None => {
                 let sql = if stream == "trajectories" {
                     "SELECT coalesce(max(seq),0) FROM trajectories"

@@ -34,9 +34,9 @@ fn decode(s: &str) -> Api<String> {
         .map(|v| v.into_owned())
         .map_err(|_| Failure::bad("invalid UTF-8 in query"))
 }
-struct Query(BTreeMap<String, String>);
+pub(super) struct Query(pub(super) BTreeMap<String, String>);
 impl Query {
-    fn parse(raw: &str) -> Api<Self> {
+    pub(super) fn parse(raw: &str) -> Api<Self> {
         let mut map = BTreeMap::new();
         for pair in raw.split('&').filter(|p| !p.is_empty()) {
             let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
@@ -59,7 +59,7 @@ impl Query {
             .transpose()
     }
 }
-fn bad(k: &str) -> Failure {
+pub(super) fn bad(k: &str) -> Failure {
     Failure(
         400,
         "bad_request",
@@ -231,7 +231,7 @@ impl Filters {
     }
 }
 
-fn project(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
+pub(super) fn project(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
     let mut data = serde_json::Map::new();
     for (i, name) in row.as_ref().column_names().into_iter().enumerate() {
         let v = match row.get_ref(i)? {
@@ -282,13 +282,13 @@ pub(super) fn detail(db: &Connection, kind: &str, id: &str, owner: &str) -> Api<
     Ok(json_reply(200, v))
 }
 
-fn response(body: Vec<u8>) -> Api<Reply> {
+pub(super) fn response(body: Vec<u8>) -> Api<Reply> {
     Response::builder()
         .header("content-type", "application/json")
         .body(Full::new(Bytes::from(body)))
         .map_err(|_| Failure::internal())
 }
-fn append(out: &mut Vec<u8>, v: &Value, comma: bool) -> Api<()> {
+pub(super) fn append(out: &mut Vec<u8>, v: &Value, comma: bool) -> Api<()> {
     if comma {
         out.push(b',');
     }

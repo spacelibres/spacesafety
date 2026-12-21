@@ -468,7 +468,100 @@ fn https_lists_and_continuations() {
     let ro = start(&path, &pki, false, 600);
     assert_eq!(get(&ro, &url, 400)["error_type"], "pagination_too_old");
     assert_eq!(before, count());
+    verify_conjunctions(&db, &ro, &pki);
+    assert_eq!(before, count());
     drop(ro);
     drop(db);
     std::fs::remove_file(path).unwrap();
+}
+
+fn verify_conjunctions(db: &Connection, s: &Server, pki: &Path) {
+    let get = |url: &str, code: u16| -> Value {
+        serde_json::from_str(&request(s, pki, true, url, None, code).1).unwrap()
+    };
+    db.execute_batch("INSERT INTO events(id,object1_id,object1_name,object1_maneuverable,operator1_id,operator1_name,
+        object2_id,object2_name,object2_maneuverable,operator2_id,operator2_name,creation_time,updated_time)
+        VALUES('e','x','X',1,'mine','A','y','Y',0,'other','B','t','u'),
+        ('hidden','z','Z',1,'other','B','y','Y',0,'other','B','t','u');
+        UPDATE cdms SET event_id='e',is_active=(id!='a');
+        CREATE TABLE space_track_cdm_public(cdm_id TEXT PRIMARY KEY,created TEXT,tca TEXT,pc REAL,min_range_km REAL,
+        sat1_norad INTEGER,sat1_name TEXT,sat1_object_type TEXT,sat2_norad INTEGER,sat2_name TEXT,sat2_object_type TEXT);
+        INSERT INTO space_track_cdm_public VALUES
+        ('1','a','2099-01-01T00:00:00Z',0.01,2,1,'A','P',2,'B','D'),
+        ('2','b','2099-01-01T00:00:50Z',0.02,2,1,'A','P',2,'B','D'),
+        ('3','c','2099-01-01T00:01:40Z',NULL,1,2,'B','D',1,'A','P'),
+        ('4','d','2099-01-01T00:03:00Z',0,3,1,'A','P',2,'B','D');").unwrap();
+    let feed = get("cdm?source=public", 200);
+    assert_eq!(feed["token"], Value::Null);
+    let rows = feed["result"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["probability_of_collision"], 0.);
+    assert_eq!(rows[1]["probability_of_collision"], Value::Null);
+    assert_eq!(rows[1]["id"], "3");
+    assert_eq!(
+        rows[1]["object1"],
+        json!({"name":"A","norad_id":1,"type":"P"})
+    );
+    assert_eq!(rows[1]["message_count"], 3);
+    assert_eq!(rows[1]["is_active"], true);
+    get("cdm?source=private", 400);
+    let events = get("event", 200);
+    assert_eq!(events["result"].as_array().unwrap().len(), 1);
+    let token = events["token"].as_str().unwrap();
+    assert_eq!(
+        get(&format!("event?token={token}"), 200)["result"],
+        json!([])
+    );
+    get(&format!("cdm?token={token}"), 400);
+    get("event/unknown/cdms", 404);
+    get("/api/v2/event/unknown", 404);
+    get("cdm/c", 404);
+    get("cdm/c/metadata", 404);
+    get("cdm/a?format=", 400);
+    get("cdm/a?format=kvn", 500);
+    assert_eq!(get("cdm/b/metadata", 200)["tca"], "1451234567890000001");
+    let first = get("cdm", 200);
+    assert_eq!(first["result"], json!([]));
+    let obj = json!({"OBJECT":"A","OBJECT_DESIGNATOR":"x","CATALOG_NAME":"C","MANEUVERABLE":true,"REF_FRAME":"J2000","HARD_BODY_RADIUS":null});
+    let file=json!({"CCSDS_CDM_VERS":"1.0","CREATION_DATE":"t","ORIGINATOR":"S","MESSAGE_ID":"a",
+      "COMMENT":["COMMENT_PC_FAILURE_REASON = unavailable"],"TCA":"t","MISS_DISTANCE":1.25,"RELATIVE_SPEED":0,
+      "RELATIVE_POSITION_R":null,"RELATIVE_POSITION_T":0,"RELATIVE_POSITION_N":-1,"COLLISION_PROBABILITY":null,"OBJECT1":obj,"OBJECT2":obj}).to_string();
+    db.execute("UPDATE cdms SET file_json=?1 WHERE id='a'", [&file])
+        .unwrap();
+    let (headers, raw) = request(s, pki, true, "cdm/a", None, 200);
+    assert!(headers.contains("inline; filename=\"a.json\""));
+    assert_eq!(raw, file);
+    let (headers, kvn) = request(s, pki, true, "cdm/a?format=kvn", None, 200);
+    assert!(headers.contains("attachment; filename=\"a.cdm\""));
+    assert!(kvn.contains("MISS_DISTANCE = 1.25000000000\n"));
+    assert!(kvn.contains("COLLISION_PROBABILITY = NULL\n"));
+    assert_eq!(kvn.matches("MANEUVERABLE = true\n").count(), 2);
+    db.execute_batch("WITH RECURSIVE n(i) AS (VALUES(4) UNION ALL SELECT i+1 FROM n WHERE i<1004)
+        INSERT INTO cdms(id,event_id,created_at,trajectory1_id,trajectory1_source,object1_id,object1_name,operator1_id,operator1_name,
+        trajectory2_id,trajectory2_source,object2_id,object2_name,operator2_id,operator2_name,tca_gps_nanos,file_json,seq,is_active)
+        SELECT printf('d%d',i),'e','t','t0001','operator_ephemeris','x','X','mine','A','t0002','operator_ephemeris','y','Y','other','B','1','{}',i,i=1004 FROM n;").unwrap();
+    let page = get(
+        &format!("cdm?token={}", first["token"].as_str().unwrap()),
+        200,
+    );
+    assert_eq!(page["result"].as_array().unwrap().len(), 1000);
+    let last = get(
+        &format!("cdm?token={}", page["token"].as_str().unwrap()),
+        200,
+    );
+    assert_eq!(last["result"][0]["id"], "d1004");
+    let links = get("event/e/cdms", 200);
+    assert_eq!(links.as_array().unwrap().len(), 1000);
+    assert_eq!(links[2]["id"], "d4");
+    let event = get("/api/v2/event/e", 200);
+    let history = event["cdms"].as_array().unwrap();
+    assert_eq!(history.len(), 1003);
+    assert_eq!(history[0]["file"], file);
+    assert_eq!(history[0]["is_active"], false);
+    assert_eq!(history.iter().filter(|x| x["is_active"] == true).count(), 2);
+    db.execute_batch("UPDATE credentials SET operator_id='other'")
+        .unwrap();
+    get("cdm/c", 200);
+    get("cdm/c/metadata", 200);
+    get(&format!("event?token={token}"), 400);
 }

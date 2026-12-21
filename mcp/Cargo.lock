@@ -77,11 +77,11 @@ dependencies = [
 
 [[package]]
 name = "spacesafety"
-version = "0.1.116"
+version = "0.1.117"
 
 [[package]]
 name = "spacesafety-mcp"
-version = "0.1.116"
+version = "0.1.117"
 dependencies = [
  "serde",
  "serde_json",

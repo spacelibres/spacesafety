@@ -15,7 +15,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.116" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.117" }
 ```
 
 ```rust
@@ -92,7 +92,23 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 
 当前仅支持 HTTP/1.1。连接上限 8，同时处理 2 个请求。请求体和原文读取上限均为 34 MiB，上传的轨迹文本仍限 4 MiB 和 16384 点。尚未实现坐标转换导出、代理认证和演示头兼容。该服务沿用 gRPC 的 ring 提供方，当前 rustls 标记其不支持后量子算法。生产切换前另行评估。
 
-### 列表与增量查询
+### 事件和交会消息
+
+下列 GET 路径均需有效客户端证书。即使两条消息同时有效，也请按轨迹来源分别解读。Pc 缺失表示概率未知。
+
+| 路径 | 范围与次序 |
+| --- | --- |
+| /api/v1/event | 本运营方参与的事件，按 rowid 递增。原事件更新需按 ID 重读 |
+| /api/v1/cdm | 默认 source=operator，仅本运营方参与、双方均为 operator_ephemeris 的非假设记录，按 seq 递增 |
+| /api/v1/cdm?source=public | 读取本地 Space-Track 公开快照，按无序目标对合并相邻 TCA 间隔不超过 60 秒的消息。每组取最新发布版本，未来优先，再按概率降序，最多 500 组。token 为空，时间为 ISO 字符串 |
+| /api/v1/event/{id}/cdms | 按 seq 返回前 1000 条关联摘要 |
+| /api/v2/event/{id} | 事件字段及完整非假设历史，包含失效记录，file 是 JSON 字符串。超过响应限制时报错 |
+| /api/v1/cdm/{id}/metadata | 单条摘要，tca 为 GPS 纳秒字符串 |
+| /api/v1/cdm/{id} | 默认原始 JSON，format=kvn 导出项目已有字段，保留原单位，未知概率写为 NULL。假设消息和摘要仅提交方可见，其他人收到 404 |
+
+前两项返回 result 与 token，每页至多 1000 条，继续查询时附带 token。公开快照的 ID 属于独立数据源，不能据此下载运营方文件。未配置公开数据表时公开查询失败，不会回退到运营方结果。
+
+### 轨迹、目录与 v2 增量查询
 
 | GET 路径 | 查询方式 |
 | --- | --- |

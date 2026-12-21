@@ -12,9 +12,13 @@ pub(super) fn get(
     if lists::handles(uri.path()) {
         return lists::get(db, owner, uri, pages);
     }
+    if conjunctions::is_stream(uri.path()) {
+        return conjunctions::list(db, owner, uri, pages);
+    }
+    let v2 = uri.path().starts_with("/api/v2/");
     let path = uri
         .path()
-        .strip_prefix("/api/v1/")
+        .strip_prefix(if v2 { "/api/v2/" } else { "/api/v1/" })
         .ok_or_else(|| Failure::missing("route not found".into()))?;
     let parts: Vec<_> = path.split('/').collect();
     let Some(id) = parts.get(1) else {
@@ -27,13 +31,29 @@ pub(super) fn get(
         return Err(Failure::bad("invalid id"));
     }
     let id = id.as_ref();
+    if v2 {
+        return match parts.as_slice() {
+            ["event", _] => conjunctions::history(db, id, true),
+            _ => Err(Failure::missing("route not found".into())),
+        };
+    }
     match parts.as_slice() {
+        ["event", _, "cdms"] => conjunctions::history(db, id, false),
+        ["cdm", _, "metadata"] => conjunctions::metadata(db, id, owner),
+        ["cdm", _] => conjunctions::file(db, id, owner, uri),
         [kind @ ("operator" | "object"), _] | [kind @ "trajectory", _, "metadata"] => {
             lists::detail(db, kind, id, owner)
         }
         ["trajectory", _] => original(db, owner, id, uri.query().unwrap_or_default()),
         _ => Err(Failure::missing("route not found".into())),
     }
+}
+
+pub(super) fn safe(s: &str) -> String {
+    s.replace(
+        |c: char| !c.is_ascii_alphanumeric() && !matches!(c, '-' | '_'),
+        "_",
+    )
 }
 
 fn original(db: &Connection, owner: &str, id: &str, query: &str) -> Api<Reply> {
@@ -79,12 +99,7 @@ fn original(db: &Connection, owner: &str, id: &str, query: &str) -> Api<Reply> {
         [id],
         |r| r.get(0),
     )?;
-    let safe = |s: &str| {
-        s.replace(
-            |c: char| !c.is_ascii_alphanumeric() && !matches!(c, '-' | '_'),
-            "_",
-        )
-    };
+
     Response::builder()
         .header("content-type", "text/plain; charset=utf-8")
         .header(
