@@ -174,6 +174,7 @@ impl Lookup {
             Classification::Secret => "S",
         };
         let data = json!({
+            "gp":spacesafety_gp::MeanElements::from(e),
             "norad_id":self.id,"object_name":name,"source":if record.lines.is_some(){"space-track"}else{"celestrak"},
             "epoch":iso(e.datetime),"age_hours":round(age,100.),"classification":class,
             "international_designator":e.international_designator.as_deref().unwrap_or_default(),
@@ -279,4 +280,57 @@ fn observed_gp() {
         10081
     );
     assert!(p["states"][0]["position"][0].is_number());
+    if let Some(exe) = std::env::var_os("SS_TEST_MCP") {
+        compare_mcp(exe, &v);
+    }
+}
+#[cfg(test)]
+fn compare_mcp(exe: std::ffi::OsString, v: &Value) {
+    use std::{
+        io::Write,
+        process::{Command, Stdio},
+    };
+    let mut child = Command::new(exe)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    for message in [
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"propagate_gp","arguments":{"elements":v["gp"],"count":61}}}),
+    ] {
+        writeln!(input, "{message}").unwrap();
+    }
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    let reply: Value =
+        serde_json::from_slice(output.stdout.split(|&b| b == b'\n').nth(1).unwrap()).unwrap();
+    let result = &reply["result"]["structuredContent"];
+    assert_eq!(result["norad_id"], v["norad_id"]);
+    assert_eq!(result["frame"], "EME2000");
+    let states = result["states"].as_array().unwrap();
+    assert_eq!(states.len(), 61);
+    for (i, s) in states.iter().enumerate() {
+        let expected = &v["propagation"]["states"][i];
+        assert_eq!(
+            s["epoch_ms"],
+            crate::utc::timestamp(expected["epoch"].as_str().unwrap())
+                .unwrap()
+                .1
+        );
+        for k in 0..3 {
+            assert_eq!(
+                round(s["position_km"][k].as_f64().unwrap(), 1e6),
+                expected["position"][k].as_f64().unwrap()
+            );
+            assert_eq!(
+                round(s["velocity_km_s"][k].as_f64().unwrap(), 1e9),
+                expected["velocity"][k].as_f64().unwrap()
+            );
+        }
+    }
+    eprintln!("61 GP samples agree at HTTP precision");
 }

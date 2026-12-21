@@ -15,6 +15,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
 dependencies = [
  "num-traits",
+ "serde",
 ]
 
 [[package]]
@@ -63,6 +64,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
+ "serde_derive",
 ]
 
 [[package]]
@@ -117,8 +119,10 @@ checksum = "d22c969bc4a6b2f5049b8dec2ead6e608b7edd62f0d8e709a1846680a294ae7a"
 
 [[package]]
 name = "spacesafety-gp"
-version = "0.1.124"
+version = "0.1.125"
 dependencies = [
+ "chrono",
+ "serde",
  "sgp4",
  "sofars",
 ]

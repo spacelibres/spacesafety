@@ -6,7 +6,7 @@
 |---|---|---|
 |spacesafety|[lib/lib.rs](../lib/lib.rs)|纯 Rust 计算，公开结构体和枚举，零第三方依赖|
 |spacesafety-gp|[gp/src/lib.rs](../gp/src/lib.rs)|纯 Rust 根数传播，可独立使用，依赖 sgp4 和 sofars|
-|spacesafety-mcp|[mcp/main.rs](../mcp/main.rs)|本机 stdio 工具，依赖核心库和 Rust JSON 编解码|
+|spacesafety-mcp|[mcp/main.rs](../mcp/main.rs)|本机 stdio 工具，依赖核心库、GP 库和 Rust JSON 编解码|
 |spacesafety-cli|[app/src/main.rs](../app/src/main.rs)|SQLite、公开数据、SpaceEnv、ITC 与可选计算节点|
 
 ## 嵌入 Rust 项目
@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.124" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.125" }
 ```
 
 ```rust
@@ -42,7 +42,7 @@ fn main() -> spacesafety::Result<()> {
 
 使用 `cargo build --release --locked --manifest-path mcp/Cargo.toml` 构建。默认程序位置是 `mcp/target/release/spacesafety-mcp`，Windows 文件名带 .exe。将客户端 stdio command 指向其绝对路径，不传参数。Codex 使用 `codex mcp add spacesafety -- <绝对路径>` 注册，使用 `codex mcp get spacesafety` 核对。将 [skills/spacesafety](../skills/spacesafety/SKILL.md) 整个目录安装到用户的 Codex skills 目录。新会话可用 `$spacesafety` 调用。
 
-[stdio 协议](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 每行一条 JSON-RPC 消息。客户端完成 [初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) 后使用 [tools/list 和 tools/call](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。支持 propagate、closest、screen。单行上限 1 MiB，每条轨迹 2 至 2048 个点。服务器仅处理传入数据，无文件访问、数据库工具、网络请求或写入工具。示例使用人工状态。
+[stdio 协议](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 每行一条 JSON-RPC 消息。客户端完成 [初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) 后使用 [tools/list 和 tools/call](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。支持 propagate、propagate_gp、closest、screen。输入单行上限 1 MiB，双目标筛查的每条轨迹 2 至 2048 个点。服务器仅处理传入数据，无文件访问、数据库工具、网络请求或写入工具。示例使用人工状态。
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"example","version":"1"}}}
@@ -346,7 +346,19 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- candidate-review
 
 相较旧服务，新增时间交集和目录顺序检查。完整且无事件的有效批次可晋升。历史候选若存在缺失的时间或关联数据，会保留原状态。
 
+### MCP 根数传播
+
+`propagate_gp` 的 `elements` 接收下文 HTTPS 接口的 `gp` 或非空 `tle` 子对象。输入不包含文件路径、凭据或网址。MCP 不连接数据库，调用者自行保留来源和获取时间。
+
+```json
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"propagate_gp","arguments":{"elements":{"line1":"1 00005U 58002B   00179.78495062  .00000023  00000-0  28098-4 0  4753","line2":"2 00005  34.2682 348.7242 1859667 331.7664  19.3264 10.82419157413667"},"count":3,"step_ms":60000}}}
+```
+
+从原始历元或相对偏移 `offset_ms` 开始。也可改传绝对 UTC Unix 毫秒 `start_epoch_ms`。所有点应在原始历元 ±7 天之内。默认 1 点、间隔 60000 毫秒，最多 1024 点，步长范围 1 至 604800000 毫秒。任一点失败则整批报错。返回 `element_epoch`、`start_utc`、`end_utc` 保留小数秒，`states[].epoch_ms` 向下取整到毫秒。双目标使用相同的绝对 UTC 起点，选择默认 EME2000 后将 `states` 分别传给 closest 或 screen。禁止把 TEME 输出直接当作 EME2000 使用。
+
 ## 轨道根数与预测
+
+`MeanElements` 包含 NORAD 编号、UTC 历元、星历类型、倾角、升交点赤经、偏心率、近地点幅角、平近点角、每天平均圈数和 BSTAR。启用可选 `serde` 功能后能从 HTTP JSON 的 `gp` 字段反序列化。使用 `Orbit::from_gp(&elements)` 构造传播器，`at_utc` 接收 `chrono::DateTime<Utc>` 绝对时刻。
 
 其他 Rust 项目可通过 `spacesafety-gp = { path = "../spacesafety/gp" }` 单独引入。输入为已解析的 `Elements`，也可用 `Elements::from_tle(Some(name), line1.as_bytes(), line2.as_bytes())` 解析带校验位的两行原文。
 

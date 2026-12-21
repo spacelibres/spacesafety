@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-mcp"
-version = "0.1.124"
+version = "0.1.125"
 edition = "2024"
 publish = false
 
@@ -9,6 +9,7 @@ name = "spacesafety-mcp"
 path = "main.rs"
 
 [dependencies]
+spacesafety-gp = { path = "../gp", features = ["serde"] }
 spacesafety = { path = ".." }
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 serde = { version="1", features=["derive"] }

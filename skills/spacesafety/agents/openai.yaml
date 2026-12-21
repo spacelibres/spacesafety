@@ -1,4 +1,4 @@
 interface:
   display_name: "SpaceSafety"
-  short_description: "使用 Rust 或 MCP 计算低轨传播、最近接近和碰撞概率"
+  short_description: "使用 Rust 或 MCP 计算 SGP4 低轨传播、最近接近和碰撞概率"
   default_prompt: "请使用 $spacesafety 检查两条 EME2000 轨迹的最近接近时间、距离和碰撞概率可用性。"

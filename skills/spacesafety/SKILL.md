@@ -1,24 +1,33 @@
 ---
 name: spacesafety
-description: 使用 SpaceSafety Rust 库或同名 MCP 工具做低轨卫星短时轨道传播、双目标最近接近和交会筛查。适用于 EME2000 状态、位置协方差、TCA 与 Pc 的计算及结果解释。
+description: 使用 SpaceSafety Rust 库或同名 MCP 工具做低轨卫星 TLE 或 GP 根数的 SGP4 传播、状态向量短时传播、双目标最近接近和交会筛查。适用于 EME2000 状态、位置协方差、TCA 与 Pc 的计算及结果解释。
 ---
 
 # SpaceSafety
 
 优先使用已连接的 spacesafety MCP 服务。需要嵌入 Rust 时，直接依赖 `spacesafety` 库，使用 `State::propagate`、`transport`、`closest` 或 `screen`。在项目源码中可通过 `cargo run --locked --release --manifest-path mcp/Cargo.toml` 启动 stdio 服务。只传计算参数，不上传 OCM 或传文件路径。
 
-先确认位置和速度为 EME2000，单位分别是 km 和 km/s。不要将 TEME、ECEF、RTN 或经纬度直接当作该坐标系。时间戳用 UTC Unix 毫秒。需要转换但缺时间或参考系时，先说明缺失项。
+对输入的状态向量，先确认位置和速度为 EME2000，单位分别是 km 和 km/s。不要将 TEME、ECEF、RTN 或经纬度直接当作该坐标系。时间戳用 UTC Unix 毫秒。需要转换但缺时间或参考系时，先说明缺失项。
 
+- `propagate_gp` 接受 `elements`，传入含校验位的 `{"line1":"…","line2":"…"}` 或 SpaceSafety `GET /api/v1/tle` 返回的完整 `gp` 子对象。保留原始小数秒和空格。仅有 NORAD 编号时需先取得根数，MCP 本身不联网。Rust 使用 `spacesafety_gp::Orbit::from_gp` 和 `at_utc`。
+- 默认从根数历元取一点。可选 `offset_ms` 表示相对历元偏移，或用 `start_epoch_ms` 指定 UTC Unix 毫秒，二者互斥。`count` 为 1 至 1024，`step_ms` 默认 60000，各点限历元前后七天。检查历元与所需时间窗的距离，七天是计算限制，不代表预报精度。
+- 双目标用相同的 `start_epoch_ms`、步长与点数，默认 `frame` 为 `EME2000`，把两个结果的 `states` 传给 `closest` 或 `screen`。若选择 `TEME`，须重新按 EME2000 传播后再筛查。SGP4 输出无协方差，不能据此给出碰撞概率。任一点失败时不返回部分轨迹。
 - `propagate` 输入 `position_km`、`velocity_km_s`、`elapsed_s`。可选 `covariance_km_s` 为按 x、y、z、vx、vy、vz 排列的 6×6 正定矩阵。采用二体加 J2 和 30 秒 RK4，不含阻力、机动或过程噪声。
 - `closest` 在两条轨迹的公共时间窗找三维最小距离。`screen` 找落入任一目标 RTN 筛查盒的局部最近点，20 分钟内保留较近者。双方 `primary` 和 `secondary` 各需 2 至 2048 个递增历元，点包含 `epoch_ms`、`position_km`、`velocity_km_s` 和可选 `position_covariance_km2`（EME2000 3×3）。
 - 双目标的可选 `combined_radius_m` 为两目标硬体半径之和，单位米。不要猜测半径或补零协方差。Pc 为空时给出 `pc_unavailable` 原因，区分无交集、无盒内事件和计算失败。
 
-多节点 ITC 回放需要独立的 Rust CLI 与只读数据库，参见仓库 docs/RUST-API.md。MCP 的三个计算工具不管理节点或持久化任务。嵌入式调度使用 spacesafety::queue::Queue，参见 examples/queue.rs。任务结束后检查每对的完成状态，失败或超时不能视作零事件。
+多节点 ITC 回放需要独立的 Rust CLI 与只读数据库，参见仓库 docs/RUST-API.md。MCP 的四个计算工具不管理节点或持久化任务。嵌入式调度使用 spacesafety::queue::Queue，参见 examples/queue.rs。任务结束后检查每对的完成状态，失败或超时不能视作零事件。
 
 传播自检可用以下构造输入，600 秒后 x 坐标约为 5443.937 km。
 
 ```json
 {"position_km":[6900,0,0],"velocity_km_s":[0,5.3,5.4],"elapsed_s":600}
+```
+
+SGP4 自检使用历史参考算例，六小时后的 TEME 位置 x 约为 −7154.031 km。
+
+```json
+{"elements":{"line1":"1 00005U 58002B   00179.78495062  .00000023  00000-0  28098-4 0  4753","line2":"2 00005  34.2682 348.7242 1859667 331.7664  19.3264 10.82419157413667"},"frame":"TEME","offset_ms":21600000}
 ```
 
 汇报数据来源、覆盖时间、距离和相对速度单位。区分三维距离与交会平面投影。说明线性插值、独立误差和短时高斯模型的适用范围，不从一次空筛查推断整个星座安全。

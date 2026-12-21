@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 use spacesafety::{Approach, Matrix, Sample, State, Vector};
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -57,6 +57,9 @@ fn geometry(a: Approach) -> Value {
 }
 
 pub fn call(name: &str, args: Value) -> Result<Value> {
+    if name == "propagate_gp" {
+        return crate::gp::call(args);
+    }
     if name == "propagate" {
         let p: Propagation = serde_json::from_value(args)?;
         let s = State {
@@ -122,6 +125,7 @@ pub fn list() -> Value {
     };
     json!({"tools":[
     tool("propagate","Propagate EME2000 km and km/s using J2 RK4. Optional 6x6 covariance ordered x,y,z,vx,vy,vz.",&state),
+    tool("propagate_gp","Sample a TLE or GP within seven days of epoch with SGP4. Only EME2000 states may be passed to closest or screen. No covariance.",&crate::gp::schema()),
     tool("closest","Closest point over overlapping EME2000 tracks. Pc requires both position covariances and combined radius.",&pair),
     tool("screen","Grouped local minima within bidirectional RTN boxes (2,44,51 km) for two EME2000 tracks.",&pair)
     ]})

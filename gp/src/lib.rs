@@ -31,6 +31,42 @@ pub enum Error {
     Decayed,
 }
 
+/// Minimal GP input used by SGP4. The epoch retains sub-millisecond precision.
+#[derive(Clone, Debug, Copy)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Deserialize, serde::Serialize),
+    serde(deny_unknown_fields)
+)]
+pub struct MeanElements {
+    pub norad_id: u64,
+    pub epoch: chrono::DateTime<chrono::Utc>,
+    pub ephemeris_type: u8,
+    pub inclination_deg: f64,
+    pub raan_deg: f64,
+    pub eccentricity: f64,
+    pub arg_perigee_deg: f64,
+    pub mean_anomaly_deg: f64,
+    pub mean_motion_rev_per_day: f64,
+    pub bstar: f64,
+}
+impl From<&Elements> for MeanElements {
+    fn from(e: &Elements) -> Self {
+        Self {
+            norad_id: e.norad_id,
+            epoch: e.datetime.and_utc(),
+            ephemeris_type: e.ephemeris_type,
+            inclination_deg: e.inclination,
+            raan_deg: e.right_ascension,
+            eccentricity: e.eccentricity,
+            arg_perigee_deg: e.argument_of_perigee,
+            mean_anomaly_deg: e.mean_anomaly,
+            mean_motion_rev_per_day: e.mean_motion,
+            bstar: e.drag_term,
+        }
+    }
+}
+
 /// WGS-72 SGP4, with deep-space terms selected by the model.
 pub struct Orbit {
     constants: sgp4::Constants,
@@ -38,24 +74,48 @@ pub struct Orbit {
 }
 impl Orbit {
     pub fn new(e: &Elements) -> Result<Self, Error> {
+        if !e.mean_motion_dot.is_finite() || !e.mean_motion_ddot.is_finite() {
+            return Err(Error::Elements);
+        }
+        Self::from_gp(&e.into())
+    }
+
+    pub fn from_gp(e: &MeanElements) -> Result<Self, Error> {
         if !(0.0..1.0).contains(&e.eccentricity)
-            || !(0.0..=180.).contains(&e.inclination)
-            || !e.mean_motion.is_finite()
-            || e.mean_motion <= 0.
-            || !e.drag_term.is_finite()
-            || !e.mean_motion_dot.is_finite()
-            || !e.mean_motion_ddot.is_finite()
-            || [e.right_ascension, e.argument_of_perigee, e.mean_anomaly]
+            || !(0.0..=180.).contains(&e.inclination_deg)
+            || !e.mean_motion_rev_per_day.is_finite()
+            || e.mean_motion_rev_per_day <= 0.
+            || !e.bstar.is_finite()
+            || [e.raan_deg, e.arg_perigee_deg, e.mean_anomaly_deg]
                 .iter()
                 .any(|v| !(0.0..=360.).contains(v))
             || !matches!(e.ephemeris_type, 0 | 2 | 3)
+            || !(1957..=9999).contains(&e.epoch.year())
+            || e.epoch.timestamp_subsec_nanos() >= 1_000_000_000
         {
             return Err(Error::Elements);
         }
+        let epoch = e.epoch.naive_utc();
+        let orbit = sgp4::Orbit::from_kozai_elements(
+            &sgp4::WGS72,
+            e.inclination_deg.to_radians(),
+            e.raan_deg.to_radians(),
+            e.eccentricity,
+            e.arg_perigee_deg.to_radians(),
+            e.mean_anomaly_deg.to_radians(),
+            e.mean_motion_rev_per_day * (std::f64::consts::PI / 720.),
+        )
+        .map_err(|_| Error::Elements)?;
         Ok(Self {
-            constants: sgp4::Constants::from_elements_afspc_compatibility_mode(e)
-                .map_err(|_| Error::Elements)?,
-            epoch: e.datetime,
+            constants: sgp4::Constants::new(
+                sgp4::WGS72,
+                sgp4::afspc_epoch_to_sidereal_time,
+                sgp4::julian_years_since_j2000_afspc_compatibility_mode(&epoch),
+                e.bstar,
+                orbit,
+            )
+            .map_err(|_| Error::Elements)?,
+            epoch,
         })
     }
 
@@ -68,9 +128,27 @@ impl Orbit {
             .epoch
             .checked_add_signed(chrono::Duration::milliseconds(offset_ms))
             .ok_or(Error::Time)?;
+        self.at_utc(utc.and_utc(), frame)
+    }
+
+    /// Propagate to a shared instant, retaining the fractional GP epoch in the interval.
+    pub fn at_utc(
+        &self,
+        instant: chrono::DateTime<chrono::Utc>,
+        frame: Frame,
+    ) -> Result<State, Error> {
+        let utc = instant.naive_utc();
+        let ns = (utc - self.epoch).num_nanoseconds().ok_or(Error::Time)?;
+        if ns.unsigned_abs() > 604_800_000_000_000
+            || instant.timestamp_subsec_nanos() >= 1_000_000_000
+        {
+            return Err(Error::Time);
+        }
         let pv = self
             .constants
-            .propagate_afspc_compatibility_mode(sgp4::MinutesSinceEpoch(offset_ms as f64 / 60000.))
+            .propagate_afspc_compatibility_mode(sgp4::MinutesSinceEpoch(
+                ns as f64 / 60_000_000_000.,
+            ))
             .map_err(|_| Error::Propagation)?;
         let (mut p, mut v) = (pv.position, pv.velocity);
         if p.iter().map(|x| x * x).sum::<f64>() < 6378.135_f64.powi(2) {
@@ -140,6 +218,29 @@ mod tests {
             assert!((v - reference).abs() < 1e-8);
         }
         assert_eq!(orbit.at(i64::MIN, Frame::Teme).unwrap_err(), Error::Time);
+    }
+    #[test]
+    fn absolute_utc_retains_fractional_epoch() {
+        let orbit = vanguard();
+        let exact = orbit.epoch.and_utc();
+        let floor = chrono::DateTime::from_timestamp_millis(exact.timestamp_millis()).unwrap();
+        let p = orbit.at_utc(exact, Frame::Teme).unwrap();
+        assert_eq!(p.position_km, orbit.at(0, Frame::Teme).unwrap().position_km);
+        let earlier = orbit.at_utc(floor, Frame::Teme).unwrap();
+        assert_eq!(earlier.utc, floor.naive_utc());
+        let dt = (exact - floor).num_nanoseconds().unwrap() as f64 / 1e9;
+        assert!(dt > 0.0005);
+        assert!((p.position_km[1] - earlier.position_km[1] - dt * p.velocity_km_s[1]).abs() < 1e-6);
+        for sign in [-1, 1] {
+            let edge = exact + chrono::Duration::days(7 * sign);
+            assert!(orbit.at_utc(edge, Frame::Teme).is_ok());
+            assert_eq!(
+                orbit
+                    .at_utc(edge + chrono::Duration::nanoseconds(sign), Frame::Teme)
+                    .unwrap_err(),
+                Error::Time
+            );
+        }
     }
     #[test]
     fn sidereal_paths_agree() {

@@ -1,5 +1,6 @@
 //! Local JSON-RPC over newline-delimited stdio. No filesystem or network tools.
 #![forbid(unsafe_code)]
+mod gp;
 mod tools;
 use serde_json::{Value, json};
 use std::io::{self, BufRead, Read, Write};
@@ -52,7 +53,7 @@ impl Session {
             "tools/list" => tools::list(),
             "tools/call" => {
                 let name = match params["name"].as_str() {
-                    Some(n @ ("propagate" | "closest" | "screen")) => n,
+                    Some(n @ ("propagate_gp" | "propagate" | "closest" | "screen")) => n,
                     _ => return Some(error(id, -32602, "Unknown tool")),
                 };
                 if !params["arguments"].is_object() {
@@ -134,7 +135,7 @@ mod tests {
             assert_eq!(rows[index]["error"]["code"], code)
         }
         assert_eq!(rows[3]["result"]["protocolVersion"], "2025-11-25");
-        assert_eq!(rows[4]["result"]["tools"].as_array().unwrap().len(), 3);
+        assert_eq!(rows[4]["result"]["tools"].as_array().unwrap().len(), 4);
         assert!(
             (rows[5]["result"]["structuredContent"]["position_km"][0]
                 .as_f64()

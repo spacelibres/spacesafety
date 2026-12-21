@@ -22,7 +22,7 @@ fn stdio_process() {
     assert_eq!(receive()["result"]["serverInfo"]["name"], "spacesafety");
     send(json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
     send(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}));
-    assert_eq!(receive()["result"]["tools"].as_array().unwrap().len(), 3);
+    assert_eq!(receive()["result"]["tools"].as_array().unwrap().len(), 4);
     let point = |t, y| json!({"epoch_ms":t,"position_km":[6900,y,0],"velocity_km_s":[0,7.5,0]});
     let pair =
         json!({"primary":[point(0,0),point(60000,0)],"secondary":[point(0,-300),point(60000,300)]});
@@ -46,6 +46,50 @@ fn stdio_process() {
             "screen" => assert_eq!(data["events"][0]["distance_m"], 0.),
             _ => assert!((data["position_km"][0].as_f64().unwrap() - 5443.93713047).abs() < 1e-6),
         }
+    }
+    let tle = json!({"line1":"1 00005U 58002B   00179.78495062  .00000023  00000-0  28098-4 0  4753","line2":"2 00005  34.2682 348.7242 1859667 331.7664  19.3264 10.82419157413667"});
+    let mut invoke = |name: &str, args: Value| {
+        send(
+            json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":name,"arguments":args}}),
+        );
+        receive()["result"].clone()
+    };
+    for bad in [
+        json!({"elements":tle,"count":1025}),
+        json!({"elements":tle,"offset_ms":604800000,"count":2}),
+        json!({"elements":tle,"offset_ms":0,"start_epoch_ms":0}),
+        json!({"elements":tle,"start_epoch_ms":i64::MIN}),
+        json!({"elements":tle,"frame":"ITRF"}),
+        json!({"elements":tle,"path":"ignored"}),
+        json!({"elements":{"line1":tle["line1"],"line2":tle["line1"]}}),
+    ] {
+        assert_eq!(invoke("propagate_gp", bad)["isError"], true)
+    }
+    let sample = invoke(
+        "propagate_gp",
+        json!({"elements":tle,"offset_ms":21600000,"frame":"TEME"}),
+    );
+    let first = &sample["structuredContent"]["states"][0];
+    assert!((first["position_km"][0].as_f64().unwrap() + 7154.03120202).abs() < 1e-6);
+    let full = invoke("propagate_gp", json!({"elements":tle,"count":1024}));
+    assert!(full.to_string().len() < 1024 * 1024);
+    let prediction = &full["structuredContent"];
+    assert_eq!(prediction["states"].as_array().unwrap().len(), 1024);
+    assert_eq!(prediction["frame"], "EME2000");
+    assert_eq!(prediction["has_covariance"], false);
+    let start = prediction["states"][0]["epoch_ms"].as_i64().unwrap();
+    let a = invoke(
+        "propagate_gp",
+        json!({"elements":tle,"start_epoch_ms":start,"count":3}),
+    );
+    let b = invoke(
+        "propagate_gp",
+        json!({"elements":tle,"start_epoch_ms":start,"count":3,"step_ms":30000}),
+    );
+    let pair = json!({"primary":a["structuredContent"]["states"],"secondary":b["structuredContent"]["states"]});
+    for name in ["closest", "screen"] {
+        let r = invoke(name, pair.clone());
+        assert_eq!(r["isError"], false, "{r}");
     }
     drop(input);
     assert!(child.wait().unwrap().success());

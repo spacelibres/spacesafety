@@ -1,0 +1,122 @@
+//! Pure, bounded SGP4 sampling. A failed point invalidates the whole track.
+use serde::Deserialize;
+use serde_json::{Value, json};
+use spacesafety_gp::{
+    Elements, Frame, MeanElements, Orbit,
+    chrono::{DateTime, Duration, Utc},
+};
+
+const MAX_POINTS: usize = 1024;
+const WEEK: i64 = 604_800_000;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Tle {
+    line1: String,
+    line2: String,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Source {
+    Tle(Tle),
+    Gp(MeanElements),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request {
+    elements: Source,
+    start_epoch_ms: Option<i64>,
+    offset_ms: Option<i64>,
+    count: Option<usize>,
+    step_ms: Option<i64>,
+    frame: Option<String>,
+}
+
+pub fn schema() -> Value {
+    let angle = json!({"type":"number","minimum":0,"maximum":360});
+    let fields = json!({
+        "norad_id":{"type":"integer","minimum":1,"maximum":999999999},
+        "epoch":{"type":"string","format":"date-time","description":"UTC GP epoch with original fractional seconds"},
+        "ephemeris_type":{"type":"integer","enum":[0,2,3]},
+        "inclination_deg":{"type":"number","minimum":0,"maximum":180},
+        "raan_deg":angle,"eccentricity":{"type":"number","minimum":0,"exclusiveMaximum":1},
+        "arg_perigee_deg":angle,"mean_anomaly_deg":angle,
+        "mean_motion_rev_per_day":{"type":"number","exclusiveMinimum":0},
+        "bstar":{"type":"number"}
+    });
+    let required = fields.as_object().unwrap().keys().collect::<Vec<_>>();
+    let line = json!({"type":"string","minLength":69,"maxLength":69});
+    json!({"type":"object","additionalProperties":false,"required":["elements"],"properties":{
+        "elements":{"description":"Use the tle or gp object from SpaceSafety /api/v1/tle.","anyOf":[
+        {"type":"object","additionalProperties":false,"properties":{"line1":line,"line2":line},"required":["line1","line2"]},
+        {"type":"object","additionalProperties":false,"properties":fields,"required":required}]},
+        "start_epoch_ms":{"type":"integer","description":"Absolute UTC Unix ms. Omit offset_ms when using this."},
+        "offset_ms":{"type":"integer","minimum":-WEEK,"maximum":WEEK,"description":"From element epoch, default 0. Omit start_epoch_ms when using this."},
+        "count":{"type":"integer","minimum":1,"maximum":MAX_POINTS,"default":1},
+        "step_ms":{"type":"integer","minimum":1,"maximum":WEEK,"default":60000},
+        "frame":{"type":"string","enum":["EME2000","TEME"],"default":"EME2000"}
+    }})
+}
+
+pub fn call(args: Value) -> super::tools::Result<Value> {
+    let q: Request = serde_json::from_value(args)
+        .map_err(|_| "expected TLE lines or GP fields and valid sampling parameters")?;
+    let count = q.count.unwrap_or(1);
+    let step = q.step_ms.unwrap_or(60000);
+    if !(1..=MAX_POINTS).contains(&count) || !(1..=WEEK).contains(&step) {
+        return Err("invalid count or step_ms".into());
+    }
+    let frame = match q.frame.as_deref().unwrap_or("EME2000") {
+        "EME2000" => Frame::Eme2000,
+        "TEME" => Frame::Teme,
+        _ => return Err("expected EME2000 or TEME".into()),
+    };
+    let (gp, source) = match q.elements {
+        Source::Gp(e) => (e, "GP"),
+        Source::Tle(t) => {
+            if [&t.line1, &t.line2]
+                .iter()
+                .any(|line| line.len() != 69 || !line.is_ascii())
+            {
+                return Err("expected two 69-byte TLE lines".into());
+            }
+            let elements = Elements::from_tle(None, t.line1.as_bytes(), t.line2.as_bytes())
+                .map_err(|_| "invalid TLE pair or checksum")?;
+            (MeanElements::from(&elements), "TLE")
+        }
+    };
+    if !(1..=999999999).contains(&gp.norad_id) {
+        return Err("invalid NORAD ID".into());
+    }
+    let start = match (q.start_epoch_ms, q.offset_ms) {
+        (Some(ms), None) => DateTime::<Utc>::from_timestamp_millis(ms),
+        (None, offset) if offset.unwrap_or_default().unsigned_abs() <= WEEK as u64 => gp
+            .epoch
+            .checked_add_signed(Duration::milliseconds(offset.unwrap_or_default())),
+        _ => return Err("use one start time within seven days of epoch".into()),
+    }
+    .ok_or("invalid start time")?;
+    let end = start
+        .checked_add_signed(Duration::milliseconds((count - 1) as i64 * step))
+        .ok_or("invalid end time")?;
+    let limit = Duration::days(7);
+    if start - gp.epoch < -limit || end - gp.epoch > limit {
+        return Err("all samples must be within seven days of element epoch".into());
+    }
+    let orbit = Orbit::from_gp(&gp).map_err(|_| "unsupported GP elements")?;
+    let mut states = Vec::with_capacity(count);
+    for i in 0..count {
+        let at = start + Duration::milliseconds(i as i64 * step);
+        let s = orbit
+            .at_utc(at, frame)
+            .map_err(|err| format!("SGP4 sample {i} failed: {err:?}"))?;
+        states.push(json!({"epoch_ms":at.timestamp_millis(),"position_km":s.position_km,"velocity_km_s":s.velocity_km_s}));
+    }
+    Ok(
+        json!({"model":"SGP4","input":source,"norad_id":gp.norad_id,"element_epoch":gp.epoch,
+        "frame":q.frame.as_deref().unwrap_or("EME2000"),"has_covariance":false,
+        "start_utc":start,"end_utc":end,"step_ms":step,"states":states}),
+    )
+}

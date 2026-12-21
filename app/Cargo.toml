@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-cli"
-version = "0.1.124"
+version = "0.1.125"
 edition = "2024"
 publish = false
 
@@ -9,7 +9,7 @@ name = "spacesafety"
 path = "src/main.rs"
 
 [dependencies]
-spacesafety-gp = { path = "../gp", optional = true }
+spacesafety-gp = { path = "../gp", features = ["serde"], optional = true }
 sofars = "0.6.3"
 spacesafety = { path = ".." }
 spaceenv = { git = "https://github.com/spacelibres/STKCraft-SpaceEnv.git", branch = "main" }
