@@ -114,6 +114,10 @@ fn run(args: &[String]) -> Result<Value> {
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     #[cfg(feature = "http")]
+    if args == ["serve-web"] {
+        return http::web::serve();
+    }
+    #[cfg(feature = "http")]
     if args == ["serve-api"] || args == ["serve-api", "--write"] {
         return http::serve(args.len() == 2);
     }

@@ -10,6 +10,7 @@ mod paging;
 mod routes;
 mod screening;
 mod tle;
+pub(crate) mod web;
 mod worker_batch;
 use crate::{Result, store};
 use http_body_util::{BodyExt, Full, Limited};

@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.128" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.129" }
 ```
 
 ```rust
@@ -380,6 +380,21 @@ fn predict(elements: &Elements) -> Result<State, Error> {
 - `source=space-track` 从固定 HTTPS 地址获取原文。`SPACE_SAFETY_SPACETRACK_USER` 和 `SPACE_SAFETY_SPACETRACK_PASS` 由进程环境提供。只在内存复用登录会话，查询至少间隔 3 秒，重新登录至少间隔 10 分钟。忙、冷却或缺凭据返回 503，上游错误或校验失败返回 502。
 - 省略来源时，有凭据默认 Space-Track，否则 JSON 使用 CelesTrak。在线失败不会自动更换来源。`format=text` 或 `format=3le` 仅提供 Space-Track 原文，无传播结果。
 - `propagate` 为自根数历元起算的小时数，0 至 168。步长 1 至 3600 秒，精确到毫秒，默认 60 秒。含起点最多 10,081 个采样时刻，超限返回 400。JSON 只含成功点，检查 `failures` 和逐点时间。无协方差，不能据此推断碰撞概率，也不能把从旧历元起算的七天当作未来七天。
+
+## 本地只读网页预览
+
+设置 `SPACE_SAFETY_DB` 指向已有公开同步表的 SQLite 库，然后运行
+
+```text
+cargo run --release --locked --manifest-path app/Cargo.toml --features http -- serve-web
+```
+
+访问 [本机预览](http://127.0.0.1:3001/)。只绑定 IPv4 回环，Host 限定 127.0.0.1 或 localhost 的 3001 端口。只提供 GET 页面与内置样式、图像，未挂载 API。网页进程只读既有数据库，不启动同步。缺少 public_index 时先按已有流程同步公共来源。
+
+- 首页显示 public_index 去重条数、ct_gp 条数、具有正式 ITC 轨迹的不同编号数。轨迹计数不判断时效。SatNOGS、NOAA GOES 最新样本以 UTC 标时，超过 30 分钟会提示。来源同步时间可展开。
+- `/catalogue?q=25544&page=1` 按完整编号或名称子串查询，每页 20 条。覆盖 public_index，未合并只在私有轨迹中出现的目标。
+- `/screening/socrates?page=1` 按预计接近时间升序展示未来公开记录，保留相对速度至少 1 km/s 且存在预计距离的条目。该列表不能用于直接下达避碰指令。
+- 在顶部选择语言、明暗模式、配色并应用。偏好保存到带 ss_ 前缀的本机 Cookie。VI 资源来自项目现有图标、CSS 和六套预设，翻译摘自现有公共词表。升级 VI 时需同时核对 `app/src/http/web` 内的静态资源。
 
 ## 模型匹配与文件读取
 
