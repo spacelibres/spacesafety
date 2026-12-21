@@ -20,11 +20,12 @@ pub(crate) struct Track {
     format: String,
     donor: Option<String>,
     pub borrowed: usize,
+    used_eop: bool,
 }
 impl Track {
     fn summary(&self) -> Value {
         json!({"state_trajectory_id":self.id,"format":self.format,"covariance_donor_id":self.donor,
-            "borrowed_samples":self.borrowed,"points":self.samples.len(),
+            "borrowed_samples":self.borrowed,"points":self.samples.len(),"used_observed_eop":self.used_eop,
             "with_covariance":self.samples.iter().filter(|s|s.position_covariance_km2.is_some()).count(),
             "start_ms":self.samples[0].epoch_ms,"end_ms":self.samples.last().unwrap().epoch_ms})
     }
@@ -40,11 +41,11 @@ fn read(db: &Connection, id: &str, object: &str) -> Result<(Track, Option<String
     if !(6..=MAX_POINTS as i64).contains(&count) {
         return Err("invalid stored sample count".into());
     }
-    let samples = if let Some(norad) = row.get::<_, Option<i64>>(5)? {
+    let (samples, used_eop) = if let Some(norad) = row.get::<_, Option<i64>>(5)? {
         if format != "itc" {
             return Err("ITC origin format mismatch".into());
         }
-        itc::lookup(db, norad, Some(id))?.0
+        (itc::lookup(db, norad, Some(id))?.0, false)
     } else {
         let mut files = db.prepare(
             "SELECT file_text FROM trajectory_files WHERE trajectory_id=?1
@@ -56,7 +57,7 @@ fn read(db: &Connection, id: &str, object: &str) -> Result<(Track, Option<String
             .ok_or("missing or oversized trajectory")?
             .get_ref(0)?
             .as_str()?;
-        parse::decode(&format, text)?
+        parse::decode(db, &format, text)?
     };
     if samples.len() as i64 != count {
         return Err("sample count mismatch".into());
@@ -79,6 +80,7 @@ fn read(db: &Connection, id: &str, object: &str) -> Result<(Track, Option<String
             format,
             donor: None,
             borrowed: 0,
+            used_eop,
         },
         row.get(4)?,
     ))
@@ -109,6 +111,7 @@ fn combine(mut a: Track, mut b: Track) -> Track {
             }
         }
         if a.borrowed > 0 {
+            a.used_eop |= b.used_eop;
             a.donor = Some(b.id);
         }
     }

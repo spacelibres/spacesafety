@@ -148,7 +148,22 @@ enum Section {
     Maneuver,
     OemCov,
 }
-fn kvn(ocm: bool, raw: &str) -> Result<Vec<Sample>> {
+fn terrestrial(frame: &str) -> bool {
+    matches!(
+        frame,
+        "ITRS"
+            | "ECEF"
+            | "ITRF"
+            | "ITRF93"
+            | "ITRF97"
+            | "ITRF2000"
+            | "ITRF2005"
+            | "ITRF2008"
+            | "ITRF2014"
+            | "ITRF2020"
+    )
+}
+fn kvn(db: &rusqlite::Connection, ocm: bool, raw: &str) -> Result<(Vec<Sample>, bool)> {
     use Section::*;
     let mut section = Header;
     let mut states = vec![];
@@ -223,12 +238,16 @@ fn kvn(ocm: bool, raw: &str) -> Result<Vec<Sample>> {
                     if (key.trim() == "TRAJ_REF_FRAME") != ocm {
                         return Err("inconsistent state frame keyword".into());
                     }
-                    if !matches!(v, "EME2000" | "J2000" | "GCRF") || frame.replace(v).is_some() {
+                    if !(matches!(v, "EME2000" | "J2000" | "GCRF") || terrestrial(v))
+                        || frame.replace(v).is_some()
+                    {
                         return Err("unsupported or multiple state frames".into());
                     }
                 }
                 "COV_REF_FRAME" => {
-                    basis(v)?;
+                    if !terrestrial(v) {
+                        basis(v)?;
+                    }
                     if cov_frame.replace(v).is_some() {
                         return Err("multiple covariance frames".into());
                     }
@@ -268,28 +287,54 @@ fn kvn(ocm: bool, raw: &str) -> Result<Vec<Sample>> {
     if !version || frame.is_none() || !utc || section != Header || ocm && !cartesian {
         return Err("incomplete CCSDS metadata".into());
     }
-    if !cov.is_empty() {
-        let reference = cov_frame.ok_or("missing covariance frame")?;
-        if !lower || cov.windows(2).any(|p| p[0].0 >= p[1].0) {
-            return Err("invalid covariance ordering".into());
+    if !cov.is_empty()
+        && (cov_frame.is_none() || !lower || cov.windows(2).any(|p| p[0].0 >= p[1].0))
+    {
+        return Err("invalid covariance frame or ordering".into());
+    }
+    let fixed = frame.is_some_and(terrestrial);
+    let cov_fixed = !cov.is_empty() && cov_frame.is_some_and(terrestrial);
+    let mut orientation = crate::frames::Orientation::default();
+    if states.windows(2).any(|w| w[0].epoch_ms >= w[1].epoch_ms) {
+        return Err("unordered trajectory".into());
+    }
+    let mut used = fixed;
+    for s in &mut states {
+        let transform = if fixed {
+            Some(orientation.at(db, s.epoch_ms)?)
+        } else {
+            None
+        };
+        if let Some(t) = &transform {
+            s.state = t.state(s.state)?;
         }
-        for s in &mut states {
-            if let Some((_, m)) = nearest(&cov, s.epoch_ms, 1000, |x| x.0) {
-                s.position_covariance_km2 = covariance::position(s.state, basis(reference)?, *m)
-            }
+        if let Some((ms, m)) = nearest(&cov, s.epoch_ms, 1000, |x| x.0) {
+            s.position_covariance_km2 = if cov_fixed {
+                used = true;
+                match &transform {
+                    Some(t) if *ms == s.epoch_ms => t.position_covariance(*m),
+                    _ => orientation.at(db, *ms)?.position_covariance(*m),
+                }
+            } else {
+                covariance::position(s.state, basis(cov_frame.unwrap())?, *m)
+            };
         }
     }
-    Ok(states)
+    Ok((states, used))
 }
 
-pub(super) fn decode(format: &str, raw: &str) -> Result<Vec<Sample>> {
-    let states = match format {
-        "utc" | "jspoc" | "nasa" | "itc" => legacy(format, raw)?,
-        "ocm" | "oem" => kvn(format == "ocm", raw)?,
+pub(super) fn decode(
+    db: &rusqlite::Connection,
+    format: &str,
+    raw: &str,
+) -> Result<(Vec<Sample>, bool)> {
+    let (states, used) = match format {
+        "utc" | "jspoc" | "nasa" | "itc" => (legacy(format, raw)?, false),
+        "ocm" | "oem" => kvn(db, format == "ocm", raw)?,
         _ => return Err("unsupported trajectory format".into()),
     };
     if states.len() < 6 || states.windows(2).any(|w| w[0].epoch_ms >= w[1].epoch_ms) {
         return Err("insufficient or unordered trajectory".into());
     }
-    Ok(states)
+    Ok((states, used))
 }

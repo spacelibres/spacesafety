@@ -4,6 +4,7 @@ mod batch;
 mod catalogue;
 use spacesafety::{covariance, encounter, propagation};
 mod feeds;
+mod frames;
 mod goes;
 mod itc;
 mod observations;
@@ -58,6 +59,13 @@ fn run(args: &[String]) -> Result<Value> {
         ("itc-closest", [a, b]) => itc::closest(a, b, None)?,
         ("itc-closest", [a, b, r]) => itc::closest(a, b, Some(number(r)?))?,
         ("itc-screen", options) => batch::run(options)?,
+        ("itrf-to-gcrs", [epoch, x, y, z, vx, vy, vz]) => frames::convert(
+            epoch,
+            propagation::State {
+                r: [number(x)?, number(y)?, number(z)?],
+                v: [number(vx)?, number(vy)?, number(vz)?],
+            },
+        )?,
         ("itc-backtest", []) => itc::backtest()?,
         ("spaceenv-check", []) => upstream::check()?,
         ("weather", [sw, eop]) => weather::overview(&read(sw)?, &read(eop)?)?,

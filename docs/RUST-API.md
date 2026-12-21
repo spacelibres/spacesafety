@@ -15,7 +15,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.109" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.110" }
 ```
 
 ```rust
@@ -79,10 +79,10 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- stored-screen <pr
 |---|---|
 |UTC、NASA、JSpOC|惯性 km、km/s。UTC 使用年月日，后两者使用年积日，两位年按 1950 至 2049 映射。无协方差|
 |Modified ITC|有来源记录时保持原有 blend 严格校验。其他 ITC 支持逐点可选的 21 项下三角矩阵|
-|OEM KVN|单一惯性参考系和 UTC，忽略 OEM 协方差段|
+|OEM KVN|单一惯性或地固参考系和 UTC，忽略 OEM 协方差段|
 |历史 OCM KVN|只读 CARTPV，UTC，LTM 协方差取相差不超过 1 秒的最近历元|
 
-惯性标签支持 EME2000、J2000、GCRF，沿用项目的同框架近似。位置协方差可从 RTN、RSW、UVW 转入惯性系。地固系和 TEME 暂不处理。伴随轨迹仅可关联同一对象，允许互指，拒绝自指和多跳链。优先使用 OCM、其次 ITC，同格式优先点数更多的 OCM 或 ITC。缺失矩阵可从伴随 ITC 中选择 300 秒以内最近的有效矩阵，等距取早，已有矩阵保持不变。摘要列出状态来源、捐赠轨迹 ID 与借用点数。任一侧借用后，节点将整对近接的 Pc 置空并说明原因，避免将近似概率用于自动晋升。
+惯性标签支持 EME2000、J2000、GCRF，沿用项目的同框架近似。位置协方差可从 RTN、RSW、UVW 转入惯性系。地固系见下节。TEME 暂不处理。伴随轨迹仅可关联同一对象，允许互指，拒绝自指和多跳链。优先使用 OCM、其次 ITC，同格式优先点数更多的 OCM 或 ITC。缺失矩阵可从伴随 ITC 中选择 300 秒以内最近的有效矩阵，等距取早，已有矩阵保持不变。摘要列出状态来源、捐赠轨迹 ID 与借用点数。任一侧借用后，节点将整对近接的 Pc 置空并说明原因，避免将近似概率用于自动晋升。
 ## 双向 TLS 只读批次
 
 协调器与节点分别设置上表中的 CA、CERT、KEY，使用对应身份的证书。服务端证书需覆盖连接地址。每个进程设置 SPACE_SAFETY_DB 指向相同的 ITC 快照。以下命令分别在三个终端执行。
@@ -116,3 +116,17 @@ cargo run --manifest-path app/Cargo.toml --release --locked --features worker --
 应用以只读方式选择每个 NORAD 编号的最新独立 ITC，按编号为 2 至 64 个目标生成不重复的目标对。临时队列只复制必要的目标及轨迹元数据，计算节点按 ID 读取原有 ITC。无需联网，未核实硬体半径时不计算 Pc。命令结束后内存中的队列和写入结果全部释放。pairs 中的 events 是该对的近接数，顶层 events 是归组后的事件总数，cdms 是预测记录数。任务未全部成功时命令失败。
 
 同一任务按尝试编号、节点、派发时间及有序轨迹对结算。租约 300 秒，连接超时回收和节点返回超时共用三次尝试上限。无正时长公共区间的轨迹对视为失败。事件以首条预测的 TCA 为中心，前后各 20 分钟含边界。轨迹来源有序，只有相同事件及来源组合会替代旧预测。UTC 毫秒转 GPS 纳秒字符串沿用项目的 18 秒偏移，限 2017 至 2099 年，偏移变化须重新验证。回放不会将真实候选晋升或写入线上目录。
+
+## 地固状态转 GCRS
+
+设置 SPACE_SAFETY_DB 指向含已导入 CelesTrak EOP 快照的数据库。以下示例使用构造的地固静止点，参数为 UTC 时间、位置三分量（km）和速度三分量（km/s）。
+
+```powershell
+cargo run --manifest-path app/Cargo.toml --release --locked -- itrf-to-gcrs 2025-01-01T12:00:00Z 6900 0 0 0 0 0
+```
+
+输出包含 GCRS 状态、UTC 毫秒、观测 MJD 和快照 SHA-256。命令仅接收毫秒可精确表示的历元，UTC 秒值不支持 60。按 [CelesTrak 字段定义](https://celestrak.org/SpaceData/EOP-format.php) 读取极移、天极偏移、UT1-UTC、日长和 TAI-UTC。采用相邻两个 UTC 日的观测，角度线性插值，UT1-TAI 以日长约束的三次 Hermite 曲线插值。无观测、缺日或超出观测截止日期均返回错误。
+
+转换在应用层使用 [sofars](https://docs.rs/sofars/0.6.3/sofars/pnp/index.html)。位置乘以天球到地球矩阵的转置，速度包含旋转矩阵的时间导数项。以 0.5 秒步长做二阶差分，在日边界使用单侧差分。仅转换筛查所用 3×3 位置协方差。地固协方差使用矩阵自身历元，RTN 协方差使用已转为惯性系的状态。
+
+OEM 和历史 OCM 接受 ITRS、ECEF、ITRF、ITRF93、ITRF97、ITRF2000、ITRF2005、ITRF2008、ITRF2014、ITRF2020，均作为 ITRS 处理，未调整不同版本的测站基准差。GCRS 进入筛查时沿用项目的惯性系近似。stored-screen 的 used_observed_eop 表示该侧状态或协方差是否使用了地球定向观测。节点须具备相同的观测快照。本阶段不外推未来地固轨迹。

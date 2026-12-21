@@ -1162,6 +1162,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "sofars"
+version = "0.6.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d22c969bc4a6b2f5049b8dec2ead6e608b7edd62f0d8e709a1846680a294ae7a"
+
+[[package]]
 name = "spaceenv"
 version = "0.1.63"
 source = "git+https://github.com/spacelibres/STKCraft-SpaceEnv.git?branch=main#cba77499acd0fbb7b07ea62f61f9fff9bcd6fefb"
@@ -1172,11 +1178,11 @@ dependencies = [
 
 [[package]]
 name = "spacesafety"
-version = "0.1.109"
+version = "0.1.110"
 
 [[package]]
 name = "spacesafety-cli"
-version = "0.1.109"
+version = "0.1.110"
 dependencies = [
  "csv",
  "flate2",
@@ -1186,6 +1192,7 @@ dependencies = [
  "rusqlite",
  "serde_json",
  "sha2",
+ "sofars",
  "spaceenv",
  "spacesafety",
  "stkcraft-time",

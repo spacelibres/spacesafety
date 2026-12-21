@@ -43,7 +43,8 @@ fn add_cov(s: &mut String) {
 #[test]
 fn six_formats_same_epochs_and_states() {
     for kind in ["utc", "nasa", "jspoc", "itc", "oem", "ocm"] {
-        let samples = parse::decode(kind, &fixture(kind)).unwrap();
+        let (samples, used) = parse::decode(&db(), kind, &fixture(kind)).unwrap();
+        assert!(!used);
         assert_eq!(samples.len(), 6);
         for (i, s) in samples.iter().enumerate() {
             assert_eq!(s.epoch_ms, START + 60_000 * i as i64);
@@ -66,7 +67,7 @@ fn malformed_units_times_and_data_are_rejected() {
     for (kind, a, b) in [
         ("ocm", "km", "m"),
         ("oem", "UTC", "TAI"),
-        ("ocm", "EME2000", "ITRF2000"),
+        ("ocm", "EME2000", "ITRF_UNKNOWN"),
         ("oem", "EME2000", "TEME"),
         ("utc", "EME2000", "ITRF2000"),
         ("utc", "UTC", "GPS"),
@@ -81,7 +82,7 @@ fn malformed_units_times_and_data_are_rejected() {
         ("oem", "6900", "NaN"),
     ] {
         assert!(
-            parse::decode(kind, &fixture(kind).replace(a, b)).is_err(),
+            parse::decode(&db(), kind, &fixture(kind).replace(a, b)).is_err(),
             "{kind} {a}"
         )
     }
@@ -174,4 +175,58 @@ fn nearest_tie_and_borrow_boundary() {
     assert_eq!(t.samples[0].position_covariance_km2.unwrap()[0][0], 1.);
     assert_eq!(t.samples[1].position_covariance_km2, Some(later));
     assert!(t.samples[2].position_covariance_km2.is_none());
+}
+
+#[test]
+fn terrestrial_state_and_covariance_are_independent() {
+    use crate::frames::Orientation;
+    let db = db();
+    db.execute_batch(include_str!("../environment.sql"))
+        .unwrap();
+    db.execute_batch("INSERT INTO environment_snapshot VALUES('CelesTrak EOP CSV','test','2025-01-02','t',2);
+        INSERT INTO earth_orientation VALUES(60676,0.1,0.2,0.15,0,0,0,0,0,37),(60677,0.1,0.2,0.15,0,0,0,0,0,37);").unwrap();
+    let inertial = parse::decode(&db, "oem", &fixture("oem")).unwrap().0[0].state;
+    let mut orientation = Orientation::default();
+    let transform = orientation.at(&db, START).unwrap();
+    let expected = transform.state(inertial).unwrap();
+    let original = [[1., 0., 0.], [0., 2., 0.], [0., 0., 3.]];
+    let shifted = orientation
+        .at(&db, START + 1000)
+        .unwrap()
+        .position_covariance(original);
+    assert_ne!(transform.position_covariance(original), shifted);
+    let (oem, used) =
+        parse::decode(&db, "oem", &fixture("oem").replace("EME2000", "ITRF2000")).unwrap();
+    assert!(used);
+    assert_eq!(oem[0].state.v, expected.v);
+    for state_frame in ["ITRF", "EME2000"] {
+        for cov_frame in ["ITRF2014", "RTN", "EME2000"] {
+            let mut raw = fixture("ocm").replace("EME2000", state_frame);
+            add_cov(&mut raw);
+            let raw = raw.replace(
+                "COV_REF_FRAME = EME2000",
+                &format!("COV_REF_FRAME = {cov_frame}"),
+            );
+            let (samples, used) = parse::decode(&db, "ocm", &raw).unwrap();
+            let s = if state_frame == "ITRF" {
+                expected
+            } else {
+                inertial
+            };
+            assert_eq!(used, state_frame == "ITRF" || cov_frame == "ITRF2014");
+            assert_eq!(samples[0].state.r, s.r);
+            let p = match cov_frame {
+                "ITRF2014" => shifted,
+                "RTN" => {
+                    crate::covariance::position(s, crate::covariance::PositionFrame::Rtn, original)
+                }
+                _ => Some(original),
+            };
+            assert_eq!(samples[0].position_covariance_km2, p);
+            assert!(samples[1].position_covariance_km2.is_none());
+        }
+    }
+    db.execute("DELETE FROM earth_orientation WHERE mjd=60677", [])
+        .unwrap();
+    assert!(parse::decode(&db, "oem", &fixture("oem").replace("EME2000", "ECEF")).is_err());
 }
