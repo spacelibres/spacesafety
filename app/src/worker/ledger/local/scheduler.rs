@@ -1,6 +1,7 @@
 //! Durable routing of pending jobs. Ownership is explicit and never inferred from
 //! a PID or a wall clock. Only one generation may commit a pair.
 use super::*;
+use crate::screening_fault;
 use std::thread;
 
 const TABLE: &str = "CREATE TABLE ss_scheduler(
@@ -91,7 +92,9 @@ fn status(tx: &Transaction<'_>) -> Result<Value> {
             |r| r.get(0),
         )
         .optional()?;
+    let fault = screening_fault::read(tx)?;
     Ok(json!({"routing":if current.is_some(){"rust"}else{"legacy"},
+        "fault":fault.map(|f|json!({"job_id":f.job,"reason":f.reason,"stopped_at":f.at})),
         "next_job_id":next,
         "owner":current.map(|o|json!({"generation":o.generation,"started_at":o.started,
             "pid_at_start":o.pid,"completed":o.completed})),
@@ -132,6 +135,7 @@ fn transfer(tx: &Transaction<'_>, command: Command<'_>) -> Result<Option<String>
     )? {
         return Err("outstanding dispatch; drain previous scheduler first".into());
     }
+    screening_fault::clear(tx)?;
     if matches!(command, Command::Release(_)) {
         tx.execute_batch(
             "DROP TRIGGER ss_scheduler_insert; DROP TRIGGER ss_scheduler_requeue;
@@ -202,7 +206,29 @@ fn tick(db: &mut Connection, generation: &str) -> Result<Tick> {
     )? {
         return Err("unexpected legacy work while Rust owns queue".into());
     }
-    head(&tx, Mode::Scheduled, None)?;
+    // Keep the job and its diagnostic under the same ownership check and write lock.
+    tx.execute_batch("SAVEPOINT screening_pair")?;
+    if let Err(e) = head(&tx, Mode::Scheduled, None) {
+        if tx.is_autocommit() || contention(e.as_ref()) {
+            return Err(e);
+        }
+        tx.execute_batch("ROLLBACK TO screening_pair; RELEASE screening_pair")?;
+        let reason = if e.is::<rusqlite::Error>() {
+            "storage_error"
+        } else if e.downcast_ref::<spacesafety::Error>() == Some(&spacesafety::Error::Deadline) {
+            "deadline"
+        } else {
+            match e.downcast_ref::<job::InputError>() {
+                Some(job::InputError::Unavailable { .. }) => "input_unavailable",
+                Some(job::InputError::NoOverlap) => "no_overlap",
+                None => "screening_error",
+            }
+        };
+        screening_fault::record(&tx, generation, reason, &utc(&tx, now_ms()?)?)?;
+        tx.commit()?;
+        return Err(reason.into());
+    }
+    tx.execute_batch("RELEASE screening_pair")?;
     if tx.execute(
         "UPDATE ss_scheduler SET completed=completed+1 WHERE generation=?1",
         [generation],
@@ -212,6 +238,15 @@ fn tick(db: &mut Connection, generation: &str) -> Result<Tick> {
     }
     tx.commit()?;
     Ok(Tick::Worked)
+}
+
+fn contention(e: &(dyn std::error::Error + 'static)) -> bool {
+    e.downcast_ref::<rusqlite::Error>().is_some_and(|e| {
+        matches!(
+            e.sqlite_error_code(),
+            Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
+        )
+    })
 }
 
 pub fn run(args: &[String]) -> Result<Value> {
@@ -241,16 +276,7 @@ pub fn run(args: &[String]) -> Result<Value> {
             Ok(Tick::Idle) => thread::sleep(Duration::from_secs(1)),
             Ok(Tick::Worked) => thread::sleep(Duration::from_millis(20)),
             Ok(Tick::Retired) => return Ok(json!({"status":"retired","generation":generation})),
-            Err(e)
-                if e.downcast_ref::<rusqlite::Error>().is_some_and(|e| {
-                    matches!(
-                        e.sqlite_error_code(),
-                        Some(
-                            rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
-                        )
-                    )
-                }) =>
-            {
+            Err(e) if contention(e.as_ref()) => {
                 thread::sleep(Duration::from_millis(500));
             }
             Err(e) => {
@@ -265,6 +291,36 @@ pub fn run(args: &[String]) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn interrupted_cdm_transaction_only_commits_diagnostic() {
+        let (mut db, path) = super::super::tests::fixture();
+        db.execute_batch("CREATE TRIGGER interrupt_cdm AFTER INSERT ON cdms BEGIN SELECT raise(ABORT,'private input'); END;").unwrap();
+        let tx = db.transaction().unwrap();
+        let g = transfer(&tx, Command::Start).unwrap().unwrap();
+        tx.commit().unwrap();
+        assert!(tick(&mut db, &g).is_err());
+        let tx = db.transaction().unwrap();
+        let report = status(&tx).unwrap();
+        assert_eq!(report["fault"]["reason"], "storage_error");
+        assert_eq!(report["fault"]["job_id"], "j1");
+        assert!(!report.to_string().contains("private input"));
+        assert_eq!(report["owner"]["completed"], 0);
+        assert_eq!(
+            super::super::tests::state(&tx),
+            ("rust_pending".into(), 0, 0, 0)
+        );
+        tx.execute_batch("DROP TRIGGER interrupt_cdm;").unwrap();
+        let next = transfer(&tx, Command::Resume(&g)).unwrap().unwrap();
+        tx.commit().unwrap();
+        assert!(matches!(tick(&mut db, &next).unwrap(), Tick::Worked));
+        assert_eq!(
+            super::super::tests::state(&db),
+            ("completed".into(), 1, 1, 1)
+        );
+        assert!(screening_fault::read(&db).unwrap().is_none());
+        drop(db);
+        std::fs::remove_file(path).unwrap();
+    }
     #[test]
     fn transfer_rolls_back_schema_and_rows_together() {
         let mut db = super::super::super::tests::db();

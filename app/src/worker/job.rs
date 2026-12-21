@@ -21,6 +21,24 @@ struct Loaded {
     fingerprint: Option<Fingerprint>,
 }
 
+#[derive(Debug)]
+pub(crate) enum InputError {
+    Unavailable { side: &'static str, id: String },
+    NoOverlap,
+}
+
+impl std::fmt::Display for InputError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unavailable { side, id } => {
+                write!(f, "Unable to sample trajectory ({side}={id})")
+            }
+            Self::NoOverlap => f.write_str("no positive-duration trajectory overlap"),
+        }
+    }
+}
+impl std::error::Error for InputError {}
+
 fn samples(t: &TrajectorySample, db: Option<&Connection>) -> Result<Loaded> {
     let result = if t.states.is_empty() {
         let db = db.ok_or("no trajectory store")?;
@@ -122,10 +140,15 @@ pub(crate) fn evaluate(
         .filter(|db| db.is_autocommit())
         .map(Connection::unchecked_transaction)
         .transpose()?;
-    let load = |t: &TrajectorySample, side: &str| -> Result<Loaded> {
+    let load = |t: &TrajectorySample, side: &'static str| -> Result<Loaded> {
         check()?;
-        samples(t, db)
-            .map_err(|_| format!("Unable to sample trajectory ({side}={})", t.trajectory_id).into())
+        samples(t, db).map_err(|_| {
+            InputError::Unavailable {
+                side,
+                id: t.trajectory_id.clone(),
+            }
+            .into()
+        })
     };
     let first = load(a, "primary")?;
     let second = load(b, "secondary")?;
@@ -152,7 +175,7 @@ fn screen_loaded(
     let radius = if borrowed { None } else { radius };
     let result = encounter::screen_with(first, second, radius, check)?;
     Ok(result
-        .ok_or("no positive-duration trajectory overlap")?
+        .ok_or(InputError::NoOverlap)?
         .events
         .into_iter()
         .map(|event| {

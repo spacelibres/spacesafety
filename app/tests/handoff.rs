@@ -201,6 +201,8 @@ fn persistent_routing_restart_and_return() {
     add("broken", 5);
     third.expect_exit(false);
     let pending = status(&file);
+    assert_eq!(pending["fault"]["job_id"], "broken");
+    assert_eq!(pending["fault"]["reason"], "input_unavailable");
     assert_eq!(pending["rust_pending"], 1);
     assert_eq!(pending["failed"], 0);
     assert_eq!(db.execute(legacy, []).unwrap(), 0);
@@ -215,6 +217,7 @@ fn persistent_routing_restart_and_return() {
     );
     Watch::launch(&file, &["release", "--apply", &g3]).expect_exit(true);
     let released = status(&file);
+    assert!(released["fault"].is_null());
     assert_eq!(released["routing"], "legacy");
     assert_eq!(released["legacy_pending"], 1);
     assert_eq!(db.execute(legacy, []).unwrap(), 1);

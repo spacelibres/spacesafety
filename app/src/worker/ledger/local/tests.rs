@@ -1,7 +1,7 @@
 use super::*;
 use std::{fs, path::PathBuf, process::Command, thread};
 
-fn fixture() -> (Connection, PathBuf) {
+pub(super) fn fixture() -> (Connection, PathBuf) {
     let path = std::env::temp_dir().join(format!(
         "ss-local-{}-{}.sqlite",
         std::process::id(),
@@ -43,7 +43,7 @@ fn preview(db: &mut Connection) -> String {
     tx.commit().unwrap();
     r["confirmation"].as_str().unwrap().to_string()
 }
-fn state(db: &Connection) -> (String, i64, i64, i64) {
+pub(super) fn state(db: &Connection) -> (String, i64, i64, i64) {
     db.query_row(
         "SELECT status,attempts,(SELECT count(*) FROM events),(SELECT count(*) FROM cdms)
         FROM screening_jobs WHERE id='j1'",

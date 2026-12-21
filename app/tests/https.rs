@@ -1,4 +1,7 @@
 #![cfg(feature = "http")]
+#[cfg(feature = "worker")]
+#[path = "https/pipeline.rs"]
+mod pipeline;
 #[path = "../src/screening_schema.rs"]
 mod schema;
 

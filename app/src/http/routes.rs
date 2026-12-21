@@ -38,6 +38,7 @@ pub(super) fn get(
         };
     }
     match parts.as_slice() {
+        ["trajectory", _, "screening"] => screening::progress(db, id, owner),
         ["event", _, "cdms"] => conjunctions::history(db, id, false),
         ["cdm", _, "metadata"] => conjunctions::metadata(db, id, owner),
         ["cdm", _] => conjunctions::file(db, id, owner, uri),

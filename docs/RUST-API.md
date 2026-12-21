@@ -15,7 +15,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.119" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.120" }
 ```
 
 ```rust
@@ -92,6 +92,20 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 
 当前仅支持 HTTP/1.1。连接上限 8，同时处理 2 个请求。请求体和原文读取上限均为 34 MiB，上传的轨迹文本仍限 4 MiB 和 16384 点。尚未实现坐标转换导出、代理认证和演示头兼容。该服务沿用 gRPC 的 ring 提供方，当前 rustls 标记其不支持后量子算法。生产切换前另行评估。
 
+### 查看本次上传的筛查进度
+
+项目扩展 `GET /api/v1/trajectory/{id}/screening` 仅允许该轨迹所属运营方访问。其他运营方和未知 ID 均返回 404。原 metadata 接口保持不变。此处只统计这条轨迹作为主轨迹发起的配对，之后其他上传发起的反向配对不计入本批。
+
+| state | 含义 |
+| --- | --- |
+| no_jobs | 没有任务记录，不能据此判断风险 |
+| queued、processing | 仍有待处理或已派发的任务。Rust 本地计算在单次事务中完成，读者可能直接从 queued 看到 completed |
+| blocked | 调度器已记录停止原因。当前上传引发停止时 fault 提供原因和 UTC 时间，其他受阻上传仅显示 scheduler_paused |
+| failed、superseded、inconsistent | 任务失败、轨迹已被替代，或批次和轨迹记录无法确认完成 |
+| completed | 至少一对，全部任务完成且轨迹标记为 screened 或 candidate_to_definitive |
+
+jobs 提供 total、queued、processing、completed 和 failed。只有 completed 状态返回 cdms 统计，包括历史消息总数 total 及未知概率数量 unknown_pc。其他状态的 cdms 为 null。完成且消息数为零只代表本批未生成消息。查看具体内容使用事件及 CDM 接口。hypothetical 结果仍仅归提交方。
+
 ### 事件和交会消息
 
 下列 GET 路径均需有效客户端证书。即使两条消息同时有效，也请按轨迹来源分别解读。Pc 缺失表示概率未知。
@@ -161,6 +175,12 @@ $body | cargo run --manifest-path app/Cargo.toml --release --locked -- trajector
 空闲时每秒只读检查一次。每轮工作在取得写锁后再次核对代次，沿用单任务的输入检查和 2 秒计算预算。锁竞争时等待重试。遇到无效队首、采样或结算失败时停止进程并保留队列，检查 next_job_id，修复输入后恢复或交回旧服务。不会跳过失败任务并宣告整批完成。
 
 进程退出、崩溃或 Ctrl+C 都保留调度归属。owner.pid_at_start 是启动时进程号，不能证明存活。owner.completed 仅统计本代次已提交的任务。请在另一个终端检查状态，选择恢复或交还。不要手工删除表或修改队列状态。该功能不接管原同步进程，也不派发到远程 gRPC 节点。
+
+### 调度故障
+
+单对计算出错时，调度器先回滚该对的领取与结算，再在同一事务中写入一条 ss_scheduler_fault 记录。scheduler status 的 fault 包括 job_id、reason 和 stopped_at。原因代码为 input_unavailable、no_overlap、deadline、storage_error 或 screening_error。记录不含轨迹内容、解析日志或路径。恢复或交还成功后删除故障表。
+
+进程被强制终止、数据库无法提交或调度器在处理单对之前出错时，可能没有故障记录。fault 为空不能证明进程正在运行，请同时检查进程和积压变化。
 
 ## 本地业务队列单任务交接
 

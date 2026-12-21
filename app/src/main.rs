@@ -13,6 +13,8 @@ mod itc;
 mod observations;
 mod public;
 mod scenario;
+#[cfg(any(feature = "http", feature = "worker"))]
+mod screening_fault;
 #[cfg(any(test, feature = "worker"))]
 mod screening_schema;
 mod store;
