@@ -76,3 +76,5 @@ data/reference/*
 /target/
 /app/target/
 /mcp/target/
+*.ssqueue
+*.ssqueue-*

@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-cli"
-version = "0.1.112"
+version = "0.1.113"
 edition = "2024"
 publish = false
 
@@ -13,7 +13,7 @@ sofars = "0.6.3"
 spacesafety = { path = ".." }
 spaceenv = { git = "https://github.com/spacelibres/STKCraft-SpaceEnv.git", branch = "main" }
 stkcraft-time = "0.1.30"
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 rusqlite = { version = "0.38", default-features = false }
 sha2 = "0.10"
 ureq = {version="3", default-features=false, features=["native-tls"]}

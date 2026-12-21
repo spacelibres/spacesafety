@@ -117,6 +117,18 @@ fn main() -> Result<()> {
         return worker::coordinator::run(Some(ids));
     }
     #[cfg(feature = "worker")]
+    if let [command, path, ids @ ..] = args.as_slice()
+        && command == "coordinate-new"
+    {
+        return worker::coordinator::create(path, (!ids.is_empty()).then_some(ids));
+    }
+    #[cfg(feature = "worker")]
+    if let [command, path] = args.as_slice()
+        && command == "coordinate-resume"
+    {
+        return worker::coordinator::resume(path);
+    }
+    #[cfg(feature = "worker")]
     if args == ["worker"] {
         return worker::run();
     }

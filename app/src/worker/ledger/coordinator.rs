@@ -7,7 +7,8 @@ use super::super::wire::{
     worker_control_server::{WorkerControl, WorkerControlServer},
     worker_message::Payload as Message,
 };
-use super::{Dispatch, claim, finish, now_ms, seed, utc};
+mod checkpoint;
+use super::{Dispatch, claim, now_ms, settle, utc};
 use crate::{Result, store};
 use rusqlite::{Connection, OpenFlags, params};
 use serde_json::{Value, json};
@@ -33,6 +34,7 @@ struct Assignment {
 }
 
 struct Batch {
+    durable: bool,
     inputs: BTreeMap<String, Fingerprint>,
     scope: &'static str,
     mismatches: usize,
@@ -51,29 +53,13 @@ impl Batch {
         Self::from_snapshot(&tx, ids)
     }
     fn from_snapshot(source: &Connection, ids: Option<&[String]>) -> Result<Self> {
-        let mut db = Connection::open_in_memory()?;
-        let epoch = now_ms()?;
-        seed(&mut db, source, epoch, ids)?;
-        let mut b = Self::new(db, epoch);
-        if ids.is_some() {
-            b.scope = "distributed stored replay";
-        }
-        {
-            let mut q =
-                b.db.prepare("SELECT id,object_id FROM trajectories ORDER BY seq")?;
-            let mut rows = q.query([])?;
-            while let Some(row) = rows.next()? {
-                let id: String = row.get(0)?;
-                let (fp, _) = Fingerprint::read(source, &id, row.get_ref(1)?.as_str()?)?;
-                b.inputs.insert(id, fp);
-            }
-        }
-        Ok(b)
+        Self::initialize(Connection::open_in_memory()?, source, ids, false)
     }
     fn new(db: Connection, epoch: i64) -> Self {
         Self {
             db,
             epoch,
+            durable: false,
             next: 0,
             scope: "distributed ITC replay",
             inputs: BTreeMap::new(),
@@ -155,6 +141,10 @@ impl Batch {
             return Err("inactive worker assignment".into());
         }
         if r.input_sha256.as_slice() != l.expected {
+            if self.durable {
+                self.db
+                    .execute("UPDATE replay_meta SET mismatches=mismatches+1", [])?;
+            }
             self.mismatches += 1;
             return Err("missing or mismatched trajectory input digest".into());
         }
@@ -169,9 +159,12 @@ impl Batch {
         {
             return Err("invalid worker result".into());
         }
-        finish(&mut self.db, &l.dispatch, &r, now_ms()?)?;
+        let tx = self
+            .db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        settle(&tx, &l.dispatch, &r, now_ms()?)?;
         if success {
-            let events = r
+            let events: Vec<Value> = r
                 .approaches
                 .into_iter()
                 .map(|e| {
@@ -184,7 +177,16 @@ impl Batch {
                     })
                 })
                 .collect();
+            if self.durable {
+                tx.execute(
+                    "INSERT INTO replay_reports(job_id,events) VALUES(?1,?2)",
+                    params![l.dispatch.id, serde_json::to_string(&events)?],
+                )?;
+            }
+            tx.commit()?;
             self.details.insert(l.dispatch.id.clone(), events);
+        } else {
+            tx.commit()?;
         }
         Ok(())
     }
@@ -396,6 +398,27 @@ impl WorkerControl for Service {
 }
 
 pub fn run(ids: Option<&[String]>) -> Result<()> {
+    serve(Batch::load(ids)?)
+}
+pub fn create(path: &str, ids: Option<&[String]>) -> Result<()> {
+    let source = store::connect(OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let tx = source.unchecked_transaction()?;
+    let batch = Batch::initialize(checkpoint::open(path, true)?, &tx, ids, true)?;
+    drop(tx);
+    drop(source);
+    serve(batch)
+}
+pub fn resume(path: &str) -> Result<()> {
+    let batch = Batch::restore(checkpoint::open(path, false)?, || {
+        store::connect(OpenFlags::SQLITE_OPEN_READ_ONLY)
+    })?;
+    if batch.finished() {
+        println!("{}", batch.report()?);
+        return Ok(());
+    }
+    serve(batch)
+}
+fn serve(batch: Batch) -> Result<()> {
     let addr: SocketAddr = env::var("SPACE_SAFETY_GRPC_BIND")
         .unwrap_or_else(|_| "127.0.0.1:50052".into())
         .parse()?;
@@ -416,7 +439,7 @@ pub fn run(ids: Option<&[String]>) -> Result<()> {
                 .client_ca_root(Certificate::from_pem(pem("CA")?)),
         )?;
     }
-    let svc = Service(Arc::new(Mutex::new(Batch::load(ids)?)));
+    let svc = Service(Arc::new(Mutex::new(batch)));
     let router = server
         .add_service(CoordinatorServer::new(svc.clone()))
         .add_service(WorkerControlServer::new(svc.clone()));

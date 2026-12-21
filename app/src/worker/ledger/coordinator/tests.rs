@@ -326,3 +326,149 @@ async fn mixed_zero_events_require_matching_inputs() {
     .await
     .unwrap();
 }
+
+fn queue_path(label: &str) -> String {
+    std::env::temp_dir()
+        .join(format!(
+            "spacesafety-{label}-{}-{}.ssqueue",
+            std::process::id(),
+            now_ms().unwrap()
+        ))
+        .to_str()
+        .unwrap()
+        .to_owned()
+}
+fn resume_file(path: &str) -> Result<Batch> {
+    Batch::restore(checkpoint::open(path, false)?, || Ok(mixed()))
+}
+
+#[test]
+fn exclusive_recovery_preserves_attempts_and_fences_stale_results() {
+    let path = queue_path("attempts");
+    let ids = ["a".into(), "b".into()];
+    let mut b = Batch::initialize(
+        checkpoint::open(&path, true).unwrap(),
+        &mixed(),
+        Some(&ids),
+        true,
+    )
+    .unwrap();
+    assert!(checkpoint::open(&path, true).is_err());
+    assert!(resume_file(&path).is_err());
+    b.workers.insert(1, "node".into());
+    let (old, j) = b.dispatch(1).unwrap().unwrap();
+    let mut r = compute(j);
+    r.input_sha256 = old.expected.to_vec();
+    drop(b);
+    let changed = mixed();
+    changed
+        .execute(
+            "UPDATE trajectory_files SET file_text=replace(file_text,'7100','7200')",
+            [],
+        )
+        .unwrap();
+    assert!(Batch::restore(checkpoint::open(&path, false).unwrap(), || Ok(changed)).is_err());
+    let mut second = resume_file(&path).unwrap();
+    assert!(resume_file(&path).is_err());
+    second.workers.insert(1, "node".into());
+    let (next, _) = second.dispatch(1).unwrap().unwrap();
+    assert_eq!(next.dispatch.attempt, 2);
+    assert!(second.accept(1, &old, r.clone()).is_err());
+    r.input_sha256.clear();
+    assert!(second.accept(1, &next, r).is_err());
+    drop(second);
+    let mut third = resume_file(&path).unwrap();
+    assert_eq!(third.mismatches, 1);
+    third.workers.insert(2, "other".into());
+    assert_eq!(third.dispatch(2).unwrap().unwrap().0.dispatch.attempt, 3);
+    drop(third);
+    assert!(resume_file(&path).is_err());
+    let db = Connection::open(&path).unwrap();
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM screening_jobs WHERE status='failed' AND attempts=3",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        1
+    );
+    drop(db);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn report_failure_rolls_back_event_and_completed_replay_needs_no_source() {
+    let path = queue_path("events");
+    let ids = ["a".into(), "b".into()];
+    let source = mixed();
+    let mut b = Batch::initialize(
+        checkpoint::open(&path, true).unwrap(),
+        &source,
+        Some(&ids),
+        true,
+    )
+    .unwrap();
+    b.workers.insert(1, "node".into());
+    let (l, j) = b.dispatch(1).unwrap().unwrap();
+    let mut result = compute(j);
+    result.input_sha256 = l.expected.to_vec();
+    assert_eq!(result.approaches.len(), 1);
+    b.db.execute_batch("CREATE TRIGGER stop_report BEFORE INSERT ON replay_reports BEGIN SELECT RAISE(ABORT,'full'); END;").unwrap();
+    assert!(b.accept(1, &l, result.clone()).is_err());
+    assert_eq!(b.counts().unwrap(), (0, 1));
+    assert!(b.details.is_empty());
+    for table in ["events", "cdms", "replay_reports"] {
+        assert_eq!(
+            b.db.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+    }
+    b.db.execute_batch("DROP TRIGGER stop_report;").unwrap();
+    b.accept(1, &l, result).unwrap();
+    let report = b.report().unwrap();
+    assert_eq!(report["cdms"], 1);
+    assert_eq!(report["event_groups"], 1);
+    drop(b);
+    for _ in 0..2 {
+        let restored = Batch::restore(checkpoint::open(&path, false).unwrap(), || {
+            panic!("offline report opened source")
+        })
+        .unwrap();
+        assert_eq!(restored.report().unwrap(), report);
+    }
+    let db = Connection::open(&path).unwrap();
+    db.execute("DELETE FROM replay_reports", []).unwrap();
+    drop(db);
+    assert!(resume_file(&path).is_err());
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn failed_preflight_leaves_no_partial_batch() {
+    let path = queue_path("preflight");
+    let src = mixed();
+    src.execute("DELETE FROM trajectory_files WHERE trajectory_id='b'", [])
+        .unwrap();
+    assert!(
+        Batch::initialize(
+            checkpoint::open(&path, true).unwrap(),
+            &src,
+            Some(&["a".into(), "b".into()]),
+            true
+        )
+        .is_err()
+    );
+    let db = Connection::open(&path).unwrap();
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM sqlite_master", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    drop(db);
+    assert!(resume_file(&path).is_err());
+    std::fs::remove_file(path).unwrap();
+}

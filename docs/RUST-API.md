@@ -15,7 +15,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.112" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.113" }
 ```
 
 ```rust
@@ -111,6 +111,25 @@ coordinate-stored 接受 2 至 64 个轨迹 ID，支持与 stored-screen 相同�
 失败回报以单一的 (primary=轨迹ID) 或 (secondary=轨迹ID) 结尾，且与当前任务匹配时，才能标记对应轨迹。下载失败和插值失败分别对应 unknown_trajectory_fetching_error 和 failed_interpolation。歧义、超时、无交集不修改轨迹失败类型。所有状态仅在当前回放中有效。
 
 其他 Rust 库可直接使用 spacesafety::queue::Queue<T, R>。调用方负责分配唯一会话编号、维护单调毫秒时钟，并在断线时调用 disconnect 回收租约。finished 包含失败终态，读取结果时须逐条检查 State::Completed。
+
+## 保存批次进度与恢复
+
+默认的 coordinate-itc 和 coordinate-stored 只使用内存。需要跨进程续算时，在协调器上选择一个全新的本地文件，节点沿用上面的 worker 命令和双向 TLS 配置。
+
+```powershell
+# 自动选取当前 ITC 快照
+cargo run --manifest-path app/Cargo.toml --release --locked --features worker -- coordinate-new ./observation.ssqueue
+
+# 或创建指定轨迹批次，使用不同的文件名
+cargo run --manifest-path app/Cargo.toml --release --locked --features worker -- coordinate-new ./selected.ssqueue $idA $idB
+
+# 进程中断后恢复，完成后用同一命令重读报告
+cargo run --manifest-path app/Cargo.toml --release --locked --features worker -- coordinate-resume ./observation.ssqueue
+```
+
+- 只打开可信本地目录中的 .ssqueue 文件。创建时不覆盖现有文件。初始化失败可能留下未初始化的空文件，重新创建请用新名称。运行时保持独占写锁，另一协调器应收到 database is locked。不要手动移动或清理活动文件和 SQLite 日志。
+- 未完成批次需要原 SPACE_SAFETY_DB 中的轨迹及所用环境观测。恢复时按原 ID 读取，核对摘要，不重新选择最新目标。输入变化时恢复原快照或以新文件重新开始。重启节点后，已提交任务不重算，中断派发会消耗一次尝试。任一任务失败或用尽 3 次机会后无法输出完整报告。
+- 全部完成后直接重读报告，无需源库、证书或运行节点。恢复需对队列文件有写权限。文件包含目标及运营商标识、来源摘要、任务、事件和 CDM，不保存轨迹原文。文件不会自动清除，请按本地数据保留策略管理。此模式与生产调度隔离。
 
 ## 在内存中验证筛查事务
 

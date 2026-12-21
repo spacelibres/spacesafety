@@ -1,4 +1,4 @@
-//! Durable screening transitions. Only the isolated in-memory replay calls them today.
+//! Durable screening transitions. Only isolated replay databases are writable.
 mod cdm;
 pub mod coordinator;
 use crate::screening_schema as schema;
@@ -151,10 +151,21 @@ fn claim(db: &mut Connection, worker: &str, now: i64) -> Result<Option<Dispatch>
 
 fn finish(db: &mut Connection, d: &Dispatch, result: &ScreeningResult, now: i64) -> Result<()> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    settle(&tx, d, result, now)?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn settle(
+    tx: &rusqlite::Transaction<'_>,
+    d: &Dispatch,
+    result: &ScreeningResult,
+    now: i64,
+) -> Result<()> {
     if result.job_id != d.key() || !matches!(now.checked_sub(d.issued_ms), Some(0..LEASE_MS)) {
         return Err("wrong or expired dispatch".into());
     }
-    let at = utc(&tx, now)?;
+    let at = utc(tx, now)?;
     let completed = result.status() == JobStatus::Completed && result.error.is_empty();
     let retry = result.status() == JobStatus::Timeout && d.attempt < 3;
     let status = if completed {
@@ -170,19 +181,19 @@ fn finish(db: &mut Connection, d: &Dispatch, result: &ScreeningResult, now: i64)
         WHERE id=?4 AND status='dispatched' AND attempts=?5 AND worker_id=?6 AND dispatched_at=?7
         AND trajectory_id=?8 AND against_trajectory_id=?9",
         params![status,at,(!completed).then_some(if retry{"worker timeout"}else{"screening failed"}),
-        d.id,d.attempt,d.worker,utc(&tx,d.issued_ms)?,d.primary,d.secondary])?;
+        d.id,d.attempt,d.worker,utc(tx,d.issued_ms)?,d.primary,d.secondary])?;
     if changed != 1 {
         return Err("stale or duplicate result".into());
     }
     if completed {
-        cdm::persist(&tx, d, &result.approaches, &at)?;
+        cdm::persist(tx, d, &result.approaches, &at)?;
         tx.execute(
             "UPDATE trajectories SET screened_status='screened',screened_at=?2 WHERE id=?1
           AND screened_status='not_screened' AND NOT EXISTS(
           SELECT 1 FROM screening_jobs WHERE trajectory_id=?1 AND status<>'completed')",
             params![d.primary, at],
         )?;
-        crate::candidates::promote(&tx, &d.primary, &at)?;
+        crate::candidates::promote(tx, &d.primary, &at)?;
     } else if result.status() == JobStatus::Failed
         && let Some((id, status)) = d.failure(&result.error)
     {
@@ -192,7 +203,6 @@ fn finish(db: &mut Connection, d: &Dispatch, result: &ScreeningResult, now: i64)
             params![id, status, at],
         )?;
     }
-    tx.commit()?;
     Ok(())
 }
 
@@ -203,8 +213,19 @@ fn seed(
     epoch: i64,
     explicit: Option<&[String]>,
 ) -> Result<usize> {
-    db.execute_batch(schema::SCHEMA)?;
     let tx = db.transaction()?;
+    let n = seed_into(&tx, source, epoch, explicit)?;
+    tx.commit()?;
+    Ok(n)
+}
+
+fn seed_into(
+    tx: &rusqlite::Transaction<'_>,
+    source: &Connection,
+    epoch: i64,
+    explicit: Option<&[String]>,
+) -> Result<usize> {
+    tx.execute_batch(schema::SCHEMA)?;
     let selected;
     let ids = if let Some(ids) = explicit {
         ids
@@ -250,7 +271,7 @@ fn seed(
           VALUES(?1,?2,?3,?4,?5,?5,?8,?6,?7)",params![s(1)?,s(2)?,s(3)?,s(4)?,s(5)?,s(10)?,index as i64+1,s(11)?])?;
     }
     let mut seq = 0;
-    let created = utc(&tx, epoch)?;
+    let created = utc(tx, epoch)?;
     for (i, a) in ids.iter().enumerate() {
         for b in &ids[i + 1..] {
             seq += 1;
@@ -261,7 +282,6 @@ fn seed(
             )?;
         }
     }
-    tx.commit()?;
     Ok(seq)
 }
 
