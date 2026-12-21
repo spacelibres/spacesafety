@@ -15,7 +15,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.121" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.122" }
 ```
 
 ```rust
@@ -78,12 +78,16 @@ $env:SPACE_SAFETY_HTTP_BIND = "127.0.0.1:3443"
 cargo run --release --locked --manifest-path app/Cargo.toml --features http -- serve-api
 ```
 
-默认只读。仅在明确允许更新凭据使用时间、保存非 OCM 原文和生成任务的库上使用 `serve-api --write`。默认端口为 3443，仅允许回环地址。独立进程测试使用隔离库和临时端口。
+默认只读。仅在明确允许更新凭据使用时间、运营商、对象、保存非 OCM 原文和生成任务的库上使用 `serve-api --write`。默认端口为 3443，仅允许回环地址。独立进程测试使用隔离库和临时端口。
 
 | 方法与路径 | 结果 |
 | --- | --- |
 | GET /api/v1/operator/{id} | 运营商详情 |
+| POST /api/v1/operator | 管理员创建运营商，必填 name 和 max_objects，选填 email、phone |
+| PATCH /api/v1/operator/{id} | 运营商可修改本方名称、邮箱及电话。管理员可修改其他运营商及配额 |
 | GET /api/v1/object/{id} | 对象归属、NORAD 编号、半径和机动能力 |
+| POST /api/v1/object | 在本运营商名下创建对象，受 max_objects 限制 |
+| PATCH 或 PUT /api/v1/object/{id} | 部分更新本方对象。未传字段保持原值，norad_id 传 null 清空编号 |
 | GET /api/v1/trajectory/{id}/metadata | 上传时间、轨迹区间、来源、阈值和筛查状态。其他运营商的假设轨迹返回 404 |
 | GET /api/v1/trajectory/{id} | 默认 reference_frame=original，另支持 eme2000、itrf。所有格式均拒绝光学轨迹和其他运营商的假设轨迹。历史 OCM 仅只读 |
 | POST /api/v1/trajectory | 仅写入模式。使用下节的 JSON 字段，身份来自证书。201 返回 id、Location 和 X-Screening-Jobs-Queued，有不可用协方差时附 X-Validation-Warnings |
@@ -91,6 +95,20 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 服务直接终止 TLS，忽略 X-Client-Cert 和 X-Space-Safety-Operator。未提供证书可完成握手以接收 401，证书链校验失败时握手终止。未登记、重复登记、已撤销或无关联运营商返回 403。上传在写事务内再次核对凭据。应用错误包含 correlation_id、error_type、error 和 metadata，响应头带 X-Correlation-Id。SPACE_SAFETY_RATE_LIMIT_PER_MINUTE 默认为每运营商每分钟 600 个单位，读取消耗 1，写入消耗 10，限流返回 503 和 Retry-After。
 
 当前仅支持 HTTP/1.1。连接上限 8，同时处理 2 个请求。请求体和原文读取上限均为 34 MiB，上传的轨迹文本仍限 4 MiB 和 16384 点。尚未实现代理认证和演示头兼容。该服务沿用 gRPC 的 ring 提供方，当前 rustls 标记其不支持后量子算法。生产切换前另行评估。
+
+### 运营商和对象写入
+
+只读服务返回 405。写入模式在接收正文前及写事务内核对证书与权限。创建成功返回 201、JSON 字符串形式的 UUID 和 Location。修改成功返回 200 及更新后的详情。无权操作返回 403，目标不存在返回 404，字段无效或空更新返回 400。
+
+管理员模式要求 `SPACE_SAFETY_ADMIN=1` 和 `SPACE_SAFETY_ADMIN_FINGERPRINT` 同时配置。指纹为已登记客户端叶证书 DER 的 SHA-256，使用 64 位十六进制，不含冒号。仅开启开关而无有效指纹时，写入服务拒绝启动。管理员仍须使用有效登记凭据，且不能替其他运营商创建或修改对象。创建运营商不会签发凭据。
+
+创建对象的请求示例
+
+```json
+{"object_name":"Example LEO","hard_body_radius":1.2,"maneuverability":true,"alive":true,"norad_id":null}
+```
+
+前三项必填。半径单位为米，范围为大于 0 且不超过 512。alive 默认为 true，停用对象仍计入配额。对象名称去除首尾空白后限 256 个 UTF-16 码元，不接受控制字符，创建和改名均按运营商检查小写名称是否重复。operator_id 只能是调用方。max_objects 为非负整数，配额和 NORAD 编号按 JSON 安全整数范围校验。这些校验比旧服务更严格。
 
 ### 轨迹坐标导出
 

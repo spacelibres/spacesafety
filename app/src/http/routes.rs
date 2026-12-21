@@ -24,12 +24,7 @@ pub(super) fn get(
     let Some(id) = parts.get(1) else {
         return Err(Failure::missing("route not found".into()));
     };
-    let id = percent_decode_str(id)
-        .decode_utf8()
-        .map_err(|_| Failure::bad("invalid id"))?;
-    if id.is_empty() || id.len() > 256 || id.contains(['/', '\0']) {
-        return Err(Failure::bad("invalid id"));
-    }
+    let id = decode_id(id)?;
     let id = id.as_ref();
     if v2 {
         return match parts.as_slice() {
@@ -48,6 +43,16 @@ pub(super) fn get(
         ["trajectory", _] => trajectory(db, owner, id, uri.query().unwrap_or_default()),
         _ => Err(Failure::missing("route not found".into())),
     }
+}
+
+pub(super) fn decode_id(raw: &str) -> Api<std::borrow::Cow<'_, str>> {
+    let id = percent_decode_str(raw)
+        .decode_utf8()
+        .map_err(|_| Failure::bad("invalid id"))?;
+    if id.is_empty() || id.len() > 256 || id.contains(['/', '\0']) {
+        return Err(Failure::bad("invalid id"));
+    }
+    Ok(id)
 }
 
 pub(super) fn safe(s: &str) -> String {
@@ -153,7 +158,13 @@ fn trajectory(db: &Connection, owner: &str, id: &str, query: &str) -> Api<Reply>
         .map_err(|_| Failure::internal())
 }
 
-pub(super) fn post(fp: &str, owner: &str, body: Bytes) -> Api<Reply> {
+pub(super) fn write(
+    fp: &str,
+    owner: &str,
+    body: Bytes,
+    op: directory::Mutation,
+    admin: bool,
+) -> Api<Reply> {
     let v: Value = serde_json::from_slice(&body)
         .map_err(|_| Failure::bad("request body is not valid JSON"))?;
     drop(body);
@@ -162,10 +173,21 @@ pub(super) fn post(fp: &str, owner: &str, body: Bytes) -> Api<Reply> {
     if principal(&tx, fp)? != owner {
         return Err(Failure::forbidden("credential changed"));
     }
-    let id = store::uuid(&tx).map_err(|_| Failure::internal())?;
+    op.authorize(&tx, owner, admin)?;
+    let res = match op {
+        directory::Mutation::Trajectory => upload(&tx, owner, &v)?,
+        directory::Mutation::Operator(id) => directory::operator(&tx, id.as_deref(), admin, &v)?,
+        directory::Mutation::Object(id) => directory::object(&tx, id.as_deref(), owner, &v)?,
+    };
+    tx.commit()?;
+    Ok(res)
+}
+
+fn upload(tx: &rusqlite::Transaction<'_>, owner: &str, v: &Value) -> Api<Reply> {
+    let id = store::uuid(tx).map_err(|_| Failure::internal())?;
     let now = store::now_ms().map_err(|_| Failure::internal())?;
-    let upload = Upload::parse(owner, &v).map_err(|e| Failure::bad(&e.to_string()))?;
-    let receipt=upload.submit_in(&tx,Some(&id),now).map_err(|e|{
+    let upload = Upload::parse(owner, v).map_err(|e| Failure::bad(&e.to_string()))?;
+    let receipt=upload.submit_in(tx,Some(&id),now).map_err(|e|{
         if e.is::<rusqlite::Error>(){return Failure::internal()}
         let msg=e.to_string();
         match msg.as_str(){
@@ -192,6 +214,5 @@ pub(super) fn post(fp: &str, owner: &str, body: Bytes) -> Api<Reply> {
     if receipt["without_usable_covariance"].as_i64().unwrap_or(0) > 0 {
         h.insert("x-validation-warnings", 1u64.into());
     }
-    tx.commit()?;
     Ok(res)
 }

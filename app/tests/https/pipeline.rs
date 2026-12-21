@@ -50,9 +50,7 @@ fn upload_to_event_and_recover() {
         CREATE TABLE itc_origins(trajectory_id TEXT PRIMARY KEY,norad_id INTEGER);
         CREATE TABLE pagination_tokens(token TEXT PRIMARY KEY,stream TEXT NOT NULL,cursor INTEGER NOT NULL,page_boundary TEXT,
             filter_hash TEXT NOT NULL,created_at TEXT NOT NULL,last_used_at TEXT NOT NULL);
-        INSERT INTO operators(id,name,created_at,updated_at) VALUES('a','A','t','t'),('b','B','t','t');
-        INSERT INTO objects(id,operator_id,object_name,hard_body_radius,maneuverability,created_at,updated_at)
-            VALUES('x','a','X',1,1,'t','t'),('y','b','Y',1,0,'t','t');").unwrap();
+        INSERT INTO operators(id,name,max_objects,created_at,updated_at) VALUES('a','A',1,'t','t'),('b','B',1,'t','t');").unwrap();
     let fp = format!(
         "{:x}",
         Sha256::digest(
@@ -91,13 +89,21 @@ fn upload_to_event_and_recover() {
     let crossing: String = (0..6)
         .map(|n| format!("{day} 00:0{n}:00.000 6900.01 {} 0 0 0.1 7\n", 6 * n - 15))
         .collect();
-    let first = upload("x", "definitive", &fixed, 0);
+    let create = |name: &str, can_move: bool| -> String {
+        let payload =
+            json!({"object_name":name,"hard_body_radius":1,"maneuverability":can_move}).to_string();
+        serde_json::from_str(&request(&server, &pki, true, "object", Some(&payload), 201).1)
+            .unwrap()
+    };
+    let x = create("X", true);
+    let first = upload(&x, "definitive", &fixed, 0);
     assert_eq!(progress(&first)["state"], "no_jobs");
     assert!(progress(&first)["cdms"].is_null());
     db.execute_batch("UPDATE credentials SET operator_id='b'")
         .unwrap();
     get(&format!("trajectory/{first}/screening"), 404);
-    let id = upload("y", "definitive", &crossing, 1);
+    let y = create("Y", false);
+    let id = upload(&y, "definitive", &crossing, 1);
     let pending = progress(&id);
     assert_eq!(pending["state"], "queued");
     assert!(pending["cdms"].is_null());
@@ -120,10 +126,10 @@ fn upload_to_event_and_recover() {
     assert!(message["COLLISION_PROBABILITY"].is_null());
     assert_eq!(message["MESSAGE_ID"], cid);
     assert_eq!(get(&format!("cdm/{cid}/metadata"), 200)["event_id"], eid);
-    let far = upload("y", "definitive", &fixed.replace("6900", "7000"), 1);
+    let far = upload(&y, "definitive", &fixed.replace("6900", "7000"), 1);
     wait_for(|| progress(&far)["state"] == "completed");
     assert_eq!(progress(&far)["cdms"], json!({"total":0,"unknown_pc":0}));
-    let private = upload("y", "hypothetical", &crossing, 1);
+    let private = upload(&y, "hypothetical", &crossing, 1);
     wait_for(|| progress(&private)["state"] == "completed");
     assert_eq!(progress(&private)["cdms"]["total"], 1);
     assert_eq!(
@@ -144,7 +150,7 @@ fn upload_to_event_and_recover() {
         [&first],
     )
     .unwrap();
-    let blocked = upload("y", "definitive", &crossing, 1);
+    let blocked = upload(&y, "definitive", &crossing, 1);
     wait_for(|| worker.0.try_wait().unwrap().is_some());
     assert!(!worker.0.wait().unwrap().success());
     let error = progress(&blocked);
@@ -152,7 +158,7 @@ fn upload_to_event_and_recover() {
     assert_eq!(error["fault"]["reason"], "input_unavailable");
     assert!(error["cdms"].is_null());
     assert!(!error.to_string().contains(&first));
-    let behind = upload("y", "hypothetical", &crossing, 1);
+    let behind = upload(&y, "hypothetical", &crossing, 1);
     assert_eq!(
         progress(&behind)["fault"],
         json!({"reason":"scheduler_paused"})

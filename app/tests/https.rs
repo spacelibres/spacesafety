@@ -1,4 +1,6 @@
 #![cfg(feature = "http")]
+#[path = "https/directory.rs"]
+mod directory;
 #[cfg(feature = "worker")]
 #[path = "https/pipeline.rs"]
 mod pipeline;
@@ -29,6 +31,9 @@ impl Drop for Server {
     }
 }
 fn start(db: &Path, pki: &Path, write: bool, rate: u32) -> Server {
+    configured(db, pki, write, rate, None)
+}
+fn configured(db: &Path, pki: &Path, write: bool, rate: u32, pin: Option<&str>) -> Server {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_spacesafety"));
     cmd.arg("serve-api")
         .env("SPACE_SAFETY_DB", db)
@@ -40,6 +45,12 @@ fn start(db: &Path, pki: &Path, write: bool, rate: u32) -> Server {
         .env("SPACE_SAFETY_DEMO", "1")
         .env("SPACE_SAFETY_ALLOW_X_OPERATOR", "1")
         .stderr(Stdio::piped());
+    cmd.env_remove("SPACE_SAFETY_ADMIN")
+        .env_remove("SPACE_SAFETY_ADMIN_FINGERPRINT");
+    if let Some(fp) = pin {
+        cmd.env("SPACE_SAFETY_ADMIN", "1")
+            .env("SPACE_SAFETY_ADMIN_FINGERPRINT", fp);
+    }
     if write {
         cmd.arg("--write");
     }
@@ -100,9 +111,20 @@ fn request(
     body: Option<&str>,
     code: u16,
 ) -> (String, String) {
-    let mut tls = connect(s, pki, cert.then_some("client"));
     let method = if body.is_some() { "POST" } else { "GET" };
-    let body = body.unwrap_or_default();
+    let (actual, h, t) = exchange(s, pki, cert, path, method, body.unwrap_or_default());
+    assert_eq!(actual, code, "{h} {t}");
+    (h, t)
+}
+fn exchange(
+    s: &Server,
+    pki: &Path,
+    cert: bool,
+    path: &str,
+    method: &str,
+    body: &str,
+) -> (u16, String, String) {
+    let mut tls = connect(s, pki, cert.then_some("client"));
     let url = if path.starts_with("/api/") {
         path.to_owned()
     } else {
@@ -113,10 +135,12 @@ fn request(
     let mut response = String::new();
     tls.read_to_string(&mut response).unwrap();
     let (headers, text) = response.split_once("\r\n\r\n").unwrap();
-    assert!(
-        headers.starts_with(&format!("HTTP/1.1 {code} ")),
-        "{response}"
-    );
+    let code: u16 = headers
+        .split_ascii_whitespace()
+        .nth(1)
+        .unwrap()
+        .parse()
+        .unwrap();
     let id = headers
         .lines()
         .find_map(|l| l.strip_prefix("x-correlation-id: "))
@@ -132,7 +156,7 @@ fn request(
                 && err["error"].is_string()
         );
     }
-    (headers.to_owned(), text.to_owned())
+    (code, headers.to_owned(), text.to_owned())
 }
 
 #[test]

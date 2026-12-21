@@ -1,5 +1,6 @@
 //! Direct HTTPS endpoint. Only the verified TLS peer can supply an identity.
 mod conjunctions;
+mod directory;
 mod kvn;
 mod lists;
 mod paging;
@@ -128,6 +129,7 @@ impl Limits {
     }
 }
 struct State {
+    admin_fingerprint: Option<String>,
     pages: paging::Tokens,
     write: bool,
     limits: Mutex<Limits>,
@@ -164,7 +166,7 @@ fn database(write: bool) -> Api<Connection> {
 }
 enum Action {
     Reply(Reply),
-    Upload(String),
+    Write(String, directory::Mutation, bool),
 }
 impl State {
     fn authorize(&self, fp: &str, method: Method, uri: hyper::Uri) -> Api<Action> {
@@ -186,8 +188,11 @@ impl State {
             Method::GET | Method::HEAD => {
                 Action::Reply(routes::get(&tx, &operator, &uri, &self.pages)?)
             }
-            Method::POST if self.write && uri.path() == "/api/v1/trajectory" => {
-                Action::Upload(operator)
+            Method::POST | Method::PATCH | Method::PUT if self.write => {
+                let admin = self.admin_fingerprint.as_deref() == Some(fp);
+                let op = directory::Mutation::parse(method, uri.path())?;
+                op.authorize(&tx, &operator, admin)?;
+                Action::Write(operator, op, admin)
             }
             _ => {
                 return Err(Failure(
@@ -213,9 +218,9 @@ impl State {
             tokio::task::spawn_blocking(move || self.authorize(&auth, parts.method, parts.uri))
                 .await
                 .map_err(|_| Failure::internal())??;
-        let owner = match action {
+        let (owner, op, admin) = match action {
             Action::Reply(r) => return Ok(r),
-            Action::Upload(o) => o,
+            Action::Write(o, op, admin) => (o, op, admin),
         };
         let len = parts
             .headers
@@ -235,7 +240,7 @@ impl State {
                 }
             })?
             .to_bytes();
-        tokio::task::spawn_blocking(move || routes::post(&fp, &owner, bytes))
+        tokio::task::spawn_blocking(move || routes::write(&fp, &owner, bytes, op, admin))
             .await
             .map_err(|_| Failure::internal())?
     }
@@ -326,6 +331,7 @@ pub(crate) fn serve(write: bool) -> Result<()> {
         .filter(|n| n.is_finite() && *n > 0.)
         .unwrap_or(600.);
     let state = Arc::new(State {
+        admin_fingerprint: directory::admin_fingerprint(write)?,
         pages: paging::Tokens::new(write)?,
         write,
         limits: Mutex::new(Limits {
