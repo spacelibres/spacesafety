@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-cli"
-version = "0.1.114"
+version = "0.1.115"
 edition = "2024"
 publish = false
 
@@ -20,8 +20,15 @@ ureq = {version="3", default-features=false, features=["native-tls"]}
 flate2 = "1"
 csv = "1"
 httpdate = "1"
+hyper = { version = "1", optional = true, features = ["http1", "server"] }
+hyper-util = { version = "0.1", optional = true, features = ["tokio"] }
+http-body-util = { version = "0.1", optional = true }
+tokio-rustls = { version = "0.26", optional = true, default-features = false, features = ["ring", "tls12"] }
+percent-encoding = { version = "2", optional = true }
+getrandom = { version = "0.4", optional = true }
 
 [features]
+http = ["dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio-rustls", "dep:percent-encoding", "dep:getrandom", "dep:tokio", "tokio/net", "tokio/io-util"]
 worker = ["dep:tonic", "dep:tonic-prost", "dep:prost", "dep:tokio", "dep:tokio-stream", "dep:tonic-prost-build", "dep:protoc-bin-vendored-win32"]
 
 [dependencies.tonic]

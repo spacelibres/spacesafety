@@ -9,7 +9,7 @@ use std::io::Read;
 
 const MAX_FILE: usize = 4 * 1024 * 1024;
 
-struct Upload<'a> {
+pub(crate) struct Upload<'a> {
     operator: &'a str,
     object: &'a str,
     file: &'a str,
@@ -54,7 +54,7 @@ fn detect(file: &str) -> Result<&'static str> {
 }
 
 impl<'a> Upload<'a> {
-    fn parse(operator: &'a str, v: &'a Value) -> Result<Self> {
+    pub(crate) fn parse(operator: &'a str, v: &'a Value) -> Result<Self> {
         let object = v["object_id"].as_str().ok_or("missing object_id")?;
         if object.is_empty() || operator.is_empty() {
             return Err("missing operator or object".into());
@@ -110,12 +110,24 @@ impl<'a> Upload<'a> {
     }
 
     fn submit(&self, db: &mut Connection, apply: Option<&str>, now: i64) -> Result<Value> {
-        let format = detect(self.file)?;
         let tx = db.transaction_with_behavior(if apply.is_some() {
             TransactionBehavior::Immediate
         } else {
             TransactionBehavior::Deferred
         })?;
+        let result = self.submit_in(&tx, apply, now)?;
+        if apply.is_some() {
+            tx.commit()?;
+        }
+        Ok(result)
+    }
+
+    pub(crate) fn submit_in(
+        &self,
+        tx: &Transaction<'_>,
+        apply: Option<&str>,
+        now: i64,
+    ) -> Result<Value> {
         let owner: String = tx
             .query_row(
                 "SELECT operator_id FROM objects WHERE id=?1",
@@ -127,6 +139,7 @@ impl<'a> Upload<'a> {
         if owner != self.operator {
             return Err("operator does not own object".into());
         }
+        let format = detect(self.file)?;
         let id = if let Some(id) = apply {
             let bytes = id.as_bytes();
             if bytes.len() != 36
@@ -142,14 +155,14 @@ impl<'a> Upload<'a> {
             {
                 return Err("expected lowercase UUID v4".into());
             }
-            if let Some(existing) = self.repeated(&tx, id)? {
+            if let Some(existing) = self.repeated(tx, id)? {
                 return Ok(existing);
             }
             id.to_owned()
         } else {
-            store::uuid(&tx)?
+            store::uuid(tx)?
         };
-        let (states, used_eop) = parse::decode_mode(&tx, format, self.file, true)?;
+        let (states, used_eop) = parse::decode_mode(tx, format, self.file, true)?;
         let start = states[0].epoch_ms;
         let end = states.last().unwrap().epoch_ms;
         if !(42_000..=21 * 86_400_000).contains(&(end - start)) || end < now - 86_400_000 {
@@ -166,7 +179,7 @@ impl<'a> Upload<'a> {
             .iter()
             .filter(|s| s.position_covariance_km2.is_some())
             .count() as i64;
-        let at = store::utc(&tx, now)?;
+        let at = store::utc(tx, now)?;
         if self.kind != "hypothetical" {
             let conflict:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM trajectories WHERE object_id=?1 AND state_source=?2
                 AND upload_type IN ('candidate','definitive') AND (julianday(uploaded_at) IS NULL OR julianday(uploaded_at)>julianday(?3)))
@@ -186,21 +199,21 @@ impl<'a> Upload<'a> {
                 |r| r.get::<_, i64>(0),
             )?
         } else {
-            partners(&tx, self.object, None, &at)?
+            partners(tx, self.object, None, &at)?
         };
         if write {
-            let seq = reserve(&tx, "trajectories", 1)?;
+            let seq = reserve(tx, "trajectories", 1)?;
             tx.execute("INSERT INTO trajectories(id,object_id,operator_id,upload_type,state_source,file_format,start_at,end_at,point_count,
                 uploaded_at,created_at,auto_relinquish_pc_threshold,seq,has_covariance)
                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10,?11,?12,?13)",
-                params![id,self.object,self.operator,self.kind,self.source,format,store::utc(&tx,start)?,store::utc(&tx,end)?,points,at,self.threshold,seq,cov>0])?;
+                params![id,self.object,self.operator,self.kind,self.source,format,store::utc(tx,start)?,store::utc(tx,end)?,points,at,self.threshold,seq,cov>0])?;
             tx.execute(
                 "INSERT INTO trajectory_files(trajectory_id,file_text) VALUES(?1,?2)",
                 params![id, self.file],
             )?;
             if jobs > 0 {
-                let first = reserve(&tx, "screening_jobs", jobs)?;
-                if partners(&tx, self.object, Some((&id, first)), &at)? != jobs {
+                let first = reserve(tx, "screening_jobs", jobs)?;
+                if partners(tx, self.object, Some((&id, first)), &at)? != jobs {
                     return Err("catalog changed".into());
                 }
             }
@@ -209,7 +222,6 @@ impl<'a> Upload<'a> {
                     ON CONFLICT(object_id,state_source) DO UPDATE SET trajectory_id=excluded.trajectory_id,updated_at=excluded.updated_at",
                     params![self.object,self.source,id,at])?;
             }
-            tx.commit()?;
         }
         Ok(
             json!({"status":if write{"created"}else{"preview"},"id":id,"jobs":jobs,"queued":if write{jobs}else{0},

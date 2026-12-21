@@ -7,6 +7,8 @@ use spacesafety::{covariance, encounter, propagation};
 mod feeds;
 mod frames;
 mod goes;
+#[cfg(feature = "http")]
+mod http;
 mod itc;
 mod observations;
 mod public;
@@ -103,6 +105,10 @@ fn run(args: &[String]) -> Result<Value> {
 }
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    #[cfg(feature = "http")]
+    if args == ["serve-api"] || args == ["serve-api", "--write"] {
+        return http::serve(args.len() == 2);
+    }
     if let [command, a, b] = args.as_slice()
         && command == "stored-screen"
     {

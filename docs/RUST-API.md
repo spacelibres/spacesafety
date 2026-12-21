@@ -15,7 +15,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.114" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.115" }
 ```
 
 ```rust
@@ -64,6 +64,33 @@ fn main() -> spacesafety::Result<()> {
 |SPACE_SAFETY_DB|按 ID 回读轨迹时需要，指向现有 SQLite|
 
 本阶段仅适用于独立测试队列。支持消息内的惯性状态或按轨迹 ID 与对象 ID 只读加载下述格式。每条最多 16,384 个状态，入站消息最多 12 MiB。节点按完整网格扫描，max_sample_points 仅为提示。协议中的半径以 km 传入，发送方需自行核实。未接入远程下载，混合业务队列保留原有节点。Rust 协调器和全站切换进度见[计划](RUST-LEO-PLAN.md)。
+
+## 本机 HTTPS 接口
+
+Rust CLI 的 http 功能可以独立构建，根库和 MCP 均不需要它。准备独立的服务端证书链、私钥和签发客户端证书的 CA，按既有 credentials 表登记叶证书 DER 的小写 SHA-256 十六进制指纹并关联 operators。请勿把证书、私钥或数据库提交到仓库。
+
+```powershell
+$env:SPACE_SAFETY_DB = $databasePath
+$env:SPACE_SAFETY_HTTP_CA = $clientCaPem
+$env:SPACE_SAFETY_HTTP_CERT = $serverChainPem
+$env:SPACE_SAFETY_HTTP_KEY = $serverKeyPem
+$env:SPACE_SAFETY_HTTP_BIND = "127.0.0.1:3443"
+cargo run --release --locked --manifest-path app/Cargo.toml --features http -- serve-api
+```
+
+默认只读。仅在明确允许更新凭据使用时间、保存非 OCM 原文和生成任务的库上使用 `serve-api --write`。默认端口为 3443，仅允许回环地址。独立进程测试使用隔离库和临时端口。
+
+| 方法与路径 | 结果 |
+| --- | --- |
+| GET /api/v1/operator/{id} | 运营商详情 |
+| GET /api/v1/object/{id} | 对象归属、NORAD 编号、半径和机动能力 |
+| GET /api/v1/trajectory/{id}/metadata | 上传时间、轨迹区间、来源、阈值和筛查状态。其他运营商的假设轨迹返回 404 |
+| GET /api/v1/trajectory/{id} | 原始文件，默认 reference_frame=original。拒绝光学原文和其他运营商的假设轨迹。历史 OCM 仅只读 |
+| POST /api/v1/trajectory | 仅写入模式。使用下节的 JSON 字段，身份来自证书。201 返回 id、Location 和 X-Screening-Jobs-Queued，有不可用协方差时附 X-Validation-Warnings |
+
+服务直接终止 TLS，忽略 X-Client-Cert 和 X-Space-Safety-Operator。未提供证书可完成握手以接收 401，证书链校验失败时握手终止。未登记、重复登记、已撤销或无关联运营商返回 403。上传在写事务内再次核对凭据。应用错误包含 correlation_id、error_type、error 和 metadata，响应头带 X-Correlation-Id。SPACE_SAFETY_RATE_LIMIT_PER_MINUTE 默认为每运营商每分钟 600 个单位，读取消耗 1，写入消耗 10，限流返回 503 和 Retry-After。
+
+当前仅支持 HTTP/1.1。连接上限 8，同时处理 2 个请求。请求体和原文读取上限均为 34 MiB，上传的轨迹文本仍限 4 MiB 和 16384 点。尚未实现列表分页、坐标转换导出、代理认证和演示头兼容。该服务沿用 gRPC 的 ring 提供方，当前 rustls 标记其不支持后量子算法。生产切换前另行评估。
 
 ## 本地轨迹提交与任务生成
 

@@ -1,0 +1,298 @@
+#![cfg(feature = "http")]
+#[path = "../src/screening_schema.rs"]
+mod schema;
+
+use rusqlite::Connection;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    io::{BufRead, BufReader, Read, Write},
+    net::{SocketAddr, TcpStream},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::Arc,
+    time::Duration,
+};
+use tokio_rustls::rustls::{
+    ClientConfig, ClientConnection, RootCertStore, StreamOwned,
+    pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
+};
+
+struct Server(Child, SocketAddr);
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+fn start(db: &Path, pki: &Path, write: bool, rate: u32) -> Server {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_spacesafety"));
+    cmd.arg("serve-api")
+        .env("SPACE_SAFETY_DB", db)
+        .env("SPACE_SAFETY_HTTP_BIND", "127.0.0.1:0")
+        .env("SPACE_SAFETY_HTTP_CA", pki.join("ca.crt"))
+        .env("SPACE_SAFETY_HTTP_CERT", pki.join("server.crt"))
+        .env("SPACE_SAFETY_HTTP_KEY", pki.join("server.key"))
+        .env("SPACE_SAFETY_RATE_LIMIT_PER_MINUTE", rate.to_string())
+        .env("SPACE_SAFETY_DEMO", "1")
+        .env("SPACE_SAFETY_ALLOW_X_OPERATOR", "1")
+        .stderr(Stdio::piped());
+    if write {
+        cmd.arg("--write");
+    }
+    let mut child = cmd.spawn().unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stderr.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let addr = line
+        .trim()
+        .strip_prefix("SpaceSafety HTTPS listening on ")
+        .unwrap_or_else(|| panic!("{line}"))
+        .parse()
+        .unwrap();
+    Server(child, addr)
+}
+fn connect(
+    server: &Server,
+    pki: &Path,
+    client: Option<&str>,
+) -> StreamOwned<ClientConnection, TcpStream> {
+    let mut roots = RootCertStore::empty();
+    roots
+        .add(CertificateDer::from_pem_file(pki.join("ca.crt")).unwrap())
+        .unwrap();
+    #[expect(
+        deprecated,
+        reason = "Use the same ring provider as the server in this interoperability test"
+    )]
+    let cfg = ClientConfig::builder_with_provider(Arc::new(
+        tokio_rustls::rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_root_certificates(roots);
+    let cfg = if let Some(name) = client {
+        cfg.with_client_auth_cert(
+            vec![CertificateDer::from_pem_file(pki.join(format!("{name}.crt"))).unwrap()],
+            PrivateKeyDer::from_pem_file(pki.join(format!("{name}.key"))).unwrap(),
+        )
+        .unwrap()
+    } else {
+        cfg.with_no_client_auth()
+    };
+    let conn = ClientConnection::new(Arc::new(cfg), server.1.ip().into()).unwrap();
+    let socket = TcpStream::connect_timeout(&server.1, Duration::from_secs(4)).unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    StreamOwned::new(conn, socket)
+}
+
+fn request(
+    s: &Server,
+    pki: &Path,
+    cert: bool,
+    path: &str,
+    body: Option<&str>,
+    code: u16,
+) -> (String, String) {
+    let mut tls = connect(s, pki, cert.then_some("client"));
+    let method = if body.is_some() { "POST" } else { "GET" };
+    let body = body.unwrap_or_default();
+    write!(tls,"{method} /api/v1/{path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nX-Space-Safety-Operator: other\r\nX-Client-Cert: bogus\r\nContent-Length: {}\r\n\r\n{body}",body.len()).unwrap();
+    tls.flush().unwrap();
+    let mut response = String::new();
+    tls.read_to_string(&mut response).unwrap();
+    let (headers, text) = response.split_once("\r\n\r\n").unwrap();
+    assert!(
+        headers.starts_with(&format!("HTTP/1.1 {code} ")),
+        "{response}"
+    );
+    let id = headers
+        .lines()
+        .find_map(|l| l.strip_prefix("x-correlation-id: "))
+        .unwrap();
+    assert_eq!(id.len(), 36);
+    if code >= 400 {
+        let err: Value = serde_json::from_str(text).unwrap();
+        assert_eq!(err.as_object().unwrap().len(), 4);
+        assert_eq!(err["correlation_id"], id);
+        assert!(
+            err["metadata"].is_object()
+                && err["error_type"].is_string()
+                && err["error"].is_string()
+        );
+    }
+    (headers.to_owned(), text.to_owned())
+}
+
+#[test]
+#[ignore = "requires SS_TEST_PKI"]
+fn https_authorization_upload_and_visibility() {
+    let pki = PathBuf::from(std::env::var_os("SS_TEST_PKI").unwrap());
+    let path = std::env::temp_dir().join(format!(
+        "ss-http-{}-{}.sqlite",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::File::create_new(&path).unwrap();
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(schema::SCHEMA).unwrap();
+    db.execute_batch("CREATE TABLE trajectory_files(trajectory_id TEXT PRIMARY KEY,file_text TEXT NOT NULL);
+      CREATE TABLE credentials(id TEXT PRIMARY KEY,operator_id TEXT NOT NULL,fingerprint TEXT NOT NULL,revoked_at TEXT,last_seen_at TEXT);
+      INSERT INTO operators(id,name,created_at,updated_at) VALUES('mine','Mine','t','t'),('other','Other','t','t');
+      INSERT INTO objects(id,operator_id,object_name,hard_body_radius,maneuverability,created_at,updated_at)
+      VALUES('x','mine','X',1,1,'t','t'),('y','other','Y',1,0,'t','t');
+      INSERT INTO trajectories(id,object_id,operator_id,upload_type,state_source,file_format,uploaded_at,created_at,seq)
+      VALUES('peer','y','other','definitive','operator_ephemeris','utc','t','t',1),
+      ('hidden','y','other','hypothetical','operator_ephemeris','utc','t','t',2),
+      ('opt','y','other','definitive','spacex_optical','utc','t','t',3);
+      INSERT INTO catalog VALUES('y','operator_ephemeris','peer','t');").unwrap();
+    let fp = format!(
+        "{:x}",
+        Sha256::digest(
+            CertificateDer::from_pem_file(pki.join("client.crt"))
+                .unwrap()
+                .as_ref()
+        )
+    );
+    let s = start(&path, &pki, true, 600);
+    let call =
+        |path: &str, body: Option<&str>, code: u16| request(&s, &pki, true, path, body, code);
+    request(&s, &pki, false, "operator/mine", None, 401);
+    let mut invalid = connect(&s, &pki, Some("other"));
+    let mut reply = String::new();
+    let result = invalid
+        .write_all(
+            b"GET /api/v1/operator/mine HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        )
+        .and_then(|_| invalid.read_to_string(&mut reply));
+    assert!(result.is_err() && reply.is_empty());
+    call("operator/mine", None, 403);
+    db.execute(
+        "INSERT INTO credentials VALUES('a','mine',?1,NULL,NULL)",
+        [&fp],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO credentials VALUES('b','other',?1,NULL,NULL)",
+        [&fp],
+    )
+    .unwrap();
+    call("operator/mine", None, 403);
+    db.execute_batch("DELETE FROM credentials WHERE id='b'; UPDATE credentials SET revoked_at='t'")
+        .unwrap();
+    call("object/x", None, 403);
+    db.execute_batch("UPDATE credentials SET revoked_at=NULL")
+        .unwrap();
+    let operator: Value = serde_json::from_str(&call("operator/mine", None, 200).1).unwrap();
+    assert_eq!(
+        operator,
+        json!({"id":"mine","name":"Mine","email":"","phone":"","max_objects":0})
+    );
+    let object: Value = serde_json::from_str(&call("object/x", None, 200).1).unwrap();
+    assert_eq!(object["maneuverability"], true);
+    assert_eq!(object["operator_id"], "mine");
+    assert!(object["norad_id"].is_null());
+    call("trajectory/hidden", None, 403);
+    call("trajectory/hidden/metadata", None, 404);
+    call("trajectory/opt", None, 403);
+    call("trajectory/opt/metadata", None, 200);
+    call("trajectory", Some("{"), 400);
+    let payload = |obj: &str, raw: &str| {
+        json!({"object_id":obj,"file":raw,"upload_type":"hypothetical"}).to_string()
+    };
+    let denied = call(
+        "trajectory",
+        Some(&payload("x", "CCSDS_OCM_VERS = 3.0")),
+        400,
+    );
+    assert!(denied.1.contains("OCM storage disabled"));
+    let date: String = db
+        .query_row("SELECT strftime('%Y/%m/%d','now','+1 day')", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    let raw: String = (0..6)
+        .map(|n| format!("{date} 00:0{n}:00.000 6900 0 0 0 0 7\r\n"))
+        .collect();
+    call("trajectory", Some(&payload("y", &raw)), 403);
+    let mut oversized = connect(&s, &pki, Some("client"));
+    oversized.write_all(b"POST /api/v1/trajectory HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 35651585\r\nExpect: 100-continue\r\n\r\n").unwrap();
+    let mut response = String::new();
+    oversized.read_to_string(&mut response).unwrap();
+    assert!(response.starts_with("HTTP/1.1 413") && response.contains("payload_too_large"));
+    let mut slow = connect(&s, &pki, Some("client"));
+    let upload = payload("x", &raw);
+    write!(slow,"POST /api/v1/trajectory HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: {}\r\nExpect: 100-continue\r\n\r\n",upload.len()).unwrap();
+    let mut ack = [0; 25];
+    slow.read_exact(&mut ack).unwrap();
+    assert_eq!(&ack, b"HTTP/1.1 100 Continue\r\n\r\n");
+    db.execute_batch("UPDATE credentials SET revoked_at='during upload'")
+        .unwrap();
+    slow.write_all(upload.as_bytes()).unwrap();
+    response.clear();
+    slow.read_to_string(&mut response).unwrap();
+    assert!(response.starts_with("HTTP/1.1 403"));
+    db.execute_batch("UPDATE credentials SET revoked_at=NULL")
+        .unwrap();
+    let (headers, text) = call("trajectory", Some(&payload("x", &raw)), 201);
+    let receipt: Value = serde_json::from_str(&text).unwrap();
+    let item = format!("trajectory/{}", receipt["id"].as_str().unwrap());
+    assert!(
+        headers.contains(&format!("location: /api/v1/{item}"))
+            && headers.contains("x-screening-jobs-queued: 1")
+            && headers.contains("x-validation-warnings: 1")
+    );
+    let meta: Value =
+        serde_json::from_str(&call(&format!("{item}/metadata"), None, 200).1).unwrap();
+    assert_eq!(meta["operator_id"], "mine");
+    assert_eq!(meta["screened_status"], "not_screened");
+    assert_eq!(meta["id"], receipt["id"]);
+    assert_eq!(call(&item, None, 200).1, raw);
+    call(&format!("{item}?reference_frame=itrf"), None, 400);
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM trajectory_files", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM screening_jobs", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+    drop(s);
+    db.execute_batch("UPDATE credentials SET last_seen_at=NULL")
+        .unwrap();
+    let ro = start(&path, &pki, false, 11);
+    request(
+        &ro,
+        &pki,
+        true,
+        "trajectory",
+        Some(&payload("x", &raw)),
+        405,
+    );
+    assert_eq!(request(&ro, &pki, true, &item, None, 200).1, raw);
+    assert!(
+        request(&ro, &pki, true, &item, None, 503)
+            .0
+            .contains("retry-after: ")
+    );
+    assert!(
+        db.query_row("SELECT last_seen_at IS NULL FROM credentials", [], |r| r
+            .get::<_, bool>(
+            0
+        ))
+        .unwrap()
+    );
+    drop(ro);
+    drop(db);
+    std::fs::remove_file(path).unwrap();
+}
