@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.129" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.130" }
 ```
 
 ```rust
@@ -393,7 +393,9 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 
 - 首页显示 public_index 去重条数、ct_gp 条数、具有正式 ITC 轨迹的不同编号数。轨迹计数不判断时效。SatNOGS、NOAA GOES 最新样本以 UTC 标时，超过 30 分钟会提示。来源同步时间可展开。
 - `/catalogue?q=25544&page=1` 按完整编号或名称子串查询，每页 20 条。覆盖 public_index，未合并只在私有轨迹中出现的目标。
-- `/screening/socrates?page=1` 按预计接近时间升序展示未来公开记录，保留相对速度至少 1 km/s 且存在预计距离的条目。该列表不能用于直接下达避碰指令。
+- `/#observations` 展开最多 25 条 SatNOGS 接收记录，可按原始观测 ID 查看来源。GOES 0.1–0.8 nm 通量按 nW/m² 展示，24 小时窗口截止于最新有效样本。相邻测量间隔超过一分钟或卫星变化时曲线断开，最多 1,440 个样本。单来源快照超过 512 KiB、缺失或无法解析时显示暂无观测。检查时间晚于最后成功接收时间时标明沿用旧数据，检查可能还在执行。
+- `/screening/socrates?page=1` 按预计接近时间升序展示未来公开记录，`?upcoming=0` 包含历史预测。保留相对速度至少 1 km/s 且存在预计距离的条目。来源标明 sample 时显示样本提示。该列表不能用于直接下达避碰指令。
+- 本地筛查仅展示汇总。已检查对数按完成任务的两个轨迹 ID 去重，交换顺序只计一次。事件数取本地 events 表总行数，两个指标均未限定到当前时段。零事件不代表所有空间物体均无风险。
 - 在顶部选择语言、明暗模式、配色并应用。偏好保存到带 ss_ 前缀的本机 Cookie。VI 资源来自项目现有图标、CSS 和六套预设，翻译摘自现有公共词表。升级 VI 时需同时核对 `app/src/http/web` 内的静态资源。
 
 ## 模型匹配与文件读取

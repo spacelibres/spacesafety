@@ -1,6 +1,7 @@
 //! Loopback preview. No shared API router, write switch or network fetches.
 use super::*;
 use std::{collections::BTreeMap, sync::LazyLock};
+mod observations;
 mod pages;
 #[cfg(test)]
 mod tests;
@@ -36,6 +37,7 @@ struct Page<'a> {
     color: &'a str,
     q: &'a str,
     page: u32,
+    upcoming: bool,
 }
 impl<'a> Page<'a> {
     fn parse(path: &'a str, args: &'a Words, cookies: &'a str) -> Api<Self> {
@@ -67,6 +69,8 @@ impl<'a> Page<'a> {
             return Err(Failure::bad("invalid query"));
         }
         Ok(Self {
+            upcoming: path != "/screening/socrates"
+                || args.get("upcoming").is_none_or(|v| v != "0"),
             path,
             lang,
             theme,
@@ -123,7 +127,7 @@ impl<'a> Page<'a> {
 <a class="sky-logo" href="/"><div class="sidebar-brand"><span aria-hidden="true">{}</span></div><bdi class="sky-wordmark" dir="ltr"><span>Space</span><span>Safety</span></bdi></a>
 <nav>{nav}</nav><div class="lang-picker"><select class="cs-trigger" form="prefs" name="lang" aria-label="{}">{languages}</select></div></div>
 <form id="prefs" class="global-themebar"><div><span class="theme-status-dot"></span><strong>{}</strong></div>
-<div class="themebar-controls"><input type="hidden" name="q" value="{}"><input type="hidden" name="page" value="{}">
+<div class="themebar-controls"><input type="hidden" name="q" value="{}"><input type="hidden" name="page" value="{}"><input type="hidden" name="upcoming" value="{}">
 <select class="cs-trigger" name="color" aria-label="{}">{colors}</select><select class="cs-trigger" name="theme" aria-label="{}">{themes}</select><button class="cs-trigger">{}</button></div></form></header>
 <main class="main"><div class="content sky-content sky-overview">{content}</div></main></div></body></html>"#,
             self.lang,
@@ -139,6 +143,7 @@ impl<'a> Page<'a> {
             t("palette.global"),
             esc(self.q),
             self.page,
+            u8::from(self.upcoming),
             t("palette.global"),
             t("theme.label"),
             t("palette.apply")

@@ -31,7 +31,7 @@ fn complete_locales() {
 #[test]
 fn read_only_and_escaped() {
     let db = fixture();
-    db.execute_batch("INSERT INTO sl_index VALUES(1,'<script>'); INSERT INTO observation_feed VALUES('radio',1,1,'[{\"at\":1000,\"name\":\"A&B\"}]'); INSERT INTO socrates_event(norad1,norad2,name1,name2,tca,min_range_km,rel_speed_kms,fetched_at) VALUES(1,2,'A','B','2099-01-01T00:00:00Z',0.123,2,'t');PRAGMA query_only=ON;").unwrap();
+    db.execute_batch("INSERT INTO sl_index VALUES(1,'<script>'); INSERT INTO observation_feed VALUES('radio',1,1,'[{\"id\":11,\"station\":7,\"frames\":3,\"norad\":25544,\"at\":1000,\"name\":\"A&B\"}]'); INSERT INTO socrates_event(norad1,norad2,name1,name2,tca,min_range_km,rel_speed_kms,fetched_at) VALUES(1,2,'A','B','2099-01-01T00:00:00Z',0.123,2,'t');PRAGMA query_only=ON;").unwrap();
     let args = lists::Query::parse("q=%3Cscript%3E&lang=en").unwrap().0;
     let mut p = Page::parse(
         "/catalogue",
@@ -67,4 +67,96 @@ fn read_only_and_escaped() {
             .status(),
         404
     );
+}
+#[test]
+fn observations_with_gaps_and_failures() {
+    let db = fixture();
+    let args = Words::new();
+    let p = Page::parse("/", &args, "").unwrap();
+    db.execute_batch(
+        r#"INSERT INTO observation_feed VALUES('solar',200,100,'[
+    {"at":90000000,"flux":1e-7,"satellite":19},
+    {"at":89940000,"flux":1e-7,"satellite":19},
+    {"at":89820000,"flux":1e-7,"satellite":19},
+    {"at":89760000,"flux":1e-7,"satellite":18},
+    {"at":90000001,"flux":9e-7,"satellite":18},
+    {"at":3600000,"flux":9e-7,"satellite":18}]');
+    INSERT INTO observation_feed VALUES('radio',200,200,'bad');"#,
+    )
+    .unwrap();
+    let html = p.observations(&db, 90000000).unwrap();
+    for expected in [
+        &p.t("sky.failed"),
+        &p.t("sky.missing"),
+        "100.00 nW/m²",
+        "GOES-19 · 0.1–0.8 nm",
+        "SatNOGS · CC BY-SA",
+        "M600.00,50.00l0,0L599.58,50.00M598.75,50.00l0,0M598.33,50.00",
+    ] {
+        assert!(html.contains(expected), "{expected}")
+    }
+    assert!(!html.contains(&p.t("sky.older")));
+    assert!(!html.contains("NaN"));
+}
+#[test]
+fn radio_cap_and_fallback() {
+    let db = fixture();
+    let rows: Vec<_> = (1..=30)
+        .map(|n| json!({"id":n,"at":1000,"norad":42,"name":"","frames":9,"station":2}))
+        .collect();
+    db.execute(
+        "INSERT INTO observation_feed VALUES('radio',1,1,?)",
+        [serde_json::to_string(&rows).unwrap()],
+    )
+    .unwrap();
+    for lang in LANGS.keys() {
+        let args = Words::from([("lang".into(), lang.clone())]);
+        let p = Page::parse("/", &args, "").unwrap();
+        let html = p.observations(&db, 1801000).unwrap();
+        assert_eq!(html.matches("NORAD 42").count(), 26);
+        assert!(!html.contains("{count}"));
+        assert!(!html.contains(&p.t("sky.failed")));
+        assert!(!html.contains(&p.t("sky.older")));
+        assert!(html.contains(&p.counted("sky.records", 25)));
+    }
+}
+#[test]
+fn completed_pairs_are_unordered_and_missing_is_not_zero() {
+    let db = fixture();
+    let args = Words::new();
+    let p = Page::parse("/", &args, "").unwrap();
+    let missing = p.render(&db).unwrap();
+    assert!(!missing.contains(&p.counted("sky.events", 0)));
+    db.execute_batch("CREATE TABLE screening_jobs(trajectory_id,against_trajectory_id,status);
+    INSERT INTO screening_jobs VALUES ('a','b','completed'),('b','a','completed'),('a','c','running'),('a',NULL,'completed'),('x','z','completed');
+    CREATE TABLE events(id);").unwrap();
+    let html = p.render(&db).unwrap();
+    assert!(html.contains(&p.counted("sky.pairs", 2)));
+    assert!(html.contains(&p.counted("sky.events", 0)));
+}
+#[test]
+fn history_preserves_scope_and_time_filter() {
+    let db = fixture();
+    db.execute_batch(
+        "INSERT INTO socrates_meta VALUES('scope','sample'),('source_last_modified','<time>');
+    WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i<21)
+    INSERT INTO socrates_event(norad1,norad2,name1,name2,tca,min_range_km,rel_speed_kms,fetched_at)
+    SELECT i,50,'A','B','2000-01-01T00:00:00.000Z',0.0002,1,'t' FROM ids;",
+    )
+    .unwrap();
+    let args = Words::new();
+    let p = Page::parse("/screening/socrates", &args, "").unwrap();
+    assert!(!p.render(&db).unwrap().contains("0.2 m"));
+    let args = Words::from([("upcoming".into(), "0".into())]);
+    let p = Page::parse("/screening/socrates", &args, "").unwrap();
+    let html = p.shell(p.render(&db).unwrap());
+    assert_eq!(html.matches("0.2 m").count(), 20);
+    for expected in [
+        &p.t("sky.sample"),
+        "&lt;time&gt;",
+        "upcoming=0&amp;page=2",
+        "name=\"upcoming\" value=\"0\"",
+    ] {
+        assert!(html.contains(expected))
+    }
 }

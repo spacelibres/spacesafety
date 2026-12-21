@@ -42,8 +42,7 @@ impl Page<'_> {
         let mut out = format!(
             r#"<section class="sky-hero sky-panorama"><div class="sky-eyebrow">{}</div><h1>{}</h1>
 <p><span>{} <b>{}</b></span><i></i><span>{} <b>{}</b></span><i></i><span>{} <b>{}</b></span></p>
-<a class="sky-go" href="/catalogue">{} →</a></section><div class="sky-wrap">
-<section class="obs-section"><h2>{}</h2><div class="obs-grid">"#,
+<a class="sky-go" href="/catalogue">{} →</a></section><div class="sky-wrap sky-home">"#,
             t("sky.network"),
             t("sky.sky"),
             t("sky.all"),
@@ -52,40 +51,9 @@ impl Page<'_> {
             s.gp,
             t("sky.tracked"),
             s.tracked,
-            t("sky.browse"),
-            t("sky.observed")
+            t("sky.browse")
         );
-        for (key, source, title) in [
-            ("radio", "SatNOGS", "sky.radio"),
-            ("solar", "NOAA GOES", "sky.solar"),
-        ] {
-            out += &format!(
-                r#"<article><div class="sky-line"><h3>{}</h3><small>{source}</small></div>"#,
-                t(title)
-            );
-            let row=db.query_row("WITH latest AS (SELECT json_extract(payload,'$[0]') AS item FROM observation_feed WHERE source=? AND json_valid(payload))
-SELECT datetime(json_extract(item,'$.at')/1000,'unixepoch'), unixepoch()-json_extract(item,'$.at')/1000>1800, json_extract(item,'$.name'),json_extract(item,'$.flux') FROM latest WHERE datetime(json_extract(item,'$.at')/1000,'unixepoch') IS NOT NULL",[key],|r|Ok((r.get::<_,String>(0)?,r.get::<_,bool>(1)?,r.get::<_,Option<String>>(2)?,r.get::<_,Option<f64>>(3)?))).optional()?;
-            if let Some((at, old, name, flux)) = row {
-                let value = match key {
-                    "solar" => flux
-                        .filter(|f| f.is_finite() && *f > 0.)
-                        .map(|f| format!("{:.2} nW/m²", f * 1e9)),
-                    _ => name.filter(|n| !n.is_empty()).map(|n| esc(&n)),
-                }
-                .unwrap_or_else(|| t("sky.missing"));
-                out += &format!(
-                    r#"<div class="obs-date"><time dir="ltr">{at} UTC</time><span>{}</span></div><bdi class="obs-value">{value}</bdi>"#,
-                    if old { t("sky.older") } else { String::new() }
-                );
-            } else {
-                out += &format!("<p>{}</p>", t("sky.missing"))
-            }
-            if key == "radio" {
-                out += &format!("<br><small>{}</small>", t("sky.signalNote"))
-            }
-            out += "</article>";
-        }
-        out += "</div></section>";
+        out += &self.observations(db, store::now_ms().map_err(|_| Failure::internal())?)?;
         out += &self.forecast(db, true)?;
         out += &format!(
             r#"<details class="source-sync"><summary>{}</summary>"#,
@@ -121,51 +89,150 @@ SELECT datetime(json_extract(item,'$.at')/1000,'unixepoch'), unixepoch()-json_ex
     }
     fn pagination(&self, more: bool) -> String {
         let mut out = String::from("<nav class=\"sky-pages\">");
-        let q = utf8_percent_encode(self.q, NON_ALPHANUMERIC);
+        let filter = if self.path == "/screening/socrates" {
+            format!("upcoming={}", u8::from(self.upcoming))
+        } else {
+            format!("q={}", utf8_percent_encode(self.q, NON_ALPHANUMERIC))
+        };
         for (show, page, label) in [
             (self.page > 1, self.page - 1, "catalogue.prev"),
             (more, self.page + 1, "catalogue.next"),
         ] {
             if show {
-                out += &format!(r#"<a href="?q={q}&amp;page={page}">{}</a>"#, self.t(label))
+                out += &format!(
+                    r#"<a href="?{filter}&amp;page={page}">{}</a>"#,
+                    self.t(label)
+                )
             }
         }
         out + "</nav>"
     }
+    fn local_summary(&self, db: &Connection) -> Api<String> {
+        let pairs = if db.table_exists(None, "screening_jobs")? {
+            let n:i64=db.query_row("SELECT count(*) FROM (
+              SELECT DISTINCT min(trajectory_id,against_trajectory_id),max(trajectory_id,against_trajectory_id)
+              FROM screening_jobs WHERE status='completed' AND against_trajectory_id IS NOT NULL AND trajectory_id IS NOT NULL)",[],|r|r.get(0))?;
+            self.counted("sky.pairs", n)
+        } else {
+            self.t("sky.unavailable")
+        };
+        let events = if db.table_exists(None, "events")? {
+            let n: i64 = db.query_row("SELECT count(*) FROM events", [], |r| r.get(0))?;
+            self.counted("sky.events", n)
+        } else {
+            self.t("sky.unavailable")
+        };
+        Ok(format!(
+            r#"<article class="sky-item sky-local"><div class="sky-line"><h2>{}</h2></div><small>{}</small><p>{pairs}</p><strong>{events}</strong></article>"#,
+            self.t("sky.local"),
+            self.t("sky.compare")
+        ))
+    }
     fn forecast(&self, db: &Connection, home: bool) -> Api<String> {
         let t = |k| self.t(k);
-        let mut out = format!(
-            r#"<section class="sky-wrap sky-timeline"><div class="sky-line"><h2>{}</h2><a href="/screening/socrates">CelesTrak SOCRATES ↗</a></div><p>{} · {}</p><div class="sky-cards compact">"#,
-            t(if home { "sky.forecast" } else { "sky.near" }),
-            t("sky.scope"),
-            t("sky.caution")
-        );
-        let mut stmt=db.prepare("SELECT name1,name2,tca,min_range_km FROM socrates_event WHERE tca>strftime('%Y-%m-%dT%H:%M:%fZ','now') AND rel_speed_kms>=1 AND min_range_km IS NOT NULL ORDER BY tca,rowid LIMIT ? OFFSET ?")?;
+        let meta = |key: &str| {
+            db.query_row("SELECT value FROM socrates_meta WHERE key=?", [key], |r| {
+                r.get::<_, String>(0)
+            })
+            .optional()
+        };
+        let mut source = String::from("CelesTrak SOCRATES");
+        let mut stamp = String::new();
+        if db.table_exists(None, "socrates_meta")? {
+            if meta("scope")?.as_deref() == Some("sample") {
+                source += " · ";
+                source += &t("sky.sample")
+            }
+            if let Some(at) = meta("source_last_modified")?.filter(|s| !s.is_empty()) {
+                stamp = t("socrates.sourceStamp").replace("{at}", &esc(&at));
+            }
+        }
+        let mut out = if home {
+            format!(
+                r#"<div class="sky-line sky-heading"><h2>{}</h2></div><div class="sky-summary">
+<a class="sky-pass" href="/screening/socrates"><div class="sky-line"><h2>{}</h2>→</div><small>{source}</small>"#,
+                t("sky.predicted"),
+                t("sky.forecast")
+            )
+        } else {
+            let mut links = String::new();
+            for (value, label) in [(true, "sky.next"), (false, "sky.any")] {
+                links += &format!(
+                    r#"<a href="?upcoming={}" {}>{}</a>"#,
+                    u8::from(value),
+                    if self.upcoming == value {
+                        r#"aria-current="page""#
+                    } else {
+                        ""
+                    },
+                    t(label)
+                )
+            }
+            format!(
+                r#"<section class="sky-wrap sky-timeline"><div class="sky-toolbar"><h1>{}</h1><nav class="sky-switch">{links}</nav></div>
+<p>{source} · {stamp}</p><p>{} · {}</p><div class="sky-cards compact">"#,
+                t("sky.near"),
+                t("sky.scope"),
+                t("sky.caution")
+            )
+        };
+        let edge = if home || self.upcoming {
+            db.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')", [], |r| {
+                r.get::<_, String>(0)
+            })?
+        } else {
+            String::new()
+        };
+        let mut stmt=db.prepare("SELECT name1,name2,tca,min_range_km FROM socrates_event WHERE tca>? AND rel_speed_kms>=1 AND min_range_km IS NOT NULL ORDER BY tca,rowid LIMIT ? OFFSET ?")?;
         let limit = if home { 1 } else { SIZE };
-        let mut rows = stmt.query([limit + 1, if home { 0 } else { (self.page - 1) * SIZE }])?;
+        let mut rows = stmt.query(rusqlite::params![
+            edge,
+            limit + 1,
+            if home { 0 } else { (self.page - 1) * SIZE }
+        ])?;
         let mut count = 0;
         while let Some(row) = rows.next()? {
             count += 1;
             if count > limit {
                 break;
             }
+            let a = esc(&row.get::<_, String>(0)?);
+            let b = esc(&row.get::<_, String>(1)?);
+            let at = esc(&row.get::<_, String>(2)?);
+            let km = row.get::<_, f64>(3)?;
+            let distance = if km > 0. && km < 0.001 {
+                format!("{} m", km * 1000.)
+            } else {
+                format!("{km:.3} km")
+            };
+            if !home {
+                out += r#"<article class="sky-item">"#
+            }
             out += &format!(
-                r#"<article class="sky-item"><strong dir="ltr">{} · {}</strong><time dir="ltr">{}</time><span>{} <bdi>{:.3} km</bdi></span></article>"#,
-                esc(&row.get::<_, String>(0)?),
-                esc(&row.get::<_, String>(1)?),
-                esc(&row.get::<_, String>(2)?),
+                r#"<div class="sky-pair"><strong dir="auto">{a}</strong><div><small>{}</small><b dir="ltr">{distance}</b></div><strong dir="auto">{b}</strong></div><footer><time dir="ltr">{at}</time><span>{}</span></footer>"#,
                 t("sky.distance"),
-                row.get::<_, f64>(3)?
+                if home {
+                    t("sky.caution")
+                } else {
+                    String::new()
+                }
             );
+            if !home {
+                out += "</article>"
+            }
         }
         if count == 0 {
-            out += &t("sky.none")
+            out += &t(if home { "sky.none" } else { "sky.empty" })
         }
-        out += "</div>";
-        if !home {
-            out += &self.pagination(count > limit)
+        if home {
+            out += "</a>";
+            out += &self.local_summary(db)?;
+            Ok(out + "</div>")
+        } else {
+            out += "</div>";
+            out += &self.pagination(count > limit);
+            Ok(out + "</section>")
         }
-        Ok(out + "</section>")
     }
     fn catalogue(&self, db: &Connection) -> Api<String> {
         let t = |k| self.t(k);
