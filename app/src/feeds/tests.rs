@@ -5,7 +5,7 @@ use std::fmt::Write;
 
 const START: i64 = 1_735_689_600_000;
 const TRI: &str = "1 0 2 0 0 3 0 0 0 1 0 0 0 0 1 0 0 0 0 0 1";
-fn fixture(kind: &str) -> String {
+pub(crate) fn fixture(kind: &str) -> String {
     let mut text = String::from(match kind {
         "utc" => "UTC EME2000\n",
         "nasa" => "",

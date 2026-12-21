@@ -44,7 +44,7 @@ impl Dispatch {
         format!("{}:{}", self.id, self.attempt)
     }
 
-    fn job(&self, db: &Connection) -> Result<(ScreeningJob, i64, i64)> {
+    fn job(&self, db: &Connection) -> Result<(ScreeningJob, Option<i64>, Option<i64>)> {
         let stub = |id: &str| {
             db.query_row(
                 "SELECT t.object_id,t.state_source,o.norad_id,o.hard_body_radius
@@ -59,7 +59,7 @@ impl Dispatch {
                             hard_body_radius_km: r.get::<_, f64>(3)? / 1000.,
                             ..Default::default()
                         },
-                        r.get::<_, i64>(2)?,
+                        r.get::<_, Option<i64>>(2)?,
                     ))
                 },
             )
@@ -197,35 +197,57 @@ fn finish(db: &mut Connection, d: &Dispatch, result: &ScreeningResult, now: i64)
 }
 
 // Copy identifiers and metadata only. Neither files nor credentials enter the queue database.
-fn seed(db: &mut Connection, source: &Connection, epoch: i64) -> Result<usize> {
+fn seed(
+    db: &mut Connection,
+    source: &Connection,
+    epoch: i64,
+    explicit: Option<&[String]>,
+) -> Result<usize> {
     db.execute_batch(schema::SCHEMA)?;
     let tx = db.transaction()?;
-    let mut q=source.prepare("WITH ranked AS (SELECT i.norad_id,t.id,
+    let selected;
+    let ids = if let Some(ids) = explicit {
+        ids
+    } else {
+        let mut q=source.prepare("WITH ranked AS (SELECT i.norad_id,t.id,
         row_number() OVER(PARTITION BY i.norad_id ORDER BY i.epoch DESC,i.received_at DESC,t.id) AS n
         FROM itc_origins i JOIN trajectories t ON t.id=i.trajectory_id WHERE t.file_format='itc')
-        SELECT r.norad_id,t.id,t.object_id,t.operator_id,t.state_source,t.created_at,t.companion_id,
-        o.object_name,o.maneuverability,coalesce(p.name,'UNKNOWN'),t.upload_type
-        FROM ranked r JOIN trajectories t ON t.id=r.id LEFT JOIN objects o ON o.id=t.object_id
-        LEFT JOIN operators p ON o.operator_id=p.id WHERE r.n=1 ORDER BY r.norad_id LIMIT 65")?;
-    let mut rows = q.query([])?;
-    let mut ids = vec![];
-    while let Some(r) = rows.next()? {
+        SELECT id FROM ranked WHERE n=1 ORDER BY norad_id LIMIT 65")?;
+        selected = q
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        &selected
+    };
+    if !(2..=64).contains(&ids.len()) {
+        return Err("expected 2-64 distinct targets".into());
+    }
+    let mut q=source.prepare("SELECT coalesce(i.norad_id,o.norad_id),t.id,t.object_id,t.operator_id,t.state_source,t.created_at,t.companion_id,
+        o.object_name,o.maneuverability,coalesce(p.name,'UNKNOWN'),t.upload_type,t.file_format
+        FROM trajectories t JOIN objects o ON o.id=t.object_id AND o.operator_id=t.operator_id
+        LEFT JOIN itc_origins i ON i.trajectory_id=t.id
+        LEFT JOIN operators p ON o.operator_id=p.id WHERE t.id=?1
+        AND (i.norad_id IS NULL OR o.norad_id IS NULL OR i.norad_id=o.norad_id)")?;
+    let mut known = std::collections::HashSet::new();
+    for (index, id) in ids.iter().enumerate() {
+        let mut rows = q.query([id])?;
+        let r = rows
+            .next()?
+            .ok_or("missing or inconsistent trajectory metadata")?;
         let s = |i| r.get::<_, String>(i);
-        if r.get::<_, i64>(0)? <= 0 || r.get::<_, Option<String>>(6)?.is_some() {
-            return Err("invalid ITC metadata".into());
+        let norad = r.get::<_, Option<i64>>(0)?;
+        if norad.is_some_and(|n| n <= 0 || !known.insert(n))
+            || (explicit.is_none() && (norad.is_none() || r.get::<_, Option<String>>(6)?.is_some()))
+        {
+            return Err("invalid or duplicate target metadata".into());
         }
         tx.execute(
             "INSERT OR IGNORE INTO operators(id,name,created_at,updated_at) VALUES(?1,?2,?3,?3)",
             params![s(3)?, s(9)?, s(5)?],
         )?;
         tx.execute("INSERT INTO objects(id,operator_id,object_name,norad_id,hard_body_radius,maneuverability,created_at,updated_at)
-          VALUES(?1,?2,?3,?4,0,?5,?6,?6)",params![s(2)?,s(3)?,s(7)?,r.get::<_,i64>(0)?,r.get::<_,bool>(8)?,s(5)?])?;
+          VALUES(?1,?2,?3,?4,0,?5,?6,?6)",params![s(2)?,s(3)?,s(7)?,norad,r.get::<_,bool>(8)?,s(5)?])?;
         tx.execute("INSERT INTO trajectories(id,object_id,operator_id,state_source,created_at,uploaded_at,file_format,upload_type,seq)
-          VALUES(?1,?2,?3,?4,?5,?5,'itc',?6,?7)",params![s(1)?,s(2)?,s(3)?,s(4)?,s(5)?,s(10)?,ids.len() as i64+1])?;
-        ids.push(s(1)?);
-    }
-    if !(2..=64).contains(&ids.len()) {
-        return Err("expected 2-64 ITC targets".into());
+          VALUES(?1,?2,?3,?4,?5,?5,?8,?6,?7)",params![s(1)?,s(2)?,s(3)?,s(4)?,s(5)?,s(10)?,index as i64+1,s(11)?])?;
     }
     let mut seq = 0;
     let created = utc(&tx, epoch)?;
@@ -246,7 +268,7 @@ fn seed(db: &mut Connection, source: &Connection, epoch: i64) -> Result<usize> {
 pub fn replay() -> Result<()> {
     let source = store::connect(OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let mut db = Connection::open_in_memory()?;
-    let total = seed(&mut db, &source, now_ms()?)?;
+    let total = seed(&mut db, &source, now_ms()?, None)?;
     let mut pairs = vec![];
     while let Some(d) = claim(&mut db, "local", now_ms()?)? {
         let (job, first, second) = d.job(&db)?;

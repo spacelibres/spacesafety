@@ -1,7 +1,7 @@
 //! Bounded, read-only screening of previously stored trajectories.
 mod parse;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 use crate::{
     Result,
     encounter::{self, Sample},
@@ -20,10 +20,10 @@ pub(crate) struct Track {
     format: String,
     donor: Option<String>,
     pub borrowed: usize,
-    used_eop: bool,
+    pub(crate) used_eop: bool,
 }
 impl Track {
-    fn summary(&self) -> Value {
+    pub(crate) fn summary(&self) -> Value {
         json!({"state_trajectory_id":self.id,"format":self.format,"covariance_donor_id":self.donor,
             "borrowed_samples":self.borrowed,"points":self.samples.len(),"used_observed_eop":self.used_eop,
             "with_covariance":self.samples.iter().filter(|s|s.position_covariance_km2.is_some()).count(),

@@ -104,6 +104,8 @@ message ScreeningResult {
   string error = 4;
   // Wall-clock compute time in ms, for capacity planning.
   uint32 compute_ms = 5;
+  // Ordered normalized inputs for a stored pair. Empty for inline jobs.
+  bytes input_sha256 = 6;
 }
 
 // ---------------------------------------------------------------------------

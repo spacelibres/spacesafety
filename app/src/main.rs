@@ -108,7 +108,13 @@ fn main() -> Result<()> {
     }
     #[cfg(feature = "worker")]
     if args == ["coordinate-itc"] {
-        return worker::coordinator::run();
+        return worker::coordinator::run(None);
+    }
+    #[cfg(feature = "worker")]
+    if let [command, ids @ ..] = args.as_slice()
+        && command == "coordinate-stored"
+    {
+        return worker::coordinator::run(Some(ids));
     }
     #[cfg(feature = "worker")]
     if args == ["worker"] {

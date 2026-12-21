@@ -1,4 +1,5 @@
-//! Single read-only ITC replay batch. No production queue mutations.
+//! Single read-only trajectory replay batch. No production queue mutations.
+use super::super::input::{self, Fingerprint};
 use super::super::wire::{
     self,
     coordinator_server::{Coordinator, CoordinatorServer},
@@ -27,10 +28,14 @@ use tonic::{
 
 struct Assignment {
     dispatch: Dispatch,
+    expected: [u8; 32],
     started: Instant,
 }
 
 struct Batch {
+    inputs: BTreeMap<String, Fingerprint>,
+    scope: &'static str,
+    mismatches: usize,
     db: Connection,
     epoch: i64,
     next: u64,
@@ -40,18 +45,39 @@ struct Batch {
     failed: bool,
 }
 impl Batch {
-    fn load() -> Result<Self> {
+    fn load(ids: Option<&[String]>) -> Result<Self> {
         let source = store::connect(OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let tx = source.unchecked_transaction()?;
+        Self::from_snapshot(&tx, ids)
+    }
+    fn from_snapshot(source: &Connection, ids: Option<&[String]>) -> Result<Self> {
         let mut db = Connection::open_in_memory()?;
         let epoch = now_ms()?;
-        seed(&mut db, &source, epoch)?;
-        Ok(Self::new(db, epoch))
+        seed(&mut db, source, epoch, ids)?;
+        let mut b = Self::new(db, epoch);
+        if ids.is_some() {
+            b.scope = "distributed stored replay";
+        }
+        {
+            let mut q =
+                b.db.prepare("SELECT id,object_id FROM trajectories ORDER BY seq")?;
+            let mut rows = q.query([])?;
+            while let Some(row) = rows.next()? {
+                let id: String = row.get(0)?;
+                let (fp, _) = Fingerprint::read(source, &id, row.get_ref(1)?.as_str()?)?;
+                b.inputs.insert(id, fp);
+            }
+        }
+        Ok(b)
     }
     fn new(db: Connection, epoch: i64) -> Self {
         Self {
             db,
             epoch,
             next: 0,
+            scope: "distributed ITC replay",
+            inputs: BTreeMap::new(),
+            mismatches: 0,
             workers: HashMap::new(),
             details: HashMap::new(),
             failed: false,
@@ -91,11 +117,26 @@ impl Batch {
         let (job, _, _) = dispatch.job(&self.db)?;
         Ok(Some((
             Assignment {
+                expected: self.expected(&job)?,
                 dispatch,
                 started: Instant::now(),
             },
             job,
         )))
+    }
+    fn expected(&self, job: &wire::ScreeningJob) -> Result<[u8; 32]> {
+        let a = job.primary.as_ref().ok_or("missing primary")?;
+        let b = job.secondary.as_ref().ok_or("missing secondary")?;
+        let get = |t: &wire::TrajectorySample| {
+            self.inputs
+                .get(&t.trajectory_id)
+                .ok_or("missing fingerprint")
+        };
+        Ok(input::pair(
+            get(a)?,
+            get(b)?,
+            [a.hard_body_radius_km, b.hard_body_radius_km],
+        ))
     }
     fn disconnect(&mut self, session: u64) -> Result<()> {
         // Duplicate worker names cannot register while their previous session holds this lock.
@@ -112,6 +153,10 @@ impl Batch {
             || l.started.elapsed() >= NETWORK_TIMEOUT
         {
             return Err("inactive worker assignment".into());
+        }
+        if r.input_sha256.as_slice() != l.expected {
+            self.mismatches += 1;
+            return Err("missing or mismatched trajectory input digest".into());
         }
         let success = r.status() == wire::JobStatus::Completed && r.error.is_empty();
         if success
@@ -150,7 +195,7 @@ impl Batch {
         let mut pairs = vec![];
         let mut completed_by = BTreeMap::<String, usize>::new();
         let mut events = 0;
-        let mut q=self.db.prepare("SELECT j.id,j.status,j.attempts,j.worker_id,a.norad_id,b.norad_id
+        let mut q=self.db.prepare("SELECT j.id,j.status,j.attempts,j.worker_id,a.norad_id,b.norad_id,x.id,y.id
           FROM screening_jobs j LEFT JOIN trajectories x ON x.id=j.trajectory_id
           LEFT JOIN trajectories y ON y.id=j.against_trajectory_id
           LEFT JOIN objects a ON a.id=x.object_id LEFT JOIN objects b ON b.id=y.object_id ORDER BY j.seq,j.id")?;
@@ -166,7 +211,8 @@ impl Batch {
             events += details.len();
             *completed_by.entry(r.get(3)?).or_default() += 1;
             pairs.push(
-                json!({"primary":r.get::<_,i64>(4)?,"secondary":r.get::<_,i64>(5)?,
+                json!({"primary":r.get::<_,Option<i64>>(4)?,"secondary":r.get::<_,Option<i64>>(5)?,
+                "primary_trajectory_id":r.get::<_,String>(6)?,"secondary_trajectory_id":r.get::<_,String>(7)?,
                 "attempts":r.get::<_,i64>(2)?,"events":details}),
             );
         }
@@ -179,7 +225,8 @@ impl Batch {
             return Err("inconsistent committed results".into());
         }
         Ok(
-            json!({"scope":"distributed ITC replay","pairs_screened":pairs.len(),"events":events,
+            json!({"scope":self.scope,"input_mismatches":self.mismatches,
+            "inputs":self.inputs.iter().map(|(id,f)|(id,&f.summary)).collect::<BTreeMap<_,_>>(),"pairs_screened":pairs.len(),"events":events,
             "cdms":cdms,"event_groups":groups,"completed_by":completed_by,"pairs":pairs}),
         )
     }
@@ -248,8 +295,10 @@ impl Session {
                     match m.payload {
                         Some(Message::Result(result)) => {
                             if let Some(l) = active.remove(&result.job_id)
-                                && self.service.0.lock().unwrap().accept(self.id, &l, result).is_err() {
-                                return;
+                                && let Err(e)=self.service.0.lock().unwrap().accept(self.id, &l, result) {
+                                eprintln!("Rejected assignment {}: {e}",l.dispatch.key());
+                                let _=tx.try_send(Ok(wire::ServerMessage{payload:Some(Command::Shutdown(true))}));
+                                break;
                             }
                         }
                         Some(Message::Draining(true)) => draining = true,
@@ -346,7 +395,7 @@ impl WorkerControl for Service {
     }
 }
 
-pub fn run() -> Result<()> {
+pub fn run(ids: Option<&[String]>) -> Result<()> {
     let addr: SocketAddr = env::var("SPACE_SAFETY_GRPC_BIND")
         .unwrap_or_else(|_| "127.0.0.1:50052".into())
         .parse()?;
@@ -367,7 +416,7 @@ pub fn run() -> Result<()> {
                 .client_ca_root(Certificate::from_pem(pem("CA")?)),
         )?;
     }
-    let svc = Service(Arc::new(Mutex::new(Batch::load()?)));
+    let svc = Service(Arc::new(Mutex::new(Batch::load(ids)?)));
     let router = server
         .add_service(CoordinatorServer::new(svc.clone()))
         .add_service(WorkerControlServer::new(svc.clone()));

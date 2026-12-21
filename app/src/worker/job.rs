@@ -1,9 +1,9 @@
+use super::input::{self, Fingerprint};
 use super::wire::{CloseApproach, JobStatus, ScreeningJob, ScreeningResult, TrajectorySample};
 use crate::{
     Result,
     covariance::{Position, positive},
     encounter::{self, Sample},
-    feeds,
     propagation::{State, norm},
     store,
 };
@@ -15,11 +15,21 @@ use std::{
     time::{Duration, Instant},
 };
 
-fn samples(t: &TrajectorySample, db: Option<&Connection>) -> Result<(Vec<Sample>, bool)> {
+struct Loaded {
+    points: Vec<Sample>,
+    borrowed: bool,
+    fingerprint: Option<Fingerprint>,
+}
+
+fn samples(t: &TrajectorySample, db: Option<&Connection>) -> Result<Loaded> {
     let result = if t.states.is_empty() {
         let db = db.ok_or("no trajectory store")?;
-        let track = feeds::load(db, &t.trajectory_id, &t.object_id)?;
-        return Ok((track.samples, track.borrowed > 0));
+        let (fingerprint, track) = Fingerprint::read(db, &t.trajectory_id, &t.object_id)?;
+        return Ok(Loaded {
+            points: track.samples,
+            borrowed: track.borrowed > 0,
+            fingerprint: Some(fingerprint),
+        });
     } else {
         if !(2..=16384).contains(&t.states.len()) {
             return Err("invalid state count".into());
@@ -56,7 +66,11 @@ fn samples(t: &TrajectorySample, db: Option<&Connection>) -> Result<(Vec<Sample>
     {
         return Err("outside screening domain".into());
     }
-    Ok((result, false))
+    Ok(Loaded {
+        points: result,
+        borrowed: false,
+        fingerprint: None,
+    })
 }
 
 fn approach(e: spacesafety::ScreeningEvent) -> CloseApproach {
@@ -80,7 +94,9 @@ fn approach(e: spacesafety::ScreeningEvent) -> CloseApproach {
     }
 }
 
-fn evaluate(
+pub(crate) fn evaluate(
+    db: Option<&Connection>,
+    digest: &mut Vec<u8>,
     job: &ScreeningJob,
     check: impl Fn() -> spacesafety::Result<()>,
 ) -> Result<Vec<CloseApproach>> {
@@ -101,22 +117,25 @@ fn evaluate(
         return Err("invalid radius".into());
     }
     let radius = (x > 0. && y > 0.).then_some(radius);
-    let mut db = if a.states.is_empty() || b.states.is_empty() {
-        Some(store::connect(OpenFlags::SQLITE_OPEN_READ_ONLY)?)
-    } else {
-        None
-    };
-    let tx = db.as_mut().map(Connection::transaction).transpose()?;
-    let load = |t: &TrajectorySample, side: &str| -> Result<(Vec<Sample>, bool)> {
+    let tx = db.map(Connection::unchecked_transaction).transpose()?;
+    let load = |t: &TrajectorySample, side: &str| -> Result<Loaded> {
         check()?;
         samples(t, tx.as_deref())
             .map_err(|_| format!("Unable to sample trajectory ({side}={})", t.trajectory_id).into())
     };
-    let (first, borrowed_a) = load(a, "primary")?;
-    let (second, borrowed_b) = load(b, "secondary")?;
+    let first = load(a, "primary")?;
+    let second = load(b, "secondary")?;
     drop(tx);
-    let borrowed = borrowed_a || borrowed_b;
-    screen_loaded(&first, &second, radius, borrowed, check)
+    if let (Some(a), Some(b)) = (&first.fingerprint, &second.fingerprint) {
+        *digest = input::pair(a, b, [x, y]).to_vec();
+    }
+    screen_loaded(
+        &first.points,
+        &second.points,
+        radius,
+        first.borrowed || second.borrowed,
+        check,
+    )
 }
 
 fn screen_loaded(
@@ -145,8 +164,8 @@ fn screen_loaded(
 #[test]
 fn borrowed_covariance_never_yields_actionable_pc() {
     let j = super::tests::crossing();
-    let (a, _) = samples(&j.primary.unwrap(), None).unwrap();
-    let (b, _) = samples(&j.secondary.unwrap(), None).unwrap();
+    let a = samples(&j.primary.unwrap(), None).unwrap().points;
+    let b = samples(&j.secondary.unwrap(), None).unwrap().points;
     let run = |borrowed| {
         screen_loaded(&a, &b, Some(2.), borrowed, || Ok(()))
             .unwrap()
@@ -172,8 +191,20 @@ pub fn execute(job: ScreeningJob, cancel: &AtomicBool, timeout: Duration) -> Scr
         }
         Ok(())
     };
-    let outcome = evaluate(&job, check);
+    let mut input_sha256 = Vec::new();
+    let outcome = (|| -> Result<_> {
+        let stored = job
+            .primary
+            .iter()
+            .chain(&job.secondary)
+            .any(|t| t.states.is_empty());
+        let db = stored
+            .then(|| store::connect(OpenFlags::SQLITE_OPEN_READ_ONLY))
+            .transpose()?;
+        evaluate(db.as_ref(), &mut input_sha256, &job, check)
+    })();
     let mut result = ScreeningResult {
+        input_sha256,
         job_id: job.job_id,
         compute_ms: start.elapsed().as_millis().min(u32::MAX as u128) as u32,
         ..Default::default()

@@ -15,7 +15,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.111" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.112" }
 ```
 
 ```rust
@@ -91,6 +91,9 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- stored-screen <pr
 $env:SPACE_SAFETY_GRPC_BIND = "127.0.0.1:50052"
 cargo run --manifest-path app/Cargo.toml --release --locked --features worker -- coordinate-itc
 
+# 或按输入顺序筛查不同对象，传入现有轨迹 ID
+cargo run --manifest-path app/Cargo.toml --release --locked --features worker -- coordinate-stored $idA $idB
+
 # 两个节点分别使用 one 和 two
 $env:SPACE_SAFETY_GRPC_HOST = "127.0.0.1:50052"
 $env:SPACE_SAFETY_WORKER_ID = "one"
@@ -100,6 +103,10 @@ cargo run --manifest-path app/Cargo.toml --release --locked --features worker --
 每个 NORAD 编号选最新一条 ITC，要求 2 至 64 个目标且无伴随轨迹。最多 16 个节点，每次网络派发限时 60 秒，每对最多尝试 3 次。批次限 180 秒、4096 条近接记录。队列查询的对象名称使用轨迹 ID。成功时标准输出包含按编号排序的 pairs 和按节点统计的 completed_by。失败时以非零状态退出。缺少核实半径时 pc 为 null。重跑会重新创建整个批次。
 
 coordinate-itc 与 replay-itc-jobs 共用内存 SQLite 表结构和事务。网络会话超时或断线时立即回收该节点仍在执行的任务，同一节点名称只能有一个活动会话。网络报告保留 events 作为近接记录数，新增 cdms 表示已提交的预测数，event_groups 表示归组后的事件数。仅在全批次完成且近接记录数与 CDM 数相符后输出报告。
+
+coordinate-stored 接受 2 至 64 个轨迹 ID，支持与 stored-screen 相同的格式及伴随轨迹选择规则。重复对象、重复的已知 NORAD 编号及不一致的归属会阻止启动。按参数顺序两两配对。primary 和 secondary 缺编号时为 null，可通过 primary_trajectory_id 和 secondary_trajectory_id 追溯 inputs 中的状态和协方差来源。历史 OCM 只读，两个命令均不写入生产队列，不传输轨迹原文，不推测半径。
+
+从 v0.1.112 开始，两种网络批次都要求节点支持 ScreeningResult.input_sha256（字段 6）。请先更新节点，确保数据库中有相同的轨迹、伴随记录和所用观测快照。协调器在一次只读事务内逐条建立基准，节点在实际读取时独立计算。摘要覆盖归一化状态的浮点位、协方差、历元、来源、目标顺序及两侧半径。地固转换还要求 EOP 快照摘要一致。跨平台存在末位差异时也会拒收。缺少或不匹配的摘要会结束该节点会话并按断线规则回收任务，即使结果为空也一样。input_mismatches 记录此类拒收次数。摘要用于发现数据差异，仍须使用可信节点和双向 TLS。
 
 失败回报以单一的 (primary=轨迹ID) 或 (secondary=轨迹ID) 结尾，且与当前任务匹配时，才能标记对应轨迹。下载失败和插值失败分别对应 unknown_trajectory_fetching_error 和 failed_interpolation。歧义、超时、无交集不修改轨迹失败类型。所有状态仅在当前回放中有效。
 

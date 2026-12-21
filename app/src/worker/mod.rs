@@ -1,5 +1,6 @@
 //! Optional outbound gRPC compute node. No incoming listener and no database writes.
 pub use ledger::coordinator;
+mod input;
 mod job;
 pub mod ledger;
 #[cfg(test)]
