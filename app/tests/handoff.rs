@@ -6,9 +6,13 @@ use serde_json::Value;
 use std::{fs, process::Command};
 
 fn fixture() -> (Connection, std::path::PathBuf) {
+    // Parallel tests may see the same Windows system clock tick.
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
     let file = std::env::temp_dir().join(format!(
-        "ss-handoff-{}-{}.sqlite",
+        "ss-handoff-{}-{}-{}.sqlite",
         std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()

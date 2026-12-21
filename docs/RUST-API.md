@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.127" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.128" }
 ```
 
 ```rust
@@ -380,6 +380,14 @@ fn predict(elements: &Elements) -> Result<State, Error> {
 - `source=space-track` 从固定 HTTPS 地址获取原文。`SPACE_SAFETY_SPACETRACK_USER` 和 `SPACE_SAFETY_SPACETRACK_PASS` 由进程环境提供。只在内存复用登录会话，查询至少间隔 3 秒，重新登录至少间隔 10 分钟。忙、冷却或缺凭据返回 503，上游错误或校验失败返回 502。
 - 省略来源时，有凭据默认 Space-Track，否则 JSON 使用 CelesTrak。在线失败不会自动更换来源。`format=text` 或 `format=3le` 仅提供 Space-Track 原文，无传播结果。
 - `propagate` 为自根数历元起算的小时数，0 至 168。步长 1 至 3600 秒，精确到毫秒，默认 60 秒。含起点最多 10,081 个采样时刻，超限返回 400。JSON 只含成功点，检查 `failures` 和逐点时间。无协方差，不能据此推断碰撞概率，也不能把从旧历元起算的七天当作未来七天。
+
+## 模型匹配与文件读取
+
+Rust 回环 HTTPS 服务提供以下公开 GET 与 HEAD 入口。请求使用独立的共享限流额度，不需要客户端证书。模型仅供可视化，匹配结果不能作为目标身份、尺寸或碰撞半径的依据。
+
+- `/api/models/match?name=ISS%20%28ZARYA%29` 读取主库 `model_asset`，不联网。名称去除首尾空白后要求 1 至 512 字节。先比较规范化名称，再按包含关系、长词和 3 至 5 个大写字母的缩写评分。同分保留首条。排除纯数字、短于三个字符的名称、DEB 和 UNKNOWN。返回 `{"match":{"name":"…","url":"/api/models/…"}}` 或 `{"match":null}`。目录未建或最佳候选未下载时附 note。不会用低分候选替代缺失的最佳匹配。
+- `/api/models/{path}` 与 `/models/{path}` 从服务工作目录下的 `data/models` 读取普通文件。仅支持 glb、gltf、png、jpg、jpeg、webp。路径分段解码，拒绝目录回退、内嵌路径分隔符、符号链接及 Windows 重解析点。模型目录仅应由受信任的同步程序维护。路径非法返回 400，文件缺失返回 404。
+- 文件响应含 MIME 和 Content-Length。GET 每次从磁盘最多读取 64 KiB，HEAD 无正文。成功文件响应可缓存 86400 秒，匹配结果和错误使用 no-store。浏览器可直接访问模型目录中允许类型的文件，请勿在其中放置私有数据。
 
 ## 浏览器表格下载
 

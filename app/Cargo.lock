@@ -1215,11 +1215,11 @@ dependencies = [
 
 [[package]]
 name = "spacesafety"
-version = "0.1.127"
+version = "0.1.128"
 
 [[package]]
 name = "spacesafety-cli"
-version = "0.1.127"
+version = "0.1.128"
 dependencies = [
  "csv",
  "flate2",
@@ -1244,6 +1244,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-stream",
+ "tokio-util",
  "tonic",
  "tonic-prost",
  "tonic-prost-build",
@@ -1252,7 +1253,7 @@ dependencies = [
 
 [[package]]
 name = "spacesafety-gp"
-version = "0.1.127"
+version = "0.1.128"
 dependencies = [
  "chrono",
  "serde",

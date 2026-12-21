@@ -5,6 +5,7 @@ mod directory;
 mod export;
 mod kvn;
 mod lists;
+mod models;
 mod paging;
 mod routes;
 mod screening;
@@ -41,6 +42,10 @@ use tokio_rustls::{
 };
 
 const MAX_BODY: usize = 34 * 1024 * 1024;
+type WireReply = Response<http_body_util::combinators::UnsyncBoxBody<Bytes, std::io::Error>>;
+fn buffered(reply: Reply) -> WireReply {
+    reply.map(|body| body.map_err(|never| match never {}).boxed_unsync())
+}
 type Reply = Response<Full<Bytes>>;
 type Api<T> = std::result::Result<T, Failure>;
 #[derive(Debug)]
@@ -232,7 +237,7 @@ impl State {
         Ok(action)
     }
     async fn dispatch(self: Arc<Self>, req: Request<Incoming>, peer: Option<String>) -> Api<Reply> {
-        // Only the existing public page download is outside the operator API.
+        // Public table downloads never pass through operator handlers.
         if req.uri().path() == "/api/export" && matches!(*req.method(), Method::GET | Method::HEAD)
         {
             self.limits
@@ -277,17 +282,37 @@ impl State {
             .await
             .map_err(|_| Failure::internal())?
     }
+    async fn route(
+        self: Arc<Self>,
+        req: Request<Incoming>,
+        peer: Option<String>,
+    ) -> Api<WireReply> {
+        if matches!(*req.method(), Method::GET | Method::HEAD)
+            && let Some(path) = models::relative(req.uri().path())
+        {
+            self.limits
+                .lock()
+                .map_err(|_| Failure::internal())?
+                .charge("public:models", req.method(), Instant::now())?;
+            let path = path.to_owned();
+            let uri = req.into_parts().0.uri;
+            return tokio::task::spawn_blocking(move || models::get(&path, &uri))
+                .await
+                .map_err(|_| Failure::internal())?;
+        }
+        self.dispatch(req, peer).await.map(buffered)
+    }
     async fn handle(
         self: Arc<Self>,
         req: Request<Incoming>,
         peer: Option<String>,
-    ) -> std::result::Result<Reply, Infallible> {
+    ) -> std::result::Result<WireReply, Infallible> {
         let mut raw = [0u8; 16];
         if getrandom::fill(&mut raw).is_err() {
-            return Ok(json_reply(
+            return Ok(buffered(json_reply(
                 500,
                 json!({"error_type":"internal_error","error":"random source unavailable","metadata":{},"correlation_id":""}),
-            ));
+            )));
         }
         raw[6] = (raw[6] & 15) | 64;
         raw[8] = (raw[8] & 63) | 128;
@@ -301,7 +326,7 @@ impl State {
             &hex[20..]
         );
         let mut response = match self.slots.clone().try_acquire_owned() {
-            Ok(_permit) => self.dispatch(req, peer).await,
+            Ok(_permit) => self.route(req, peer).await,
             Err(_) => Err(Failure(
                 503,
                 "rate_limited",
@@ -309,13 +334,14 @@ impl State {
                 json!({"retry_after_seconds":1}),
             )),
         }
-        .unwrap_or_else(|e| e.response(&id));
+        .unwrap_or_else(|e| buffered(e.response(&id)));
         response
             .headers_mut()
             .insert("x-correlation-id", id.parse().unwrap());
         response
             .headers_mut()
-            .insert("cache-control", "no-store".parse().unwrap());
+            .entry("cache-control")
+            .or_insert("no-store".parse().unwrap());
         Ok(response)
     }
 }

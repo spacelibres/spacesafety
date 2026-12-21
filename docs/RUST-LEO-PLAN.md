@@ -490,3 +490,35 @@ MCP 两项单元测试和独立进程测试通过。Skill 校验、安装和发�
 - 设置 `SS_TEST_LEGACY_EXPORT=1` 后运行 `http::export::check_download_rows`。旧站本机 HTTP 与 Rust 导出处理器的对象 JSON 共 8 行，全部及在轨过滤逐字段一致，CSV 半径逐行换算通过。公开交会在两端均为 0 条，分组、概率与未来筛选由隔离 HTTPS 样本覆盖。
 - 本地目录 71,692 条，导出 1000 条。ONEWEB 匹配 688 条。CSV、JSON 匹配数相同。旧站因缺宽表返回 503，Rust 单库使用公开快照。隔离测试验证两种目录的来源选择、表格公式前缀处理、对象 50,000 行上限及响应预算。
 - Rust 136 项、旧服务 59 套、双节点 ITC 28 对回放通过，开发及发布前确认 SpaceEnv v0.1.63。未切换 3000 端口或生产调度。下一阶段迁移模型匹配及模型文件读取。
+
+### R4 模型匹配与文件服务 · v0.1.128
+
+1. 迁移 GET /api/models/match 与 /api/models/{path}，保留 /models/{path} 兼容入口。验证精确、包含、长词和大写缩写匹配，排除无关目标、无资产及失效路径。
+2. 限定 data/models 目录和原有六类扩展名，不开放目录浏览。验证 UTF-8 路径、Windows 分隔符、目录边界、MIME、Content-Length、缓存和 HEAD。只按块读取文件。
+3. 通过隔离匿名 HTTPS 样本验证实际二进制传输与认证隔离，记录本机缺少资产时的结果。执行 Rust、旧站回归和 SpaceEnv 核验后发布。
+
+验收记录
+
+- 本机旧站和 Rust 查询 ISS 均返回 match 为 null，未建模型目录。隔离库验证 196625 字节二进制文件经两种路径逐字节一致，六类 MIME、HEAD、缓存、失效文件及匿名访问边界通过。未下载真实模型，模型同步和 Cesium 渲染需另行验收。
+- 首轮并行测试触发同名临时库错误，修正后两个调度测试并行重复三轮均通过。旧站吞吐在并行编译时为 0.82 倍，单独运行同一套件为 2.18 倍，保留 1.4 倍门槛。
+- Rust 140 项、旧站 59 套、双节点 ITC 28 对回放通过，开发与发布前确认 SpaceEnv v0.1.63。调度与原网页服务保持不变。接下来按 R5 开始 Rust 页面迁移，先核对 VI、语言、路由和首页数据，保留 R1 至 R4 未决验收项。
+
+### R4 路由清单复核
+
+从 `v0.1.97` 的 `src/app/api` 重新列出 22 个 route.ts，共 27 个导出方法。下表路径均省略 /api 前缀。实现位于 [app/src/http](../app/src/http)，集成测试位于 [https.rs](../app/tests/https.rs) 及[分模块用例](../app/tests/https)。该清单核对入口，生产放行仍需真实部署验收。
+
+|旧版路径|方法|Rust 模块|测试位置|
+|---|---|---|---|
+|v1/operator、v1/operator/{id}|GET、POST 及 GET、PATCH|lists、directory|https.rs、directory.rs|
+|v1/object、v1/object/{id}|GET、POST 及 GET、PATCH、PUT|lists、directory|https.rs、directory.rs|
+|v1/trajectory、v1/trajectory/{id}、v1/trajectory/{id}/metadata|GET、POST 及两个 GET|lists、routes|https.rs、pipeline.rs|
+|v1/event、v1/event/{id}/cdms|两个 GET|conjunctions|https.rs|
+|v1/cdm、v1/cdm/{id}、v1/cdm/{id}/metadata|三个 GET|conjunctions、kvn|https.rs|
+|v2/cdm、v2/event/{id}、v2/trajectory/{id}/cdms|三个 GET|lists、conjunctions|https.rs|
+|v1/tle|GET|tle|tle.rs|
+|v1/catalogue/choice|PATCH|catalogue|catalogue.rs|
+|internal/trajectory/batch|POST|worker_batch|worker_batch.rs|
+|export|GET|export、catalogue|export.rs、catalogue.rs|
+|models/match、models/{path}|两个 GET|models|models.rs|
+
+生产前仍需核对部署端证书与旧代理差异、受限来源账号、真实模型与宽表、超出本机样本的负载和回滚。按 ID 的轨迹查询仅兼容历史 OCM 读取，不恢复 OCM 写入。Rust 额外提供轨迹筛查进度和目录字段对比。
