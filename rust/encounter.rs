@@ -44,6 +44,7 @@ impl Sample {
     }
 }
 
+#[derive(Clone, Copy)]
 struct Minimum {
     t: f64,
     a: Sample,
@@ -52,7 +53,11 @@ struct Minimum {
     boundary: bool,
 }
 
-fn minimum(a: &[Sample], b: &[Sample]) -> Result<Minimum> {
+fn scan(
+    a: &[Sample],
+    b: &[Sample],
+    mut visit: impl FnMut(Minimum, f64, bool) -> Result<()>,
+) -> Result<Option<Minimum>> {
     for track in [a, b] {
         if track.len() < 2 || track.windows(2).any(|w| w[0].ms >= w[1].ms) {
             return Err("invalid time grid".into());
@@ -61,7 +66,7 @@ fn minimum(a: &[Sample], b: &[Sample]) -> Result<Minimum> {
     let start = a[0].ms.max(b[0].ms);
     let end = a[a.len() - 1].ms.min(b[b.len() - 1].ms);
     if start >= end {
-        return Err("no positive-duration overlap".into());
+        return Ok(None);
     }
     let mut i = 0;
     let mut j = 0;
@@ -91,18 +96,20 @@ fn minimum(a: &[Sample], b: &[Sample]) -> Result<Minimum> {
         let t = lo as f64 + f * (hi - lo) as f64;
         let (x, y) = at(t);
         let range = norm(sub(y.s.r, x.s.r));
+        let candidate = Minimum {
+            t,
+            a: x,
+            b: y,
+            range,
+            boundary: t == start as f64 || t == end as f64,
+        };
+        visit(candidate, f, dd == 0.)?;
         if best.as_ref().is_none_or(|prev| range < prev.range) {
-            best = Some(Minimum {
-                t,
-                a: x,
-                b: y,
-                range,
-                boundary: t == start as f64 || t == end as f64,
-            });
+            best = Some(candidate);
         }
         lo = hi;
     }
-    best.ok_or_else(|| "missing minimum".into())
+    Ok(best)
 }
 
 struct Plane {
@@ -187,7 +194,10 @@ pub fn closest(a: &[Sample], b: &[Sample], radius_m: Option<f64>) -> Result<Valu
     if radius_m.is_some_and(|r| !r.is_finite() || r <= 0.) {
         return Err("expected positive combined radius in metres".into());
     }
-    let m = minimum(a, b)?;
+    let m = scan(a, b, |_, _, _| Ok(()))?.ok_or("no positive-duration overlap")?;
+    Ok(describe(m, radius_m))
+}
+fn describe(m: Minimum, radius_m: Option<f64>) -> Value {
     let r = sub(m.b.s.r, m.a.s.r);
     let v = sub(m.b.s.v, m.a.s.v);
     let speed = norm(v);
@@ -224,7 +234,197 @@ pub fn closest(a: &[Sample], b: &[Sample], radius_m: Option<f64>) -> Result<Valu
         Ok(p) => result["pc"] = json!(p),
         Err(e) => result["pc_unavailable"] = json!(e.to_string()),
     }
-    Ok(result)
+    result
+}
+
+pub(crate) const BOX_KM: Vector = [2., 44., 51.];
+pub(crate) const GROUP_MS: i64 = 20 * 60_000;
+
+fn inside(rtn_m: Vector) -> bool {
+    rtn_m
+        .iter()
+        .zip(BOX_KM)
+        .all(|(v, limit)| v.abs() <= 1000. * limit)
+}
+
+struct Event {
+    minimum: Minimum,
+    rtn: Vector,
+    in_primary: bool,
+    in_secondary: bool,
+}
+
+impl Event {
+    fn candidate(m: Minimum) -> Result<Option<Self>> {
+        // The half-diagonal bounds either orientation. Apply it only at the exact minimum.
+        if m.range > norm(BOX_KM) + 1e-9 {
+            return Ok(None);
+        }
+        let rtn = m.b.s.residual(m.a.s)?.rtn_m;
+        let in_primary = inside(rtn);
+        let in_secondary = inside(m.a.s.residual(m.b.s)?.rtn_m);
+        Ok((in_primary || in_secondary).then_some(Self {
+            minimum: m,
+            rtn,
+            in_primary,
+            in_secondary,
+        }))
+    }
+    fn describe(self, radius: Option<f64>) -> Value {
+        let mut v = describe(self.minimum, radius);
+        v["primary_rtn_m"] = json!(self.rtn);
+        v["inside_primary"] = json!(self.in_primary);
+        v["inside_secondary"] = json!(self.in_secondary);
+        v
+    }
+}
+
+pub struct Screening {
+    pub minimum_m: f64,
+    pub closest_ms: i64,
+    pub events: Vec<Value>,
+}
+
+// For a convex quadratic on a segment, an interior minimum is final. A right
+// endpoint must wait for the next slope. Keep the first time of a flat minimum.
+pub fn screen(
+    a: &[Sample],
+    b: &[Sample],
+    radius: Option<f64>,
+    mut check: impl FnMut() -> Result<()>,
+) -> Result<Option<Screening>> {
+    let mut pending = None;
+    let mut first = true;
+    let mut events: Vec<Event> = Vec::new();
+    let mut accept = |m: Minimum| -> Result<()> {
+        let Some(event) = Event::candidate(m)? else {
+            return Ok(());
+        };
+        if let Some(prev) = events.last_mut()
+            && (m.t.round() as i64) - (prev.minimum.t.round() as i64) < GROUP_MS
+        {
+            if m.range < prev.minimum.range {
+                *prev = event
+            }
+            return Ok(());
+        }
+        if events.len() >= 4096 {
+            return Err("per-pair event limit exceeded".into());
+        }
+        events.push(event);
+        Ok(())
+    };
+    let best = scan(a, b, |m, f, flat| {
+        check()?;
+        if first {
+            pending = Some(m);
+            first = false;
+        }
+        if !flat {
+            if f == 0. {
+                if let Some(p) = pending.take() {
+                    accept(p)?
+                }
+            } else {
+                pending = None;
+                if f < 1. {
+                    accept(m)?
+                } else {
+                    pending = Some(m)
+                }
+            }
+        }
+        Ok(())
+    })?;
+    let Some(best) = best else { return Ok(None) };
+    if let Some(p) = pending {
+        accept(p)?
+    }
+    let mut output = Vec::with_capacity(events.len());
+    for event in events {
+        check()?;
+        output.push(event.describe(radius));
+    }
+    Ok(Some(Screening {
+        minimum_m: best.range * 1000.,
+        closest_ms: best.t.round() as i64,
+        events: output,
+    }))
+}
+
+#[cfg(test)]
+mod screening_tests {
+    use super::*;
+    fn point(ms: i64, x: f64, y: f64) -> Sample {
+        Sample {
+            ms,
+            s: State {
+                r: [6900. + x, y, 0.],
+                v: [0., 7.5, 0.],
+            },
+            cov: None,
+        }
+    }
+    fn events(nodes: &[(i64, f64)]) -> Vec<Value> {
+        let a = [
+            point(0, 0., 0.),
+            point(1777, 0., 0.),
+            point(nodes.last().unwrap().0, 0., 0.),
+        ];
+        let b: Vec<_> = nodes.iter().map(|&(t, y)| point(t, 1., y)).collect();
+        screen(&a, &b, None, || Ok(())).unwrap().unwrap().events
+    }
+    #[test]
+    fn fast_crossing_and_knots() {
+        let e = events(&[(0, -300.), (60000, 300.)]);
+        assert_eq!(e.len(), 1);
+        assert_eq!(e[0]["tca_epoch_ms"], 30000);
+        assert!((e[0]["distance_m"].as_f64().unwrap() - 1000.).abs() < 0.001);
+        assert!(e[0]["pc"].is_null());
+        for nodes in [
+            &[(0, 55.), (5000, 0.), (10000, 0.), (15000, 55.)],
+            &[(0, 55.), (5000, 0.), (10000, 1.), (15000, 55.)],
+        ] {
+            let e = events(nodes);
+            assert_eq!(e.len(), 1);
+            assert_eq!(e[0]["tca_epoch_ms"], 5000);
+        }
+        let e = events(&[(0, 3.), (5000, 2.), (10000, 2.), (15000, 1.)]);
+        assert_eq!(e[0]["tca_epoch_ms"], 15000);
+        assert_eq!(events(&[(0, 0.), (60000, 0.)])[0]["tca_epoch_ms"], 0);
+    }
+    #[test]
+    fn group_by_retained_minimum() {
+        let e = events(&[
+            (0, 70.),
+            (10000, 4.),
+            (500000, 90.),
+            (1209999, 1.),
+            (1900000, 100.),
+            (2409999, 2.),
+            (2500000, 60.),
+        ]);
+        assert_eq!(e.len(), 2);
+        assert_eq!(e[0]["tca_epoch_ms"], 1209999);
+        assert_eq!(e[1]["tca_epoch_ms"], 2409999);
+    }
+    #[test]
+    fn bidirectional() {
+        assert!(inside([2000., 44000., 51000.]));
+        assert!(!inside([2000.01, 0., 0.]));
+        let a = [point(0, 0., 0.), point(60000, 0., 0.)];
+        let mut b = [point(0, 0., 48.), point(60000, 0., 48.)];
+        for s in &mut b {
+            s.s.v = [0., 0., 7.5]
+        }
+        for (x, y, side) in [(&a, &b, "inside_secondary"), (&b, &a, "inside_primary")] {
+            let e = screen(x, y, None, || Ok(())).unwrap().unwrap().events;
+            assert_eq!(e.len(), 1);
+            assert_eq!(e[0][side], true);
+        }
+        let c = [point(60000, 0., 0.), point(120000, 0., 0.)];
+        assert!(screen(&a, &c, None, || Ok(())).unwrap().is_none());
+    }
 }
 
 #[cfg(test)]

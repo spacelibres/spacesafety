@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+mod batch;
 mod catalogue;
 mod covariance;
 mod encounter;
@@ -54,6 +55,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("propagate-covariance", [path]) => covariance::run(&read(path)?)?,
         ("itc-closest", [a, b]) => itc::closest(a, b, None)?,
         ("itc-closest", [a, b, r]) => itc::closest(a, b, Some(number(r)?))?,
+        ("itc-screen", options) => batch::run(options)?,
         ("itc-backtest", []) => itc::backtest()?,
         ("spaceenv-check", []) => upstream::check()?,
         ("weather", [sw, eop]) => weather::overview(&read(sw)?, &read(eop)?)?,

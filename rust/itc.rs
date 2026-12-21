@@ -215,7 +215,7 @@ pub fn backtest() -> Result<Value> {
     )
 }
 
-fn track(db: &rusqlite::Connection, id: i64) -> Result<(Vec<Sample>, Value)> {
+pub(crate) fn track(db: &rusqlite::Connection, id: i64) -> Result<(Vec<Sample>, Value)> {
     let mut q = db.prepare(
         "SELECT i.epoch,t.start_at,t.end_at,t.point_count,t.id FROM itc_origins i
  JOIN trajectories t ON t.id=i.trajectory_id WHERE i.norad_id=?1 AND t.file_format='itc'

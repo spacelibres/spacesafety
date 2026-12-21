@@ -4,7 +4,7 @@
 
 **独立的卫星轨道安全与交会筛查平台。**
 
-[![Version](https://img.shields.io/badge/version-0.1.103-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.104-blue)](CHANGELOG.md)
 [![Rust](https://img.shields.io/badge/Rust-migration-orange)](docs/RUST-LEO-PLAN.md)
 [![Next.js](https://img.shields.io/badge/Next.js-15-black)](https://nextjs.org/)
 [![SQLite](https://img.shields.io/badge/SQLite-better--sqlite3-003b57)](https://sqlite.org/)
