@@ -5,6 +5,7 @@
 |包|入口|用途|
 |---|---|---|
 |spacesafety|[lib/lib.rs](../lib/lib.rs)|纯 Rust 计算，公开结构体和枚举，零第三方依赖|
+|spacesafety-gp|[gp/src/lib.rs](../gp/src/lib.rs)|纯 Rust 根数传播，可独立使用，依赖 sgp4 和 sofars|
 |spacesafety-mcp|[mcp/main.rs](../mcp/main.rs)|本机 stdio 工具，依赖核心库和 Rust JSON 编解码|
 |spacesafety-cli|[app/src/main.rs](../app/src/main.rs)|SQLite、公开数据、SpaceEnv、ITC 与可选计算节点|
 
@@ -15,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.123" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.124" }
 ```
 
 ```rust
@@ -344,6 +345,29 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- candidate-review
 |catalog_conflict|对象或目录关联异常、时间无法解析或时间与序号同时冲突|
 
 相较旧服务，新增时间交集和目录顺序检查。完整且无事件的有效批次可晋升。历史候选若存在缺失的时间或关联数据，会保留原状态。
+
+## 轨道根数与预测
+
+其他 Rust 项目可通过 `spacesafety-gp = { path = "../spacesafety/gp" }` 单独引入。输入为已解析的 `Elements`，也可用 `Elements::from_tle(Some(name), line1.as_bytes(), line2.as_bytes())` 解析带校验位的两行原文。
+
+```rust
+use spacesafety_gp::{Elements, Error, Frame, Orbit, State};
+
+fn predict(elements: &Elements) -> Result<State, Error> {
+    Orbit::new(elements)?.at(3_600_000, Frame::Eme2000)
+}
+```
+
+`Orbit::at` 接受相对历元的毫秒偏移，范围 ±7 天。输出 UTC、坐标系、千米位置与千米每秒速度。使用 WGS-72 SGP4，按模型选择深空项。TEME 至 EME2000 使用 TT、IAU 1976/1980 岁差章动和 1994 春分点方程，将惯性速度按向量旋转。此路径与旧界面的简化旋转有数值差异。
+
+### HTTPS 查询
+
+在已登记的客户端证书下调用 `GET /api/v1/tle?norad_id=43877&source=celestrak&propagate=1&step_seconds=60`。也可传 `object_id`，同时给出时两者须对应。每次响应按请求时刻计算 `age_hours`，负数代表历元在未来。请先核实来源和龄期。
+
+- `source=celestrak` 读取同步到现有库的 GP 快照。只返回 JSON，`tle` 为 null。未建表返回 503，缺少目标返回 404。原始国际编号保留各来源表示。
+- `source=space-track` 从固定 HTTPS 地址获取原文。`SPACE_SAFETY_SPACETRACK_USER` 和 `SPACE_SAFETY_SPACETRACK_PASS` 由进程环境提供。只在内存复用登录会话，查询至少间隔 3 秒，重新登录至少间隔 10 分钟。忙、冷却或缺凭据返回 503，上游错误或校验失败返回 502。
+- 省略来源时，有凭据默认 Space-Track，否则 JSON 使用 CelesTrak。在线失败不会自动更换来源。`format=text` 或 `format=3le` 仅提供 Space-Track 原文，无传播结果。
+- `propagate` 为自根数历元起算的小时数，0 至 168。步长 1 至 3600 秒，精确到毫秒，默认 60 秒。含起点最多 10,081 个采样时刻，超限返回 400。JSON 只含成功点，检查 `failures` 和逐点时间。无协方差，不能据此推断碰撞概率，也不能把从旧历元起算的七天当作未来七天。
 
 ## 工作节点批量读取
 

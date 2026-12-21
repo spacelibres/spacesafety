@@ -1,0 +1,10 @@
+[package]
+name = "spacesafety-gp"
+version = "0.1.124"
+edition = "2024"
+publish = false
+description = "Pure Rust GP propagation in TEME and EME2000"
+
+[dependencies]
+sgp4 = { version = "2.4", default-features = false, features = ["std"] }
+sofars = "0.6.3"

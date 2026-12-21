@@ -6,6 +6,8 @@ mod directory;
 mod pipeline;
 #[path = "../src/screening_schema.rs"]
 mod schema;
+#[path = "https/tle.rs"]
+mod tle;
 #[path = "https/worker_batch.rs"]
 mod worker_batch;
 
@@ -47,6 +49,8 @@ fn launch(
     worker: Option<&str>,
 ) -> Server {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_spacesafety"));
+    cmd.env_remove("SPACE_SAFETY_SPACETRACK_USER")
+        .env_remove("SPACE_SAFETY_SPACETRACK_PASS");
     cmd.env_remove("SPACE_SAFETY_WORKER_TOKEN")
         .env_remove("SPACE_SAFETY_WORKER_FINGERPRINT");
     if let Some(worker) = worker {

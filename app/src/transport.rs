@@ -39,6 +39,10 @@ impl Client {
         Self(Agent::new_with_config(config))
     }
 
+    #[cfg(feature = "http")]
+    pub(crate) fn agent(&self) -> &Agent {
+        &self.0
+    }
     pub fn fetch(&self, url: &str, previous: &Validators) -> Result<Response> {
         self.stream(url, previous, LIMIT, |reader| {
             let mut body = String::new();

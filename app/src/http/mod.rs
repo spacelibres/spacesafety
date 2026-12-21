@@ -6,6 +6,7 @@ mod lists;
 mod paging;
 mod routes;
 mod screening;
+mod tle;
 mod worker_batch;
 use crate::{Result, store};
 use http_body_util::{BodyExt, Full, Limited};
@@ -165,6 +166,9 @@ fn database(write: bool) -> Api<Connection> {
     })
     .map_err(|_| Failure::internal())
 }
+fn touch(db: &Connection, fp: &str) {
+    let _=db.execute("UPDATE credentials SET last_seen_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE fingerprint=?1 AND revoked_at IS NULL",[fp]);
+}
 enum Action {
     Reply(Reply),
     Write(String, directory::Mutation, bool),
@@ -185,6 +189,21 @@ impl State {
             .lock()
             .map_err(|_| Failure::internal())?
             .charge(&operator, &method, Instant::now())?;
+        if matches!(method, Method::GET | Method::HEAD) && uri.path() == "/api/v1/tle" {
+            let query = tle::Lookup::parse(&tx, &uri)?;
+            tx.commit()?;
+            drop(db);
+            let reply = query.run()?;
+            // A remote lookup may outlive the caller's credential.
+            let db = database(self.write)?;
+            if principal(&db, fp)? != operator {
+                return Err(Failure::forbidden("operator changed"));
+            }
+            if self.write {
+                touch(&db, fp);
+            }
+            return Ok(Action::Reply(reply));
+        }
         let action = match method {
             Method::GET | Method::HEAD => {
                 Action::Reply(routes::get(&tx, &operator, &uri, &self.pages)?)
@@ -206,7 +225,7 @@ impl State {
         };
         tx.commit()?;
         if self.write {
-            let _=db.execute("UPDATE credentials SET last_seen_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE fingerprint=?1 AND revoked_at IS NULL",[fp]);
+            touch(&db, fp);
         }
         Ok(action)
     }

@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-cli"
-version = "0.1.123"
+version = "0.1.124"
 edition = "2024"
 publish = false
 
@@ -9,6 +9,7 @@ name = "spacesafety"
 path = "src/main.rs"
 
 [dependencies]
+spacesafety-gp = { path = "../gp", optional = true }
 sofars = "0.6.3"
 spacesafety = { path = ".." }
 spaceenv = { git = "https://github.com/spacelibres/STKCraft-SpaceEnv.git", branch = "main" }
@@ -30,7 +31,7 @@ percent-encoding = { version = "2", optional = true }
 getrandom = { version = "0.4", optional = true }
 
 [features]
-http = ["dep:serde", "dep:subtle", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio-rustls", "dep:percent-encoding", "dep:getrandom", "dep:tokio", "tokio/net", "tokio/io-util"]
+http = ["dep:spacesafety-gp", "dep:serde", "dep:subtle", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio-rustls", "dep:percent-encoding", "dep:getrandom", "dep:tokio", "tokio/net", "tokio/io-util"]
 worker = ["dep:tonic", "dep:tonic-prost", "dep:prost", "dep:tokio", "dep:tokio-stream", "dep:tonic-prost-build", "dep:protoc-bin-vendored-win32"]
 
 [dependencies.tonic]
