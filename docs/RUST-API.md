@@ -15,7 +15,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.107" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.108" }
 ```
 
 ```rust
@@ -78,7 +78,11 @@ $env:SPACE_SAFETY_WORKER_ID = "one"
 cargo run --manifest-path app/Cargo.toml --release --locked --features worker -- worker
 ```
 
-每个 NORAD 编号选最新一条 ITC，要求 2 至 64 个目标且无伴随轨迹。最多 16 个节点，每次租约 60 秒，每对最多尝试 3 次。批次限 180 秒、4096 个事件。队列查询的对象名称使用轨迹 ID。成功时标准输出包含按编号排序的 pairs 和按节点统计的 completed_by。失败时以非零状态退出。缺少核实半径时 pc 为 null。重跑会重新创建整个批次。
+每个 NORAD 编号选最新一条 ITC，要求 2 至 64 个目标且无伴随轨迹。最多 16 个节点，每次网络派发限时 60 秒，每对最多尝试 3 次。批次限 180 秒、4096 条近接记录。队列查询的对象名称使用轨迹 ID。成功时标准输出包含按编号排序的 pairs 和按节点统计的 completed_by。失败时以非零状态退出。缺少核实半径时 pc 为 null。重跑会重新创建整个批次。
+
+coordinate-itc 与 replay-itc-jobs 共用内存 SQLite 表结构和事务。网络会话超时或断线时立即回收该节点仍在执行的任务，同一节点名称只能有一个活动会话。网络报告保留 events 作为近接记录数，新增 cdms 表示已提交的预测数，event_groups 表示归组后的事件数。仅在全批次完成且近接记录数与 CDM 数相符后输出报告。
+
+失败回报以单一的 (primary=轨迹ID) 或 (secondary=轨迹ID) 结尾，且与当前任务匹配时，才能标记对应轨迹。下载失败和插值失败分别对应 unknown_trajectory_fetching_error 和 failed_interpolation。歧义、超时、无交集不修改轨迹失败类型。所有状态仅在当前回放中有效。
 
 其他 Rust 库可直接使用 spacesafety::queue::Queue<T, R>。调用方负责分配唯一会话编号、维护单调毫秒时钟，并在断线时调用 disconnect 回收租约。finished 包含失败终态，读取结果时须逐条检查 State::Completed。
 

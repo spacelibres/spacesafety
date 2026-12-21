@@ -15,12 +15,12 @@ fn setup(db: &Connection) {
       INSERT INTO screening_jobs(id,trajectory_id,against_trajectory_id,created_at,seq)
       VALUES('j1','a','b','t',1);").unwrap();
 }
-fn db() -> Connection {
+pub(super) fn db() -> Connection {
     let db = Connection::open_in_memory().unwrap();
     setup(&db);
     db
 }
-fn more(db: &Connection, n: i64) {
+pub(super) fn more(db: &Connection, n: i64) {
     db.execute(
         "INSERT INTO screening_jobs(id,trajectory_id,against_trajectory_id,created_at,seq)
       VALUES('j'||?1,'a','b','t',?1)",
@@ -289,5 +289,68 @@ fn compute_through_commit_and_disjoint_failure() {
             );
             assert_eq!(n(&db, "SELECT count(*) FROM catalog"), 1);
         }
+    }
+}
+
+#[test]
+fn failure_attribution_requires_matching_side_and_identifier() {
+    for (error, status, a, b) in [
+        (
+            "missing file (primary=a)",
+            JobStatus::Failed,
+            "unknown_trajectory_fetching_error",
+            "not_screened",
+        ),
+        (
+            "Unable to sample trajectory (secondary=b)",
+            JobStatus::Failed,
+            "not_screened",
+            "failed_interpolation",
+        ),
+        (
+            "sampling (primary=b)",
+            JobStatus::Failed,
+            "not_screened",
+            "not_screened",
+        ),
+        (
+            "fetch (secondary=b)",
+            JobStatus::Timeout,
+            "not_screened",
+            "not_screened",
+        ),
+        (
+            "interpolate (primary=a) (secondary=b)",
+            JobStatus::Failed,
+            "not_screened",
+            "not_screened",
+        ),
+        (
+            "fetch and sampling (primary=a)",
+            JobStatus::Failed,
+            "not_screened",
+            "not_screened",
+        ),
+        (
+            "failed (secondary=b)",
+            JobStatus::Failed,
+            "not_screened",
+            "not_screened",
+        ),
+    ] {
+        let mut db = db();
+        let d = claim(&mut db, "worker", NOW).unwrap().unwrap();
+        let mut r = result(&d, vec![]);
+        r.status = status as i32;
+        r.error = error.into();
+        finish(&mut db, &d, &r, NOW + 1).unwrap();
+        assert_eq!(
+            text(&db, "SELECT screened_status FROM trajectories WHERE id='a'"),
+            a
+        );
+        assert_eq!(
+            text(&db, "SELECT screened_status FROM trajectories WHERE id='b'"),
+            b
+        );
     }
 }

@@ -1,5 +1,6 @@
 //! Durable screening transitions. Only the isolated in-memory replay calls them today.
 mod cdm;
+pub mod coordinator;
 mod schema;
 #[cfg(test)]
 mod tests;
@@ -41,6 +42,74 @@ struct Dispatch {
 impl Dispatch {
     fn key(&self) -> String {
         format!("{}:{}", self.id, self.attempt)
+    }
+
+    fn job(&self, db: &Connection) -> Result<(ScreeningJob, i64, i64)> {
+        let stub = |id: &str| {
+            db.query_row(
+                "SELECT t.object_id,t.state_source,o.norad_id,o.hard_body_radius
+             FROM trajectories t JOIN objects o ON t.object_id=o.id WHERE t.id=?1",
+                [id],
+                |r| {
+                    Ok((
+                        TrajectorySample {
+                            trajectory_id: id.into(),
+                            object_id: r.get(0)?,
+                            state_source: r.get(1)?,
+                            hard_body_radius_km: r.get::<_, f64>(3)? / 1000.,
+                            ..Default::default()
+                        },
+                        r.get::<_, i64>(2)?,
+                    ))
+                },
+            )
+        };
+        let (a, first) = stub(&self.primary)?;
+        let (b, second) = stub(&self.secondary)?;
+        Ok((
+            ScreeningJob {
+                job_id: self.key(),
+                primary: Some(a),
+                secondary: Some(b),
+                max_sample_points: 4000,
+            },
+            first,
+            second,
+        ))
+    }
+
+    fn failure<'a>(&'a self, error: &str) -> Option<(&'a str, &'static str)> {
+        let (reason, tail) = error.rsplit_once(" (")?;
+        if reason.contains('(') || reason.contains(')') {
+            return None;
+        }
+        let (side, id) = tail.strip_suffix(')')?.split_once('=')?;
+        let affected = match side {
+            "primary" if id == self.primary => &self.primary,
+            "secondary" if id == self.secondary => &self.secondary,
+            _ => return None,
+        };
+        let lower = reason.to_ascii_lowercase();
+        let contains = |words: &[&str]| words.iter().any(|word| lower.contains(word));
+        let fetch = contains(&[
+            "not available",
+            "fetch",
+            "download",
+            "missing file",
+            "no such trajectory",
+        ]);
+        let sample = contains(&[
+            "interpolat",
+            "sample point",
+            "sample trajectory",
+            "sampling",
+            "state at ",
+        ]) || lower.contains("outside ") && lower.contains("span");
+        match (fetch, sample) {
+            (true, false) => Some((affected, "unknown_trajectory_fetching_error")),
+            (false, true) => Some((affected, "failed_interpolation")),
+            _ => None,
+        }
     }
 }
 
@@ -114,6 +183,14 @@ fn finish(db: &mut Connection, d: &Dispatch, result: &ScreeningResult, now: i64)
             params![d.primary, at],
         )?;
         promote(&tx, &d.primary, &at)?;
+    } else if result.status() == JobStatus::Failed
+        && let Some((id, status)) = d.failure(&result.error)
+    {
+        tx.execute(
+            "UPDATE trajectories SET screened_status=?2,screened_at=?3
+           WHERE id=?1 AND screened_status='not_screened'",
+            params![id, status, at],
+        )?;
     }
     tx.commit()?;
     Ok(())
@@ -137,7 +214,7 @@ fn promote(tx: &rusqlite::Transaction<'_>, id: &str, at: &str) -> Result<()> {
 }
 
 // Copy identifiers and metadata only. Neither files nor credentials enter the queue database.
-fn seed(db: &mut Connection, source: &Connection) -> Result<usize> {
+fn seed(db: &mut Connection, source: &Connection, epoch: i64) -> Result<usize> {
     db.execute_batch(schema::SCHEMA)?;
     let tx = db.transaction()?;
     let mut q=source.prepare("WITH ranked AS (SELECT i.norad_id,t.id,
@@ -168,13 +245,14 @@ fn seed(db: &mut Connection, source: &Connection) -> Result<usize> {
         return Err("expected 2-64 ITC targets".into());
     }
     let mut seq = 0;
+    let created = utc(&tx, epoch)?;
     for (i, a) in ids.iter().enumerate() {
         for b in &ids[i + 1..] {
             seq += 1;
             tx.execute(
                 "INSERT INTO screening_jobs(id,trajectory_id,against_trajectory_id,created_at,seq)
-              VALUES(?1,?2,?3,strftime('%Y-%m-%dT%H:%M:%fZ','now'),?4)",
-                params![format!("replay-{seq}"), a, b, seq as i64],
+              VALUES(?1,?2,?3,?5,?4)",
+                params![format!("{epoch}-{}", seq - 1), a, b, seq as i64, created],
             )?;
         }
     }
@@ -185,21 +263,10 @@ fn seed(db: &mut Connection, source: &Connection) -> Result<usize> {
 pub fn replay() -> Result<()> {
     let source = store::connect(OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let mut db = Connection::open_in_memory()?;
-    let total = seed(&mut db, &source)?;
+    let total = seed(&mut db, &source, now_ms()?)?;
     let mut pairs = vec![];
     while let Some(d) = claim(&mut db, "local", now_ms()?)? {
-        let stub = |id: &str| {
-            db.query_row("SELECT t.object_id,t.state_source,o.norad_id FROM trajectories t JOIN objects o ON t.object_id=o.id WHERE t.id=?1",[id],|r|
-            Ok((TrajectorySample{trajectory_id:id.into(),object_id:r.get(0)?,state_source:r.get(1)?,..Default::default()},r.get::<_,i64>(2)?)))
-        };
-        let (a, first) = stub(&d.primary)?;
-        let (b, second) = stub(&d.secondary)?;
-        let job = ScreeningJob {
-            job_id: d.key(),
-            primary: Some(a),
-            secondary: Some(b),
-            max_sample_points: 4000,
-        };
+        let (job, first, second) = d.job(&db)?;
         let result = job::execute(job, &AtomicBool::new(false), Duration::from_secs(30));
         finish(&mut db, &d, &result, now_ms()?)?;
         if result.status() == JobStatus::Completed {
