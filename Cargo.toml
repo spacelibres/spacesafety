@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety"
-version = "0.1.98"
+version = "0.1.99"
 edition = "2024"
 publish = false
 
@@ -9,6 +9,8 @@ name = "spacesafety"
 path = "rust/main.rs"
 
 [dependencies]
-spaceenv = { git = "https://github.com/spacelibres/STKCraft-SpaceEnv.git", rev = "a2ad718eee0df09ab6e4beea78d786ed240a7703" }
-stkcraft-time = "=0.1.30"
+spaceenv = { git = "https://github.com/spacelibres/STKCraft-SpaceEnv.git", branch = "main" }
+stkcraft-time = "0.1.30"
 serde_json = "1"
+rusqlite = { version = "0.38", default-features = false }
+sha2 = "0.10"

@@ -3,7 +3,7 @@
 本文件是项目的**约束性规范**。任何代码改动、提交、发布都必须满足这里的条款；
 与之冲突的实现不予合入。规则的修改本身也需要走版本流程，并写入 `CHANGELOG.md`。
 
-版本为 0.1.98，执行 [Rust 迁移计划](docs/RUST-LEO-PLAN.md)。
+版本为 0.1.99，执行 [Rust 迁移计划](docs/RUST-LEO-PLAN.md)。
 
 ## 1. 技术栈（硬性）
 
@@ -33,6 +33,8 @@
 ## 3. 工具
 
 Cargo.toml 与 Cargo.lock 纳入版本管理，禁止提交 target。每个版本同步 Cargo 与兼容期 npm 根版本，执行 cargo fmt --check、cargo test --locked 及下述兼容检查。迁移完成后由等效 Rust 检查接管。
+
+开发和发布前运行 `cargo run --locked -- spaceenv-check`。上游新提交与正式标签均需评估。按迁移计划核对 Rust 接口、非 Rust 科学模块、输入格式与单位。网络失败表示状态未知，不能记录为已同步。只在单独验证后更新 Cargo.lock。
 
 ## 4. 多语言（硬性）
 

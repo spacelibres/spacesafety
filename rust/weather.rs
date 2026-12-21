@@ -9,7 +9,7 @@ use stkcraft_time::calendar::{gregorian_to_jdn, jdn_to_gregorian};
 fn day(d: ActivityDate) -> i64 {
     gregorian_to_jdn(d.year(), d.month(), d.day())
 }
-fn iso(d: ActivityDate) -> String {
+pub(crate) fn iso(d: ActivityDate) -> String {
     format!("{:04}-{:02}-{:02}", d.year(), d.month(), d.day())
 }
 fn date(s: &str) -> Result<ActivityDate> {
@@ -143,9 +143,9 @@ pub fn atmosphere(sw: &str, utc: &str, p: Point, extra: &[String]) -> Result<Val
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    fn csv() -> String {
+    pub(crate) fn csv() -> String {
         let mut text = String::from(
             "DATE,BSRN,ND,KP1,KP2,KP3,KP4,KP5,KP6,KP7,KP8,KP_SUM,AP1,AP2,AP3,AP4,AP5,AP6,AP7,AP8,AP_AVG,CP,C9,ISN,F10.7_OBS,F10.7_ADJ,F10.7_DATA_TYPE,F10.7_OBS_CENTER81,F10.7_OBS_LAST81,F10.7_ADJ_CENTER81,F10.7_ADJ_LAST81\n",
         );

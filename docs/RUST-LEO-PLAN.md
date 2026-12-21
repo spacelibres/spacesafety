@@ -60,3 +60,18 @@ planet 6371000 6771000 237 1361 0.3 0 0.01
 
 - SW CSV  `150dbf975a551997851353adb6c4cc69a78993881fbe6cfd0ad782b61d9fbb4a`
 - EOP CSV  `3aaa9d6c8e376a55157a4a51f95c46124bdb796736a8f021c2f7f5098896f3f0`
+
+## v0.1.99 跟踪上游及观测入库
+
+开发与发布前运行 `cargo run --locked -- spaceenv-check`，读取 Git 远端 main 与最高正式版本标签。每六小时本机 Codex 任务额外检查一次，依赖本机在线和可访问 GitHub。检查不会在应用启动或筛查过程中隐式更新模型。新设备需单独配置定时任务。
+
+1. 查看输出中的 compare、最新标签、main 和实际构建提交。遇到分支领先或标签移动，分别核查 CHANGELOG、PUBLICATION.json、Cargo、src、models、接口与数据授权。未能读取远端时按未知处理。
+2. 在隔离工作区用 `cargo update -p spaceenv --precise <已核对的提交哈希>` 更新候选锁文件。对比完整依赖树及数据字段、坐标系、时间、单位、质量标记和故障语义。记录可调用能力、需要的新适配与风险。未通过的升级留在隔离区，现有服务继续使用已验证构建。
+3. 通过 cargo fmt、Clippy、Rust 测试、真实快照回算、适用的独立参考、旧站回归和发布检查后按贡献规范发布。构建时只读 Cargo.lock，结果包含实际 SpaceEnv 版本和 SHA。
+4. 已核对 [v0.1.57 到 v0.1.58 的变更](https://github.com/spacelibres/STKCraft-SpaceEnv/compare/v0.1.57...v0.1.58)。Rust 模型源码无变更。GOES MPS-H 五望远镜的电子和质子差分通量读取在上游 Python 模块。Rust 迁移待验证五分钟时间窗、能量校准、通道质量与不确定度、每 MeV 每平方米换算因子 10⁷，不从差分通量直接输出剂量。
+
+### 导入真实快照
+
+构建需要 SQLite 开发库。Windows GNU 可将 [SQLite 官方 x64 DLL](https://sqlite.org/download.html) 解压目录设为 SQLITE3_LIB_DIR 并加入当前进程 PATH，运行时确保 DLL 可加载。验证环境使用 SQLite 3.55.0。Linux 使用发行版 SQLite 开发包及 pkg-config。
+
+明确设置 SPACE_SAFETY_DB 指向现有数据库。运行 `cargo run --locked --release -- import-environment SW-Last5Years.csv EOP-Last5Years.csv`。命令不访问网络。先在测试库确认，再用于真实库。检查环境页及 environment_snapshot 中的最后观测日期、导入时间、文件 SHA-256 与行数。时间均为 UTC，最后观测日期不保证为今天。重复的摘要跳过写入，较早截止日期或任一来源失败时两份数据一起回滚。命令只增补或修正观测，不删除原有历史。F10.7 质量标志只表示该日通量，居中均值可能含预报，历史密度仍逐日检查窗口。

@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 mod scenario;
+mod store;
+mod upstream;
 mod weather;
 use serde_json::{Value, json};
 use std::io::Read;
@@ -28,6 +30,8 @@ fn run(args: &[String]) -> Result<Value> {
         return Err("expected command, see docs/RUST-LEO-PLAN.md".into());
     };
     let output = match (cmd.as_str(), a) {
+        ("import-environment", [sw, eop]) => store::import(&read(sw)?, &read(eop)?)?,
+        ("spaceenv-check", []) => upstream::check()?,
         ("weather", [sw, eop]) => weather::overview(&read(sw)?, &read(eop)?)?,
         ("atmosphere", [sw, date, seconds, height, lat, lon, lst, extra @ ..]) => {
             let geo = weather::Point {
@@ -42,7 +46,7 @@ fn run(args: &[String]) -> Result<Value> {
         _ => scenario::evaluate(cmd, a)?,
     };
     Ok(
-        json!({"spacesafety":env!("CARGO_PKG_VERSION"),"spaceenv":"0.1.57","command":cmd,"result":output}),
+        json!({"spacesafety":env!("CARGO_PKG_VERSION"),"spaceenv":env!("SPACEENV_VERSION"),"spaceenv_commit":env!("SPACEENV_COMMIT"),"command":cmd,"result":output}),
     )
 }
 fn main() -> Result<()> {
