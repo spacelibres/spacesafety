@@ -262,7 +262,31 @@ fn https_authorization_upload_and_visibility() {
     assert_eq!(meta["screened_status"], "not_screened");
     assert_eq!(meta["id"], receipt["id"]);
     assert_eq!(call(&item, None, 200).1, raw);
+    assert_eq!(
+        call(&format!("{item}?reference_frame=original"), None, 200).1,
+        raw
+    );
+    call("trajectory/hidden?reference_frame=eme2000", None, 403);
+    call("trajectory/opt?reference_frame=itrf", None, 403);
+    call(&format!("{item}?reference_frame=moon"), None, 400);
+    let (headers, eme) = call(&format!("{item}?reference_frame=eme2000"), None, 200);
+    assert!(
+        headers.contains("x-reference-frame: eme2000")
+            && headers.contains("x-trajectory-format: oem")
+            && headers.contains(".oem\"")
+            && headers.contains("x-screened-status: not_screened")
+    );
+    assert!(eme.contains("REF_FRAME = EME2000\n") && !eme.contains("COVARIANCE_START"));
     call(&format!("{item}?reference_frame=itrf"), None, 400);
+    db.execute_batch(include_str!("../src/environment.sql"))
+        .unwrap();
+    db.execute_batch("INSERT INTO environment_snapshot VALUES('CelesTrak EOP CSV','test',date('now','+2 days'),'t',2);
+        INSERT INTO earth_orientation SELECT julianday(date('now','+1 day'))-2400000.5,0,0,0,0,0,0,0,0,37;
+        INSERT INTO earth_orientation SELECT julianday(date('now','+2 days'))-2400000.5,0,0,0,0,0,0,0,0,37;").unwrap();
+    let (headers, fixed) = call(&format!("{item}?reference_frame=itrf"), None, 200);
+    assert!(headers.contains("x-eop-sha256: test") && headers.contains("x-reference-frame: itrf"));
+    assert!(fixed.contains("REF_FRAME = ITRF\n") && fixed != eme);
+    assert_eq!(call(&item, None, 200).1, raw);
     assert_eq!(
         db.query_row("SELECT count(*) FROM trajectory_files", [], |r| r
             .get::<_, i64>(0))

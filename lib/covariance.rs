@@ -59,6 +59,34 @@ pub enum PositionFrame {
     Rtn,
 }
 
+/// Columns are radial, transverse, normal unit vectors in the state's frame.
+pub fn rtn_axes(s: State) -> Result<Position> {
+    s.validate()?;
+    let r = unit(s.r)?;
+    let n = unit(cross(s.r, s.v))?;
+    let t = cross(n, r);
+    Ok(from_fn(|i| [r[i], t[i], n[i]]))
+}
+
+/// Rotate Cartesian uncertainty by diag(R,R), without a velocity transport term.
+/// This is the SpaceSafety OEM export convention, not a propagation model.
+pub fn rotate_cartesian(r: Position, c: Matrix<6>) -> Option<Matrix<6>> {
+    for i in 0..3 {
+        for j in 0..=i {
+            let dot: f64 = (0..3).map(|k| r[i][k] * r[j][k]).sum();
+            if !dot.is_finite() || (dot - f64::from(i == j)).abs() > 1e-12 {
+                return None;
+            }
+        }
+    }
+    if !positive(&c) {
+        return None;
+    }
+    let a = from_fn(|i| from_fn(|j| if i / 3 == j / 3 { r[i % 3][j % 3] } else { 0. }));
+    let out = transform(a, c);
+    positive(&out).then_some(out)
+}
+
 /// Rotate a positive-definite position covariance (km²) into EME2000.
 pub fn position(s: State, frame: PositionFrame, p: Position) -> Option<Position> {
     s.validate().ok()?;
@@ -66,12 +94,7 @@ pub fn position(s: State, frame: PositionFrame, p: Position) -> Option<Position>
         return None;
     }
     match frame {
-        PositionFrame::Rtn => {
-            let r = unit(s.r).ok()?;
-            let n = unit(cross(s.r, s.v)).ok()?;
-            let t = cross(n, r);
-            Some(transform(from_fn(|i| [r[i], t[i], n[i]]), p))
-        }
+        PositionFrame::Rtn => Some(transform(rtn_axes(s).ok()?, p)),
         PositionFrame::Eme2000 => Some(p),
     }
 }

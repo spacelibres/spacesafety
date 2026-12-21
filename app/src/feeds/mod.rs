@@ -1,4 +1,6 @@
 //! Bounded trajectory ingestion and read-only screening.
+#[cfg(feature = "http")]
+pub(crate) mod oem;
 mod parse;
 #[cfg(test)]
 pub(crate) mod tests;

@@ -45,7 +45,7 @@ fn ordinal(label: &str) -> Result<i64> {
     Ok(ms + i64::from(frac.as_bytes().get(3).is_some_and(|v| *v >= b'5')))
 }
 
-fn basis(value: &str) -> Result<PositionFrame> {
+pub(super) fn basis(value: &str) -> Result<PositionFrame> {
     match value {
         "EME2000" | "J2000" | "GCRF" => Ok(PositionFrame::Eme2000),
         "RTN" | "RSW" | "UVW" => Ok(PositionFrame::Rtn),
@@ -58,7 +58,16 @@ fn matrix(v: &[f64]) -> Result<Position> {
     }
     Ok([[v[0], v[1], v[3]], [v[1], v[2], v[4]], [v[3], v[4], v[5]]])
 }
-fn flush(samples: &mut [Sample], cov: &mut Vec<f64>, frame: &str, upload: bool) -> Result<()> {
+// Screening retains only the position block. File export may collect the source LTM.
+type Capture<'a> = dyn FnMut(i64, &str, &[f64]) -> Result<()> + 'a;
+
+fn flush(
+    samples: &mut [Sample],
+    cov: &mut Vec<f64>,
+    frame: &str,
+    upload: bool,
+    capture: &mut Capture<'_>,
+) -> Result<()> {
     if !cov.is_empty() {
         let s = samples.last_mut().ok_or("covariance without state")?;
         let p = matrix(cov)?;
@@ -66,11 +75,12 @@ fn flush(samples: &mut [Sample], cov: &mut Vec<f64>, frame: &str, upload: bool) 
             return Err("non-positive position variance".into());
         }
         s.position_covariance_km2 = covariance::position(s.state, basis(frame)?, p);
+        capture(s.epoch_ms, frame, cov)?;
         cov.clear();
     }
     Ok(())
 }
-fn legacy(format: &str, raw: &str, upload: bool) -> Result<Vec<Sample>> {
+fn legacy(format: &str, raw: &str, upload: bool, capture: &mut Capture<'_>) -> Result<Vec<Sample>> {
     let mut out = vec![];
     let mut frame = "";
     let mut banner = false;
@@ -124,7 +134,7 @@ fn legacy(format: &str, raw: &str, upload: bool) -> Result<Vec<Sample>> {
             }
             continue;
         }
-        flush(&mut out, &mut cov, frame, upload)?;
+        flush(&mut out, &mut cov, frame, upload, capture)?;
         if out.len() >= MAX_POINTS {
             return Err("too many states".into());
         }
@@ -139,7 +149,7 @@ fn legacy(format: &str, raw: &str, upload: bool) -> Result<Vec<Sample>> {
     if format == "jspoc" && !banner {
         return Err("missing JSpOC banner".into());
     }
-    flush(&mut out, &mut cov, frame, upload)?;
+    flush(&mut out, &mut cov, frame, upload, capture)?;
     Ok(out)
 }
 
@@ -152,7 +162,7 @@ enum Section {
     Maneuver,
     OemCov,
 }
-fn terrestrial(frame: &str) -> bool {
+pub(super) fn terrestrial(frame: &str) -> bool {
     matches!(
         frame,
         "ITRS"
@@ -167,7 +177,12 @@ fn terrestrial(frame: &str) -> bool {
             | "ITRF2020"
     )
 }
-fn kvn(db: &rusqlite::Connection, ocm: bool, raw: &str) -> Result<(Vec<Sample>, bool)> {
+fn kvn(
+    db: &rusqlite::Connection,
+    ocm: bool,
+    raw: &str,
+    capture: &mut Capture<'_>,
+) -> Result<(Vec<Sample>, bool)> {
     use Section::*;
     let mut section = Header;
     let mut states = vec![];
@@ -279,6 +294,7 @@ fn kvn(db: &rusqlite::Connection, ocm: bool, raw: &str) -> Result<(Vec<Sample>, 
             }
             let values = parts.take(22).map(number).collect::<Result<Vec<_>>>()?;
             cov.push((ms, matrix(&values)?));
+            capture(ms, cov_frame.unwrap_or_default(), &values)?;
         } else if section == if ocm { Trajectory } else { Header } {
             if states.len() >= MAX_POINTS {
                 return Err("too many states".into());
@@ -340,10 +356,19 @@ pub(super) fn decode_mode(
     raw: &str,
     upload: bool,
 ) -> Result<(Vec<Sample>, bool)> {
+    decode_collect(db, format, raw, upload, &mut |_, _, _| Ok(()))
+}
+pub(super) fn decode_collect(
+    db: &rusqlite::Connection,
+    format: &str,
+    raw: &str,
+    upload: bool,
+    capture: &mut Capture<'_>,
+) -> Result<(Vec<Sample>, bool)> {
     let (states, used) = match format {
-        "utc" | "jspoc" | "nasa" | "itc" => (legacy(format, raw, upload)?, false),
+        "utc" | "jspoc" | "nasa" | "itc" => (legacy(format, raw, upload, capture)?, false),
         "ocm" if upload => return Err("OCM storage disabled".into()),
-        "ocm" | "oem" => kvn(db, format == "ocm", raw)?,
+        "ocm" | "oem" => kvn(db, format == "ocm", raw, capture)?,
         _ => return Err("unsupported trajectory format".into()),
     };
     if states.len() < 6 || states.windows(2).any(|w| w[0].epoch_ms >= w[1].epoch_ms) {

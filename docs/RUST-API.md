@@ -15,7 +15,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.120" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.121" }
 ```
 
 ```rust
@@ -85,12 +85,21 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 | GET /api/v1/operator/{id} | 运营商详情 |
 | GET /api/v1/object/{id} | 对象归属、NORAD 编号、半径和机动能力 |
 | GET /api/v1/trajectory/{id}/metadata | 上传时间、轨迹区间、来源、阈值和筛查状态。其他运营商的假设轨迹返回 404 |
-| GET /api/v1/trajectory/{id} | 原始文件，默认 reference_frame=original。拒绝光学原文和其他运营商的假设轨迹。历史 OCM 仅只读 |
+| GET /api/v1/trajectory/{id} | 默认 reference_frame=original，另支持 eme2000、itrf。所有格式均拒绝光学轨迹和其他运营商的假设轨迹。历史 OCM 仅只读 |
 | POST /api/v1/trajectory | 仅写入模式。使用下节的 JSON 字段，身份来自证书。201 返回 id、Location 和 X-Screening-Jobs-Queued，有不可用协方差时附 X-Validation-Warnings |
 
 服务直接终止 TLS，忽略 X-Client-Cert 和 X-Space-Safety-Operator。未提供证书可完成握手以接收 401，证书链校验失败时握手终止。未登记、重复登记、已撤销或无关联运营商返回 403。上传在写事务内再次核对凭据。应用错误包含 correlation_id、error_type、error 和 metadata，响应头带 X-Correlation-Id。SPACE_SAFETY_RATE_LIMIT_PER_MINUTE 默认为每运营商每分钟 600 个单位，读取消耗 1，写入消耗 10，限流返回 503 和 Retry-After。
 
-当前仅支持 HTTP/1.1。连接上限 8，同时处理 2 个请求。请求体和原文读取上限均为 34 MiB，上传的轨迹文本仍限 4 MiB 和 16384 点。尚未实现坐标转换导出、代理认证和演示头兼容。该服务沿用 gRPC 的 ring 提供方，当前 rustls 标记其不支持后量子算法。生产切换前另行评估。
+当前仅支持 HTTP/1.1。连接上限 8，同时处理 2 个请求。请求体和原文读取上限均为 34 MiB，上传的轨迹文本仍限 4 MiB 和 16384 点。尚未实现代理认证和演示头兼容。该服务沿用 gRPC 的 ring 提供方，当前 rustls 标记其不支持后量子算法。生产切换前另行评估。
+
+### 轨迹坐标导出
+
+通过 `GET /api/v1/trajectory/{id}?reference_frame=itrf` 下载地固坐标 OEM。使用 eme2000 下载惯性坐标 OEM。original 原样返回存储字节。转换仅读取指定轨迹，不合并伴随文件，不重新执行上传时间窗口限制，不写入转换文件。
+
+- 转换输入限 4 MiB、6 至 16384 点，超出文件上限返回 413。输出 OEM 2.0 KVN，UTC 毫秒，位置 km，速度 km/s。文件名以 .oem 结尾，X-Trajectory-Format 为 oem，X-Reference-Frame 为请求值。
+- EME2000、J2000、GCRS 沿用项目的同框架近似。地固转换使用地球定向观测并计入速度输运，X-EOP-SHA256 标识快照。没有覆盖历元的相邻两日观测时返回 400，不以预测值补齐。
+- ITC、历史 OCM 和支持的 OEM 六维下三角矩阵要求与状态历元精确匹配。OEM 支持 COV_REF_FRAME 和每个历元后六行下三角值。缺失矩阵不补零，非正定矩阵不输出，X-Covariance-Omitted 记录丢弃数。无法识别的约定或孤立历元返回 400。OEM 协方差导出不改变筛查时的取值策略。
+- 核心库提供 `covariance::rtn_axes` 和 `covariance::rotate_cartesian`。后者使用项目约定的 diag(R,R) 旋转位置、速度和交叉块，不含旋转速率项，不可用作完整动力学状态转移。
 
 ### 查看本次上传的筛查进度
 

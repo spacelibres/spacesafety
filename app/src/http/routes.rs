@@ -45,7 +45,7 @@ pub(super) fn get(
         [kind @ ("operator" | "object"), _] | [kind @ "trajectory", _, "metadata"] => {
             lists::detail(db, kind, id, owner)
         }
-        ["trajectory", _] => original(db, owner, id, uri.query().unwrap_or_default()),
+        ["trajectory", _] => trajectory(db, owner, id, uri.query().unwrap_or_default()),
         _ => Err(Failure::missing("route not found".into())),
     }
 }
@@ -57,19 +57,19 @@ pub(super) fn safe(s: &str) -> String {
     )
 }
 
-fn original(db: &Connection, owner: &str, id: &str, query: &str) -> Api<Reply> {
-    for item in query.split('&') {
-        let (k, v) = item.split_once('=').unwrap_or((item, ""));
-        if percent_decode_str(k).decode_utf8_lossy() == "reference_frame"
-            && percent_decode_str(v).decode_utf8_lossy() != "original"
-        {
-            return Err(Failure(
-                400,
-                "bad_request",
-                "this endpoint currently supports reference_frame=original".into(),
-                json!({"parameter":"reference_frame"}),
-            ));
-        }
+fn trajectory(db: &Connection, owner: &str, id: &str, query: &str) -> Api<Reply> {
+    let q = lists::Query::parse(query)?;
+    let frame =
+        q.0.get("reference_frame")
+            .map(String::as_str)
+            .unwrap_or("original");
+    if !matches!(frame, "original" | "eme2000" | "itrf") {
+        return Err(Failure(
+            400,
+            "bad_request",
+            "reference_frame must be one of original, itrf, eme2000".into(),
+            json!({"parameter":"reference_frame"}),
+        ));
     }
     let (optical,private,format,status):(bool,bool,String,String)=db.query_row(
         "SELECT state_source='spacex_optical',upload_type='hypothetical' AND operator_id<>?2,file_format,screened_status FROM trajectories WHERE id=?1",
@@ -92,8 +92,18 @@ fn original(db: &Connection, owner: &str, id: &str, query: &str) -> Api<Reply> {
         )
         .optional()?
         .ok_or_else(|| Failure::missing("trajectory file is missing".into()))?;
-    if size > MAX_BODY as i64 {
-        return Err(Failure::large(Some(size as u64)));
+    let limit = if frame == "original" {
+        MAX_BODY
+    } else {
+        4 * 1024 * 1024
+    };
+    if size > limit as i64 {
+        return Err(Failure(
+            413,
+            "payload_too_large",
+            "trajectory exceeds file limit".into(),
+            json!({"max_bytes":limit,"received_bytes":size}),
+        ));
     }
     let raw: Vec<u8> = db.query_row(
         "SELECT CAST(file_text AS BLOB) FROM trajectory_files WHERE trajectory_id=?1",
@@ -101,7 +111,36 @@ fn original(db: &Connection, owner: &str, id: &str, query: &str) -> Api<Reply> {
         |r| r.get(0),
     )?;
 
-    Response::builder()
+    let mut builder = Response::builder();
+    let (raw, format) = if frame == "original" {
+        (raw, format)
+    } else {
+        let name: String = db.query_row(
+            "SELECT coalesce(o.object_name,'UNKNOWN') FROM trajectories t
+            LEFT JOIN objects o ON o.id=t.object_id WHERE t.id=?1",
+            [id],
+            |r| r.get(0),
+        )?;
+        let text =
+            std::str::from_utf8(&raw).map_err(|_| Failure::bad("trajectory is not UTF-8"))?;
+        let export=crate::feeds::oem::render(db,&format,text,&name,frame=="itrf")
+            .map_err(|_|Failure(400,"bad_request",
+            "cannot convert trajectory; check source format, covariance epochs and observed EOP coverage".into(),json!({"parameter":"reference_frame"})))?;
+        if export.body.len() > MAX_BODY {
+            return Err(Failure::large(Some(export.body.len() as u64)));
+        }
+        builder = builder.header("x-covariance-omitted", export.omitted.to_string());
+        if export.used_eop {
+            let sha: String = db.query_row(
+                "SELECT sha256 FROM environment_snapshot WHERE source='CelesTrak EOP CSV'",
+                [],
+                |r| r.get(0),
+            )?;
+            builder = builder.header("x-eop-sha256", sha);
+        }
+        (export.body.into_bytes(), "oem".into())
+    };
+    builder
         .header("content-type", "text/plain; charset=utf-8")
         .header(
             "content-disposition",
@@ -109,7 +148,7 @@ fn original(db: &Connection, owner: &str, id: &str, query: &str) -> Api<Reply> {
         )
         .header("x-trajectory-format", format)
         .header("x-screened-status", status)
-        .header("x-reference-frame", "original")
+        .header("x-reference-frame", frame)
         .body(Full::new(Bytes::from(raw)))
         .map_err(|_| Failure::internal())
 }

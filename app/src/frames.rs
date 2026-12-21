@@ -149,6 +149,22 @@ impl Transform {
         }
         .validate()?)
     }
+    #[cfg(feature = "http")]
+    pub(crate) fn terrestrial(&self, s: State) -> Result<State> {
+        let inverse = transpose(self.rotation);
+        let r = apply(inverse, s.r);
+        let transport = apply(self.rate, r);
+        let v = apply(inverse, from_fn(|i| s.v[i] - transport[i]));
+        Ok(State { r, v }.validate()?)
+    }
+    #[cfg(feature = "http")]
+    pub(crate) fn axes(&self, to_fixed: bool) -> Position {
+        if to_fixed {
+            transpose(self.rotation)
+        } else {
+            self.rotation
+        }
+    }
     pub(crate) fn position_covariance(&self, c: Position) -> Option<Position> {
         if !positive(&c) {
             return None;
