@@ -3,7 +3,7 @@ use crate::{
     Result,
     covariance::{Position, positive},
     encounter::{self, Sample},
-    itc,
+    feeds,
     propagation::{State, norm},
     store,
 };
@@ -15,16 +15,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-fn samples(t: &TrajectorySample, db: Option<&Connection>) -> Result<Vec<Sample>> {
+fn samples(t: &TrajectorySample, db: Option<&Connection>) -> Result<(Vec<Sample>, bool)> {
     let result = if t.states.is_empty() {
         let db = db.ok_or("no trajectory store")?;
-        let id = db.query_row(
-            "SELECT i.norad_id FROM itc_origins i JOIN trajectories t ON t.id=i.trajectory_id
-             WHERE t.id=?1 AND t.object_id=?2 AND t.file_format='itc' AND t.companion_id IS NULL",
-            [&t.trajectory_id, &t.object_id],
-            |row| row.get::<_, i64>(0),
-        )?;
-        itc::lookup(db, id, Some(&t.trajectory_id))?.0
+        let track = feeds::load(db, &t.trajectory_id, &t.object_id)?;
+        return Ok((track.samples, track.borrowed > 0));
     } else {
         if !(2..=16384).contains(&t.states.len()) {
             return Err("invalid state count".into());
@@ -61,7 +56,7 @@ fn samples(t: &TrajectorySample, db: Option<&Connection>) -> Result<Vec<Sample>>
     {
         return Err("outside screening domain".into());
     }
-    Ok(result)
+    Ok((result, false))
 }
 
 fn approach(e: spacesafety::ScreeningEvent) -> CloseApproach {
@@ -112,21 +107,58 @@ fn evaluate(
         None
     };
     let tx = db.as_mut().map(Connection::transaction).transpose()?;
-    let load = |t: &TrajectorySample, side: &str| -> Result<Vec<Sample>> {
+    let load = |t: &TrajectorySample, side: &str| -> Result<(Vec<Sample>, bool)> {
         check()?;
         samples(t, tx.as_deref())
             .map_err(|_| format!("Unable to sample trajectory ({side}={})", t.trajectory_id).into())
     };
-    let first = load(a, "primary")?;
-    let second = load(b, "secondary")?;
+    let (first, borrowed_a) = load(a, "primary")?;
+    let (second, borrowed_b) = load(b, "secondary")?;
     drop(tx);
-    let result = encounter::screen_with(&first, &second, radius, check)?;
+    let borrowed = borrowed_a || borrowed_b;
+    screen_loaded(&first, &second, radius, borrowed, check)
+}
+
+fn screen_loaded(
+    first: &[Sample],
+    second: &[Sample],
+    radius: Option<f64>,
+    borrowed: bool,
+    check: impl Fn() -> spacesafety::Result<()>,
+) -> Result<Vec<CloseApproach>> {
+    let radius = if borrowed { None } else { radius };
+    let result = encounter::screen_with(first, second, radius, check)?;
     Ok(result
         .ok_or("no positive-duration trajectory overlap")?
         .events
         .into_iter()
-        .map(approach)
+        .map(|event| {
+            let mut answer = approach(event);
+            if borrowed {
+                answer.pc_failure_reason = "borrowed companion covariance".into();
+            }
+            answer
+        })
         .collect())
+}
+
+#[test]
+fn borrowed_covariance_never_yields_actionable_pc() {
+    let j = super::tests::crossing();
+    let (a, _) = samples(&j.primary.unwrap(), None).unwrap();
+    let (b, _) = samples(&j.secondary.unwrap(), None).unwrap();
+    let run = |borrowed| {
+        screen_loaded(&a, &b, Some(2.), borrowed, || Ok(()))
+            .unwrap()
+            .remove(0)
+    };
+    let own = run(false);
+    let borrowed = run(true);
+    assert!(own.probability_of_collision.is_some());
+    assert_eq!(borrowed.tca_epoch_ms, own.tca_epoch_ms);
+    assert_eq!(borrowed.total_miss_distance_km, own.total_miss_distance_km);
+    assert!(borrowed.probability_of_collision.is_none());
+    assert_eq!(borrowed.pc_failure_reason, "borrowed companion covariance");
 }
 
 pub fn execute(job: ScreeningJob, cancel: &AtomicBool, timeout: Duration) -> ScreeningResult {

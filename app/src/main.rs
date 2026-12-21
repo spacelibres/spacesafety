@@ -3,6 +3,7 @@ mod adapter;
 mod batch;
 mod catalogue;
 use spacesafety::{covariance, encounter, propagation};
+mod feeds;
 mod goes;
 mod itc;
 mod observations;
@@ -82,6 +83,12 @@ fn run(args: &[String]) -> Result<Value> {
 }
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [command, a, b] = args.as_slice()
+        && command == "stored-screen"
+    {
+        println!("{}", feeds::screen(a, b)?);
+        return Ok(());
+    }
     #[cfg(feature = "worker")]
     if args == ["replay-itc-jobs"] {
         return worker::ledger::replay();

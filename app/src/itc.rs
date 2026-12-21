@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 
 const HORIZONS: [i64; 5] = [600, 3600, 21600, 86400, 172800];
 
-fn epoch(t: &str) -> Result<i64> {
+pub(crate) fn epoch(t: &str) -> Result<i64> {
     if t.len() != 17
         || t.as_bytes()[13] != b'.'
         || !t

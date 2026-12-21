@@ -15,7 +15,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.108" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.109" }
 ```
 
 ```rust
@@ -61,9 +61,28 @@ fn main() -> spacesafety::Result<()> {
 |SPACE_SAFETY_GRPC_INSECURE|仅在非生产环境对数字回环地址设为 1 才允许明文|
 |SPACE_SAFETY_WORKER_CONCURRENCY、SPACE_SAFETY_WORKER_TIMEOUT_S|在途上限 1 至 4，默认 2。超时 1 至 300 秒，默认 30|
 |SPACE_SAFETY_WORKER_ID|可选稳定标识，每个实例必须唯一|
-|SPACE_SAFETY_DB|仅按 ID 回读 ITC 时需要，指向现有 SQLite|
+|SPACE_SAFETY_DB|按 ID 回读轨迹时需要，指向现有 SQLite|
 
-本阶段仅适用于独立测试队列。支持消息内的惯性状态或按指定轨迹 ID 与对象 ID 加载无伴随文件的 ITC。每条最多 16,384 个状态，入站消息最多 12 MiB。节点按完整网格精确扫描，max_sample_points 仅为提示。协议中的半径以 km 传入，发送方需自行核实。当前未接入远程下载、伴随轨迹选择和其余格式，混合业务队列保留原有节点。节点不会写入数据库。Rust 协调器和全站切换进度见[计划](RUST-LEO-PLAN.md)。
+本阶段仅适用于独立测试队列。支持消息内的惯性状态或按轨迹 ID 与对象 ID 只读加载下述格式。每条最多 16,384 个状态，入站消息最多 12 MiB。节点按完整网格扫描，max_sample_points 仅为提示。协议中的半径以 km 传入，发送方需自行核实。未接入远程下载，混合业务队列保留原有节点。Rust 协调器和全站切换进度见[计划](RUST-LEO-PLAN.md)。
+
+## 按已有轨迹 ID 筛查
+
+设置 SPACE_SAFETY_DB 后运行以下命令，将两个参数换成不同对象的轨迹 ID。
+
+```powershell
+cargo run --manifest-path app/Cargo.toml --release --locked -- stored-screen <primary-id> <secondary-id>
+```
+
+命令仅输出来源摘要、最近距离 minimum_m、最近时刻 closest_epoch_ms 和盒内近接事件。时间为 UTC Unix 毫秒。命令不推断组合半径，Pc 始终为空。仅处理已有轨迹，不提供 OCM 上传或原文保存。每份原文上限 4 MiB，6 至 16,384 点，跨度 42 秒至 21 天，须严格递增且与库中点数和首尾时间一致。
+
+|已有格式|本阶段范围|
+|---|---|
+|UTC、NASA、JSpOC|惯性 km、km/s。UTC 使用年月日，后两者使用年积日，两位年按 1950 至 2049 映射。无协方差|
+|Modified ITC|有来源记录时保持原有 blend 严格校验。其他 ITC 支持逐点可选的 21 项下三角矩阵|
+|OEM KVN|单一惯性参考系和 UTC，忽略 OEM 协方差段|
+|历史 OCM KVN|只读 CARTPV，UTC，LTM 协方差取相差不超过 1 秒的最近历元|
+
+惯性标签支持 EME2000、J2000、GCRF，沿用项目的同框架近似。位置协方差可从 RTN、RSW、UVW 转入惯性系。地固系和 TEME 暂不处理。伴随轨迹仅可关联同一对象，允许互指，拒绝自指和多跳链。优先使用 OCM、其次 ITC，同格式优先点数更多的 OCM 或 ITC。缺失矩阵可从伴随 ITC 中选择 300 秒以内最近的有效矩阵，等距取早，已有矩阵保持不变。摘要列出状态来源、捐赠轨迹 ID 与借用点数。任一侧借用后，节点将整对近接的 Pc 置空并说明原因，避免将近似概率用于自动晋升。
 ## 双向 TLS 只读批次
 
 协调器与节点分别设置上表中的 CA、CERT、KEY，使用对应身份的证书。服务端证书需覆盖连接地址。每个进程设置 SPACE_SAFETY_DB 指向相同的 ITC 快照。以下命令分别在三个终端执行。
