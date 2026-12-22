@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.132" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.133" }
 ```
 
 ```rust
@@ -93,6 +93,22 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 | `/cdms`、`/cdms/{id}` | 双方可见相关正式消息，假设推演只对第一运营方可见。详情链接现有 JSON、KVN 接口 |
 
 所有列表支持 `?page=2` 等页码。概率缺失显示破折号，概率为零显示 0。TCA 保留原始 GPS 纳秒，详情仅从不超过 256 KiB 的有效 JSON 中补充带 Z 的可解析 UTC 时间。网页不创建任务、修改轨迹或存储 OCM。页面权限限定在工作区查询，原有版本化 API 的可见范围未调整。
+
+#### 运营方筛选与导出
+
+三个列表使用 `q` 查询名称子串或精确 ID。筛查列表也接受完整 NORAD 编号，CDM 也匹配关联事件、轨迹 ID。名称查询使用 SQLite 内置 upper，大小写折叠限于 ASCII。
+
+| 列表 | 可选筛选 |
+| --- | --- |
+| `/screening`、`/trajectories` | `upload_type=definitive`、`candidate`、`hypothetical`。库中轨迹状态 `status=screened`、`not_screened`、`superseded` 与任务实时进度是不同字段 |
+| `/conjunctions` | `q` |
+| `/cdms` | `status=active`、`history` |
+
+添加 `export=csv` 或 `export=json` 下载符合当前条件的所有元数据，忽略页码。查询仍需有效客户端证书，复用列表的运营方和假设消息权限。示例为 `/screening?upload_type=definitive&status=screened&export=csv`。超过 5,000 行或 34 MiB 返回 413，需缩小范围。CSV 对公式前缀做转义。不会导出轨迹原文、CDM 报文或任务日志。
+
+#### 运营方轨迹图
+
+在 `/trajectories/{id}` 中，从当前运营方的选定轨迹读取 UTC、NASA、JSpOC、ITC、OEM 或历史 OCM。沿用原解析及 EME2000 转换，仅在内存生成高度和六项根数图，不请求配对轨迹。支持与公开 ITC 图相同的 `metric`。原文上限 4 MiB，6 至 16,384 点，跨度 42 秒至 21 天。受限光学轨迹不生成图表或原文链接。文件缺失、超限或校验失败时仍显示筛查进度。此功能未放开 OCM 上传。
 
 | 方法与路径 | 结果 |
 | --- | --- |

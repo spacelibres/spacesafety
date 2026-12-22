@@ -238,14 +238,73 @@ fn observed_workspace() {
         let p = Page::parse(&path, &args, "").unwrap();
         let snapshot = screening::snapshot(&tx, &id, &owner).unwrap();
         let html = p.workspace(&tx, &owner).unwrap();
+        assert!(html.contains("viewBox=\"0 0 720 200\""));
         assert!(html.contains(&p.t(&format!("ops.{}", snapshot.state))));
-        assert!(html.contains(&format!(
-            "{} / {}",
-            snapshot.jobs.completed, snapshot.jobs.total
-        )));
+        if snapshot.jobs.total == 0 {
+            assert!(!html.contains("0 / 0"))
+        } else {
+            assert!(html.contains(&format!(
+                "{} / {}",
+                snapshot.jobs.completed, snapshot.jobs.total
+            )));
+        }
         assert_eq!(p.workspace(&tx, "not-the-owner").unwrap_err().0, 404);
         n += 1;
     }
     assert!(n > 0);
     println!("verified {n} observed screening pages");
+}
+#[test]
+fn owned_trends_and_historical_read_only() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(crate::screening_schema::SCHEMA).unwrap();
+    db.execute_batch(
+        "CREATE TABLE trajectory_files(trajectory_id TEXT PRIMARY KEY,file_text TEXT NOT NULL);",
+    )
+    .unwrap();
+    for format in ["oem", "ocm", "utc", "nasa", "jspoc"] {
+        db.execute("INSERT INTO trajectories(id,object_id,operator_id,upload_type,state_source,file_format,start_at,end_at,point_count,uploaded_at,created_at,seq,companion_id)
+        VALUES(?1,'x','mine','definitive','operator_ephemeris',?1,'2025-01-01T00:00:00Z','2025-01-01T00:05:00Z',6,'t','t',1,'missing')",[format]).unwrap();
+        db.execute(
+            "INSERT INTO trajectory_files VALUES(?,?)",
+            [format, &crate::feeds::tests::fixture(format)],
+        )
+        .unwrap();
+    }
+    db.execute_batch(
+        "UPDATE trajectories SET state_source='spacex_optical' WHERE id='utc';
+    UPDATE trajectories SET point_count=7 WHERE id='nasa'; PRAGMA query_only=ON;",
+    )
+    .unwrap();
+    let before = db.total_changes();
+    for format in ["oem", "ocm", "utc", "nasa", "jspoc"] {
+        let path = format!("/trajectories/{format}");
+        let args = Words::from([("metric".into(), "Inc".into())]);
+        let p = Page::parse(&path, &args, "").unwrap();
+        let html = p.workspace(&db, "mine").unwrap();
+        assert_eq!(
+            html.contains("viewBox=\"0 0 720 200\""),
+            matches!(format, "oem" | "ocm" | "jspoc"),
+            "{format}"
+        );
+        assert!(!html.contains("CCSDS_"));
+        assert_eq!(p.workspace(&db, "other").unwrap_err().0, 404);
+        assert!(crate::feeds::owned_samples(&db, format, "other").is_err());
+        if format == "utc" {
+            assert!(!html.contains("reference_frame=original"))
+        }
+    }
+    assert_eq!(db.total_changes(), before);
+}
+#[test]
+fn oversized_workspace_export_is_not_truncated() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(crate::screening_schema::SCHEMA).unwrap();
+    db.execute_batch("WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<5001)
+      INSERT INTO trajectories(id,object_id,operator_id,upload_type,state_source,file_format,uploaded_at,created_at,seq)
+      SELECT 't'||i,'x','mine','definitive','operator_ephemeris','oem','t','t',i FROM n").unwrap();
+    let args = Words::new();
+    let p = Page::parse("/screening", &args, "").unwrap();
+    assert_eq!(p.attachment(&db, "mine", "csv").unwrap_err().0, 413);
+    assert!(p.attachment(&db, "other", "json").is_ok());
 }

@@ -1,5 +1,6 @@
 //! Operator SSR is reached only after verification of a client certificate.
 //! Never dispatch from the anonymous preview or load trajectory bodies here.
+pub(super) mod browse;
 use super::*;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use rusqlite::{OptionalExtension, params};
@@ -18,6 +19,13 @@ fn quantity(value: Option<f64>, unit: &str) -> String {
     value
         .filter(|x| x.is_finite())
         .map_or_else(|| "—".into(), |v| format!("{v} {unit}"))
+}
+fn ratio(job: &screening::Jobs) -> String {
+    if job.total == 0 {
+        "—".to_owned()
+    } else {
+        format!("{} / {}", job.completed, job.total)
+    }
 }
 fn field(label: &str, value: &str) -> String {
     format!(r#"<span>{label}<bdi>{value}</bdi></span>"#)
@@ -74,7 +82,6 @@ impl Message {
     }
 }
 enum Scope<'a> {
-    All,
     Event(&'a str),
     Trajectory(&'a str),
 }
@@ -82,9 +89,9 @@ enum Scope<'a> {
 impl Page<'_> {
     pub(super) fn workspace(&self, db: &Connection, owner: &str) -> Api<String> {
         let (heading, body) = match self.path {
-            "/" | "/screening" | "/trajectories" => (self.t("sky.local"), self.uploads(db, owner)?),
-            "/conjunctions" => (self.t("ops.events"), self.events(db, owner)?),
-            "/cdms" => ("CDM".into(), self.messages(db, owner, Scope::All)?),
+            "/" | "/screening" | "/trajectories" => (self.t("sky.local"), self.browse(db, owner)?),
+            "/conjunctions" => (self.t("ops.events"), self.browse(db, owner)?),
+            "/cdms" => ("CDM".into(), self.browse(db, owner)?),
             path => {
                 let (kind, raw) = path
                     .trim_start_matches('/')
@@ -114,38 +121,44 @@ impl Page<'_> {
             (count > SIZE, self.page + 1, "catalogue.next"),
         ] {
             if show {
-                write!(out, r#"<a href="?page={n}">{}</a>"#, self.t(key)).unwrap()
+                write!(
+                    out,
+                    r#"<a href="?page={n}{}">{}</a>"#,
+                    self.suffix(),
+                    self.t(key)
+                )
+                .unwrap()
             }
         }
         out + "</nav>"
     }
-    fn uploads(&self, db: &Connection, owner: &str) -> Api<String> {
-        let mut stmt=db.prepare("SELECT t.id,coalesce(o.object_name,t.object_id),t.upload_type,t.file_format,t.uploaded_at,t.start_at,t.end_at
-        FROM trajectories t LEFT JOIN objects o ON o.id=t.object_id AND o.operator_id=t.operator_id
-        WHERE t.operator_id=? ORDER BY t.seq DESC,t.id LIMIT ? OFFSET ?")?;
-        let mut rows = stmt.query(params![owner, SIZE + 1, (self.page - 1) * SIZE])?;
-        let mut out = String::from(r#"<div class="sky-cards">"#);
-        let mut count = 0;
-        while let Some(r) = rows.next()? {
-            count += 1;
-            if count > SIZE {
-                break;
-            }
-            let id = r.get::<_, String>(0)?;
-            let state = screening::snapshot(db, &id, owner)?;
-            let kind = r.get::<_, String>(2)?;
-            let time = |i: usize| -> rusqlite::Result<String> {
-                Ok(r.get::<_, Option<String>>(i)?
-                    .map(|s| esc(&s))
-                    .unwrap_or_else(|| "—".into()))
-            };
-            write!(out,r#"<a class="sky-item" href="/trajectories/{}">{}<small>{} · {} · {}</small><div class="sky-metrics">{}{}</div></a>"#,
-                encode(&id),title(&esc(&r.get::<_,String>(1)?),&id),
-                if kind=="hypothetical"{self.t("ops.hypothetical")}else{esc(&kind)},esc(&r.get::<_,String>(3)?),time(4)?,
-                field(&self.t("sky.coverage"),&format!("{} → {}",time(5)?,time(6)?)),
-                field(&self.t(&format!("ops.{}",state.state)),&format!("{} / {}",state.jobs.completed,state.jobs.total))).unwrap();
+    fn type_name(&self, kind: &str) -> String {
+        match kind {
+            "hypothetical" | "definitive" | "candidate" => self.t(&format!("ops.{kind}")),
+            _ => esc(kind),
         }
-        Ok(self.finish(out, count))
+    }
+    fn upload_card(
+        &self,
+        db: &Connection,
+        owner: &str,
+        r: &rusqlite::Row<'_>,
+        out: &mut String,
+    ) -> Api<()> {
+        let id = r.get::<_, String>(0)?;
+        let state = screening::snapshot(db, &id, owner)?;
+        let kind = r.get::<_, String>(2)?;
+        let time = |i: usize| -> rusqlite::Result<String> {
+            Ok(r.get::<_, Option<String>>(i)?
+                .map(|s| esc(&s))
+                .unwrap_or_else(|| "—".into()))
+        };
+        write!(out,r#"<a class="sky-item" href="/trajectories/{}">{}<small>{} · {} · {}</small><div class="sky-metrics">{}{}</div></a>"#,
+                encode(&id),title(&esc(&r.get::<_,String>(1)?),&id),
+                self.type_name(&kind),esc(&r.get::<_,String>(3)?.to_ascii_uppercase()),time(4)?,
+                field(&self.t("sky.coverage"),&format!("{} → {}",time(5)?,time(6)?)),
+                field(&self.t(&format!("ops.{}",state.state)),&ratio(&state.jobs))).unwrap();
+        Ok(())
     }
     fn progress(&self, db: &Connection, owner: &str, id: &str) -> Api<String> {
         let p = screening::snapshot(db, id, owner)?;
@@ -161,10 +174,7 @@ impl Page<'_> {
         ] {
             out += &field(&self.t(key), &n.to_string())
         }
-        out += &field(
-            &self.t("ops.completed"),
-            &format!("{} / {}", job.completed, job.total),
-        );
+        out += &field(&self.t("ops.completed"), &ratio(job));
         if let Some(m) = p.cdms {
             out += &field("CDM", &m.total.to_string());
             out += &field(
@@ -185,7 +195,11 @@ impl Page<'_> {
         );
         out += &field(
             &esc(&source),
-            &format!("{} · {} · N = {points}", esc(&kind), esc(&fmt)),
+            &format!(
+                "{} · {} · N = {points}",
+                self.type_name(&kind),
+                esc(&fmt.to_ascii_uppercase())
+            ),
         );
         let base = format!("/api/v1/trajectory/{}", encode(id));
         write!(out,r#"</div><nav class="sky-switch"><a href="{base}/screening">JSON</a><a href="{base}/metadata">API · metadata</a>"#).unwrap();
@@ -205,34 +219,44 @@ impl Page<'_> {
             .unwrap()
         }
         out += "</nav></article>";
+        if source != "spacex_optical"
+            && matches!(
+                fmt.as_str(),
+                "itc" | "oem" | "ocm" | "utc" | "nasa" | "jspoc"
+            )
+        {
+            if let (Some(start), Some(end)) = (start.as_deref(), end.as_deref())
+                && let Ok(samples) = crate::feeds::owned_samples(db, id, owner)
+            {
+                out += &self.trend(&samples, start, end);
+            } else {
+                write!(
+                    out,
+                    "<p>{} · {}</p>",
+                    self.t("sky.elements"),
+                    self.t("sky.unavailable")
+                )
+                .unwrap()
+            }
+        }
         if p.state == "completed" {
             out += "<h2>CDM</h2>";
             out += &self.messages(db, owner, Scope::Trajectory(id))?;
         }
         Ok(out)
     }
-    fn events(&self, db: &Connection, owner: &str) -> Api<String> {
-        let mut stmt=db.prepare("SELECT id,object1_name,object2_name,updated_time FROM events WHERE operator1_id=?1 OR operator2_id=?1 ORDER BY updated_time DESC,id LIMIT ?2 OFFSET ?3")?;
-        let mut rows = stmt.query(params![owner, SIZE + 1, (self.page - 1) * SIZE])?;
-        let mut out = String::from(r#"<div class="sky-cards">"#);
-        let mut count = 0;
-        while let Some(r) = rows.next()? {
-            count += 1;
-            if count > SIZE {
-                break;
-            }
-            let id = r.get::<_, String>(0)?;
-            write!(
-                out,
-                r#"<a class="sky-item" href="/conjunctions/{}">{}<small>{} · {}</small></a>"#,
-                encode(&id),
-                title(&pair(&r.get::<_, String>(1)?, &r.get::<_, String>(2)?), &id),
-                self.t("ops.updated"),
-                esc(&r.get::<_, String>(3)?)
-            )
-            .unwrap()
-        }
-        Ok(self.finish(out, count))
+    fn event_card(&self, r: &rusqlite::Row<'_>, out: &mut String) -> Api<()> {
+        let id = r.get::<_, String>(0)?;
+        write!(
+            out,
+            r#"<a class="sky-item" href="/conjunctions/{}">{}<small>{} · {}</small></a>"#,
+            encode(&id),
+            title(&pair(&r.get::<_, String>(1)?, &r.get::<_, String>(2)?), &id),
+            self.t("ops.updated"),
+            esc(&r.get::<_, String>(3)?)
+        )
+        .unwrap();
+        Ok(())
     }
     fn event(&self, db: &Connection, owner: &str, id: &str) -> Api<String> {
         let (a,b,updated):(String,String,String)=db.query_row("SELECT object1_name,object2_name,updated_time FROM events WHERE id=? AND (operator1_id=? OR operator2_id=?)",
@@ -247,7 +271,6 @@ impl Page<'_> {
     }
     fn messages(&self, db: &Connection, owner: &str, scope: Scope<'_>) -> Api<String> {
         let (filter, id) = match scope {
-            Scope::All => ("1", None),
             Scope::Event(id) => ("event_id=?2 AND is_hypothetical=0", Some(id)),
             Scope::Trajectory(id) => (
                 "trajectory1_id=?2 AND operator1_id=?1 AND is_hypothetical=(SELECT upload_type='hypothetical' FROM trajectories WHERE id=?2 AND operator_id=?1)",
@@ -263,16 +286,20 @@ impl Page<'_> {
             if count > SIZE {
                 break;
             }
-            let m = Message::read(r)?;
-            write!(
-                out,
-                r#"<a class="sky-item" href="/cdms/{}">{}</a>"#,
-                encode(&m.id),
-                self.card(&m)
-            )
-            .unwrap()
+            self.message_card(r, &mut out)?;
         }
         Ok(self.finish(out, count))
+    }
+    fn message_card(&self, r: &rusqlite::Row<'_>, out: &mut String) -> Api<()> {
+        let m = Message::read(r)?;
+        write!(
+            out,
+            r#"<a class="sky-item" href="/cdms/{}">{}</a>"#,
+            encode(&m.id),
+            self.card(&m)
+        )
+        .unwrap();
+        Ok(())
     }
     fn card(&self, m: &Message) -> String {
         let status = self.t(if m.active {

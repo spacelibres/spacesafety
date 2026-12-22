@@ -35,8 +35,21 @@ impl Track {
 }
 
 fn read(db: &Connection, id: &str, object: &str) -> Result<(Track, Option<String>)> {
-    let mut stmt=db.prepare("SELECT t.file_format,t.point_count,t.start_at,t.end_at,t.companion_id,i.norad_id
-        FROM trajectories t LEFT JOIN itc_origins i ON t.id=i.trajectory_id WHERE t.id=?1 AND t.object_id=?2")?;
+    read_selected(db, id, object, false)
+}
+fn read_selected(
+    db: &Connection,
+    id: &str,
+    object: &str,
+    preview: bool,
+) -> Result<(Track, Option<String>)> {
+    let mut stmt=db.prepare(if !preview || db.table_exists(None,"itc_origins")?{
+        "SELECT t.file_format,t.point_count,t.start_at,t.end_at,t.companion_id,i.norad_id
+        FROM trajectories t LEFT JOIN itc_origins i ON t.id=i.trajectory_id WHERE t.id=?1 AND t.object_id=?2"
+    }else{
+        "SELECT file_format,point_count,start_at,end_at,companion_id,NULL FROM trajectories
+         WHERE id=?1 AND object_id=?2 AND file_format<>'itc'"
+    })?;
     let mut rows = stmt.query([id, object])?;
     let row = rows.next()?.ok_or("trajectory missing or wrong object")?;
     let format = row.get::<_, String>(0)?;
@@ -87,6 +100,15 @@ fn read(db: &Connection, id: &str, object: &str) -> Result<(Track, Option<String
         },
         row.get(4)?,
     ))
+}
+
+/// Read only the selected upload. Never substitute another arc or borrow covariance.
+#[cfg(feature = "http")]
+pub(crate) fn owned_samples(db: &Connection, id: &str, owner: &str) -> Result<Vec<Sample>> {
+    let object:String=db.query_row(
+        "SELECT object_id FROM trajectories WHERE id=? AND operator_id=? AND state_source<>'spacex_optical'",
+        [id,owner],|r|r.get(0))?;
+    Ok(read_selected(db, id, &object, true)?.0.samples)
 }
 
 fn combine(mut a: Track, mut b: Track) -> Track {

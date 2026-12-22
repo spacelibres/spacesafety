@@ -43,8 +43,8 @@ const CONJUNCTIONS: Columns = &[
     ("tca_in_future", "tcaInFuture"),
 ];
 
-pub(super) struct Download {
-    columns: Columns,
+pub(super) struct Download<'a> {
+    columns: &'a [(&'a str, &'a str)],
     body: Format,
     returned: usize,
 }
@@ -74,8 +74,8 @@ fn csv_cell(v: &Value) -> String {
         _ => v.to_string(),
     }
 }
-impl Download {
-    fn new(columns: Columns, json: bool) -> Self {
+impl<'a> Download<'a> {
+    pub(super) fn new(columns: &'a [(&'a str, &'a str)], json: bool) -> Self {
         let body = if json {
             Format::Json(Bounded(br#"{"result":["#.to_vec()))
         } else {
@@ -116,7 +116,7 @@ impl Download {
         self.returned += 1;
         Ok(())
     }
-    fn finish(self, what: &str, now: &str, matched: Option<usize>) -> Api<Reply> {
+    pub(super) fn finish(self, what: &str, now: &str, matched: Option<usize>) -> Api<Reply> {
         let (ext, mime, body) = match self.body {
             Format::Json(Bounded(mut body)) => {
                 let totals = if let Some(n) = matched {

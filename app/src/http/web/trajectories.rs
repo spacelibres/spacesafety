@@ -197,7 +197,15 @@ impl Page<'_> {
         };
         let altitude = crate::propagation::norm(samples[0].state.r) - 6371.;
         write!(out,r#"<div class="sky-metrics"><span>{} <bdi>{altitude:.1} km</bdi></span></div><small>{}</small></article>
-        <div class="sky-toolbar"><h2>{}</h2><nav class="sky-switch">"#,t("sky.height"),t("sky.orbitData"),t("sky.elements")).unwrap();
+        "#,t("sky.height"),t("sky.orbitData")).unwrap();
+        out += &self.trend(&samples, &info.start, &info.end);
+        Ok(out + "</section>")
+    }
+    pub(super) fn trend(&self, samples: &[Sample], start: &str, end: &str) -> String {
+        let mut out = format!(
+            r#"<div class="sky-toolbar"><h2>{}</h2><nav class="sky-switch">"#,
+            self.t("sky.elements")
+        );
         for m in Metric::ALL {
             let current = if m == self.metric {
                 r#"aria-current="page""#
@@ -218,9 +226,9 @@ impl Page<'_> {
             .unwrap()
         }
         out += "</nav></div><article class=\"sky-item\">";
-        out += &plot(&samples, self.metric, &self.metric.title(self))
-            .unwrap_or_else(|| t("sky.unavailable"));
-        write!(out,r#"<div class="sky-metrics" dir="ltr"><span><time>{}</time><time>{}</time></span></div></article></section>"#,short_time(&info.start),short_time(&info.end)).unwrap();
-        Ok(out)
+        out += &plot(samples, self.metric, &self.metric.title(self))
+            .unwrap_or_else(|| self.t("sky.unavailable"));
+        write!(out,r#"<div class="sky-metrics" dir="ltr"><span><time>{}</time><time>{}</time></span></div></article>"#,short_time(start),short_time(end)).unwrap();
+        out
     }
 }

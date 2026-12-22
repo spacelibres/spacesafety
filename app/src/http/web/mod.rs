@@ -43,6 +43,7 @@ struct Page<'a> {
     tracked: &'static str,
     view: &'static str,
     metric: trajectories::Metric,
+    filters: operator::browse::Filters,
 }
 impl<'a> Page<'a> {
     fn parse(path: &'a str, args: &'a Words, cookies: &'a str) -> Api<Self> {
@@ -85,6 +86,7 @@ impl<'a> Page<'a> {
                 "grid"
             },
             metric: trajectories::Metric::parse(args.get("metric")),
+            filters: operator::browse::Filters::parse(path, args)?,
             upcoming: path != "/screening/socrates"
                 || args.get("upcoming").is_none_or(|v| v != "0"),
             path,
@@ -159,7 +161,7 @@ impl<'a> Page<'a> {
 <a class="sky-logo" href="{home}"><div class="sidebar-brand"><span aria-hidden="true">{}</span></div><bdi class="sky-wordmark" dir="ltr"><span>Space</span><span>Safety</span></bdi></a>
 <nav>{nav}</nav><div class="lang-picker"><select class="cs-trigger" form="prefs" name="lang" aria-label="{}">{languages}</select></div></div>
 <form id="prefs" class="global-themebar"><div><span class="theme-status-dot"></span><strong>{}</strong></div>
-<div class="themebar-controls"><input type="hidden" name="q" value="{}"><input type="hidden" name="page" value="{}"><input type="hidden" name="upcoming" value="{}"><input type="hidden" name="tracked" value="{}"><input type="hidden" name="view" value="{}"><input type="hidden" name="metric" value="{}">
+<div class="themebar-controls"><input type="hidden" name="q" value="{}"><input type="hidden" name="page" value="{}"><input type="hidden" name="upcoming" value="{}"><input type="hidden" name="tracked" value="{}"><input type="hidden" name="view" value="{}"><input type="hidden" name="metric" value="{}">{}
 <select class="cs-trigger" name="color" aria-label="{}">{colors}</select><select class="cs-trigger" name="theme" aria-label="{}">{themes}</select><button class="cs-trigger">{}</button></div></form></header>
 <main class="main"><div class="content sky-content sky-overview">{content}</div></main></div></body></html>"#,
             self.lang,
@@ -179,6 +181,7 @@ impl<'a> Page<'a> {
             self.tracked,
             self.view,
             self.metric.key(),
+            self.filters.hidden(),
             t("palette.global"),
             t("theme.label"),
             t("palette.apply")
@@ -278,6 +281,11 @@ pub(super) fn operator(
         .collect::<Vec<_>>()
         .join(";");
     let p = Page::parse(path, &args, &prefs)?;
+    if let Some(format) = args.get("export") {
+        let mut reply = p.attachment(db, owner, format)?;
+        protect(&mut reply);
+        return Ok(reply);
+    }
     let body = p.workspace(db, owner)?;
     let mut reply = document(&p, &args, p.layout(body, true), true);
     protect(&mut reply);

@@ -89,7 +89,13 @@
     "ops.hypothetical": "假设推演",
     "ops.active": "生效中",
     "ops.history": "历史",
-    "ops.updated": "更新时间"
+    "ops.updated": "更新时间",
+    "ops.type": "全部类型",
+    "ops.status": "全部状态",
+    "ops.definitive": "正式轨迹",
+    "ops.candidate": "候选轨迹",
+    "ops.screened": "已筛查",
+    "ops.not_screened": "未筛查"
   },
   "zh-TW": {
     "name": "繁體中文",
@@ -181,7 +187,13 @@
     "ops.hypothetical": "假設推演",
     "ops.active": "生效中",
     "ops.history": "歷史",
-    "ops.updated": "更新時間"
+    "ops.updated": "更新時間",
+    "ops.type": "所有類型",
+    "ops.status": "所有狀態",
+    "ops.definitive": "正式軌跡",
+    "ops.candidate": "候選軌跡",
+    "ops.screened": "已篩查",
+    "ops.not_screened": "未篩查"
   },
   "en": {
     "name": "English",
@@ -273,7 +285,13 @@
     "ops.hypothetical": "Hypothetical",
     "ops.active": "Active",
     "ops.history": "History",
-    "ops.updated": "Updated"
+    "ops.updated": "Updated",
+    "ops.type": "All types",
+    "ops.status": "All statuses",
+    "ops.definitive": "Definitive",
+    "ops.candidate": "Candidate",
+    "ops.screened": "Screened",
+    "ops.not_screened": "Not screened"
   },
   "ja": {
     "name": "日本語",
@@ -365,7 +383,13 @@
     "ops.hypothetical": "仮想",
     "ops.active": "有効",
     "ops.history": "履歴",
-    "ops.updated": "更新"
+    "ops.updated": "更新",
+    "ops.type": "全種類",
+    "ops.status": "全ステータス",
+    "ops.definitive": "確定軌道",
+    "ops.candidate": "候補軌道",
+    "ops.screened": "確認済み",
+    "ops.not_screened": "未確認"
   },
   "ko": {
     "name": "한국어",
@@ -457,7 +481,13 @@
     "ops.hypothetical": "가상",
     "ops.active": "활성",
     "ops.history": "기록",
-    "ops.updated": "갱신"
+    "ops.updated": "갱신",
+    "ops.type": "모든 유형",
+    "ops.status": "모든 상태",
+    "ops.definitive": "확정 궤적",
+    "ops.candidate": "후보 궤적",
+    "ops.screened": "검사 완료",
+    "ops.not_screened": "미검사"
   },
   "es": {
     "name": "Español",
@@ -549,7 +579,13 @@
     "ops.hypothetical": "Hipotético",
     "ops.active": "Activo",
     "ops.history": "Historial",
-    "ops.updated": "Actualizado"
+    "ops.updated": "Actualizado",
+    "ops.type": "Todos los tipos",
+    "ops.status": "Todos los estados",
+    "ops.definitive": "Definitiva",
+    "ops.candidate": "Candidata",
+    "ops.screened": "Evaluada",
+    "ops.not_screened": "Sin evaluar"
   },
   "pt": {
     "name": "Português",
@@ -641,7 +677,13 @@
     "ops.hypothetical": "Hipotético",
     "ops.active": "Ativo",
     "ops.history": "Histórico",
-    "ops.updated": "Atualizado"
+    "ops.updated": "Atualizado",
+    "ops.type": "Todos os tipos",
+    "ops.status": "Todos os estados",
+    "ops.definitive": "Definitiva",
+    "ops.candidate": "Candidata",
+    "ops.screened": "Avaliada",
+    "ops.not_screened": "Não avaliada"
   },
   "fr": {
     "name": "Français",
@@ -733,7 +775,13 @@
     "ops.hypothetical": "Hypothétique",
     "ops.active": "Actif",
     "ops.history": "Historique",
-    "ops.updated": "Mis à jour"
+    "ops.updated": "Mis à jour",
+    "ops.type": "Tous les types",
+    "ops.status": "Tous les états",
+    "ops.definitive": "Définitive",
+    "ops.candidate": "Candidate",
+    "ops.screened": "Analysée",
+    "ops.not_screened": "Non analysée"
   },
   "de": {
     "name": "Deutsch",
@@ -825,7 +873,13 @@
     "ops.hypothetical": "Hypothetisch",
     "ops.active": "Aktiv",
     "ops.history": "Verlauf",
-    "ops.updated": "Aktualisiert"
+    "ops.updated": "Aktualisiert",
+    "ops.type": "Alle Typen",
+    "ops.status": "Alle Zustände",
+    "ops.definitive": "Bestätigt",
+    "ops.candidate": "Kandidat",
+    "ops.screened": "Geprüft",
+    "ops.not_screened": "Ungeprüft"
   },
   "it": {
     "name": "Italiano",
@@ -917,7 +971,13 @@
     "ops.hypothetical": "Ipotetico",
     "ops.active": "Attivo",
     "ops.history": "Cronologia",
-    "ops.updated": "Aggiornato"
+    "ops.updated": "Aggiornato",
+    "ops.type": "Tutti i tipi",
+    "ops.status": "Tutti gli stati",
+    "ops.definitive": "Definitiva",
+    "ops.candidate": "Candidata",
+    "ops.screened": "Verificata",
+    "ops.not_screened": "Non verificata"
   },
   "ru": {
     "name": "Русский",
@@ -1009,7 +1069,13 @@
     "ops.hypothetical": "Гипотетический",
     "ops.active": "Активный",
     "ops.history": "История",
-    "ops.updated": "Обновлено"
+    "ops.updated": "Обновлено",
+    "ops.type": "Все типы",
+    "ops.status": "Все статусы",
+    "ops.definitive": "Основная",
+    "ops.candidate": "Кандидат",
+    "ops.screened": "Проверено",
+    "ops.not_screened": "Не проверено"
   },
   "ar": {
     "name": "العربية",
@@ -1101,7 +1167,13 @@
     "ops.hypothetical": "افتراضي",
     "ops.active": "نشط",
     "ops.history": "السجل",
-    "ops.updated": "آخر تحديث"
+    "ops.updated": "آخر تحديث",
+    "ops.type": "كل الأنواع",
+    "ops.status": "كل الحالات",
+    "ops.definitive": "نهائي",
+    "ops.candidate": "مرشح",
+    "ops.screened": "تم الفحص",
+    "ops.not_screened": "لم يتم الفحص"
   },
   "hi": {
     "name": "हिन्दी",
@@ -1193,7 +1265,13 @@
     "ops.hypothetical": "काल्पनिक",
     "ops.active": "सक्रिय",
     "ops.history": "इतिहास",
-    "ops.updated": "अद्यतन"
+    "ops.updated": "अद्यतन",
+    "ops.type": "सभी प्रकार",
+    "ops.status": "सभी स्थितियाँ",
+    "ops.definitive": "अंतिम",
+    "ops.candidate": "प्रस्तावित",
+    "ops.screened": "जाँच पूर्ण",
+    "ops.not_screened": "जाँच नहीं हुई"
   },
   "id": {
     "name": "Bahasa Indonesia",
@@ -1285,7 +1363,13 @@
     "ops.hypothetical": "Hipotetis",
     "ops.active": "Aktif",
     "ops.history": "Riwayat",
-    "ops.updated": "Diperbarui"
+    "ops.updated": "Diperbarui",
+    "ops.type": "Semua jenis",
+    "ops.status": "Semua status",
+    "ops.definitive": "Definitif",
+    "ops.candidate": "Kandidat",
+    "ops.screened": "Sudah diperiksa",
+    "ops.not_screened": "Belum diperiksa"
   },
   "vi": {
     "name": "Tiếng Việt",
@@ -1377,7 +1461,13 @@
     "ops.hypothetical": "Giả định",
     "ops.active": "Đang hoạt động",
     "ops.history": "Lịch sử",
-    "ops.updated": "Cập nhật"
+    "ops.updated": "Cập nhật",
+    "ops.type": "Mọi loại",
+    "ops.status": "Mọi trạng thái",
+    "ops.definitive": "Chính thức",
+    "ops.candidate": "Ứng viên",
+    "ops.screened": "Đã kiểm tra",
+    "ops.not_screened": "Chưa kiểm tra"
   },
   "th": {
     "name": "ไทย",
@@ -1469,7 +1559,13 @@
     "ops.hypothetical": "สมมติ",
     "ops.active": "ใช้งานอยู่",
     "ops.history": "ประวัติ",
-    "ops.updated": "อัปเดต"
+    "ops.updated": "อัปเดต",
+    "ops.type": "ทุกประเภท",
+    "ops.status": "ทุกสถานะ",
+    "ops.definitive": "ยืนยันแล้ว",
+    "ops.candidate": "ตัวเลือก",
+    "ops.screened": "ตรวจสอบแล้ว",
+    "ops.not_screened": "ยังไม่ตรวจสอบ"
   },
   "tr": {
     "name": "Türkçe",
@@ -1561,7 +1657,13 @@
     "ops.hypothetical": "Varsayımsal",
     "ops.active": "Etkin",
     "ops.history": "Geçmiş",
-    "ops.updated": "Güncellendi"
+    "ops.updated": "Güncellendi",
+    "ops.type": "Tüm türler",
+    "ops.status": "Tüm durumlar",
+    "ops.definitive": "Kesin",
+    "ops.candidate": "Aday",
+    "ops.screened": "Tarandı",
+    "ops.not_screened": "Taranmadı"
   },
   "nl": {
     "name": "Nederlands",
@@ -1653,7 +1755,13 @@
     "ops.hypothetical": "Hypothetisch",
     "ops.active": "Actief",
     "ops.history": "Geschiedenis",
-    "ops.updated": "Bijgewerkt"
+    "ops.updated": "Bijgewerkt",
+    "ops.type": "Alle typen",
+    "ops.status": "Alle statussen",
+    "ops.definitive": "Definitief",
+    "ops.candidate": "Kandidaat",
+    "ops.screened": "Gecontroleerd",
+    "ops.not_screened": "Niet gecontroleerd"
   },
   "pl": {
     "name": "Polski",
@@ -1745,7 +1853,13 @@
     "ops.hypothetical": "Hipotetyczne",
     "ops.active": "Aktywne",
     "ops.history": "Historia",
-    "ops.updated": "Aktualizacja"
+    "ops.updated": "Aktualizacja",
+    "ops.type": "Wszystkie typy",
+    "ops.status": "Wszystkie stany",
+    "ops.definitive": "Ostateczna",
+    "ops.candidate": "Kandydat",
+    "ops.screened": "Sprawdzono",
+    "ops.not_screened": "Nie sprawdzono"
   },
   "fa": {
     "name": "فارسی",
@@ -1837,7 +1951,13 @@
     "ops.hypothetical": "فرضی",
     "ops.active": "فعال",
     "ops.history": "تاریخچه",
-    "ops.updated": "به‌روزرسانی"
+    "ops.updated": "به‌روزرسانی",
+    "ops.type": "همه انواع",
+    "ops.status": "همه وضعیت‌ها",
+    "ops.definitive": "نهایی",
+    "ops.candidate": "نامزد",
+    "ops.screened": "بررسی شده",
+    "ops.not_screened": "بررسی نشده"
   },
   "uk": {
     "name": "Українська",
@@ -1929,7 +2049,13 @@
     "ops.hypothetical": "Гіпотетичний",
     "ops.active": "Активний",
     "ops.history": "Історія",
-    "ops.updated": "Оновлено"
+    "ops.updated": "Оновлено",
+    "ops.type": "Усі типи",
+    "ops.status": "Усі стани",
+    "ops.definitive": "Основна",
+    "ops.candidate": "Кандидат",
+    "ops.screened": "Перевірено",
+    "ops.not_screened": "Не перевірено"
   },
   "he": {
     "name": "עברית",
@@ -2021,6 +2147,12 @@
     "ops.hypothetical": "היפותטי",
     "ops.active": "פעיל",
     "ops.history": "היסטוריה",
-    "ops.updated": "עודכן"
+    "ops.updated": "עודכן",
+    "ops.type": "כל הסוגים",
+    "ops.status": "כל המצבים",
+    "ops.definitive": "סופי",
+    "ops.candidate": "מועמד",
+    "ops.screened": "נבדק",
+    "ops.not_screened": "לא נבדק"
   }
 }

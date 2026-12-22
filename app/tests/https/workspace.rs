@@ -30,6 +30,54 @@ pub(super) fn verify(db: &Connection, s: &Server, pki: &Path) {
     }
     page("/cdms/b%2Fa", 400);
     page("/screening?page=0", 400);
+    page("/screening?status=bad", 400);
+    page("/cdms?upload_type=definitive", 400);
+    page("/conjunctions?export=other", 400);
+    page("/cdms/b?export=json", 404);
+    request(s, pki, false, "/screening?export=json", None, 401);
+    let filtered = page(
+        "/screening?upload_type=definitive&status=not_screened&q=LEO+A&page=2",
+        200,
+    );
+    assert!(
+        filtered
+            .contains("?page=3&amp;q=LEO%20A&amp;upload_type=definitive&amp;status=not%5Fscreened")
+    );
+    assert!(filtered.contains(
+        "?export=csv&amp;q=LEO%20A&amp;upload_type=definitive&amp;status=not%5Fscreened"
+    ));
+    for (target, id) in [
+        (
+            "/screening?upload_type=definitive&status=not_screened&q=t0001",
+            "t0001",
+        ),
+        ("/conjunctions?q=X", "e"),
+        ("/cdms?status=active&q=X", "b"),
+        ("/cdms?status=history", "a"),
+    ] {
+        let (h, body) = request(s, pki, true, &format!("{target}&export=json"), None, 200);
+        assert!(h.contains("cache-control: no-store") && h.contains("x-matched-rows: 1"));
+        let result: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(result["matched"], 1);
+        assert_eq!(result["result"][0]["id"], id);
+        assert!(!body.contains("file_json") && !body.contains("file_text"));
+        let csv = page(&format!("{target}&export=csv"), 200);
+        assert_eq!(csv.lines().count(), 2);
+        assert!(csv.lines().nth(1).unwrap().starts_with(&format!("{id},")));
+    }
+    for target in [
+        "/screening?q=private",
+        "/conjunctions?q=hidden",
+        "/cdms?q=c",
+    ] {
+        let body = page(&format!("{target}&export=json"), 200);
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["matched"], 0);
+    }
+    db.execute("UPDATE objects SET object_name='=1+2' WHERE id='x'", [])
+        .unwrap();
+    assert!(page("/trajectories?q=t0001&export=csv", 200).contains("'=1+2"));
+    db.execute("UPDATE objects SET object_name='LEO A' WHERE id='x'", [])
+        .unwrap();
     request(s, pki, true, "/screening", Some(""), 405);
     let (headers, html) = request(
         s,
