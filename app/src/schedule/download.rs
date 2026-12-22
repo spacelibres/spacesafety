@@ -1,4 +1,4 @@
-//! Read-only plan for the historical archive. This module never opens a transport.
+//! Source catalogue, read-only planning, and explicit archive operations.
 use super::{
     Endpoint, Plan, Policy, Settings, Source, diagnostics, discos, epoch, space_track, store,
 };
@@ -77,6 +77,8 @@ impl Spec<'_> {
             Provider::Spacebook => match self.id {
                 "spacebook-omm-json" => Some(Endpoint::Public(Source::BookOmm)),
                 "spacebook-satcat" => Some(Endpoint::Public(Source::BookCat)),
+                "spacebook-omm-kvn" => Some(Endpoint::Public(Source::BookKvn)),
+                "spacebook-omm-xml" => Some(Endpoint::Public(Source::BookXml)),
                 _ => None,
             },
         }
@@ -164,6 +166,8 @@ impl History {
 
 pub(super) fn merge(db: &Connection, p: &mut Plan) -> Result<()> {
     let aliases: &[&str] = match p.endpoint {
+        Endpoint::Public(Source::BookKvn) => &["spacebook-omm-kvn"],
+        Endpoint::Public(Source::BookXml) => &["spacebook-omm-xml"],
         Endpoint::Public(Source::BookCat) => &["spacebook-satcat"],
         Endpoint::Public(Source::BookOmm) => &["spacebook-omm-json", "spacebook-omm"],
         Endpoint::Track(space_track::Feed::Gp) => &["space-track"],
@@ -224,6 +228,10 @@ pub(super) fn merge(db: &Connection, p: &mut Plan) -> Result<()> {
 struct Options {
     list: bool,
     status: bool,
+    once: bool,
+    replay: bool,
+    root: Option<PathBuf>,
+    day: Option<String>,
     db: Option<PathBuf>,
     only: BTreeSet<String>,
 }
@@ -235,6 +243,24 @@ impl Options {
         while let Some(flag) = it.next() {
             match flag.as_str() {
                 "--list" if !o.list => o.list = true,
+                "--once" if !o.once => o.once = true,
+                "--replay" if !o.replay => o.replay = true,
+                "--root" if o.root.is_none() => {
+                    o.root = Some(
+                        it.next()
+                            .filter(|s| !s.trim().is_empty() && !s.starts_with('-'))
+                            .ok_or("expected archive root")?
+                            .into(),
+                    )
+                }
+                "--day" if o.day.is_none() => {
+                    let day = it.next().ok_or("expected archive date")?;
+                    if day.len() != 10 {
+                        return Err("expected YYYY-MM-DD".into());
+                    }
+                    crate::utc::timestamp(&format!("{day}T00:00:00Z"))?;
+                    o.day = Some(day.clone());
+                }
                 "--status" if !o.status => o.status = true,
                 "--db" if o.db.is_none() => {
                     o.db = Some(
@@ -259,8 +285,36 @@ impl Options {
                 _ => return Err("unexpected sources-download option".into()),
             }
         }
-        if o.list == o.status || o.list && o.db.is_some() {
-            return Err("expected --list or --status [--db PATH]".into());
+        if [o.list, o.status, o.once, o.replay]
+            .iter()
+            .filter(|b| **b)
+            .count()
+            != 1
+            || o.list && o.db.is_some()
+            || !o.replay && o.day.is_some()
+            || o.replay && o.db.is_none()
+            || !(o.once || o.replay) && o.root.is_some()
+        {
+            return Err(
+                "expected --list, --status, --once --only IDs or --replay --only IDs --db NEW"
+                    .into(),
+            );
+        }
+        if (o.once || o.replay)
+            && (o.only.is_empty()
+                || o.specs().any(|spec| {
+                    !(o.once
+                        && matches!(
+                            spec.endpoint(),
+                            Some(Endpoint::Public(Source::BookKvn | Source::BookXml))
+                        )
+                        || matches!(
+                            spec.endpoint(),
+                            Some(Endpoint::Public(Source::BookCat | Source::BookOmm))
+                        ))
+                }))
+        {
+            return Err("select supported Spacebook sources explicitly".into());
         }
         Ok(o)
     }
@@ -333,6 +387,33 @@ fn status(db: &Connection, now: i64, o: &Options, access: &Access) -> Result<Val
 
 pub(crate) fn run(args: &[String]) -> Result<Value> {
     let o = Options::parse(args)?;
+    if o.once || o.replay {
+        use crate::public::book_archive;
+        let sources: Vec<_> = o
+            .specs()
+            .map(|s| match s.endpoint() {
+                Some(Endpoint::Public(source)) => source,
+                _ => unreachable!(),
+            })
+            .collect();
+        let root = o
+            .root
+            .as_deref()
+            .unwrap_or(std::path::Path::new("data/archive"));
+        if o.replay {
+            return book_archive::replay(
+                o.db.as_deref().unwrap(),
+                root,
+                &sources,
+                o.day.as_deref(),
+            );
+        }
+        let path = match o.db.as_ref() {
+            Some(path) => path.clone(),
+            None => Settings::load()?.database(),
+        };
+        return book_archive::once(&path, root, &sources);
+    }
     if o.list {
         return Ok(o.list());
     }
@@ -383,7 +464,7 @@ mod tests {
             formats().map(|(id, _)| id).collect::<BTreeSet<_>>().len(),
             25
         );
-        assert_eq!(CATALOGUE.iter().filter_map(Spec::endpoint).count(), 15);
+        assert_eq!(CATALOGUE.iter().filter_map(Spec::endpoint).count(), 17);
         for item in CATALOGUE.iter() {
             assert!(
                 item.id
@@ -427,18 +508,18 @@ mod tests {
         let o = options(&["--status"])?;
         let a = status(&db, 1, &o, &Access::default())?;
         assert_eq!(a["due"].as_array().unwrap().len(), 25);
-        assert_eq!(a["eligible"].as_array().unwrap().len(), 2);
+        assert_eq!(a["eligible"].as_array().unwrap().len(), 4);
         let mut access = Access {
             track: true,
             discos: true,
             budget: Some(json!({"exhausted":true})),
         };
         let b = status(&db, 1, &o, &access)?;
-        assert_eq!(b["eligible"].as_array().unwrap().len(), 8);
+        assert_eq!(b["eligible"].as_array().unwrap().len(), 10);
         assert_eq!(b["rows"][0]["sync_block"], "budget_exhausted");
         access.budget = Some(json!({"exhausted":false}));
         let c = status(&db, 1, &o, &access)?;
-        assert_eq!(c["eligible"].as_array().unwrap().len(), 15);
+        assert_eq!(c["eligible"].as_array().unwrap().len(), 17);
         assert_eq!(db.total_changes(), count);
         Ok(())
     }
@@ -512,6 +593,41 @@ mod tests {
         assert_eq!(a["invalid"], json!(["spacebook-eop"]));
         assert!(!a.to_string().contains("hidden"));
         Ok(())
+    }
+    #[test]
+    fn archive_selection_before_db_or_transport() {
+        for args in [
+            vec!["--once"],
+            vec!["--once", "--only", "space-track-gp"],
+            vec!["--once", "--only", "spacebook-eop,spacebook-omm-json"],
+            vec!["--once", "--only", "spacebook-satcat", "--force"],
+            vec!["--replay", "--only", "spacebook-satcat"],
+            vec![
+                "--replay",
+                "--only",
+                "spacebook-satcat",
+                "--db",
+                "test.sqlite",
+                "--day",
+                "2026-02-29",
+            ],
+            vec!["--list", "--root", "data"],
+        ] {
+            assert!(options(&args).is_err())
+        }
+        assert!(options(&["--once", "--only", "spacebook-satcat,spacebook-omm-json"]).is_ok());
+        assert!(
+            options(&[
+                "--replay",
+                "--only",
+                "spacebook-omm-json",
+                "--db",
+                "new.sqlite",
+                "--day",
+                "2026-02-28"
+            ])
+            .is_ok()
+        );
     }
     #[test]
     fn missing_db_is_not_created() -> Result<()> {

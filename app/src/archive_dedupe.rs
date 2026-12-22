@@ -57,7 +57,7 @@ impl Options {
     }
 }
 
-fn regular(path: &Path, dir: bool) -> Result<bool> {
+pub(crate) fn regular(path: &Path, dir: bool) -> Result<bool> {
     let meta = match fs::symlink_metadata(path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
         v => v?,
@@ -69,7 +69,7 @@ fn regular(path: &Path, dir: bool) -> Result<bool> {
     Ok(if dir { meta.is_dir() } else { meta.is_file() })
 }
 
-fn valid(day: &str, file: &str, ext: &str) -> bool {
+pub(crate) fn valid(day: &str, file: &str, ext: &str) -> bool {
     let Some((clock, hash)) = file
         .strip_suffix(&format!(".{ext}"))
         .and_then(|s| s.split_once('-'))
@@ -93,7 +93,7 @@ fn valid(day: &str, file: &str, ext: &str) -> bool {
     .is_ok()
 }
 
-fn digest(path: &Path) -> Result<(u64, String)> {
+pub(crate) fn digest(path: &Path) -> Result<(u64, String)> {
     let mut file = File::open(path)?;
     let mut hash = Sha256::new();
     let mut buffer = [0; 65536];
@@ -240,6 +240,11 @@ fn reconcile(db: &mut Connection, root: &Path, plan: &Plan) -> Result<(usize, us
                 continue;
             };
             let source: String = row.get(1)?;
+            let source = match source.as_str() {
+                "public-spacebook-omm" => "spacebook-omm-json".to_owned(),
+                "public-spacebook-satcat" => "spacebook-satcat".to_owned(),
+                _ => source,
+            };
             let hash: Option<String> = row.get(3)?;
             let kept = if let Some(entry) = paths.get(&root.join(relative)) {
                 // Historical 304 rows only carry the twelve digits of the filename.
@@ -451,6 +456,27 @@ mod tests {
         assert!(o.root.join(OLD).exists());
     }
 
+    #[test]
+    fn spacebook_capture_aliases_repoint_to_same_endpoint() {
+        let (_tmp, o, c) = sample();
+        for (alias, source) in [
+            ("public-spacebook-omm", "spacebook-omm-json"),
+            ("public-spacebook-satcat", "spacebook-satcat"),
+        ] {
+            let old = OLD.replace("space-track-tip", source);
+            let new = NEW.replace("space-track-tip", source);
+            write(&o, &old, b"sample");
+            write(&o, &new, b"sample");
+            let file = o.root.join(&old);
+            c.execute(
+                "INSERT INTO source_fetches VALUES(?1,?1,?2,?3)",
+                params![alias, file.to_str(), digest(&file).unwrap().1],
+            )
+            .unwrap();
+        }
+        let result = execute(&o, scan(&o.root).unwrap()).unwrap();
+        assert_eq!(result["repointed"], 2);
+    }
     #[test]
     fn changed_contents_never_deleted() {
         for file in [OLD, NEW] {

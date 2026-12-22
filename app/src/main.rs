@@ -254,6 +254,9 @@ fn main() -> Result<()> {
 fn execute(args: &[String]) -> Result<()> {
     let response = run(args)?;
     println!("{}", serde_json::to_string_pretty(&response)?);
+    if response["command"] == "sources-download" && response["result"]["failed"] == true {
+        return Err("archive refresh incomplete".into());
+    }
     if response["command"] == "sources-download"
         && response["result"]["invalid"]
             .as_array()

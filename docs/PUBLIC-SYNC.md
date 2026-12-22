@@ -14,7 +14,7 @@
 |SATCAT|24 小时|32 MiB|60000|NORAD、国际编号和再入日期|
 |OMM|4 小时|48 MiB|28000|NORAD、国际编号、UTC 历元与 SGP4 所需数值|
 
-两组分别在完整解析后提交。比上次减少超过 10%、重复编号、无法解析、最大历元回退均保留旧表。缺少国际编号的 SATCAT 记录不用于匹配。不保留下载原文、TLE、OCM 或历史快照。只接受 CCSDS OMM 3.0、地心 TEME、UTC、公开分类、SGP4 和星历类型 0。不能把 XP 模型直接交给普通 SGP4。
+两组分别在完整解析后提交。比上次减少超过 10%、重复编号、无法解析、最大历元回退均保留旧表。缺少国际编号的 SATCAT 记录不用于匹配。常规同步不保留下载原文、TLE、OCM 或历史快照。需要保留公开 SATCAT 或 OMM JSON 用于离线回放，或采集 KVN、XML 用于独立核对时，使用[显式单次归档](RUST-API.md#spacebook-单次下载与离线回放)，仍禁止存储 OCM。只接受 CCSDS OMM 3.0、地心 TEME、UTC、公开分类、SGP4 和星历类型 0。不能把 XP 模型直接交给普通 SGP4。
 
 先同步 CelesTrak SATCAT、GP 和碎片组。Spacebook 只填补公开 GP 中完全没有的编号，要求两套编目与 OMM 的国际编号完全相同，双方均无再入日期。原有 GP 过期仍显示超窗。地球和 `spacesafety leo-coverage` 以相同的实测 EOP 参考时刻推算，按实际成功数量标注来源。分母仍为 CelesTrak 低轨编目。该补充不改变匿名 TLE、编目导出、跨源比对和交会筛查输入。
 

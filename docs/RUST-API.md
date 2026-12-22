@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.192" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.193" }
 ```
 
 ```rust
@@ -442,7 +442,26 @@ spacesafety sources-download --status --only space-track-decay,discos-orbits
 - due 只描述到期情况。eligible 列出已到期、有直采入口、具备所需本地配置且当前预算未耗尽的候选项。它不验证远端授权，也不预留额度。实际同步前需再取得执行权，实际请求仍逐次扣减预算。Space-Track 配额沿用本机调度配置，--db 仅选择来源账本。
 - sync_block 为 archive_only 代表该项只有历史入口。credentials_missing 和 budget_exhausted 分别表示缺少配置和配额耗尽。只读报告不输出凭据或上游错误原文。
 
-本命令暂不提供联网执行。旧 npm 下载器仍独立运行，不能与 Rust 直采并行部署。待归档回放、条件请求和限频验证完成后再切换。
+### Spacebook 单次下载与离线回放
+
+```sh
+spacesafety sources-download --once --only spacebook-omm-json,spacebook-satcat --db data/spacesafety.sqlite
+spacesafety sources-download --once --only spacebook-omm-kvn,spacebook-omm-xml --db data/spacesafety.sqlite
+spacesafety sources-download --replay --only spacebook-omm-json --db data/replay-new.sqlite
+spacesafety sources-download --replay --only spacebook-satcat --day 2026-12-22 --root data/archive --db data/catalogue-replay-new.sqlite
+```
+
+--once 和 --replay 都必须指定 --only。公开 SATCAT 和 OMM JSON 支持两种操作，OMM KVN 与 XML 仅支持 --once。不能搭配 --force。普通 sync-spacebook 和 data-schedule 不归档原文。旧 npm 下载器仍独立运行，不能与 Rust 直采并行部署。
+
+--once 使用已有库，依次检查是否到期。每个到期来源最多一次 GET，JSON 同一响应验证后写入精简表和原始 JSON 文件。各来源独立提交，失败时停止后续下载。使用默认根目录 data/archive 或显式 --root。仅接受扁平 JSON 对象数组，每行最高 64 KiB。解压后 SATCAT 上限 32 MiB、至少 60,000 行，OMM 上限 48 MiB、至少 28,000 行。拒绝嵌套数据、OCM 标记和不完整输入。
+
+OMM KVN 和 XML 可独立归档，用于核对三种编码的目标数，不更新 JSON 计算表。两者分别至少间隔 120 和 1,440 分钟，解压上限为 48 和 96 MiB，最多 64 KiB 每行或每个 XML 事件，至少 28,000 个不同 NORAD 编号。三种编码共存时需考虑额外磁盘空间。默认轮询不请求备用编码。
+
+文件按来源、UTC 日期和 HHmmss-摘要前12位.扩展名 命名。账本记录完整 SHA-256 和路径。仅在已有副本通过校验且精简表行数匹配时发送条件请求。304 或内容相同的 200 复用副本。原文缺失时撤下条件头，已知摘要对应的表有缺行时重建。result.archive_created 报告文件是否新建，status 反映数据库快照变化。没有 result 表示本次未下载。默认不自动删除旧文件。
+
+--replay 默认选各来源最新的规范文件，--day 只取指定 UTC 日期的最后一份。重算文件摘要并核对文件名的 12 位前缀，再复用解析器和发布校验。--db 必须指向未占用的新路径，所有所选文件均通过后才发布数据库。输出完整摘要供另行核对。回放不生成在线刷新记录。文件名前缀只能检测部分损坏，不能证明来源。
+
+同一来源只允许一个写入器。文件发布和 SQLite 提交之间若发生断电，可能留下没有账本引用的完整归档。恢复时应核对摘要和账本，避免把文件存在视为在线更新成功。
 
 ## 本地归档去重
 

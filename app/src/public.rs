@@ -1,4 +1,5 @@
 //! Public feeds share the previous site's refresh claims, including failed attempts.
+pub(crate) mod book_archive;
 use crate::{
     Result, catalogue, observations, sync,
     transport::{Client, Response, Validators},
@@ -20,6 +21,8 @@ pub enum Source {
     Debris(crate::debris::Group),
     BookCat,
     BookOmm,
+    BookKvn,
+    BookXml,
     Manifest,
     Socrates,
 }
@@ -53,6 +56,8 @@ impl Source {
             Self::Debris(g) => g.key(),
             Self::BookCat => "spacebook-satcat",
             Self::BookOmm => "spacebook-omm",
+            Self::BookKvn => "spacebook-omm-kvn",
+            Self::BookXml => "spacebook-omm-xml",
             Self::Manifest => "manifest",
             Self::Socrates => "socrates",
         }
@@ -66,6 +71,8 @@ impl Source {
             Self::Debris(g) => g.url(),
             Self::BookCat => "https://www.spacebook.com/api/entity/satcat",
             Self::BookOmm => "https://www.spacebook.com/api/entity/omm/json",
+            Self::BookKvn => "https://www.spacebook.com/api/entity/omm/kvn",
+            Self::BookXml => "https://www.spacebook.com/api/entity/omm/xml",
             Self::Manifest => "https://api.starlink.com/public-files/ephemerides/MANIFEST.txt",
             Self::Socrates => "https://celestrak.org/SOCRATES/sort-minRange.csv",
         }
@@ -73,9 +80,9 @@ impl Source {
     pub(crate) fn minutes(self) -> i64 {
         match self {
             Self::Radio | Self::Solar => 5,
-            Self::Satcat | Self::BookCat => 1440,
+            Self::Satcat | Self::BookCat | Self::BookXml => 1440,
             Self::BookOmm => 240,
-            Self::Gp | Self::Manifest | Self::Debris(_) => 120,
+            Self::Gp | Self::Manifest | Self::Debris(_) | Self::BookKvn => 120,
             Self::Socrates => 480,
         }
     }
@@ -83,7 +90,8 @@ impl Source {
         (match self {
             Self::Satcat => 24,
             Self::BookCat => 32,
-            Self::BookOmm => 48,
+            Self::BookOmm | Self::BookKvn => 48,
+            Self::BookXml => 96,
             Self::Socrates => 64,
             Self::Gp => 12,
             _ => 4,
@@ -93,9 +101,16 @@ impl Source {
     pub(crate) fn observation(self) -> bool {
         matches!(self, Self::Radio | Self::Solar)
     }
+    fn encoding_only(self) -> bool {
+        matches!(self, Self::BookKvn | Self::BookXml)
+    }
     fn format(self) -> &'static str {
         if self.observation() || matches!(self, Self::BookCat | Self::BookOmm) {
             "json"
+        } else if self == Self::BookKvn {
+            "kvn"
+        } else if self == Self::BookXml {
+            "xml"
         } else if self == Self::Manifest {
             "txt"
         } else {
@@ -103,6 +118,9 @@ impl Source {
         }
     }
     pub(crate) fn id(self) -> String {
+        if self.encoding_only() {
+            return self.key().into();
+        }
         format!("public-{}", self.key())
     }
 }
@@ -240,6 +258,7 @@ fn finish(
     source: Source,
     lease: &Lease,
     response: Response<Batch>,
+    capture: Option<book_archive::Capture>,
 ) -> Result<Value> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let key = source.key();
@@ -272,7 +291,13 @@ fn finish(
             }
             tx.execute("UPDATE observation_feed SET payload=?,received_at=? WHERE source=? AND checked_at=?",params![serde_json::to_string(&payload)?,received,key,lease.checked])?
         } else {
-            catalogue::publish(&tx, source, count, modified)?;
+            if source.encoding_only() {
+                if capture.is_none() {
+                    return Err("missing OMM archive".into());
+                }
+            } else {
+                catalogue::publish(&tx, source, count, modified)?;
+            }
             tx.execute("UPDATE public_sync SET rows=?,received=?,modified=?,error=NULL WHERE feed=? AND checked=?",params![i64::try_from(count)?,received,modified,key,lease.checked])?
         };
         if changed != 1 {
@@ -295,12 +320,18 @@ fn finish(
             params![received, key],
         )?;
     } else {
-        tx.execute(
+        if tx.execute(
             "UPDATE public_sync SET error=NULL WHERE feed=? AND checked=?",
             params![key, lease.checked],
-        )?;
+        )? != 1
+        {
+            return Err("superseded public refresh".into());
+        }
     }
-    sync::complete(
+    let published = capture
+        .map(|c| c.publish(&tx, source, lease, &digest))
+        .transpose()?;
+    let mut report = sync::complete(
         tx,
         &source.id(),
         &lease.fetch,
@@ -308,7 +339,11 @@ fn finish(
         &digest,
         response.bytes,
         &response.validators,
-    )
+    )?;
+    if let Some(capture) = published {
+        capture.commit(&mut report)
+    }
+    Ok(report)
 }
 pub(crate) fn poll(db: &mut Connection, source: Source) -> Result<Value> {
     let Some(lease) = claim(db, source, now()?)? else {
@@ -331,7 +366,7 @@ pub(crate) fn poll(db: &mut Connection, source: Source) -> Result<Value> {
         .stream(source.url(), &lease.validators, source.limit(), |r| {
             stage(db, source, r)
         })
-        .and_then(|response| finish(db, source, &lease, response));
+        .and_then(|response| finish(db, source, &lease, response, None));
     complete(db, source, lease, result)
 }
 fn complete(
@@ -344,11 +379,12 @@ fn complete(
     match result {
         Ok(report) => Ok(report),
         Err(err) => {
-            let message: String = if matches!(source, Source::BookCat | Source::BookOmm) {
-                crate::transport::failure(err.as_ref()).into()
-            } else {
-                err.to_string().chars().take(200).collect()
-            };
+            let message: String =
+                if source.encoding_only() || matches!(source, Source::BookCat | Source::BookOmm) {
+                    crate::transport::failure(err.as_ref()).into()
+                } else {
+                    err.to_string().chars().take(200).collect()
+                };
             let tx = db.transaction()?;
             if tx.execute("UPDATE source_fetches SET status='failed',error=?,finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='running'",params![message,lease.fetch])?==1{
                 tx.execute("UPDATE data_sources SET last_error=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?",params![message,source.id()])?;
@@ -562,14 +598,14 @@ mod tests {
         let now = now()?;
         let src = Source::Radio;
         let a = claim(&mut db, src, now)?.unwrap();
-        finish(&mut db, src, &a, radio(1000, "hash"))?;
+        finish(&mut db, src, &a, radio(1000, "hash"), None)?;
         assert!(claim(&mut db, src, now + 299999)?.is_none());
         let b = claim(&mut db, src, now + 300000)?.unwrap();
         assert_eq!(b.validators.etag.as_deref(), Some("abc"));
-        assert!(finish(&mut db, src, &b, radio(500, "older")).is_err());
+        assert!(finish(&mut db, src, &b, radio(500, "older"), None).is_err());
         let newer = claim(&mut db, src, now + 600000)?.unwrap();
-        finish(&mut db, src, &newer, radio(1100, "newer"))?;
-        assert!(finish(&mut db, src, &b, radio(1300, "raced")).is_err());
+        finish(&mut db, src, &newer, radio(1100, "newer"), None)?;
+        assert!(finish(&mut db, src, &b, radio(1300, "raced"), None).is_err());
         assert_eq!(
             db.query_row(
                 "SELECT json_extract(payload,'$[0].at') FROM observation_feed",
