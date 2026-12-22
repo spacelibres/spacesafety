@@ -1,6 +1,7 @@
 //! Loopback preview. No shared API router, write switch or network fetches.
 use super::*;
 use std::{collections::BTreeMap, sync::LazyLock};
+mod environment;
 mod observations;
 mod operator;
 mod pages;
@@ -143,6 +144,7 @@ impl<'a> Page<'a> {
                 ("/screening", "sky.local"),
                 ("/conjunctions", "ops.events"),
                 ("/cdms", "CDM"),
+                ("/environment", "env.title"),
                 ("/reentry", "entry.title"),
             ]
         } else {
@@ -150,6 +152,7 @@ impl<'a> Page<'a> {
                 ("/", "sky.overview"),
                 ("/catalogue", "sky.satellites"),
                 ("/screening/socrates", "sky.near"),
+                ("/environment", "env.title"),
                 ("/reentry", "entry.title"),
             ]
         }
@@ -245,7 +248,7 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
             ));
         }
 
-        "/" | "/catalogue" | "/screening/socrates" | "/reentry" => {}
+        "/" | "/catalogue" | "/screening/socrates" | "/reentry" | "/environment" => {}
         _ if trajectories::id(path).is_some() => {}
         _ => {
             return Ok(Response::builder()

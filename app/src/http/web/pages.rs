@@ -31,6 +31,9 @@ impl Summary {
 }
 impl Page<'_> {
     pub(super) fn render(&self, db: &Connection) -> Api<String> {
+        if self.path == "/environment" {
+            return self.environment(db);
+        }
         if self.path == "/reentry" {
             return self.reentry(db, false);
         }

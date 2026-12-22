@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.135" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.136" }
 ```
 
 ```rust
@@ -92,6 +92,7 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 | `/conjunctions`、`/conjunctions/{id}` | 当前运营方参与的事件及正式 CDM 历史 |
 | `/published`、`/published/{cdm_id}` | 独立的 Space-Track 公开 CDM 列表与同组报文。仍需工作区认证，缺表时列表显示不可用，导出返回 503 |
 | `/reentry` | 证书工作区单独读取 Space-Track TIP、KeepTrack 预报和 Space-Track 历史消息。支持按年、名称和 NORAD 查询历史，预报不受历史筛选影响 |
+| `/environment` | 与公开页共享只读空间环境快照，工作区入口仍执行客户端证书检查 |
 | `/cdms`、`/cdms/{id}` | 双方可见相关正式消息，假设推演只对第一运营方可见。详情链接现有 JSON、KVN 接口 |
 
 所有列表支持 `?page=2` 等页码。概率缺失显示破折号，概率为零显示 0。TCA 保留原始 GPS 纳秒，详情仅从不超过 256 KiB 的有效 JSON 中补充带 Z 的可解析 UTC 时间。网页不创建任务、修改轨迹或存储 OCM。页面权限限定在工作区查询，原有版本化 API 的可见范围未调整。
@@ -444,6 +445,15 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 ```
 
 访问 [本机预览](http://127.0.0.1:3001/)。只绑定 IPv4 回环，Host 限定 127.0.0.1 或 localhost 的 3001 端口。只提供 GET 页面与内置样式、图像，未挂载 API。网页进程只读既有数据库，不启动同步。缺少 public_index 时先按已有流程同步公共来源。
+
+#### [空间环境](http://127.0.0.1:3001/environment)
+
+两组数据分别以 UTC 当日和各自 `environment_snapshot.last_observed` 中的较早者为上限。更新时间为快照导入时间。距今天数按 UTC 日期计算，超过 2 天按同步器规则提示过期。缺失天数只计算首末有效日期之间未纳入统计的日期，展开可查最近 50 个缺失区间。无快照或无合格记录时显示不可用。
+
+- [CelesTrak 空间天气字段](https://celestrak.org/SpaceData/SpaceWx-format.php)与本地 `environment_driver` 的 OBS 标记共同确定观测范围。日表与曲线按最后有效日回溯 30 个日历日。F10.7 为实测射电通量，单位 sfu。调整到 1 AU 的居中 81 日均值可能含预报。Kp 三小时值与日合计按源字段的十分位编码除以十，ap 三小时值和日均 Ap 保留源值。缺项显示破折号，图线不跨越缺日。
+- [CelesTrak 地球定向字段](https://celestrak.org/SpaceData/EOP-format.php)按 MJD 转换为 UTC 日期。X、Y 以角秒显示，UT1−UTC 与 LOD 以秒显示。坐标变换仍由 Rust 计算路径按轨迹时间查询 EOP。网页不修改传播模型，也不依据指标生成碰撞概率。
+
+#### 其他公开页面
 
 - [再入监测](http://127.0.0.1:3001/reentry) 仅读取 CelesTrak SATCAT 中中心代码 EA、日期有效且不晚于 UTC 当日的 DECAY_DATE。保留日期精度，不推断落点。两种再入页面均可通过 `?year=2025&q=STARLINK&page=2` 筛选历史，每页 20 个目标。年度图按全部历史统计，显示最近 5 个有记录的年份，可展开至 20 个，选择年份会重置名称和页码。
 

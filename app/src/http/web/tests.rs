@@ -14,7 +14,13 @@ fn complete_locales() {
             LANGS["en"].keys().collect::<Vec<_>>()
         );
         assert!(w.values().all(|v| !v.is_empty()));
-        for path in ["/", "/catalogue", "/screening/socrates", "/reentry"] {
+        for path in [
+            "/",
+            "/catalogue",
+            "/screening/socrates",
+            "/reentry",
+            "/environment",
+        ] {
             let args = Words::from([("lang".into(), lang.clone())]);
             let p = Page::parse(path, &args, "").unwrap();
             let html = p.shell(p.render(&db).unwrap());

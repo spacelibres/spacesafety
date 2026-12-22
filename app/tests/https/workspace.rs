@@ -10,7 +10,9 @@ pub(super) fn verify(db: &Connection, s: &Server, pki: &Path) {
     .unwrap();
     assert!(page("/cdms/b", 200).contains("2026-01-01T01:02:03.123456789Z"));
     assert!(page("/reentry?lang=en", 200).contains("Space-Track TIP"));
+    assert!(page("/environment?lang=en", 200).contains("Earth orientation"));
     for path in [
+        "/environment",
         "/reentry",
         "/published",
         "/published/3",
