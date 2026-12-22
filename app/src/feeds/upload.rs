@@ -18,7 +18,7 @@ pub(crate) struct Upload<'a> {
     threshold: Option<f64>,
 }
 
-fn detect(file: &str) -> Result<&'static str> {
+pub(crate) fn detect(file: &str) -> Result<&'static str> {
     if file.is_empty() || file.len() > MAX_FILE || file.contains('\0') {
         return Err("invalid file or above 4 MiB".into());
     }

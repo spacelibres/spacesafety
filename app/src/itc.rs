@@ -1,4 +1,5 @@
 //! Strict replay of operator blend ITC files with 21 covariance entries per epoch.
+pub(crate) mod archive;
 use crate::{Result, number, propagation::State, store, utc::timestamp};
 use crate::{
     covariance,

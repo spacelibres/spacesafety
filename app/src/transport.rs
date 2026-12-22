@@ -63,6 +63,11 @@ impl Client {
         Self::bounded(timeout, None)
     }
     pub fn bounded(timeout: Duration, per_read: Option<Duration>) -> Self {
+        #[cfg(test)]
+        assert!(
+            std::env::var_os("SS_B1_OFFLINE").is_none(),
+            "B1 attempted HTTP transport"
+        );
         let tls = TlsConfig::builder()
             .provider(TlsProvider::NativeTls)
             .root_certs(RootCerts::PlatformVerifier)

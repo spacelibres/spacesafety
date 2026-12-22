@@ -79,7 +79,7 @@ npm run test:mtls
 npm test
 npm run check
 npm run build
-npm run accept:resources
+cargo test --manifest-path app/Cargo.toml --locked --release --bin spacesafety itc::archive:: -- --nocapture --test-threads=1
 # 设置 SS_TEST_PKI，证书要求见 docs/RUST-API.md
 cargo test --manifest-path app/Cargo.toml --locked --release --all-features contracts -- --include-ignored --nocapture
 cargo test --locked --offline --release --lib encounter::numerics -- --nocapture --test-threads=1

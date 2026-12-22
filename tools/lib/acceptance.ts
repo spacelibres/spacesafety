@@ -1,31 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { closeDb } from "../../src/db";
 import { formatDoyTimestamp } from "../../src/lib/orbit/itc";
 
 export const EPOCH = Date.UTC(2032, 0, 1);
-
-/** Run each acceptance command in its own process with private, disposable stores. */
-export class AcceptanceSpace {
-  readonly root = mkdtempSync(join(tmpdir(), "ss-accept-"));
-  readonly db = join(this.root, "base.sqlite");
-
-  constructor() {
-    for (const key of Object.keys(process.env)) {
-      if (key.startsWith("SPACE_SAFETY_")) delete process.env[key];
-    }
-    process.env.SPACE_SAFETY_DB = this.db;
-    process.env.SPACE_SAFETY_ST_BUDGET_DIR = this.root;
-    process.env.SPACE_SAFETY_CACHE_DIR = this.root;
-    process.env.SPACE_SAFETY_WIDE_DB = join(this.root, "wide.sqlite");
-  }
-
-  close() {
-    closeDb();
-    rmSync(this.root, { recursive: true, force: true });
-  }
-}
 
 /** Circular, two-body ITC fixtures. Offset the delivered arc without changing the orbit. */
 export function itcFixture(index: number, start: number, count: number): string {

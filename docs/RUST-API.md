@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.179" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.180" }
 ```
 
 ```rust
@@ -424,6 +424,26 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- candidate-review
 ```
 
 从原始历元或相对偏移 `offset_ms` 开始。也可改传绝对 UTC Unix 毫秒 `start_epoch_ms`。所有点应在原始历元 ±7 天之内。默认 1 点、间隔 60000 毫秒，最多 1024 点，步长范围 1 至 604800000 毫秒。任一点失败则整批报错。返回 `element_epoch`、`start_utc`、`end_utc` 保留小数秒，`states[].epoch_ms` 向下取整到毫秒。双目标使用相同的绝对 UTC 起点，选择默认 EME2000 后将 `states` 分别传给 closest 或 screen。禁止把 TEME 输出直接当作 EME2000 使用。
+
+## 本地 ITC 缓存导入
+
+在已建表的 SQLite 库上通过 SPACE_SAFETY_DB 指定目标。每次只处理明确点名的一颗卫星。下面是只读预览，数字为示例。
+
+```text
+spacesafety itc-import ./data/ephemeris-cache STARLINK-12345
+```
+
+- 使用同一目录下的 MANIFEST.txt 和 STARLINK-12345.itc。两个文件各限 4 MiB。清单提供名称、NORAD 和原始交付文件名。前提是缓存由可信方按名称放置，ITC 正文自身不能证明目标身份。清单中的厂商时标仅作来源记录。UTC 起止时间取自 blend 正文，按步长逐点检查，最多 16,384 点。
+- 默认以只读连接预览。追加 `--apply` 后用一个事务写入运营商、对象、轨迹、原文和来源，并更新活动目录。已有非 ITC 参考、相同起点不同正文、回退、覆盖结束提前、身份冲突均拒绝。活动正文和来源相同返回 reused。新建对象的半径记为 0 表示待核实，不推算 Pc。没有自动下载、排队或 OCM 写入。
+- 本地命令仅适用于运营商 blend 交付。历史兼容命令中的联网与批量选择尚未迁移。
+
+## B1 离线资源与恢复验收
+
+```text
+cargo test --manifest-path app/Cargo.toml --locked --release --bin spacesafety itc::archive:: -- --nocapture --test-threads=1
+```
+
+依赖已缓存时可在双横线之前增加 `--offline`。兼容入口 `npm run accept:resources` 调用相同命令。运行合成 ITC、清单、导入、回读及只读恢复，不需真实数据或证书。子进程移除业务环境变量，禁止创建项目 HTTP 客户端。网络统计限应用请求。文件事件用于检查短暂出现的文件名，目录大小在每次导入后与轮末采样，恢复副本单独验收。峰值 RSS 是测量进程启动至该轮结束的系统高水位，平台无法取得峰值或监听失败时验收失败。预算与判据见 [轻量化计划](LIGHTWEIGHT-PLAN.md)。
 
 ## B2 回环 HTTPS、gRPC 与限流验收
 

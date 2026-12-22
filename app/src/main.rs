@@ -96,6 +96,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("propagate-covariance", [path]) => adapter::run(&read(path)?)?,
         ("itc-closest", [a, b]) => itc::closest(a, b, None)?,
         ("itc-closest", [a, b, r]) => itc::closest(a, b, Some(number(r)?))?,
+        ("itc-import", options) => itc::archive::run(options)?,
         ("itc-screen", options) => batch::run(options)?,
         ("itrf-to-gcrs", [epoch, x, y, z, vx, vy, vz]) => frames::convert(
             epoch,

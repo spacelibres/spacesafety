@@ -1,6 +1,6 @@
 {
   "name": "spacesafety",
-  "version": "0.1.179",
+  "version": "0.1.180",
   "private": true,
   "description": "Space Safety — satellite orbit safety & conjunction assessment dashboard",
   "scripts": {
@@ -53,7 +53,7 @@
     "check:release": "cargo run --locked --release --manifest-path tools/release/Cargo.toml -- release && node --conditions=react-server --import tsx tools/check.ts",
     "public:sync": "cargo run --manifest-path app/Cargo.toml --release --locked -- sync-public",
     "observations:sync": "cargo run --manifest-path app/Cargo.toml --release --locked -- sync-public --only observations",
-    "accept:resources": "node --conditions=react-server --import tsx tools/accept-resources.ts",
+    "accept:resources": "cargo test --manifest-path app/Cargo.toml --locked --release --bin spacesafety itc::archive:: -- --nocapture --test-threads=1",
     "accept:contracts": "cargo test --manifest-path app/Cargo.toml --locked --release --all-features contracts -- --include-ignored --nocapture",
     "accept:numerics": "cargo test --locked --offline --release --lib encounter::numerics -- --nocapture --test-threads=1",
     "serve": "node --conditions=react-server --import tsx tools/serve.ts",

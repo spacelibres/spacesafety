@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-cli"
-version = "0.1.179"
+version = "0.1.180"
 edition = "2024"
 publish = false
 
@@ -64,3 +64,10 @@ tonic-prost-build = { version = "0.14", optional = true }
 
 [target.'cfg(windows)'.build-dependencies]
 protoc-bin-vendored-win32 = { version = "3", optional = true }
+
+[dev-dependencies]
+notify = "8.2"
+proc-memstat = "0.1"
+sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
+tempfile = "3"
+rusqlite = { version = "0.38", default-features = false, features = ["backup"] }

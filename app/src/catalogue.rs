@@ -68,7 +68,7 @@ fn name(s: &str) -> Result<&str> {
     }
     Ok(v)
 }
-fn manifest(line: &str) -> Result<(i64, &str)> {
+pub(crate) fn manifest(line: &str) -> Result<(i64, &str)> {
     let mut columns = line.split('_');
     let (
         Some("MEME"),
