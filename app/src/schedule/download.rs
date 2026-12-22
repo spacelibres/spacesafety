@@ -298,6 +298,7 @@ struct Options {
     once: bool,
     replay: bool,
     verify: bool,
+    max_pages: Option<u32>,
     root: Option<PathBuf>,
     day: Option<String>,
     db: Option<PathBuf>,
@@ -310,6 +311,16 @@ impl Options {
         let mut it = args.iter();
         while let Some(flag) = it.next() {
             match flag.as_str() {
+                "--max-pages" if o.max_pages.is_none() => {
+                    o.max_pages = Some(
+                        it.next()
+                            .ok_or("missing page budget")?
+                            .parse::<u32>()
+                            .ok()
+                            .filter(|v| *v > 0)
+                            .ok_or("positive page budget required")?,
+                    )
+                }
                 "--list" if !o.list => o.list = true,
                 "--once" if !o.once => o.once = true,
                 "--replay" if !o.replay => o.replay = true,
@@ -379,6 +390,7 @@ impl Options {
                                 Endpoint::Public(
                                     Source::BookKvn | Source::BookXml | Source::BookExtra(_)
                                 ) | Endpoint::Track(_)
+                                    | Endpoint::Discos(_)
                             )
                         )
                         || matches!(
@@ -390,10 +402,13 @@ impl Options {
             return Err("select supported archive sources explicitly".into());
         }
         if (o.once || o.verify)
-            && o.specs().any(|s| s.upstream == Provider::SpaceTrack)
-            && o.specs().any(|s| s.upstream != Provider::SpaceTrack)
+            && o.specs()
+                .any(|s| Some(s.upstream) != o.specs().next().map(|v| v.upstream))
         {
             return Err("select one archive provider".into());
+        }
+        if o.max_pages.is_some() && (!o.once || o.specs().any(|s| s.upstream != Provider::Discos)) {
+            return Err("--max-pages requires DISCOS --once".into());
         }
         Ok(o)
     }
@@ -468,6 +483,28 @@ pub(crate) fn run(args: &[String]) -> Result<Value> {
     let o = Options::parse(args)?;
     if o.once || o.replay || o.verify {
         use crate::public::book_archive;
+        if o.specs().any(|s| s.upstream == Provider::Discos) {
+            let groups: Vec<_> = o
+                .specs()
+                .filter_map(|s| match s.endpoint() {
+                    Some(Endpoint::Discos(g)) => Some(g),
+                    _ => None,
+                })
+                .collect();
+            let root = o
+                .root
+                .as_deref()
+                .unwrap_or(std::path::Path::new("data/archive"));
+            if o.verify {
+                return discos::archive::verify(root, &groups, o.day.as_deref());
+            }
+            return discos::archive::once(
+                root,
+                &groups,
+                o.db.as_deref(),
+                o.max_pages.unwrap_or(u32::MAX),
+            );
+        }
         if o.specs().any(|s| s.upstream == Provider::SpaceTrack) {
             let feeds: Vec<_> = o
                 .specs()
@@ -698,6 +735,11 @@ mod tests {
         for args in [
             vec!["--once"],
             vec!["--verify"],
+            vec!["--once", "--only", "discos-objects,space-track-gp"],
+            vec!["--verify", "--only", "discos-orbits", "--max-pages", "2"],
+            vec!["--once", "--only", "discos-objects", "--max-pages", "0"],
+            vec!["--once", "--only", "spacebook-satcat", "--max-pages", "1"],
+            vec!["--replay", "--only", "discos-objects", "--db", "new.sqlite"],
             vec![
                 "--verify",
                 "--only",
@@ -722,6 +764,16 @@ mod tests {
         ] {
             assert!(options(&args).is_err())
         }
+        assert!(
+            options(&[
+                "--once",
+                "--only",
+                "discos-orbits,discos-reference",
+                "--max-pages",
+                "2"
+            ])
+            .is_ok()
+        );
         for f in space_track::Feed::ALL {
             for mode in ["--once", "--verify"] {
                 assert!(options(&[mode, "--only", f.id()]).is_ok());

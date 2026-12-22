@@ -7,6 +7,10 @@ CREATE TABLE IF NOT EXISTS discos_stage(
     attrs TEXT NOT NULL, relations TEXT NOT NULL,
     PRIMARY KEY(source,resource,id)
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS discos_archive_stage(
+    source TEXT NOT NULL, seq INTEGER NOT NULL, payload BLOB NOT NULL,
+    PRIMARY KEY(source,seq)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS discos_pause(
     id INTEGER PRIMARY KEY CHECK(id=1), until_ms INTEGER NOT NULL
 );

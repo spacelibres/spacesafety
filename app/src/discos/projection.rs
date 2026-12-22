@@ -78,16 +78,18 @@ fn relation_ids(v: &Value) -> Value {
     }
     out
 }
-fn forbidden(v: &Value) -> bool {
+pub(super) fn forbidden(v: &Value) -> bool {
     match v {
         Value::Object(map) => map.iter().any(|(k, v)| {
-            matches!(
-                k.to_ascii_lowercase().as_str(),
-                "ocm" | "ephemeris" | "ephemerides" | "ccsds_ocm_vers"
-            ) || forbidden(v)
+            crate::feeds::upload::reject_ocm(k).is_err()
+                || matches!(
+                    k.to_ascii_lowercase().as_str(),
+                    "ocm" | "ephemeris" | "ephemerides" | "ccsds_ocm_vers"
+                )
+                || forbidden(v)
         }),
         Value::Array(a) => a.iter().any(forbidden),
-        Value::String(s) => s.contains("CCSDS_OCM_VERS") || s.contains("<ocm "),
+        Value::String(s) => crate::feeds::upload::reject_ocm(s).is_err(),
         _ => false,
     }
 }

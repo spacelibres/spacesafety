@@ -1,6 +1,6 @@
 use super::*;
 fn page(n: u32, total: u32, data: Value) -> Reply {
-    let body=serde_json::to_vec(&json!({"data":data,"meta":{"pagination":{"currentPage":n,"totalPages":total}},"links":{"next":"https://invalid.example/page/1"}})).unwrap();
+    let body=serde_json::to_vec(&json!({"data":data,"meta":{"pagination":{"currentPage":n,"totalPages":total}},"links":{"next":(n<total).then_some("https://invalid.example/page/1")}})).unwrap();
     Reply::Page(body.clone(), body.len() as i64)
 }
 fn item(id: &str) -> Value {
@@ -173,7 +173,7 @@ fn stale_worker_and_shared_token_pause() -> Result<()> {
     db.execute_batch(include_str!("../ledger.sql"))?;
     db.execute_batch(include_str!("work.sql"))?;
     let g = Group::Objects;
-    let Claim::Work(mut old) = Job::claim(&mut db, g)? else {
+    let Claim::Work(mut old) = Job::claim(&mut db, g, None)? else {
         panic!()
     };
     assert_eq!(crawl(&mut db, g, 1, |_, _| panic!())?["status"], "running");
@@ -242,5 +242,264 @@ fn size_limit_and_sql_failure_rollback() -> Result<()> {
         [],
         |r| r.get::<_, bool>(0)
     )?);
+    Ok(())
+}
+
+#[test]
+fn six_archives_and_thirteen_resources_round_trip() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let mut db = Connection::open_in_memory()?;
+    let report = archive::download(&mut db, root.path(), &Group::ALL, 20, |resource, n| {
+        assert_eq!(n, 1);
+        let mut row = item("42");
+        row["attributes"]["extra"] = json!({"kept":[1,"text"]});
+        row["relationships"] = json!({"objects":{"links":{"related":"/api/fragmentations/42/objects"},"data":[{"id":"a"}]}});
+        if resource == "objects" {
+            row["type"] = json!("object");
+        }
+        Ok(page(n, 1, json!([row])))
+    })?;
+    assert_eq!(report["failed"], false, "{report}");
+    assert_eq!(report["pages_requested"], 13);
+    let check = archive::verify(root.path(), &Group::ALL, None)?;
+    for g in Group::ALL {
+        let result = &report["rows"][g.id()]["result"];
+        let verified = &check["rows"][g.id()];
+        assert_eq!(verified["rows"], g.paths().len());
+        assert_eq!(verified["sha256"], result["archive_sha256"]);
+        assert_eq!(result["archive_created"], true);
+        let file = std::path::Path::new(result["archive"].as_str().unwrap());
+        let raw: Value = serde_json::from_slice(&std::fs::read(file)?)?;
+        assert_eq!(raw["data"][0]["attributes"]["extra"]["kept"][1], "text");
+        assert_eq!(
+            raw["data"][0]["relationships"]["objects"]["data"][0]["id"],
+            "a"
+        );
+        if g == Group::Objects {
+            let (_, r) = crate::sources_load::stage(
+                &Connection::open_in_memory()?,
+                crate::sources_load::Source::Discos,
+                file,
+            )?;
+            assert_eq!(r["imported"], 1)
+        }
+    }
+    let events = crate::event_import::run(&[
+        "--check".into(),
+        "--db".into(),
+        root.path()
+            .join("empty.sqlite")
+            .to_string_lossy()
+            .into_owned(),
+        "--only".into(),
+        "frag".into(),
+        "--archive-root".into(),
+        root.path().to_string_lossy().into_owned(),
+    ])?;
+    assert_eq!(events["feeds"]["frag"]["rows"], 1);
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM discos_archive_stage", [], |r| r
+            .get::<_, i64>(0))?,
+        0
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM source_fetches WHERE path IS NOT NULL AND length(sha256)=64",
+            [],
+            |r| r.get::<_, i64>(0)
+        )?,
+        6
+    );
+    Ok(())
+}
+
+#[test]
+fn archive_budget_reopen_and_checkpoint_isolation() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let path = root.path().join("state.sqlite");
+    let g = Group::Orbits;
+    let mut db = Connection::open(&path)?;
+    let partial = archive::download(&mut db, root.path(), &[Group::Launches, g], 2, |_, n| {
+        Ok(page(n, 1, json!([item("1")])))
+    })?;
+    assert_eq!(partial["partial"], true, "{partial}");
+    assert_eq!(partial["pages_requested"], 2);
+    assert!(archive::verify(root.path(), &[g], None).is_err());
+    drop(db);
+    let mut db = Connection::open(&path)?;
+    assert_eq!(
+        crawl(&mut db, g, 1, |_, _| panic!())?["status"],
+        "checkpoint_conflict"
+    );
+    let other = tempfile::tempdir()?;
+    assert_eq!(
+        crawl_mode(&mut db, g, 1, Some(other.path()), |_, _| panic!())?["status"],
+        "checkpoint_conflict"
+    );
+    let limited = crawl_mode(&mut db, g, 1, Some(root.path()), |p, _| {
+        assert_eq!(p, "initial-orbits");
+        Ok(Reply::Limited(60000))
+    })?;
+    assert_eq!(limited["resume"], true);
+    assert_ne!(
+        crawl_mode(&mut db, g, 1, Some(root.path()), |_, _| panic!())?["status"],
+        "ok"
+    );
+    due(&db)?;
+    let finish = crawl_mode(&mut db, g, 1, Some(root.path()), |p, n| {
+        assert_eq!(p, "initial-orbits");
+        Ok(page(n, 1, json!([item("1")])))
+    })?;
+    assert_eq!(finish["received"], 2, "{finish}");
+    assert_eq!(
+        archive::verify(root.path(), &[g], None)?["rows"][g.id()]["rows"],
+        2
+    );
+    Ok(())
+}
+
+#[test]
+fn archive_failures_keep_previous_and_drop_incomplete() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    let root = tempfile::tempdir()?;
+    let g = Group::Objects;
+    let good = |db: &mut Connection| {
+        crawl_mode(db, g, 1, Some(root.path()), |_, n| {
+            Ok(page(n, 1, json!([item("1")])))
+        })
+    };
+    let first = good(&mut db)?;
+    due(&db)?;
+    assert_eq!(good(&mut db)?["status"], "not_due");
+    let expire = |db: &Connection| -> Result<()> {
+        due(db)?;
+        db.execute(
+            "UPDATE source_fetches SET finished_at=datetime('now','-2 days') WHERE status='ok'",
+            [],
+        )?;
+        Ok(())
+    };
+    expire(&db)?;
+    let again = good(&mut db)?;
+    assert_eq!(again["archive_created"], false, "{again}");
+    assert_eq!(first["archive"], again["archive"]);
+    for case in 0..6 {
+        expire(&db)?;
+        let result = crawl_mode(&mut db, g, 1, Some(root.path()), |_, n| {
+            Ok(page(n, 2, json!([item("new")])))
+        })?;
+        assert_eq!(result["status"], "partial");
+        if case == 0 {
+            db.execute("UPDATE discos_archive_stage SET payload=x'00'", [])?;
+        }
+        let r = crawl_mode(&mut db, g, 1, Some(root.path()), |_, n| {
+            let mut row = item(if case == 1 { "new" } else { "2" });
+            if case == 2 {
+                row["type"] = json!("launches")
+            }
+            if case == 3 {
+                row["relationships"] = json!({"payload":{"value":"<OcM>"}})
+            }
+            if case == 5 {
+                let body = serde_json::to_vec(
+                    &json!({"data":[row],"meta":{"pagination":{"currentPage":n,"totalPages":2}},"links":{"next":"more"}}),
+                )?;
+                return Ok(Reply::Page(body, 50));
+            }
+            Ok(page(if case == 4 { 3 } else { n }, 2, json!([row])))
+        })?;
+        assert_eq!(r["status"], "failed", "{r}");
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM discos_archive_stage", [], |r| r
+                .get::<_, i64>(0))?,
+            0
+        );
+        assert_eq!(
+            db.query_row("SELECT discos_id FROM discos_objects", [], |r| r
+                .get::<_, String>(0))?,
+            "1"
+        );
+    }
+    expire(&db)?;
+    db.execute_batch("CREATE TRIGGER failure BEFORE UPDATE OF sha256 ON source_fetches BEGIN SELECT RAISE(ABORT,'rollback'); END;")?;
+    let other = tempfile::tempdir()?;
+    assert_eq!(
+        crawl_mode(&mut db, g, 1, Some(other.path()), |_, n| Ok(page(
+            n,
+            1,
+            json!([item("2")])
+        )))?["status"],
+        "failed"
+    );
+    assert!(crate::archive_capture::latest(&other.path().join(g.id()), None, "json")?.is_none());
+    let file = first["archive"].as_str().unwrap();
+    std::fs::write(file, b"{\"data\":[]}")?;
+    assert!(archive::verify(root.path(), &[g], None).is_err());
+    Ok(())
+}
+
+#[test]
+fn archive_verification_checks_contents_even_with_correct_hash() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let group = Group::Orbits;
+    let dir = root.path().join(group.id()).join("2026-01-01");
+    std::fs::create_dir_all(&dir)?;
+    let a = json!({"type":"destination-orbit","id":"a","attributes":{}});
+    let b = json!({"type":"initial-orbit","id":"b","attributes":{}});
+    for doc in [
+        json!({"data":[a]}),
+        json!({"data":[b,a,a]}),
+        json!({"data":[a,b],"links":{"next":"more"}}),
+        json!({"data":[a,b,{"type":"object","id":"bad","attributes":{}}]}),
+        json!({"data":[a,b,{"type":"initial-orbit","id":"bad","attributes":{"custom":["Traj_Ref_Frame"]}}]}),
+    ] {
+        let raw = serde_json::to_vec(&doc)?;
+        let hash = format!("{:x}", Sha256::digest(&raw));
+        let file = dir.join(format!("000001-{}.json", &hash[..12]));
+        std::fs::write(&file, raw)?;
+        assert_eq!(
+            crate::archive_capture::latest(&root.path().join(group.id()), None, "json")?.as_ref(),
+            Some(&file)
+        );
+        assert!(archive::verify(root.path(), &[group], None).is_err());
+        std::fs::remove_file(file)?;
+    }
+    Ok(())
+}
+#[test]
+fn archive_expired_cursor_restarts_and_preserves_unprojected_records() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let mut db = Connection::open_in_memory()?;
+    let g = Group::Objects;
+    let first = crawl_mode(&mut db, g, 1, Some(root.path()), |_, n| {
+        Ok(page(n, 2, json!([item("old")])))
+    })?;
+    assert_eq!(first["status"], "partial");
+    db.execute(
+        "UPDATE discos_work SET cursor=json_set(cursor,'$.opened',0)",
+        [],
+    )?;
+    let next = crawl_mode(&mut db, g, 1, Some(root.path()), |_, n| {
+        assert_eq!(n, 1);
+        Ok(page(
+            n,
+            1,
+            json!([item("new"),{"id":"other","attributes":{"name":"anonymous"}}]),
+        ))
+    })?;
+    assert_eq!(next["processed"], 1, "{next}");
+    assert_eq!(next["received"], 2);
+    assert_eq!(
+        archive::verify(root.path(), &[g], None)?["rows"][g.id()]["rows"],
+        2
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM source_fetches WHERE status='aborted'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )?,
+        1
+    );
     Ok(())
 }

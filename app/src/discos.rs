@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::time::{Duration, SystemTime};
+pub(crate) mod archive;
 mod progress;
 mod projection;
 use progress::{Claim, Job};
@@ -118,11 +119,20 @@ fn crawl(
     db: &mut Connection,
     group: Group,
     budget: u32,
+    get: impl FnMut(&'static str, u32) -> Result<Reply>,
+) -> Result<Value> {
+    crawl_mode(db, group, budget, None, get)
+}
+fn crawl_mode(
+    db: &mut Connection,
+    group: Group,
+    budget: u32,
+    root: Option<&std::path::Path>,
     mut get: impl FnMut(&'static str, u32) -> Result<Reply>,
 ) -> Result<Value> {
     db.execute_batch(include_str!("ledger.sql"))?;
     db.execute_batch(include_str!("discos/work.sql"))?;
-    let mut job = match Job::claim(db, group)? {
+    let mut job = match Job::claim(db, group, root)? {
         Claim::Skip(status) => return Ok(json!({"status":status,"wire_bytes":0})),
         Claim::Work(job) => job,
     };

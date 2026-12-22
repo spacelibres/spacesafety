@@ -12,6 +12,8 @@ pub(super) struct Cursor {
     bytes: i64,
     expanded: u64,
     hash: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    archive: Option<Box<archive::State>>,
 }
 impl Cursor {
     fn new(now: i64) -> Self {
@@ -26,6 +28,7 @@ impl Cursor {
             bytes: 0,
             expanded: 0,
             hash: String::new(),
+            archive: None,
         }
     }
 }
@@ -48,7 +51,11 @@ impl Job {
             .copied()
             .ok_or_else(|| "bad DISCOS cursor".into())
     }
-    pub fn claim(db: &mut Connection, group: Group) -> Result<Claim> {
+    pub fn claim(
+        db: &mut Connection,
+        group: Group,
+        root: Option<&std::path::Path>,
+    ) -> Result<Claim> {
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let now = store::now_ms()?;
         let plan = Endpoint::Discos(group).plan(&tx, now)?;
@@ -56,6 +63,7 @@ impl Job {
             return Ok(Claim::Skip(plan.status));
         }
         let source = group.id();
+        let destination = root.map(archive::destination).transpose()?;
         let stamp = store::utc(&tx, now)?;
         let previous = tx
             .query_row(
@@ -73,6 +81,9 @@ impl Job {
                 && c.resource < group.paths().len()
                 && (1..=MAX_PAGE).contains(&c.page)
             {
+                if c.archive.as_ref().map(|a| &a.root) != destination.as_ref() {
+                    return Ok(Claim::Skip("checkpoint_conflict"));
+                }
                 cursor = Some(c);
                 if running {
                     fetch = Some(id);
@@ -82,9 +93,14 @@ impl Job {
             }
         }
         if cursor.is_none() {
+            tx.execute("DELETE FROM discos_archive_stage WHERE source=?", [&source])?;
             tx.execute("DELETE FROM discos_stage WHERE source=?", [&source])?;
         }
-        let cursor = cursor.unwrap_or_else(|| Cursor::new(now));
+        let cursor = cursor.unwrap_or_else(|| {
+            let mut c = Cursor::new(now);
+            c.archive = destination.map(archive::State::new).map(Box::new);
+            c
+        });
         tx.execute("INSERT INTO data_sources(id,label,kind,format,credential_env,refresh_minutes,created_at,updated_at) VALUES(?1,?2,'discos','json',?3,1440,?4,?4) ON CONFLICT(id) DO NOTHING",params![source,group.name(),KEY,stamp])?;
         let fetch = if let Some(id) = fetch {
             id
@@ -130,6 +146,10 @@ impl Job {
         let now = store::now_ms()?;
         let stamp = store::utc(&tx, now)?;
         if reset {
+            tx.execute(
+                "DELETE FROM discos_archive_stage WHERE source=?",
+                [&self.source],
+            )?;
             tx.execute("DELETE FROM discos_stage WHERE source=?", [&self.source])?;
             tx.execute("DELETE FROM discos_work WHERE source=?", [&self.source])?;
         } else {
@@ -202,6 +222,9 @@ impl Job {
             return Err("incomplete page".into());
         }
         let done = c.total == Some(c.page) || rows.is_empty();
+        if c.archive.is_some() && done && !doc["links"]["next"].is_null() {
+            return Err("archive has a continuation".into());
+        }
         c.resource_rows += rows.len() as i64;
         if c.expected
             .is_some_and(|n| c.resource_rows > n || done && c.resource_rows != n)
@@ -217,6 +240,9 @@ impl Job {
             return Err("superseded".into());
         }
         projection::stage(&tx, self.group, resource, rows)?;
+        if let Some(a) = &mut c.archive {
+            a.stage(&tx, &self.source, resource, rows)?;
+        }
         c.records += rows.len() as i64;
         c.bytes = c.bytes.checked_add(bytes).ok_or("length overflow")?;
         c.hash = format!(
@@ -232,7 +258,16 @@ impl Job {
         let at = store::utc(&tx, now)?;
         if done {
             if c.resource + 1 == self.group.paths().len() {
+                let saved = c
+                    .archive
+                    .as_ref()
+                    .map(|a| a.publish(&tx, &self.source, &self.fetch, c.records))
+                    .transpose()?;
                 let count = projection::publish(&tx, self.group, &at, c.records)?;
+                tx.execute(
+                    "DELETE FROM discos_archive_stage WHERE source=?",
+                    [&self.source],
+                )?;
                 tx.execute("DELETE FROM discos_stage WHERE source=?", [&self.source])?;
                 tx.execute("DELETE FROM discos_work WHERE source=?", [&self.source])?;
                 let mut report = sync::complete(
@@ -240,10 +275,15 @@ impl Job {
                     &self.source,
                     &self.fetch,
                     count,
-                    &c.hash,
+                    saved.as_ref().map_or(&c.hash, |(_, hash)| hash),
                     c.bytes,
                     &Validators::default(),
                 )?;
+                if let Some((file, hash)) = saved {
+                    file.commit(&mut report);
+                    report["archive_sha256"] = json!(hash);
+                    report["page_chain_sha256"] = json!(c.hash);
+                }
                 report["received"] = json!(c.records);
                 return Ok(Some(report));
             }
