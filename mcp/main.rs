@@ -1,6 +1,7 @@
 //! Local JSON-RPC over newline-delimited stdio. No filesystem or network tools.
 #![forbid(unsafe_code)]
 mod gp;
+mod satcat;
 mod tools;
 use serde_json::{Value, json};
 use std::io::{self, BufRead, Read, Write};
@@ -59,6 +60,7 @@ impl Session {
                         | "closest"
                         | "screen"
                         | "classify_pc"
+                        | "classify_satcat"
                         | "compare_predictions"),
                     ) => n,
                     _ => return Some(error(id, -32602, "Unknown tool")),
@@ -142,7 +144,7 @@ mod tests {
             assert_eq!(rows[index]["error"]["code"], code)
         }
         assert_eq!(rows[3]["result"]["protocolVersion"], "2025-11-25");
-        assert_eq!(rows[4]["result"]["tools"].as_array().unwrap().len(), 6);
+        assert_eq!(rows[4]["result"]["tools"].as_array().unwrap().len(), 7);
         assert!(
             (rows[5]["result"]["structuredContent"]["position_km"][0]
                 .as_f64()

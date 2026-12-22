@@ -1,9 +1,15 @@
 ---
 name: spacesafety
-description: 使用 SpaceSafety Rust 库或同名 MCP 工具做低轨卫星 TLE 或 GP 根数的 SGP4 传播、状态向量短时传播、同目标多次预报的 RTN 误差比较、双目标最近接近和交会筛查。适用于 EME2000 状态、位置协方差、TCA 与 Pc 的计算和 CDM 碰撞概率分级。
+description: 使用 SpaceSafety Rust 库或同名 MCP 工具做公开 SATCAT 编目分类、在轨低轨目标统计、低轨卫星 TLE 或 GP 根数的 SGP4 传播、状态向量短时传播、同目标多次预报的 RTN 误差比较、双目标最近接近和交会筛查。适用于 EME2000 状态、位置协方差、TCA 与 Pc 的计算和 CDM 碰撞概率分级。
 ---
 
 # SpaceSafety
+
+查低轨目标时先区分全库统计和指定编号。使用主机已有的 Rust CLI，不触发刷新或写入。只有 MCP 而没有本地快照时，请用户提供公开 SATCAT 样本，不能从 NORAD 编号推测轨道。
+
+- 全库统计用 `spacesafety catalogue-classify`，报告 `in_orbit_leo` 和 `in_orbit_leo_classes`。历史分组 `regimes.LEO` 含已衰减目标。全库可含授权来源，遵守访问权限。
+- 公开小样本用 `spacesafety satcat-sample 25544 5`，将返回的整个 `result` 对象原样作为 `classify_satcat` 参数。最多 256 个互异正编号。MCP 只处理传入的 CelesTrak 数据，不能查库。若当前连接没有此工具，先核对服务版本与工具清单。
+- 报告样本范围、`missing`、逐条 `leo_status` 和 `snapshot_received_ms`（UTC Unix 毫秒，本地接收时间，缺失时说明未知）。不要把接收时间当作测量历元。只有地球中心 EA、轨道 ORB、无已报告衰减、同源有效高度且远地点低于 2000 km 的记录计入。样本数不能外推全库，载荷不代表仍在工作。
 
 同一目标的多次预报比较使用 `compare_predictions` 或 Rust `spacesafety::accuracy::Comparison::evaluate`。先确认对象一致、参考来源和预报次序。传入 `frame: "EME2000"`、一条 `reference` 和 1 至 64 条 `predictions`，每条用下述轨迹点数组，各 2 至 2048 点。单行总计不超过 1 MiB。不要用两个不同目标做误差统计。
 

@@ -2,7 +2,8 @@
 use crate::{Result, diagnostics, store};
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
 use serde_json::{Value, json};
-use spacesafety::catalogue::{Evidence, Heights, Regime};
+use spacesafety::catalogue::{Evidence, Heights, LeoStatus, Regime, SatcatEntry};
+pub(crate) mod sample;
 use std::{collections::BTreeMap, time::Duration};
 
 pub fn run(args: &[String]) -> Result<Value> {
@@ -179,13 +180,14 @@ fn classify(db: &mut Connection, apply: bool) -> Result<Value> {
             let country = text(2)?;
             let bus = text(4)?;
             rows += 1;
-            if earth
-                && text(11)? == "ORB"
-                && text(12)?.is_empty()
-                && text(18)?.is_empty()
-                && c.regime == Regime::Leo
-                && pair(8)?.is_some()
-            {
+            let public = SatcatEntry {
+                center: text(10)?,
+                orbit_type: text(11)?,
+                decay_date: text(12)?,
+                heights: pair(8)?,
+                ..Default::default()
+            };
+            if public.leo_status() == LeoStatus::Included && text(18)?.is_empty() {
                 leo += 1;
                 count(&mut leo_classes, c.object_class.code());
             }

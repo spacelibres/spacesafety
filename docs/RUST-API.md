@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.163" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.164" }
 ```
 
 ```rust
@@ -57,7 +57,7 @@ MCP 工具 `compare_predictions` 接受 1 至 64 条预报，参考和各条预�
 
 使用 `cargo build --release --locked --manifest-path mcp/Cargo.toml` 构建。默认程序位置是 `mcp/target/release/spacesafety-mcp`，Windows 文件名带 .exe。将客户端 stdio command 指向其绝对路径，不传参数。Codex 使用 `codex mcp add spacesafety -- <绝对路径>` 注册，使用 `codex mcp get spacesafety` 核对。将 [skills/spacesafety](../skills/spacesafety/SKILL.md) 整个目录安装到用户的 Codex skills 目录。新会话可用 `$spacesafety` 调用。
 
-[stdio 协议](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 每行一条 JSON-RPC 消息。客户端完成 [初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) 后使用 [tools/list 和 tools/call](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。支持 propagate、propagate_gp、closest、screen、classify_pc、compare_predictions。输入单行上限 1 MiB，双目标筛查的每条轨迹 2 至 2048 个点。服务器仅处理传入数据，无文件访问、数据库工具、网络请求或写入工具。示例使用人工状态。
+[stdio 协议](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 每行一条 JSON-RPC 消息。客户端完成 [初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) 后使用 [tools/list 和 tools/call](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。支持 propagate、propagate_gp、closest、screen、classify_pc、compare_predictions、classify_satcat。输入单行上限 1 MiB，双目标筛查的每条轨迹 2 至 2048 个点。服务器仅处理传入数据，无文件访问、数据库工具、网络请求或写入工具。示例使用人工状态。
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"example","version":"1"}}}
@@ -641,3 +641,13 @@ assert_eq!((group.regime, group.basis), (Regime::Leo, RegimeBasis::Computed));
 ```
 
 多源数据库统计与兼容表写入见[公开同步计划](PUBLIC-SYNC.md)。根库不需要 SQLite。
+
+## 公开 SATCAT 小样本与 MCP
+
+`spacesafety satcat-sample 25544 5` 只读当前基础库 ct_satcat，按输入顺序返回已找到的记录及单独的 missing 列表。传入 1 至 256 个不同的正 u32 编号。把响应中的 result 原样传给 MCP 工具 `classify_satcat`。下列人工样本未提供本地接收时间。
+
+```json
+{"source":"celestrak_satcat","snapshot_received_ms":null,"missing":[2],"records":[{"norad_id":1,"kind":"DEB","center":"EA","orbit_type":"ORB","decay_date":"","perigee_km":400,"apogee_km":550}]}
+```
+
+保留接收时间（UTC Unix 毫秒）及缺失编号。每条返回历史高度分组 regime、依据 regime_basis、名称家族、目标类别和 leo_status。示例有一条 included 碎片，编号 2 未找到。空 decay_date 表示来源未报告衰减。缺日期字段会报错，缺高度保留未知。接收时刻无法证明轨道历元或工作状态。MCP 不读取路径、凭据、数据库或网络。核心接口为 `spacesafety::catalogue::SatcatEntry::classify` 与 `leo_status`，判定结果使用 LeoStatus 枚举。

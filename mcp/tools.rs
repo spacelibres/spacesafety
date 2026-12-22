@@ -107,6 +107,9 @@ fn compare_predictions(args: Value) -> Result<Value> {
 }
 
 pub fn call(name: &str, args: Value) -> Result<Value> {
+    if name == "classify_satcat" {
+        return crate::satcat::call(args);
+    }
     if name == "compare_predictions" {
         return compare_predictions(args);
     }
@@ -194,6 +197,7 @@ pub fn list() -> Value {
  "annotations":{"readOnlyHint":true,"openWorldHint":false,"destructiveHint":false,"idempotentHint":true}})
     };
     json!({"tools":[
+    tool("classify_satcat","Classify supplied public CelesTrak SATCAT records. Heights in km, snapshot_received_ms is UTC Unix milliseconds of local receipt. Reports sample membership only, no network lookup or operational assessment.",&crate::satcat::schema()),
     tool("compare_predictions","Compare forecasts for the same object with a supplied EME2000 reference in km and km/s. Sample each forecast from its first epoch plus horizon_ms. Report signed RTN differences in metres, not observational truth.",&json!({
         "type":"object","additionalProperties":false,"required":["frame","reference","predictions"],
         "properties":{"frame":{"type":"string","enum":["EME2000"]},"reference":track,

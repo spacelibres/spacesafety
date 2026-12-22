@@ -22,7 +22,12 @@ fn stdio_process() {
     assert_eq!(receive()["result"]["serverInfo"]["name"], "spacesafety");
     send(json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
     send(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}));
-    assert_eq!(receive()["result"]["tools"].as_array().unwrap().len(), 6);
+    let list = receive();
+    let tools = list["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 7);
+    assert!(tools.iter().any(
+        |t| t["name"] == "classify_satcat" && t["inputSchema"]["additionalProperties"] == false
+    ));
     let point = |t, y| json!({"epoch_ms":t,"position_km":[6900,y,0],"velocity_km_s":[0,7.5,0]});
     let pair =
         json!({"primary":[point(0,0),point(60000,0)],"secondary":[point(0,-300),point(60000,300)]});
@@ -54,6 +59,37 @@ fn stdio_process() {
         );
         receive()["result"].clone()
     };
+    let sample = json!({"source":"celestrak_satcat","snapshot_received_ms":123,"missing":[4],"records":[
+        {"norad_id":1,"center":"EA","orbit_type":"ORB","decay_date":"","kind":"DEB","perigee_km":400,"apogee_km":500},
+        {"norad_id":2,"center":"EA","orbit_type":"ORB","decay_date":"2020-01-01","perigee_km":400,"apogee_km":500},
+        {"norad_id":3,"center":"EA","orbit_type":"ORB","decay_date":"","perigee_km":400}]});
+    for (key, value) in [
+        ("missing", json!([1])),
+        ("path", json!("test.ocm")),
+        ("source", json!("private")),
+        ("snapshot_received_ms", json!(-1)),
+    ] {
+        let mut bad = sample.clone();
+        bad[key] = value;
+        assert_eq!(invoke("classify_satcat", bad)["isError"], true);
+    }
+    for (key, value) in [
+        ("norad_id", json!(2)),
+        ("norad_id", json!(0)),
+        ("ocm", json!("file")),
+        ("decay_date", Value::Null),
+    ] {
+        let mut bad = sample.clone();
+        bad["records"][0][key] = value;
+        assert_eq!(invoke("classify_satcat", bad)["isError"], true);
+    }
+    let report = invoke("classify_satcat", sample);
+    let data = &report["structuredContent"];
+    assert_eq!(data["in_orbit_leo_classes"], json!({"DEBRIS":1}));
+    assert_eq!(data["records"][1]["leo_status"], "decay_reported");
+    assert_eq!(data["records"][2]["leo_status"], "missing_heights");
+    assert_eq!(data["missing"], json!([4]));
+    assert_eq!(data["snapshot_received_ms"], 123);
     let mut comparison = json!({"frame":"EME2000","reference":[point(0,0),point(60000,0)],"predictions":[[point(0,0),point(60000,2)]],"horizon_ms":30000});
     let report = invoke("compare_predictions", comparison.clone());
     let data = &report["structuredContent"];

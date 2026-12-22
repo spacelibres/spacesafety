@@ -12,6 +12,11 @@
 
 ---
 
+## [0.1.164] - 2026-12-22
+
+- 为让其他 Rust 项目与 MCP 客户端复用同一套公开低轨判据，新增 SatcatEntry、只读 satcat-sample 和 classify_satcat 工具。按 NORAD 小批量提取公开记录，保留接收时间、缺失编号及未计入原因。MCP 不访问数据库或网络。
+- 更新 SpaceSafety Skill。以边界输入、公开与私有表隔离、实库数量对照、stdio 往返及错误恢复验证。
+
 ## [0.1.163] - 2026-12-22
 
 - 编目分类此前需要旧站脚本。新增零依赖 Rust 分类接口和 catalogue-classify 命令，按 NORAD 归并，默认只读预览，显式写入才更新兼容表。授权统计支持任务用途及 DISCOS 碎片细类。

@@ -58,6 +58,7 @@ fn run(args: &[String]) -> Result<Value> {
         return Err("expected command, see docs/RUST-LEO-PLAN.md".into());
     };
     let output = match (cmd.as_str(), a) {
+        ("satcat-sample", args) => classify::sample::run(args)?,
         ("catalogue-classify", args) => classify::run(args)?,
         #[cfg(feature = "http")]
         ("sync-models", args) => http::models::sync::run(args)?,
