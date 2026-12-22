@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-viewer"
-version = "0.1.173"
+version = "0.1.174"
 edition = "2024"
 publish = false
 
@@ -16,7 +16,7 @@ mesh = ["dep:draco-core", "dep:png","dep:bevy_math"]
 bevy_math = {version="=0.19.1", default-features=false, features=["std"], optional=true}
 draco-core = {optional=true, version="=2.6.0", default-features=false, features=["decoder","edgebreaker_valence_decode","legacy_bitstream_decode"]}
 png = {version="0.18",optional=true}
-spaceeyes-core = {optional=true,  path = "../target/spaceeyes/core", version = "=0.0.106", features = ["bevy-runtime"] }
+spaceeyes-core = {optional=true,  path = "../target/spaceeyes-7abf098a/core", version = "=0.0.106", features = ["bevy-runtime"] }
 bevy = {optional=true,  version = "=0.19.1", default-features = false, features = ["std","web"] }
 wasm-bindgen = "=0.2.129"
 hifitime = {version="=4.3.1",optional=true}

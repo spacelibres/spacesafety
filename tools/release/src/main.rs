@@ -12,6 +12,7 @@ mod rules;
 #[cfg(test)]
 mod tests;
 mod vi;
+mod viewer;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 type Refs = BTreeMap<String, String>;
@@ -178,6 +179,9 @@ fn audit() -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()?;
+    if args.first().is_some_and(|s| s == "viewer-build") && args.len() <= 2 {
+        return viewer::build(&root, args.get(1).map(Path::new));
+    }
     let repo = Repo(&root);
     if args == ["vi"] {
         return repo.vi();
@@ -186,7 +190,7 @@ fn audit() -> Result<()> {
         Some("candidate") => Mode::Candidate,
         Some("release") => Mode::Release,
         Some("verify") => Mode::Verify,
-        _ => return Err("usage: spacesafety-release candidate|release|verify|vi|viewer-assets <spaceeyes.tar.gz> <new-dir>".into()),
+        _ => return Err("usage: spacesafety-release candidate|release|verify|vi|viewer-build [spaceeyes.tar.gz]|viewer-assets <spaceeyes.tar.gz> <new-dir>".into()),
     };
     let version = repo.manifests()?;
     repo.rules()?;

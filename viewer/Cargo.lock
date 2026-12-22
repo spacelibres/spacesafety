@@ -1539,7 +1539,7 @@ dependencies = [
 
 [[package]]
 name = "spacesafety-viewer"
-version = "0.1.173"
+version = "0.1.174"
 dependencies = [
  "bevy",
  "bevy_math",

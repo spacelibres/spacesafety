@@ -4,7 +4,7 @@
 
 **A pure Rust library for orbit propagation, covariance transport and conjunction screening.**
 
-[![Version](https://img.shields.io/badge/version-0.1.173-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.174-blue)](CHANGELOG.md)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](docs/RUST-API.md)
 
 [中文](README.zh-CN.md) · **English**
@@ -247,7 +247,7 @@ semi-major axis drifts 23.6 km over 7 days, with covariance-trace conservation e
 
 ## Getting started
 
-The [Rust web build](docs/RUST-API.md#公开-itc-轨迹回放) uses an optional SpaceEyes Rust/Wasm viewer. It runs without Node. The following commands apply to the legacy site.
+The [Rust web build](docs/RUST-API.md#公开-itc-轨迹回放) uses an optional SpaceEyes Rust/Wasm viewer. Build both Wasm modules with `spacesafety-release viewer-build`. The server runs without Node. The following commands apply to the legacy site.
 
 ```bash
 npm install

@@ -14,11 +14,15 @@ fn asset_scope() {
         assert!(wasm.starts_with(b"\0asm") && wasm.len() <= 16384);
         let (mime, scene) = resource("/viewer/spaceeyes_bg.wasm").unwrap();
         assert_eq!(mime, "application/wasm");
-        assert!(scene.starts_with(b"\0asm") && scene.len() < 4 * 1024 * 1024);
-        assert_eq!(
-            resource("/viewer/spaceeyes.js").unwrap().0,
-            "text/javascript"
-        );
+        assert!(scene.starts_with(b"\0asm") && scene.len() <= 2_621_440);
+        let (mime, script) = resource("/viewer/spaceeyes.js").unwrap();
+        assert_eq!(mime, "text/javascript");
+        let source = std::str::from_utf8(script).unwrap();
+        assert!(source.starts_with("/*! SpaceEyes\nMIT License"));
+        assert!(source.contains("Copyright (c) 2026 spacelibres contributors"));
+        let (mime, mesh) = resource("/viewer/mesh_bg.wasm").unwrap();
+        assert_eq!(mime, "application/wasm");
+        assert!(mesh.starts_with(b"\0asm") && mesh.len() <= 524_288);
     } else {
         assert!(resource("/viewer/spaceeyes_bg.wasm").is_none());
     }

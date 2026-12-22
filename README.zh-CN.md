@@ -4,7 +4,7 @@
 
 **纯 Rust 低轨传播、协方差与交会筛查库。**
 
-[![Version](https://img.shields.io/badge/version-0.1.173-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.174-blue)](CHANGELOG.md)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](docs/RUST-API.md)
 
 **中文** · [English](README.md)
@@ -231,7 +231,7 @@ npm run data:health    # 一屏回答「昨晚的数据到底好没好」
 
 ## 快速开始
 
-Rust 网页使用可选的 SpaceEyes Rust/Wasm 三维视图，运行无需 Node。参见[构建说明](docs/RUST-API.md#公开-itc-轨迹回放)。以下命令适用于旧站。
+Rust 网页使用可选的 SpaceEyes Rust/Wasm 三维视图。`spacesafety-release viewer-build` 统一构建地球和模型，运行无需 Node。参见[构建说明](docs/RUST-API.md#公开-itc-轨迹回放)。以下命令适用于旧站。
 
 ```bash
 npm install

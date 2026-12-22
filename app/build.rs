@@ -77,7 +77,15 @@ fn replay_assets() {
             let file = PathBuf::from("../target/viewer")
                 .join(rel)
                 .canonicalize()
-                .expect("build SpaceEyes Wasm first (docs/RUST-API.md)");
+                .expect("run spacesafety-release viewer-build first (docs/RUST-API.md)");
+            if rel == "spaceeyes.js" {
+                assert!(
+                    fs::read_to_string(&file)
+                        .unwrap()
+                        .starts_with("/*! SpaceEyes\nMIT License"),
+                    "rebuild with spacesafety-release viewer-build to include the SpaceEyes license"
+                );
+            }
             println!("cargo:rerun-if-changed={}", file.display());
             lookup += &format!(
                 "{:?}=>Some(({mime:?},include_bytes!({file:?}))),\n",

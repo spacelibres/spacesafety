@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.173" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.174" }
 ```
 
 ```rust
@@ -534,17 +534,15 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 
 在 [公开轨迹目录](http://127.0.0.1:3001/catalogue?tracked=1) 选择一条轨迹，从详情页进入 `/replay/{id}`。仅回环服务中的已登记 definitive ITC 可以回放。坐标使用相邻两日的已观测 EOP 从 EME2000 转换到 ITRF。若缺观测、时间倒序或相邻点超过 120 秒，不显示推测位置。回放从首点开始，最多 120 分钟、121 点。UTC、球形近似高度和地固位置仅作可视化，不能代替碰撞概率、实测跟踪或指令依据。
 
-默认 http 构建保留静态经纬图。交互构建使用独立的 viewer 包，根库不依赖 Bevy。先安装 wasm32-unknown-unknown 目标及 wasm-bindgen-cli 0.2.129。把 [SpaceEyes 源码归档](https://codeload.github.com/spacelibres/spaceeyes/tar.gz/7abf098a95a49bcb52e322ffe4b857652591da42) 保存为仓库外的 ../spaceeyes.tar.gz。以下命令在仓库根目录执行。首次准备需要空的新路径 target/spaceeyes，工具校验 SHA-256，只提取 Rust 核心及许可文件。执行 cargo clean 清除 target 后需要重新准备。
+默认 http 构建保留静态经纬图。交互构建使用独立的 viewer 包，根库不依赖 Bevy。先安装 wasm32-unknown-unknown 目标及 wasm-bindgen-cli 0.2.129。把 [SpaceEyes 源码归档](https://codeload.github.com/spacelibres/spaceeyes/tar.gz/7abf098a95a49bcb52e322ffe4b857652591da42) 保存为仓库外的 ../spaceeyes.tar.gz。以下命令在仓库根目录执行。首次运行会校验归档 SHA-256 并提取 47 个文件到 `target/spaceeyes-7abf098a`，仅含 Rust 源码、清单和 MIT 许可。已有缓存时只核对该目录，不读取归档。删除此目录或执行 cargo clean 后需重新提供归档。
 
 ```powershell
-cargo run --release --locked --manifest-path tools/release/Cargo.toml -- viewer-assets ../spaceeyes.tar.gz target/spaceeyes
-cargo build --locked --release --target wasm32-unknown-unknown --manifest-path viewer/Cargo.toml
-wasm-bindgen --target web --no-typescript --out-dir target/viewer --out-name spaceeyes target/wasm32-unknown-unknown/release/spacesafety_viewer.wasm
-cargo build --locked --release --target wasm32-unknown-unknown --no-default-features --features mesh --manifest-path viewer/Cargo.toml
-wasm-bindgen --target web --no-typescript --out-dir target/viewer --out-name mesh target/wasm32-unknown-unknown/release/spacesafety_viewer.wasm
+cargo run --release --locked --manifest-path tools/release/Cargo.toml -- viewer-build ../spaceeyes.tar.gz
 $env:SPACE_SAFETY_WEB_ASSETS = '1'
 cargo run --release --locked --manifest-path app/Cargo.toml --features http -- serve-web
 ```
+
+后续构建可省略归档。若 Cargo 依赖已缓存，将 `CARGO_NET_OFFLINE` 设为 `true` 后执行同一命令即可离线构建。遇到源码、许可或多余文件校验错误时保留旧目录，检查后移开该目录再用原归档重建。工具依次生成地球与模型绑定，单个 Wasm 上限分别为 2.5 MiB 和 512 KiB，全部通过后才替换 `target/viewer`。地球绑定包含 SpaceEyes MIT 声明。更新已运行的服务还需重新构建并启动 Rust 应用。
 
 SpaceEyes 0.0.106 的 bevy-runtime 模块通过 create_headless_app 创建三维场景。用相邻已观测 EOP 的旋转矩阵把 ITRF 米换到地心、ICRF 轴向的千米，UTC 经 Hifitime 转 TDB。按原样本时刻取 Bevy Transform，回到地固视角做正交投影。SpaceSafety Rust 光栅绘制使用 VI 色板和 [Natural Earth 陆地轮廓 v5.1.2](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_110m_land.geojson)。地球为球形示意，点大小仅用于选择。显示精度不参与碰撞计算。未启用完整的 browser-render 或外部纹理。
 
