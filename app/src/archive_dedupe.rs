@@ -11,33 +11,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const SOURCES: [(&str, &str); 25] = [
-    ("space-track-gp", "tle"),
-    ("space-track-satcat", "json"),
-    ("space-track-decay", "json"),
-    ("space-track-tip", "json"),
-    ("space-track-cdm-public", "json"),
-    ("space-track-boxscore", "json"),
-    ("space-track-launch-site", "json"),
-    ("spacebook-entity-tle", "tle"),
-    ("spacebook-xp-tle", "tle"),
-    ("spacebook-omm-json", "json"),
-    ("spacebook-omm-kvn", "kvn"),
-    ("spacebook-omm-xml", "xml"),
-    ("spacebook-satcat", "json"),
-    ("spacebook-satcat-details", "json"),
-    ("spacebook-satcat-supplemental", "json"),
-    ("spacebook-satcat-csv", "csv"),
-    ("spacebook-satcat-details-csv", "csv"),
-    ("spacebook-spaceweather", "kvn"),
-    ("spacebook-eop", "kvn"),
-    ("discos-objects", "json"),
-    ("discos-launches", "json"),
-    ("discos-fragmentations", "json"),
-    ("discos-launch-vehicles", "json"),
-    ("discos-reference", "json"),
-    ("discos-orbits", "json"),
-];
+fn formats() -> impl Iterator<Item = (&'static str, &'static str)> {
+    crate::schedule::download::formats().chain([("space-track-gp", "json")])
+}
 
 struct Options {
     root: PathBuf,
@@ -157,7 +133,7 @@ fn scan(root: &Path) -> Result<Plan> {
     if !regular(root, true)? {
         return Err("invalid archive directory".into());
     }
-    for (source, ext) in SOURCES.into_iter().chain([("space-track-gp", "json")]) {
+    for (source, ext) in formats() {
         let base = root.join(source);
         if !regular(&base, true)? {
             continue;
@@ -258,13 +234,9 @@ fn reconcile(db: &mut Connection, root: &Path, plan: &Plan) -> Result<(usize, us
             else {
                 continue;
             };
-            let Some((_, ext)) = SOURCES
-                .into_iter()
-                .chain([("space-track-gp", "json")])
-                .find(|(id, e)| {
-                    endpoint == *id && valid(&day.to_string_lossy(), &file.to_string_lossy(), e)
-                })
-            else {
+            let Some((_, ext)) = formats().find(|(id, e)| {
+                endpoint == *id && valid(&day.to_string_lossy(), &file.to_string_lossy(), e)
+            }) else {
                 continue;
             };
             let source: String = row.get(1)?;

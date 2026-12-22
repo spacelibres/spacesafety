@@ -128,7 +128,7 @@ impl Budget {
         Ok(())
     }
 }
-pub(super) fn status(config: &Settings, utc: &str) -> Result<Value> {
+pub(crate) fn status(config: &Settings, utc: &str) -> Result<Value> {
     let b = Budget::new(config);
     summary(&b.dir, utc, b.hourly, b.daily)
 }

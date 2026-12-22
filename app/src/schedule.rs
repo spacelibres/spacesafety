@@ -1,4 +1,5 @@
 //! Refresh decisions shared by the read-only planner and the transactional claims.
+pub(crate) mod download;
 pub(crate) mod lease;
 mod pipeline;
 use crate::{
@@ -124,6 +125,7 @@ impl Endpoint {
                 retry = Some(policy.attempt.ok_or("missing attempt time")?);
             }
         }
+        download::merge(db, &mut p)?;
         let period = p.minutes.saturating_mul(60_000);
         match self {
             Self::Public(s) => {

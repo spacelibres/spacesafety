@@ -105,6 +105,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("itc-closest", [a, b]) => itc::closest(a, b, None)?,
         ("itc-closest", [a, b, r]) => itc::closest(a, b, Some(number(r)?))?,
         ("wide-build", options) => wide_build::run(options)?,
+        ("sources-download", options) => schedule::download::run(options)?,
         ("archive-dedupe", options) => archive_dedupe::run(options)?,
         ("ingest-events", options) => event_import::run(options)?,
         ("sources-load", options) => sources_load::run(options)?,
@@ -253,6 +254,13 @@ fn main() -> Result<()> {
 fn execute(args: &[String]) -> Result<()> {
     let response = run(args)?;
     println!("{}", serde_json::to_string_pretty(&response)?);
+    if response["command"] == "sources-download"
+        && response["result"]["invalid"]
+            .as_array()
+            .is_some_and(|rows| !rows.is_empty())
+    {
+        return Err("invalid download ledger".into());
+    }
     if response["command"] == "ingest-events" && response["result"]["audit"]["passed"] == false {
         return Err("event data audit failed".into());
     }

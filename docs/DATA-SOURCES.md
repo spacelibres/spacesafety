@@ -229,6 +229,8 @@ spacesafety archive-dedupe --db data/spacesafety.sqlite --apply
 
 ### 怎么观察"数据更新得怎么样"
 
+用 `spacesafety sources-download --list` 查看 25 个历史下载入口，用 `spacesafety sources-download --status` 区分到期、冷却、执行中和仅有历史入口的来源。两条命令均为只读。详见 [下载清单和刷新时间](RUST-API.md#下载清单和刷新时间)。
+
 公开观测、编目、环境与授权源使用 [Rust 统一调度](PUBLIC-SYNC.md)。运行 `cargo run --manifest-path app/Cargo.toml --release --locked -- data-schedule --status` 查看 8 个公开任务和按凭据启用的 KeepTrack、DISCOS 计划。以下 npm 调度与归档说明针对旧链路。
 
 ```bash

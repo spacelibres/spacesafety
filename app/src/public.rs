@@ -448,6 +448,35 @@ mod tests {
         Ok(db)
     }
     #[test]
+    fn legacy_archive_alias_blocks_direct_claim_without_touching_checkpoint() -> Result<()> {
+        let mut db = db()?;
+        let at = now()?;
+        let stamp = crate::store::utc(&db, at)?;
+        db.execute(
+            "INSERT INTO source_fetches(id,source_id,started_at,status,seq)
+        VALUES('legacy','spacebook-omm-json',?,'running',1)",
+            [&stamp],
+        )?;
+        assert!(claim(&mut db, Source::BookOmm, at)?.is_none());
+        db.execute(
+            "UPDATE source_fetches SET finished_at=?,status='unchanged' WHERE id='legacy'",
+            [stamp],
+        )?;
+        let deadline = at + 240 * 60_000;
+        assert!(claim(&mut db, Source::BookOmm, deadline - 1)?.is_none());
+        assert_eq!(
+            db.query_row(
+                "SELECT count(*) FROM public_sync WHERE feed='spacebook-omm'",
+                [],
+                |r| r.get::<_, i64>(0)
+            )?,
+            0
+        );
+        assert!(claim(&mut db, Source::BookOmm, deadline)?.is_some());
+        assert!(claim(&mut db, Source::BookOmm, deadline)?.is_none());
+        Ok(())
+    }
+    #[test]
     fn spacebook_cooldown_does_not_poll_or_short_circuit_other_feeds() -> Result<()> {
         let mut db = db()?;
         let at = now()?;

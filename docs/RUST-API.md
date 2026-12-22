@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.191" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.192" }
 ```
 
 ```rust
@@ -424,6 +424,25 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- candidate-review
 ```
 
 从原始历元或相对偏移 `offset_ms` 开始。也可改传绝对 UTC Unix 毫秒 `start_epoch_ms`。所有点应在原始历元 ±7 天之内。默认 1 点、间隔 60000 毫秒，最多 1024 点，步长范围 1 至 604800000 毫秒。任一点失败则整批报错。返回 `element_epoch`、`start_utc`、`end_utc` 保留小数秒，`states[].epoch_ms` 向下取整到毫秒。双目标使用相同的绝对 UTC 起点，选择默认 EME2000 后将 `states` 分别传给 closest 或 screen。禁止把 TEME 输出直接当作 EME2000 使用。
+
+## 下载清单和刷新时间
+
+```sh
+spacesafety sources-download --list
+spacesafety sources-download --list --only space-track-gp,spacebook-omm-json
+spacesafety sources-download --status --db data/spacesafety.sqlite
+spacesafety sources-download --status --only space-track-decay,discos-orbits
+```
+
+两种模式均不联网。--list 直接读编译进 Rust 的清单，不读配置或数据库。共 25 项，含历史路径、格式、认证要求、用途、旧刷新周期和估算 MB。清单中的 GP 路径用于历史 3LE 归档，当前直采使用 JSON。估算总量不代表本轮传输量。
+
+--status 以只读事务查看指定账本，省略 --db 时沿用 data-schedule 的数据库配置。筛选项以逗号分隔，空项、重复、未知来源和 OCM 均拒绝。单项账本错误显示 invalid_ledger，保留其他结果并返回非零退出码。
+
+- rows 中的 id 对应归档目录，sync_id 对应已有 Rust 同步入口。catalogue_minutes 是旧清单周期，interval_minutes 是生效周期。last_success_utc 与 next_allowed_utc 为 UTC 时间。旧 Spacebook OMM 的两个名称和当前公开同步来源共用刷新判断，最低间隔 240 分钟。旧 space-track 刷新记录也约束 GP。
+- due 只描述到期情况。eligible 列出已到期、有直采入口、具备所需本地配置且当前预算未耗尽的候选项。它不验证远端授权，也不预留额度。实际同步前需再取得执行权，实际请求仍逐次扣减预算。Space-Track 配额沿用本机调度配置，--db 仅选择来源账本。
+- sync_block 为 archive_only 代表该项只有历史入口。credentials_missing 和 budget_exhausted 分别表示缺少配置和配额耗尽。只读报告不输出凭据或上游错误原文。
+
+本命令暂不提供联网执行。旧 npm 下载器仍独立运行，不能与 Rust 直采并行部署。待归档回放、条件请求和限频验证完成后再切换。
 
 ## 本地归档去重
 

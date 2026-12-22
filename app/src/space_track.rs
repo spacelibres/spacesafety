@@ -156,6 +156,13 @@ pub(crate) struct Session {
     #[cfg(test)]
     base: String,
 }
+pub(crate) fn configured(config: &Settings) -> bool {
+    [USER, "SPACE_SAFETY_SPACETRACK_PASS"].iter().all(|key| {
+        config
+            .get(key)
+            .is_some_and(|value| !value.trim().is_empty())
+    })
+}
 impl Session {
     pub(crate) fn new(config: &Settings) -> Option<Self> {
         let user = config.get(USER)?.trim().to_owned();
