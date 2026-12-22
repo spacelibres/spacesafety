@@ -76,5 +76,6 @@ data/reference/*
 /target/
 /app/target/
 /mcp/target/
+/tools/release/target/
 *.ssqueue
 *.ssqueue-*

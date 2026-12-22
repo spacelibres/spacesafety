@@ -3,7 +3,7 @@
 本文件是项目的**约束性规范**。任何代码改动、提交、发布都必须满足这里的条款；
 与之冲突的实现不予合入。规则的修改本身也需要走版本流程，并写入 `CHANGELOG.md`。
 
-版本为 0.1.99，执行 [Rust 迁移计划](docs/RUST-LEO-PLAN.md)。
+规则更新于 0.1.149，执行 [Rust 迁移计划](docs/RUST-LEO-PLAN.md)。
 
 ## 1. 技术栈（硬性）
 
@@ -34,7 +34,7 @@
 
 ## 3. 工具
 
-根包、app、mcp 三份 Cargo.toml 版本保持一致，与各自的 Cargo.lock 纳入版本管理，禁止提交 target。每个版本同步 Cargo 与兼容期 npm 根版本，分别在根目录、app 和 mcp 执行 cargo fmt --check、cargo test --locked 及下述兼容检查。迁移完成后由等效 Rust 检查接管。
+根包、app、gp、mcp 和 tools/release 的 Cargo.toml 版本保持一致，与各自的 Cargo.lock 纳入版本管理，禁止提交 target。每个版本同步 Cargo 与兼容期 npm 根版本，在五个包中分别执行 cargo fmt --check、cargo test --locked 及下述兼容检查。迁移完成后由等效 Rust 检查接管。
 
 开发和发布前运行 `cargo run --manifest-path app/Cargo.toml --locked -- spaceenv-check`。上游新提交与正式标签均需评估。按迁移计划核对 Rust 接口、非 Rust 科学模块、输入格式与单位。网络失败表示状态未知，不能记录为已同步。只在单独验证后更新 app/Cargo.lock。
 
@@ -56,12 +56,13 @@
 ### 5.2 发布流程（照抄执行，顺序不能颠倒）
 
 ```bash
-# 1) 改版本号（两处必须同时改，否则 check 会报 version 不一致）
+# 1) 同步五个 Cargo 包与各自的锁文件，并修改兼容版本
 #    package.json 的 "version" 与 package-lock.json 的 "version"（根对象与 packages[""] 各一处）
 # 2) 在 CHANGELOG.md 顶部新增 "## [X.Y.Z] - YYYY-MM-DD" 条目
 #    写清"为什么改"；影响计算结果/数据格式的改动必须写验证方式
 # 3) 自检：类型 + 测试 + 规则
 npx tsc --noEmit && npm test && npm run check
+cargo run --locked --release --manifest-path tools/release/Cargo.toml -- candidate
 
 # 4) 提交（首行必须形如 vX.Y.Z: 一句话摘要）
 git add -A
@@ -73,6 +74,7 @@ git tag vX.Y.Z
 # 仅候选检查允许最新一条、紧邻上一标签的补丁版本暂时无标签。
 # 推送前必须在干净工作区严格校验发布版本与 HEAD。
 npm run check:release
+cargo run --locked --release --manifest-path tools/release/Cargo.toml -- release
 
 # 6) 推送：分支与 tag 都推
 git push origin main
@@ -84,8 +86,10 @@ git ls-remote --tags origin | wc -l && git tag | wc -l
 
 ```
 # 8) 发布校验：五项全过才算发布完成
-npm run release:verify
+cargo run --locked --release --manifest-path tools/release/Cargo.toml -- verify
 ```
+
+兼容入口 `npm run release:verify` 调用同一个 Rust 工具。请在完整 Git 仓库中运行。candidate 只允许紧邻上一标签的最新补丁暂未打标签。release 要求工作区干净并核对 HEAD。verify 还检查 main 的跟踪关系并实时读取 origin，核对主分支和全部标签的对象 ID。读取失败时不能确认发布。三种模式都不推送或修改引用。
 
 ### 5.3 「四处一致」的完整定义
 
