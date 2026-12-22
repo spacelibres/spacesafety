@@ -1,4 +1,4 @@
-// Browser bindings for the Rust clock and CesiumJS. No propagation in JS.
+// Browser bindings for the Rust clock and SpaceEyes. No propagation in JS.
 "use strict";
 (async () => {
   const el = id => document.getElementById(id);
@@ -64,92 +64,79 @@
   el("transport").hidden = false;
 
   const canvas = el("earth");
-  let scene, observer, handler;
-  function fallback() {
-    draw = undefined;
-    if (observer) observer.disconnect();
-    if (handler && !handler.isDestroyed()) handler.destroy();
+  let scene, observer, pending, drag;
+  const lifecycle = new AbortController();
+  function dispose() {
+    lifecycle.abort();
+    cancelAnimationFrame(pending);
+    observer?.disconnect();
+    scene?.free();
+    scene = draw = undefined;
+  }
+  function fallback(err) {
+    console.warn(err);
+    dispose();
     canvas.hidden = true;
     el("trace").removeAttribute("hidden");
     el("flat").hidden = false;
-    if (scene && !scene.isDestroyed()) scene.destroy();
   }
   try {
-    if (!window.WebGL2RenderingContext) return fallback();
-    window.CESIUM_BASE_URL = "/viewer/";
-    await new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.onload = resolve;
-      script.onerror = reject;
-      script.src = "/viewer/Cesium.js";
-      document.head.append(script);
+    const bindings = await import("/viewer/spaceeyes.js");
+    await bindings.default();
+    const ctx = canvas.getContext("2d", {alpha:false});
+    const style = getComputedStyle(document.documentElement);
+    const palette = ["--bg-elev2","--primary","--text"].flatMap(key => {
+      ctx.fillStyle = style.getPropertyValue(key).trim();
+      ctx.fillRect(0,0,1,1);
+      return Array.from(ctx.getImageData(0,0,1,1).data.slice(0,3));
     });
-    const C = window.Cesium;
-    const color = key => C.Color.fromCssColorString(getComputedStyle(document.documentElement).getPropertyValue(key).trim());
+    scene = new bindings.Globe(JSON.stringify(points),fleet?.dataset.frame || "",new Uint8Array(palette));
     canvas.hidden = false;
     el("trace").setAttribute("hidden","");
-    scene = new C.Scene({canvas,creditContainer:el("credits"),scene3DOnly:true,requestRenderMode:true,maximumRenderTimeChange:Infinity});
-    scene.backgroundColor = color("--bg-elev2");
-    // A single local WGS84 surface avoids terrain workers and remote services.
-    const atlas = document.createElement("canvas");
-    atlas.width = 1024;
-    atlas.height = 512;
-    const paint = atlas.getContext("2d");
-    const tiles = [];
-    for (let x = 0; x < 4; x++) for (let y = 0; y < 2; y++) {
-      const tile = new Image();
-      tile.src = "/viewer/Assets/Textures/NaturalEarthII/1/" + x + "/" + y + ".jpg";
-      tiles.push(tile.decode().then(() => paint.drawImage(tile, x * 256, (1 - y) * 256)));
-    }
-    await Promise.all(tiles);
-    const material = C.Material.fromType("Image", {image:atlas});
-    const geometry = new C.RectangleGeometry({
-      rectangle: C.Rectangle.MAX_VALUE, ellipsoid: C.Ellipsoid.WGS84,
-      vertexFormat: C.MaterialAppearance.MaterialSupport.TEXTURED.vertexFormat
-    });
-    scene.primitives.add(new C.Primitive({
-      geometryInstances: new C.GeometryInstance({geometry}),
-      appearance: new C.MaterialAppearance({material,flat:true,translucent:false}),
-      asynchronous:false
-    }));
-    scene.screenSpaceCameraController.minimumZoomDistance = 500000;
-    const positions = points.map(p => fleet ? new C.Cartesian3(p[1],p[2],p[3]) : new C.Cartesian3(...p.metres));
-    const dots = scene.primitives.add(new C.PointPrimitiveCollection());
-    if (fleet) {
-      const tint = color("--primary");
-      positions.forEach((position,id) => dots.add({position,id,pixelSize:3,color:tint}));
-      handler = new C.ScreenSpaceEventHandler(canvas);
-      handler.setInputAction(({position}) => {
-        const pick = scene.pick(position);
-        if (Number.isInteger(pick?.id)) select(instance.exports.focus(pick.id,0,last));
-      },C.ScreenSpaceEventType.LEFT_CLICK);
-    } else {
-      const lines = scene.primitives.add(new C.PolylineCollection());
-      lines.add({positions, width:3, material:C.Material.fromType("Color",{color:color("--primary")})});
-    }
-    const dot = dots.add({position:positions[0],pixelSize:14,color:color("--text"),outlineColor:color("--primary"),outlineWidth:4});
-    scene.camera.lookAt(positions[0],new C.HeadingPitchRange(0,-Math.PI/2,10500000));
-    scene.camera.lookAtTransform(C.Matrix4.IDENTITY);
-    function resize() {
-      canvas.width = Math.min(canvas.clientWidth,1600);
-      canvas.height = Math.max(1,Math.round(canvas.width * canvas.clientHeight / Math.max(1,canvas.clientWidth)));
-      scene.camera.frustum.aspectRatio = canvas.width / canvas.height;
-      scene.camera.frustum.fov = Math.min(2.75, 2 * Math.atan(Math.tan(0.48) * Math.max(1,canvas.width/canvas.height,canvas.height/canvas.width)));
-      scene.requestRender();
-    }
-    resize();
-    observer = new ResizeObserver(resize);
-    observer.observe(canvas);
-    draw = i => { dot.position = positions[i]; scene.requestRender(); };
-    draw(slider.valueAsNumber);
-    scene.rethrowRenderErrors = true;
-    function render() {
+    function paint() {
+      pending = undefined;
       try {
-        scene.initializeFrame();
-        scene.render();
-        requestAnimationFrame(render);
-      } catch (err) { console.warn(err); fallback(); }
+        const ratio = Math.min(1, 1400 / Math.max(canvas.clientWidth,canvas.clientHeight));
+        const w = Math.max(1,Math.round(canvas.clientWidth*ratio));
+        const h = Math.max(1,Math.round(canvas.clientHeight*ratio));
+        if (canvas.width !== w || canvas.height !== h) { canvas.width=w; canvas.height=h; }
+        const bytes = scene.render(w,h,slider.valueAsNumber);
+        ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes.buffer,bytes.byteOffset,bytes.length),w,h),0,0);
+      } catch (err) { fallback(err); }
     }
-    render();
-  } catch (err) { console.warn(err); fallback(); }
+    function request() { pending ??= requestAnimationFrame(paint); }
+    draw = i => { if (fleet) scene.center(i); request(); };
+    const on = (type,fn) => canvas.addEventListener(type,fn,{signal:lifecycle.signal,passive:false});
+    on("pointerdown",e => {
+      canvas.setPointerCapture(e.pointerId);
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
+    });
+    on("pointermove",e => {
+      if (drag?.id!==e.pointerId) return;
+      const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+      if (!drag.moved && Math.hypot(dx,dy)<3) return;
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:true};
+      scene.orbit(dx*0.006,dy*0.006,1);
+      request();
+    });
+    on("pointercancel",()=>{ drag=undefined; });
+    on("pointerup",e => {
+      if (drag?.id!==e.pointerId) return;
+      if (!drag.moved && fleet) {
+        const i=scene.pick(e.offsetX*canvas.width/canvas.clientWidth,e.offsetY*canvas.height/canvas.clientHeight);
+        if (i>=0) select(i);
+      }
+      drag=undefined;
+    });
+    on("wheel",e => {
+      e.preventDefault();
+      scene.orbit(0,0,Math.exp(-Math.sign(e.deltaY)*0.12));
+      request();
+    });
+    on("dblclick",()=>{scene.center(slider.valueAsNumber); request();});
+    observer = new ResizeObserver(request);
+    observer.observe(canvas);
+    window.addEventListener("pagehide",e=>{if (!e.persisted) dispose();},{signal:lifecycle.signal});
+    draw(slider.valueAsNumber);
+  } catch (err) { fallback(err); }
 })().catch(err => console.warn(err));

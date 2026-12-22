@@ -22,7 +22,8 @@ const REQUIRED: &[&str] = &[
     "tools/release/src/main.rs",
 ];
 const ROOTS: &[&str] = &[
-    "src", "tools", "scripts", "tests", "proto", "app", "gp", "lib", "mcp", "examples", ".github",
+    "viewer", "src", "tools", "scripts", "tests", "proto", "app", "gp", "lib", "mcp", "examples",
+    ".github",
 ];
 static PYTHON: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?i)python[0-9.]*(?:exe)?\s+(?:-c|-m|-?\s*<<|\S+\.py\b)|Command::new\(\s*"python[0-9.]*(?:exe)?""#).unwrap()

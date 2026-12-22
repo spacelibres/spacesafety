@@ -48,7 +48,7 @@ fn require_themed_art_and_split_wordmark() {
 #[test]
 fn scene_and_web_colours_are_not_local_constants() {
     for file in [
-        "src/components/cesium/view.ts",
+        "viewer/src/lib.rs",
         "app/src/http/web/pages.rs",
         "app/src/http/web/replay/bridge.js",
     ] {

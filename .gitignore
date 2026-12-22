@@ -53,11 +53,11 @@ data/reference/*
 *.db
 
 # 生成物：星座快照由 `npm run build:snapshot` 从 TLE 重新生成（12 MB），
-# 旧站 Cesium 资源由 Rust cesium-copy 生成。两者都不进版本库，
+# 三维依赖及 Wasm 生成物只放在 target，
 # 否则每次构建都会产生一个无法审阅的巨大 diff。
 /public/data/
 /public/cesium/
-/public/.ss-viewer-*
+/viewer/target/
 
 # 崩溃转储。必须带锚点：裸写 `core` 会连同 `src/lib/core/`（计算内核）
 # 一起忽略，仓库里就会缺掉整个筛查内核而看似正常。

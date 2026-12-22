@@ -1,6 +1,6 @@
 {
   "name": "spacesafety",
-  "version": "0.1.170",
+  "version": "0.1.171",
   "private": true,
   "description": "Space Safety — satellite orbit safety & conjunction assessment dashboard",
   "scripts": {
@@ -66,8 +66,6 @@
     "fetch:geo": "node --conditions=react-server --import tsx tools/fetch-geo.ts",
     "vi": "node --conditions=react-server --import tsx tools/vi.ts",
     "build:snapshot": "node --conditions=react-server --import tsx scripts/build-snapshot.ts",
-    "cesium:copy": "cargo run --release --locked --manifest-path tools/release/Cargo.toml -- cesium-copy",
-    "postinstall": "npm run cesium:copy",
     "spacebook:refresh": "node --conditions=react-server --import tsx scripts/spacebook-refresh.ts",
     "test:spacebook": "node --conditions=react-server --import tsx tests/spacebook.test.ts",
     "sources:refresh": "node --conditions=react-server --import tsx scripts/sources-refresh.ts",
@@ -125,7 +123,6 @@
     "@grpc/grpc-js": "^1.14.6",
     "@grpc/proto-loader": "^0.8.1",
     "better-sqlite3": "^13.0.3",
-    "cesium": "1.146.0",
     "drizzle-orm": "^0.38.3",
     "next": "^15.1.0",
     "puppeteer-core": "^25.16.0",

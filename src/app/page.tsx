@@ -2,7 +2,6 @@ import Link from "next/link";
 import { SkyOverview } from "@/components/Sky";
 
 import { Topbar } from "@/components/Shell";
-import { ConstellationGlobe } from "@/components/cesium/ConstellationGlobe";
 import { getTranslator } from "@/lib/i18n/registry";
 import {
   getOverview,
@@ -139,10 +138,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               <span className="count">{t.t("overview.orbitalViewCaption")}</span>
             </div>
             <div className="card-body flush">
-              {/* The whole constellation, not the newest 60 catalog entries: this
-                  card is the global picture, and screening results below it are
-                  the detail. */}
-              <ConstellationGlobe height={460} />
+              <a href="http://127.0.0.1:3001/globe">{t.t("overview.orbitalView")} →</a>
             </div>
           </section>
 

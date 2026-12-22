@@ -374,7 +374,8 @@ a.sky-item:hover,.sky-summary>a:hover {outline:1px solid var(--blue);color:var(-
 .sky-replay .sky-stage {position:relative;height:clamp(240px,52vh,640px);background:var(--bg-elev2);overflow:hidden;border-radius:var(--radius)}
 .sky-stage canvas,.sky-stage svg {width:100%;height:100%;display:block}
 .sky-stage [hidden] {display:none}
-.sky-stage #credits {position:absolute;bottom:0;left:0}
+.sky-stage canvas {touch-action:none;cursor:grab}
+.sky-stage canvas:active {cursor:grabbing}
 .sky-replay input {flex:1;min-width:100px;accent-color:var(--primary)}
 .sky-replay button {border:1px solid var(--line);border-radius:var(--radius);background:var(--bg);color:var(--text);padding:10px 16px;cursor:pointer}
 .sky-replay button:focus-visible {outline:2px solid var(--primary)}

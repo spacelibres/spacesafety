@@ -21,6 +21,7 @@ pub(super) fn resource(path: &str) -> Option<(&'static str, &'static [u8])> {
 struct Point {
     ms: i64,
     metres: [f64; 3],
+    axes: [[f64; 3]; 3],
     km: f64,
     x: f64,
     y: f64,
@@ -38,11 +39,13 @@ fn track(db: &Connection, samples: &[Sample]) -> crate::Result<Vec<Point>> {
             return Err("gap in trajectory".into());
         }
         previous = Some(ms);
-        let r = orientation.at(db, ms)?.terrestrial(s.state)?.r;
+        let tr = orientation.at(db, ms)?;
+        let r = tr.terrestrial(s.state)?.r;
         let [x, y, z] = r;
         let km = (crate::propagation::norm(r) - 6371.) * 10.;
         points.push(Point {
             ms,
+            axes: tr.axes(false),
             metres: r.map(|v| (v * 1000.).round()),
             km: km.round() / 10.,
             x: 360. + 2. * y.atan2(x).to_degrees(),
@@ -101,12 +104,12 @@ impl Page<'_> {
         <path d="{path}" fill="none" stroke="var(--primary)" stroke-width="2"/>
         <circle id="marker" cx="{}" cy="{}" r="6" fill="var(--text)" stroke="var(--primary)" stroke-width="3"/>
         <g fill="var(--muted)" font-size="14"><text x="8" y="174">−180°</text><text x="366" y="174">0°</text><text x="666" y="174">180°</text><text x="366" y="20">90°</text><text x="366" y="350">−90°</text></g></svg>
-        <canvas id="earth" hidden aria-label="{title}"></canvas><div id="credits"></div></div>
+        <canvas id="earth" hidden aria-label="{title}"></canvas></div>
         <div class="sky-line"><time id="instant" dir="ltr">{start} UTC</time><span>{alt} · <bdi id="height">{} km</bdi></span></div>
         <div id="transport" hidden dir="ltr"><button id="toggle" data-start="{play}" data-stop="{pause}">{play}</button>
         <button id="back" aria-label="−1">−1</button><input type="range" aria-label="{title}" min="0" max="{end}" value="0"><button id="forward" aria-label="+1">+1</button><bdi>120×</bdi></div>
         <small id="fallback">Wasm · {unavailable}</small><small id="flat" hidden>3D · {unavailable}</small>
-        <small>ITC · {} · r − 6371 km · CesiumJS / Natural Earth</small></article>"#,points.len(),p.x,p.y,p.km,self.t("sky.orbitData")).unwrap();
+        <small>ITC · {} · r − 6371 km · SpaceEyes / Natural Earth</small></article>"#,points.len(),p.x,p.y,p.km,self.t("sky.orbitData")).unwrap();
         if resource("/viewer/clock.wasm").is_some() {
             out += r#"<script defer src="/viewer/bridge.js"></script>"#;
         }

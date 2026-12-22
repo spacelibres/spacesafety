@@ -27,8 +27,7 @@ static BLOCK: LazyLock<Regex> =
 pub(super) fn source(path: &str, text: &str) -> Result<()> {
     let web =
         path.starts_with("app/src/http/web/") && (path.ends_with(".rs") || path.ends_with(".js"));
-    let scene = path.starts_with("src/components/cesium/")
-        && (path.ends_with(".ts") || path.ends_with(".tsx"));
+    let scene = path.starts_with("viewer/src/") && path.ends_with(".rs");
     if (web || scene) && HEX.is_match(text) {
         return Err(format!("literal UI colour in {path}").into());
     }

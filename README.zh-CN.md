@@ -4,7 +4,7 @@
 
 **纯 Rust 低轨传播、协方差与交会筛查库。**
 
-[![Version](https://img.shields.io/badge/version-0.1.170-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.171-blue)](CHANGELOG.md)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](docs/RUST-API.md)
 
 **中文** · [English](README.md)
@@ -48,7 +48,7 @@ graph TD
     L1 --> L3["L3 冲突<br/>未裁决的分歧"]
     L2 --> API["REST API<br/>/api/v1 /api/v2"]
     L1 --> API
-    API --> UI["Web UI<br/>Next.js + Cesium"]
+    API --> UI["Web UI<br/>Rust + SpaceEyes"]
 ```
 
 ---
@@ -127,7 +127,7 @@ KeepTrack 35 224 · 解体事件 673。
 | ------------ | --------------------------------------------- |
 | 语言         | TypeScript（含全部脚本与工具，**无 Python**） |
 | Web          | Next.js 15 App Router + React 19              |
-| 三维         | Cesium —— 轨道可视化               |
+| 三维         | SpaceEyes Rust/Wasm               |
 | 存储         | SQLite（`better-sqlite3`）                    |
 | 计算节点通信 | gRPC 双向流（`proto/worker.proto`）           |
 | 认证         | mTLS 客户端证书（`npm run cert:issue`）       |
@@ -231,7 +231,7 @@ npm run data:health    # 一屏回答「昨晚的数据到底好没好」
 
 ## 快速开始
 
-Rust 网页可独立构建。参见[静态和三维构建说明](docs/RUST-API.md#公开-itc-轨迹回放)。静态版无需 Cesium，交互版可用 Rust 从本地官方发行包准备资源，两者均无需 Node。以下命令用于旧站，安装时需要 Cargo 运行 Cesium 资源复制工具。
+Rust 网页使用可选的 SpaceEyes Rust/Wasm 三维视图，运行无需 Node。参见[构建说明](docs/RUST-API.md#公开-itc-轨迹回放)。以下命令适用于旧站。
 
 ```bash
 npm install

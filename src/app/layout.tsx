@@ -8,7 +8,6 @@ import { getTranslator } from "@/lib/i18n/registry";
 import { currentPalette, currentThemePreference } from "@/lib/vi/theme";
 import { tokenCss } from "@/lib/vi/tokens";
 
-import "cesium/Build/Cesium/Widgets/widgets.css";
 import "./globals.css";
 import "./sky.css";
 

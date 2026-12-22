@@ -212,7 +212,7 @@ graph TD
 |---|---|---|---|
 | 1 | 交会页的估计收敛图 | **已做**（官方那张 R/T/N 误差图仍需后端复算，见 GAPS P17） | 新增 `/conjunctions/<cdmId>` 详情页：元信息条（Pc / 最近距离 / TCA / 创建 / 消息数 / 风险）+ 参与方 + 消息历史 + 双序列收敛图（最近距离与 Pc vs 距 TCA 时间，横轴右到左）|
 | 2 | 筛选栏列设置（齿轮） | **已做** | `src/lib/columns.ts` + `ColumnSettings`；`/objects` 十列可显隐，选择写入 cookie `cols.objects` 并 `router.refresh()`，服务端按选择渲染 |
-| 3 | 三维视图用上模型库 | **已做**（仅对选中卫星，按需加载） | `CesiumGlobe.setModel()` 单个实体跟随锁定卫星；`/api/models/match` 保守匹配；卫星卡片「加载三维模型」|
+| 3 | 三维视图用上模型库 | SpaceEyes 待迁移 | 当前支持卫星点选与轨迹，模型匹配接口仍保留 |
 | 4 | `Download ▾` 导出 | **已做** | `/api/export?what=objects|catalogue|conjunctions&format=csv|json`；三个列表页挂菜单，导出沿用当前筛选 |
 
 ### 三个刻意的取舍

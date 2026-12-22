@@ -12,26 +12,17 @@ fn asset_scope() {
     if let Some((mime, wasm)) = resource("/viewer/clock.wasm") {
         assert_eq!(mime, "application/wasm");
         assert!(wasm.starts_with(b"\0asm") && wasm.len() <= 16384);
-        let script = std::str::from_utf8(resource("/viewer/Cesium.js").unwrap().1).unwrap();
-        assert!(!script.contains("(0,eval)") && script.contains("this||globalThis"));
-        let (mime, logo) = resource("/viewer/Assets/Images/ion-credit.png").unwrap();
-        assert_eq!(mime, "image/png");
-        assert!(logo.starts_with(b"\x89PNG"));
-        for x in 0..4 {
-            for y in 0..2 {
-                let (mime, jpg) = resource(&format!(
-                    "/viewer/Assets/Textures/NaturalEarthII/1/{x}/{y}.jpg"
-                ))
-                .unwrap();
-                assert_eq!(mime, "image/jpeg");
-                assert!(jpg.starts_with(&[255, 216]));
-            }
-        }
+        let (mime, scene) = resource("/viewer/spaceeyes_bg.wasm").unwrap();
+        assert_eq!(mime, "application/wasm");
+        assert!(scene.starts_with(b"\0asm") && scene.len() < 4 * 1024 * 1024);
+        assert_eq!(
+            resource("/viewer/spaceeyes.js").unwrap().0,
+            "text/javascript"
+        );
     } else {
-        assert!(resource("/viewer/Cesium.js").is_none());
+        assert!(resource("/viewer/spaceeyes_bg.wasm").is_none());
     }
-    assert!(resource("/viewer/Assets/Textures/NaturalEarthII/1/4/0.jpg").is_none());
-    assert!(resource("/viewer/Workers/transferTypedArrayTest.js").is_none());
+    assert!(resource("/viewer/Cesium.js").is_none());
     assert!(id("/replay/a%2Fb").is_none());
     assert!(track(&Connection::open_in_memory().unwrap(), &[]).is_err());
 }

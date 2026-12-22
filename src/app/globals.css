@@ -1374,32 +1374,6 @@ button.btn.primary:hover {
   font-variant-numeric: tabular-nums;
 }
 
-/* Cesium's widget chrome: no credit overlap, no default white background. */
-.constellation-canvas .cesium-widget,
-.constellation-canvas .cesium-widget canvas {
-  width: 100%;
-  height: 100%;
-  background: transparent;
-}
-
-.constellation-canvas .cesium-viewer,
-.constellation-canvas .cesium-viewer-cesiumWidgetContainer {
-  width: 100%;
-  height: 100%;
-}
-
-/* Attribution stays (it is a licence condition) but must not cover the legend. */
-.constellation-canvas .cesium-widget-credits {
-  font-size: 9px;
-  opacity: 0.55;
-  text-shadow: none;
-}
-
-.constellation-canvas .cesium-credit-textContainer,
-.constellation-canvas .cesium-credit-logoContainer {
-  color: var(--text-dim);
-}
-
 /* Satellite info card. Sits top-right, opposite the shell legend, so both are
    readable without overlapping the data in the middle of the globe. */
 .satellite-card {

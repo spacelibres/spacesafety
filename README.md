@@ -4,7 +4,7 @@
 
 **A pure Rust library for orbit propagation, covariance transport and conjunction screening.**
 
-[![Version](https://img.shields.io/badge/version-0.1.170-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.171-blue)](CHANGELOG.md)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](docs/RUST-API.md)
 
 [中文](README.zh-CN.md) · **English**
@@ -47,7 +47,7 @@ graph TD
     L1 --> L3["L3 conflict<br/>undecided disagreements"]
     L2 --> API["REST API<br/>/api/v1 /api/v2"]
     L1 --> API
-    API --> UI["Web UI<br/>Next.js + Cesium"]
+    API --> UI["Web UI<br/>Rust + SpaceEyes"]
 ```
 
 ---
@@ -126,7 +126,7 @@ The home page summarises up to 25 completed good receptions with demodulated dat
 | ------------ | ---------------------------------------------------------- |
 | Language     | TypeScript — every script and tool included, **no Python** |
 | Web          | Next.js 15 App Router + React 19                           |
-| 3D           | Cesium for orbit visualisation                  |
+| 3D           | SpaceEyes Rust/Wasm                  |
 | Storage      | SQLite (`better-sqlite3`)                                  |
 | Worker comms | gRPC bidirectional stream (`proto/worker.proto`)           |
 | Auth         | mTLS client certificates (`npm run cert:issue`)            |
@@ -247,7 +247,7 @@ semi-major axis drifts 23.6 km over 7 days, with covariance-trace conservation e
 
 ## Getting started
 
-The [Rust web build](docs/RUST-API.md#公开-itc-轨迹回放) runs without Node. Static pages need no Cesium assets. For the interactive viewer, the Rust tool extracts the required files from a local CesiumJS distribution. The legacy site commands below require Cargo for the Cesium postinstall step.
+The [Rust web build](docs/RUST-API.md#公开-itc-轨迹回放) uses an optional SpaceEyes Rust/Wasm viewer. It runs without Node. The following commands apply to the legacy site.
 
 ```bash
 npm install

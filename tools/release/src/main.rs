@@ -12,8 +12,6 @@ mod rules;
 #[cfg(test)]
 mod tests;
 mod vi;
-#[path = "../../../app/viewer.rs"]
-mod viewer;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 type Refs = BTreeMap<String, String>;
@@ -95,7 +93,7 @@ impl Repo<'_> {
         if lock["version"] != version || lock["packages"][""]["version"] != version {
             return Err("package-lock.json version mismatch".into());
         }
-        for dir in [".", "app", "gp", "mcp", "tools/release"] {
+        for dir in [".", "app", "gp", "mcp", "tools/release", "viewer"] {
             let cwd = self.0.join(dir);
             let info: Value =
                 serde_json::from_str(&run(Command::new("cargo").current_dir(&cwd).args([
@@ -181,12 +179,6 @@ fn audit() -> Result<()> {
         .join("../..")
         .canonicalize()?;
     let repo = Repo(&root);
-    if args == ["cesium-copy"] {
-        return assets::legacy(
-            &root.join("node_modules/cesium"),
-            &root.join("public/cesium"),
-        );
-    }
     if args == ["vi"] {
         return repo.vi();
     }
@@ -194,7 +186,7 @@ fn audit() -> Result<()> {
         Some("candidate") => Mode::Candidate,
         Some("release") => Mode::Release,
         Some("verify") => Mode::Verify,
-        _ => return Err("usage: spacesafety-release candidate|release|verify|vi|viewer-assets <cesium.tgz> <new-dir>|cesium-copy".into()),
+        _ => return Err("usage: spacesafety-release candidate|release|verify|vi|viewer-assets <spaceeyes.tar.gz> <new-dir>".into()),
     };
     let version = repo.manifests()?;
     repo.rules()?;

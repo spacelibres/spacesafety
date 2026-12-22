@@ -52,7 +52,6 @@ function isStatic(url) {
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/vi/") ||
     url.pathname.startsWith("/pwa/") ||
-    url.pathname.startsWith("/cesium/") ||
     /\.(?:css|js|woff2?|png|jpe?g|svg|webp|glb)$/.test(url.pathname)
   );
 }

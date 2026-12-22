@@ -3,14 +3,14 @@
 本文件是项目的**约束性规范**。任何代码改动、提交、发布都必须满足这里的条款；
 与之冲突的实现不予合入。规则的修改本身也需要走版本流程，并写入 `CHANGELOG.md`。
 
-规则更新于 0.1.151，执行 [Rust 迁移计划](docs/RUST-LEO-PLAN.md)。
+规则更新于 0.1.171，执行 [Rust 迁移计划](docs/RUST-LEO-PLAN.md)。
 
 ## 1. 技术栈（硬性）
 
 全栈统一 Rust，以便直接复用 SpaceEnv 模型，并对高计算负载做可复现的实测。新代码、页面、测试与工具均用 Rust。旧版 TypeScript、Next.js 和 Node 工具冻结为兼容及验收基线，按功能迁移，切换后移除。禁止新增 TS 业务或用 Rust 包装旧运行时交付。
 根包 spacesafety 是纯 Rust 库，默认构建只编译库。公开接口使用命名结构体、枚举、明确的单位和错误类型。除 Wasm 必需的互操作之外，不新增其他语言实现。数据库、网络、CLI、MCP 和 gRPC 依赖留在调用方，不能由核心库反向引用。改动公共接口时同步 Rust 示例、MCP 工具和 skills/spacesafety，独立 Cargo 项目离线验证。
 
-保留 SQLite 和 SPACE_SAFETY_DB、spacesafety.worker.v1 gRPC、Cesium、VI 样式与多语言契约。Rust 使用结构体、枚举、trait 与 impl 承载下述类型职责。
+保留 SQLite 和 SPACE_SAFETY_DB、spacesafety.worker.v1 gRPC、SpaceEyes、VI 样式与多语言契约。Rust 使用结构体、枚举、trait 与 impl 承载下述类型职责。
 
 ## 2. 面向对象开发模式（硬性）
 
@@ -34,7 +34,7 @@
 
 ## 3. 工具
 
-根包、app、gp、mcp 和 tools/release 的 Cargo.toml 版本保持一致，与各自的 Cargo.lock 纳入版本管理，禁止提交 target。每个版本同步 Cargo 与兼容期 npm 根版本，在五个包中分别执行 cargo fmt --check、cargo test --locked 及下述兼容检查。迁移完成后由等效 Rust 检查接管。
+三维构建须先按 docs/RUST-API.md 准备 SpaceEyes 核心，验证 Wasm 时钟、真实总览与回放。根包、app、gp、mcp、viewer 和 tools/release 的 Cargo.toml 版本保持一致，与各自的 Cargo.lock 纳入版本管理，禁止提交 target。每个版本同步 Cargo 与兼容期 npm 根版本，在六个包中分别执行 cargo fmt --check、cargo test --locked 及下述兼容检查。迁移完成后由等效 Rust 检查接管。
 
 开发和发布前运行 `cargo run --manifest-path app/Cargo.toml --locked -- spaceenv-check`。上游新提交与正式标签均需评估。按迁移计划核对 Rust 接口、非 Rust 科学模块、输入格式与单位。网络失败表示状态未知，不能记录为已同步。只在单独验证后更新 app/Cargo.lock。
 
@@ -56,7 +56,7 @@
 ### 5.2 发布流程（照抄执行，顺序不能颠倒）
 
 ```bash
-# 1) 同步五个 Cargo 包与各自的锁文件，并修改兼容版本
+# 1) 同步六个 Cargo 包与各自的锁文件，并修改兼容版本
 #    package.json 的 "version" 与 package-lock.json 的 "version"（根对象与 packages[""] 各一处）
 # 2) 在 CHANGELOG.md 顶部新增 "## [X.Y.Z] - YYYY-MM-DD" 条目
 #    写清"为什么改"；影响计算结果/数据格式的改动必须写验证方式
@@ -133,7 +133,7 @@ cargo run --locked --release --manifest-path tools/release/Cargo.toml -- verify
 视觉规范以 **<https://vi.spacelibre.cn>**（VI 手册 1.5.34）为准，矢量母版与令牌同步自
 <https://github.com/spacelibres/vi>。本仓库只是消费者，不自行解释规范：
 
-1. **颜色只有一个来源**：`src/lib/vi/palette.ts`。CSS、Cesium、SVG、图标
+1. **颜色只有一个来源**：`src/lib/vi/palette.ts`。CSS、SpaceEyes、SVG、图标
    一律从它读取。禁止在任何组件、样式表或场景代码里写十六进制色值——
    `npm run check` 会拦截。
 2. **token 与资源由脚本生成**：`npm run vi` 生成 `src/app/vi-tokens.css` 与

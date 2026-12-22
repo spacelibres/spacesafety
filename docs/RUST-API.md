@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.170" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.171" }
 ```
 
 ```rust
@@ -534,31 +534,21 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 
 在 [公开轨迹目录](http://127.0.0.1:3001/catalogue?tracked=1) 选择一条轨迹，从详情页进入 `/replay/{id}`。仅回环服务中的已登记 definitive ITC 可以回放。坐标使用相邻两日的已观测 EOP 从 EME2000 转换到 ITRF。若缺观测、时间倒序或相邻点超过 120 秒，不显示推测位置。回放从首点开始，最多 120 分钟、121 点。UTC、球形近似高度和地固位置仅作可视化，不能代替碰撞概率、实测跟踪或指令依据。
 
-默认 http 构建保留静态经度和地心纬度轨迹，无需 Cesium 或 Wasm 工具链。交互构建需要 Rust 的 `wasm32-unknown-unknown` 目标。将 [CesiumJS 1.146.0 官方发行包](https://registry.npmjs.org/cesium/-/cesium-1.146.0.tgz) 保存到本机，无需 npm 安装或运行包内脚本。以下命令在仓库根目录执行，示例目标目录须尚不存在，父目录须已存在。推荐在仓库外准备资源。
-
-```text
-rustup target add wasm32-unknown-unknown
-cargo run --release --locked --manifest-path tools/release/Cargo.toml -- viewer-assets ../cesium-1.146.0.tgz ../viewer-1.146.0
-```
-
-工具验证包大小与 SHA-512，只提取固定路径的 10 个文件和 LICENSE.md、ThirdParty.json、ThirdParty.extra.json。请随分发保留这些许可材料。为构建进程设置 `SPACE_SAFETY_CESIUM_DIR` 为输出目录的绝对路径，设置 `SPACE_SAFETY_WEB_ASSETS=1`。例如在 PowerShell 运行以下命令。
+默认 http 构建保留静态经纬图。交互构建使用独立的 viewer 包，根库不依赖 Bevy。先安装 wasm32-unknown-unknown 目标及 wasm-bindgen-cli 0.2.129。把 [SpaceEyes 源码归档](https://codeload.github.com/spacelibres/spaceeyes/tar.gz/7abf098a95a49bcb52e322ffe4b857652591da42) 保存为仓库外的 ../spaceeyes.tar.gz。以下命令在仓库根目录执行。首次准备需要空的新路径 target/spaceeyes，工具校验 SHA-256，只提取 Rust 核心及许可文件。执行 cargo clean 清除 target 后需要重新准备。
 
 ```powershell
-$env:SPACE_SAFETY_CESIUM_DIR = (Resolve-Path ../viewer-1.146.0).Path
+cargo run --release --locked --manifest-path tools/release/Cargo.toml -- viewer-assets ../spaceeyes.tar.gz target/spaceeyes
+cargo build --locked --release --target wasm32-unknown-unknown --manifest-path viewer/Cargo.toml
+wasm-bindgen --target web --no-typescript --out-dir target/viewer --out-name spaceeyes target/wasm32-unknown-unknown/release/spacesafety_viewer.wasm
 $env:SPACE_SAFETY_WEB_ASSETS = '1'
+cargo run --release --locked --manifest-path app/Cargo.toml --features http -- serve-web
 ```
 
-构建过程逐项验证原始 SHA-256，嵌入已校验的内容。依赖与目标就绪后可为 Cargo 加上 `--offline`。构建不联网获取地图。恢复静态构建时取消上述两个环境变量。
+SpaceEyes 0.0.106 的 bevy-runtime 模块通过 create_headless_app 创建三维场景。用相邻已观测 EOP 的旋转矩阵把 ITRF 米换到地心、ICRF 轴向的千米，UTC 经 Hifitime 转 TDB。按原样本时刻取 Bevy Transform，回到地固视角做正交投影。SpaceSafety Rust 光栅绘制使用 VI 色板和 [Natural Earth 陆地轮廓 v5.1.2](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_110m_land.geojson)。地球为球形示意，点大小仅用于选择。显示精度不参与碰撞计算。未启用完整的 browser-render、外部纹理或卫星模型。
 
-```text
-cargo build --release --locked --manifest-path app/Cargo.toml --features http
-```
+拖动旋转、滚轮缩放、双击回到目标、单击选星。ITC 回放以 120 倍速选择不晚于目标时刻的样本。支持滑块、键盘和逐点前后移动。场景失败保留二维交互，时钟 Wasm 不可用保留静态图。运行无需 Node 或外部地图服务。测试源码归档时将 SS_TEST_SPACEEYES 设为该文件的绝对路径。
 
-兼容旧站时，`npm run cesium:copy` 和 postinstall 调用 `cargo run --release --locked --manifest-path tools/release/Cargo.toml -- cesium-copy`，需要 Cargo 及已安装的 cesium 1.146.0。它将旧站需要的完整 Workers、Assets、ThirdParty、Widgets 和 Cesium.js 写入生成目录 public/cesium。该目录会整体替换，请勿放入自有文件。没有指定 SPACE_SAFETY_CESIUM_DIR 时，交互构建仍支持从这里读取同样的 10 个文件。
-
-验收两种来源时，将 `SS_TEST_CESIUM` 设为原始 tgz 文件的绝对路径，并确保旧站已安装依赖。运行 `cargo test --locked --release --manifest-path tools/release/Cargo.toml -- --include-ignored`。测试在临时目录内执行，不替换正在使用的旧站目录。
-
-构建时内嵌本地脚本、角标和 8 张一级底图。变更 Cesium 版本需重测脚本策略和资源路径。交互构建会增加二进制体积，根库不受影响。运行时不需要 Node、外部瓦片服务或令牌。Rust/Wasm 以 120 倍速选择不晚于目标时刻的已有样本，浏览器绑定负责控件、时钟事件和 Cesium 显示。支持滑块、键盘和逐点前进后退。WebGL 不可用时保留二维交互，Wasm 不可用时保留静态图。
+升级需核对上游提交及归档、同步更新 Rust 提取器、viewer 清单与锁文件，重验时钟、坐标、遮挡和交互。只变更视觉层不会替换 SpaceSafety 计算库的 SpaceEnv 版本。
 
 ## 证书、成员与反馈
 

@@ -5,8 +5,8 @@ fn workspace_viewer_assets() {
     let db = super::super::tests::fixture();
     for path in [
         "/viewer/clock.wasm",
-        "/viewer/Cesium.js",
-        "/viewer/Assets/Textures/NaturalEarthII/1/0/0.jpg",
+        "/viewer/spaceeyes.js",
+        "/viewer/spaceeyes_bg.wasm",
         "/viewer/bridge.js",
     ] {
         if let Some((mime, bytes)) = replay::resource(path) {

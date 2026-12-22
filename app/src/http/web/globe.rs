@@ -184,11 +184,13 @@ impl Page<'_> {
             return Ok(out + &format!("<p>{}</p></article></section>", t("ops.empty")));
         };
         let (data, path) = snapshot.layers();
+        let frame =
+            serde_json::json!({"ms":instant.timestamp_millis(),"axes":transform.axes(false)});
         let id = first.norad;
-        write!(out,r#"<div class="sky-stage" data-fleet='{data}' dir="ltr"><svg id="trace" viewBox="0 0 360 180" role="img" aria-label="{title}"><path d="M0 90H360M180 0V180" stroke="var(--text)" opacity=".25"/><path d="{path}" stroke="var(--primary)" fill="none"/></svg><canvas id="earth" hidden aria-label="{title}"></canvas><div id="credits"></div></div>
+        write!(out,r#"<div class="sky-stage" data-frame='{frame}' data-fleet='{data}' dir="ltr"><svg id="trace" viewBox="0 0 360 180" role="img" aria-label="{title}"><path d="M0 90H360M180 0V180" stroke="var(--text)" opacity=".25"/><path d="{path}" stroke="var(--primary)" fill="none"/></svg><canvas id="earth" hidden aria-label="{title}"></canvas></div>
 <div class="sky-line"><a id="target" href="/catalogue/{id}">NORAD {id} →</a><span>{} ≈ <bdi id="height">{} km</bdi></span></div>
 <div id="transport" hidden dir="ltr"><button id="back">−1</button><input type="range" min="0" max="{}" value="0" aria-label="NORAD"><button id="forward">+1</button></div>
-<small id="fallback">Wasm · {unavailable}</small><small id="flat" hidden>3D · {unavailable}</small><small> · CesiumJS / Natural Earth</small></article></section>"#,t("orbit.Alt"),first.height_km,snapshot.dots.len()-1).unwrap();
+<small id="fallback">Wasm · {unavailable}</small><small id="flat" hidden>3D · {unavailable}</small><small> · SpaceEyes / Natural Earth</small></article></section>"#,t("orbit.Alt"),first.height_km,snapshot.dots.len()-1).unwrap();
         if replay::resource("/viewer/clock.wasm").is_some() {
             out += r#"<script defer src="/viewer/bridge.js"></script>"#
         }
