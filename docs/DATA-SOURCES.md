@@ -219,16 +219,13 @@ validator 存在 `source_fetches.etag` / `source_fetches.last_modified`，
 四天攒出 **1,005 MB（40%）** 逐字节重复。修复后不再产生新的重复，历史遗留用这个工具清：
 
 ```bash
-npm run archive:dedupe              # 只报告，不删
-npm run archive:dedupe -- --apply   # 写清单后删除，并修复账本里的悬挂引用
+spacesafety archive-dedupe
+spacesafety archive-dedupe --db data/spacesafety.sqlite --apply
 ```
 
-判定依据是**从磁盘字节算出的 sha256**（不是文件名里的哈希——那正是当初出错的地方），
-每个 (端点, 哈希) 只保留最新一份，且每个端点的最新一次抓取永不删除。
-清单写到 `data/archive-dedupe/`（归档根目录只放上游字节）。
-删除后会核对账本：被删路径的 `source_fetches` 行按同端点同摘要重指向保留副本，
-找不到就只统计不猜。计划逻辑有 12 条断言（`tests/archive-plan.test.ts`），
-因为这是删证据库的操作。
+先只读预览。应用前暂停归档写入，确认所选账本和目录属于同一实例。命令按端点和格式分组，分块计算磁盘内容的完整 SHA-256，每组相同内容只保留最新一份。清单写到 `data/archive-dedupe/`，记录计划删除项。先提交账本路径更新，再复核文件并移除重复件。冲突会中止清理。历史 OCM 不参与。
+
+旧版 12 项计划和账本断言的场景已迁入 [Rust 归档测试](../app/src/archive_dedupe.rs)。原 npm 入口转发至同一命令。详见 [参数及恢复说明](RUST-API.md#本地归档去重)。
 
 ### 怎么观察"数据更新得怎么样"
 

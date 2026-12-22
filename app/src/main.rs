@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 mod adapter;
+mod archive_dedupe;
 mod batch;
 mod candidates;
 mod capture;
@@ -104,6 +105,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("itc-closest", [a, b]) => itc::closest(a, b, None)?,
         ("itc-closest", [a, b, r]) => itc::closest(a, b, Some(number(r)?))?,
         ("wide-build", options) => wide_build::run(options)?,
+        ("archive-dedupe", options) => archive_dedupe::run(options)?,
         ("ingest-events", options) => event_import::run(options)?,
         ("sources-load", options) => sources_load::run(options)?,
         ("master-build", options) => master::run(options)?,

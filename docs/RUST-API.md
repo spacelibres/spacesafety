@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.190" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.191" }
 ```
 
 ```rust
@@ -424,6 +424,17 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- candidate-review
 ```
 
 从原始历元或相对偏移 `offset_ms` 开始。也可改传绝对 UTC Unix 毫秒 `start_epoch_ms`。所有点应在原始历元 ±7 天之内。默认 1 点、间隔 60000 毫秒，最多 1024 点，步长范围 1 至 604800000 毫秒。任一点失败则整批报错。返回 `element_epoch`、`start_utc`、`end_utc` 保留小数秒，`states[].epoch_ms` 向下取整到毫秒。双目标使用相同的绝对 UTC 起点，选择默认 EME2000 后将 `states` 分别传给 closest 或 screen。禁止把 TEME 输出直接当作 EME2000 使用。
+
+## 本地归档去重
+
+```sh
+spacesafety archive-dedupe --root data/archive
+spacesafety archive-dedupe --root data/archive --db data/spacesafety.sqlite --manifest-dir data/archive-dedupe --apply
+```
+
+默认只读预览，输出扫描文件数、字节数、重复项、可去重字节数和实际删除数。旧命令 archive:dedupe 转发至同一 Rust 入口。只扫描历史下载清单的 25 种来源目录，以及符合日期、时刻、12 位摘要和指定扩展名的普通文件。OCM 目录、链接及临时文件不参与。相同来源用完整 SHA-256 与大小分组，按归档路径保留时间最新的一份。字节数为文件逻辑大小。
+
+执行清理前请暂停归档写入及保留策略任务。文件系统和 SQLite 无法跨介质原子提交。显式指定 --db 或使用 SPACE_SAFETY_DB 时，账本必须已存在。两者均未提供时沿用旧版 data/catalogue.sqlite，如果也不存在则仅处理文件。清单放在归档目录外，记录计划移除项、大小、完整摘要与保留路径。先保存清单并更新同源账本引用，再复核文件并逐项删除。若中断，清单仅表示计划，可重新预览核对。历史 GP 兼容 JSON 和 TLE，两种格式分开处理。既有缺失路径仅在本轮扫描中有同源同格式的完整摘要匹配时修复，短摘要只用于复核仍在场的待删除件。
 
 ## 本地事件归档与编目关联
 
