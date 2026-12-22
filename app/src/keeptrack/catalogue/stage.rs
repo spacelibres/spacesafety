@@ -1,0 +1,147 @@
+use super::{Record, Result};
+use crate::public::Hashed;
+use rusqlite::{Connection, params};
+use serde::{
+    Deserializer,
+    de::{Error, SeqAccess, Visitor},
+};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    fmt,
+    io::{BufReader, Read},
+};
+
+struct Objects<'a> {
+    db: &'a Connection,
+    archive: bool,
+}
+impl<'de> Visitor<'de> for Objects<'_> {
+    type Value = (i64, i64);
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("KeepTrack object array")
+    }
+    fn visit_seq<A: SeqAccess<'de>>(
+        self,
+        mut seq: A,
+    ) -> std::result::Result<Self::Value, A::Error> {
+        let mut insert = self
+            .db
+            .prepare(
+                "INSERT INTO temp.kt_stage(k,norad,cospar,item) VALUES(?,?,?,?)
+            ON CONFLICT(k) DO UPDATE SET item=excluded.item WHERE cospar IS excluded.cospar",
+            )
+            .map_err(Error::custom)?;
+        let (mut total, mut missing) = (0, 0);
+        while let Some(row) = seq.next_element::<Value>()? {
+            total += 1;
+            let Some(record) = Record::parse(&row, None, self.archive).map_err(Error::custom)?
+            else {
+                missing += 1;
+                continue;
+            };
+            let key = if record.norad_id > 0 {
+                record.norad_id.to_string()
+            } else {
+                record.cospar_id.clone().expect("provisional")
+            };
+            let item = serde_json::to_string(&record).map_err(Error::custom)?;
+            if insert
+                .execute(params![key, record.norad_id, record.cospar_id, item])
+                .map_err(Error::custom)?
+                != 1
+            {
+                return Err(Error::custom("conflicting COSPAR for same NORAD"));
+            }
+        }
+        Ok((total, missing))
+    }
+}
+
+pub(super) struct Snapshot {
+    pub count: i64,
+    pub numbered: i64,
+    pub digest: String,
+    pub report: Value,
+}
+impl Snapshot {
+    pub fn read(db: &mut Connection, reader: &mut dyn Read, archive: bool) -> Result<Self> {
+        // Only TEMP is accessed in this deferred transaction. The main writer stays available.
+        db.execute_batch("DROP TABLE IF EXISTS temp.kt_stage;
+            CREATE TEMP TABLE kt_stage(k TEXT PRIMARY KEY,norad INTEGER NOT NULL,cospar TEXT,item TEXT NOT NULL)")?;
+        let tx = db.transaction()?;
+        let mut hashed = Hashed {
+            reader,
+            hash: Sha256::new(),
+        };
+        let mut parser =
+            serde_json::Deserializer::from_reader(BufReader::with_capacity(65536, &mut hashed));
+        let (total, missing) = (&mut parser).deserialize_seq(Objects { db: &tx, archive })?;
+        parser.end()?;
+        let digest = format!("{:x}", hashed.hash.finalize());
+        let (count, numbered): (i64, i64) = tx.query_row(
+            "SELECT count(*),count(CASE WHEN norad>0 THEN 1 END) FROM temp.kt_stage",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        if count == 0 {
+            return Err("empty catalogue".into());
+        }
+        let coverage = coverage(&tx, count)?;
+        tx.commit()?;
+        let report = json!({"total":total,"missing_id":missing,"numbered":numbered,"provisional":count-numbered,
+            "duplicates":total-missing-count,"distinct":count,"coverage":coverage});
+        Ok(Self {
+            count,
+            numbered,
+            digest,
+            report,
+        })
+    }
+}
+fn coverage(db: &Connection, total: i64) -> Result<Value> {
+    let fields = [
+        ("name", "name"),
+        ("manufacturer", "manufacturer"),
+        ("bus", "bus"),
+        ("shape", "shape"),
+        ("launch_mass_kg", "launchMassKg"),
+        ("dry_mass_kg", "dryMassKg"),
+        ("length_m", "lengthM"),
+        ("diameter_m", "diameterM"),
+        ("span_m", "spanM"),
+        ("motor", "motor"),
+        ("owner", "owner"),
+        ("country", "country"),
+        ("launch_date", "launchDate"),
+        ("source_urls", "sourceUrls"),
+    ];
+    let columns = fields.map(|(_, key)| {
+        if key == "sourceUrls" {
+            "count(CASE WHEN json_array_length(item,'$.sourceUrls')>0 THEN 1 END)".into()
+        } else {
+            format!("count(json_extract(item,'$.{key}'))")
+        }
+    });
+    let sql = format!("SELECT {} FROM temp.kt_stage", columns.join(","));
+    Ok(db.query_row(&sql, [], |r| {
+        let mut stats = json!({});
+        for (i, (field, _)) in fields.iter().enumerate() {
+            let n: i64 = r.get(i)?;
+            stats[field] = json!({"n":n,"pct":100.*n as f64/total as f64});
+        }
+        Ok(stats)
+    })?)
+}
+pub(super) const INSERT:&str="INSERT INTO keeptrack_object(
+    norad_id,cospar_id,name,alt_name,kt_type,launch_date,country,owner,launch_site,launch_vehicle,
+    manufacturer,bus,configuration,shape,launch_mass_kg,dry_mass_kg,length_m,diameter_m,span_m,motor,
+    rcs_m2,purpose,source,source_urls,tle_epoch,fetched_at)
+    SELECT norad,cospar,json_extract(item,'$.name'),json_extract(item,'$.altName'),json_extract(item,'$.type'),
+    json_extract(item,'$.launchDate'),json_extract(item,'$.country'),json_extract(item,'$.owner'),
+    json_extract(item,'$.launchSite'),json_extract(item,'$.launchVehicle'),json_extract(item,'$.manufacturer'),
+    json_extract(item,'$.bus'),json_extract(item,'$.configuration'),json_extract(item,'$.shape'),
+    json_extract(item,'$.launchMassKg'),json_extract(item,'$.dryMassKg'),json_extract(item,'$.lengthM'),
+    json_extract(item,'$.diameterM'),json_extract(item,'$.spanM'),json_extract(item,'$.motor'),
+    json_extract(item,'$.rcsM2'),json_extract(item,'$.purpose'),json_extract(item,'$.source'),
+    nullif(json_extract(item,'$.sourceUrls'),'[]'),NULL,? FROM temp.kt_stage";

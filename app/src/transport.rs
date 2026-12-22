@@ -71,6 +71,34 @@ impl Client {
         self.authorized_json(&url, key)
     }
     fn authorized_json(&self, url: &str, key: &str) -> Result<Response<Vec<u8>>> {
+        self.authorized_stream(url, key, 8 * 1024 * 1024, |reader| {
+            let mut bytes = vec![];
+            reader.read_to_end(&mut bytes)?;
+            Ok(bytes)
+        })
+    }
+    pub(crate) fn keeptrack_object(&self, id: u32, key: &str) -> Result<Response<Vec<u8>>> {
+        self.authorized_json(&format!("https://api.keeptrack.space/v4/sat/{id}"), key)
+    }
+    pub(crate) fn keeptrack_catalogue<T>(
+        &self,
+        key: &str,
+        consume: impl FnOnce(&mut dyn Read) -> Result<T>,
+    ) -> Result<Response<T>> {
+        self.authorized_stream(
+            "https://api.keeptrack.space/v4/sats",
+            key,
+            64 * 1024 * 1024,
+            consume,
+        )
+    }
+    fn authorized_stream<T>(
+        &self,
+        url: &str,
+        key: &str,
+        limit: u64,
+        consume: impl FnOnce(&mut dyn Read) -> Result<T>,
+    ) -> Result<Response<T>> {
         let mut token = ureq::http::HeaderValue::from_str(key)?;
         token.set_sensitive(true);
         let response = self
@@ -80,16 +108,7 @@ impl Client {
             .header("Accept", "application/json")
             .header("Accept-Encoding", "gzip, deflate")
             .call()?;
-        Self::consume(
-            response,
-            &Validators::default(),
-            8 * 1024 * 1024,
-            |reader| {
-                let mut bytes = vec![];
-                reader.read_to_end(&mut bytes)?;
-                Ok(bytes)
-            },
-        )
+        Self::consume(response, &Validators::default(), limit, consume)
     }
     fn consume<T>(
         mut response: ureq::http::Response<ureq::Body>,

@@ -231,8 +231,9 @@ impl Cycle {
             failed: false,
             at: store::utc(&tx, now)?,
         };
-        let groups = Group::ALL
+        let groups = Group::FEEDS
             .into_iter()
+            .chain([Group::Catalogue])
             .filter(|_| authorized)
             .map(Endpoint::KeepTrack);
         for endpoint in Endpoint::all().chain(groups) {

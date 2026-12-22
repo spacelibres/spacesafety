@@ -172,9 +172,9 @@ fn claim(db: &mut Connection, source: Source, at: i64) -> Result<Option<Lease>> 
     }))
 }
 
-struct Hashed<'a> {
-    reader: &'a mut dyn Read,
-    hash: Sha256,
+pub(crate) struct Hashed<'a> {
+    pub(crate) reader: &'a mut dyn Read,
+    pub(crate) hash: Sha256,
 }
 impl Read for Hashed<'_> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {

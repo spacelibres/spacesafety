@@ -5,9 +5,28 @@
 3. 按源独立校验表头、记录数、完整性与时间。原子替换，失败继续保留上一次成功数据。不同来源的编号重合不能重复计数。保留上次成功时间、行数和失败原因。GP 请求间隔至少两小时。
 4. 验收使用非星链在轨目标、历史再入记录、本地 ITC 和无结果搜索。检查分页、单一编号、时间线与观测。对照 SQLite 实测数量和磁盘增量，确认无新增 OCM，并分别报告成功、暂不可用、未配置的来源。
 
+## v0.1.156 KeepTrack 物体编目
+
+配置 `SPACE_SAFETY_KEEPTRACK_KEY` 后，统一调度增加物体编目和下节的五类数据，共 14 项。没有密钥时保持 8 项。单独执行以下命令时，除读取本地样本外均需密钥。
+
+```bash
+cargo run --manifest-path app/Cargo.toml --locked --release -- sync-keeptrack
+cargo run --manifest-path app/Cargo.toml --locked --release -- sync-keeptrack --dry-run
+cargo run --manifest-path app/Cargo.toml --locked --release -- sync-keeptrack --dry-run --input sample.json
+cargo run --manifest-path app/Cargo.toml --locked --release -- sync-keeptrack --norad 25544
+```
+
+- 默认读取 /v4/sats，遵守 24 小时最短间隔、15 分钟租约和 1 小时失败退避。选库与下节相同，可用 --db 指定。已有编目和上次成功时间在同一事务中更新。单次请求限 180 秒，传输和展开后各限 64 MiB。按对象解析，临时表使用 SQLite 文件缓存，不保存原始响应。解析结束或中途失败均清理临时表。
+- --dry-run 发起真实请求并统计覆盖率，不写目标库或刷新台账。附带 --input 时只读本地原始 JSON 数组，不请求网络。该选项不可用于替换真实编目。--norad 只查询一个正整数编号对应的 /v4/sat/{id}，不自动批量重试，不修改全表。
+- 默认不另存 TLE 或 JSON。显式 --archive-dir DIR 才在成功替换时按 UTC 日期导出已映射字段和 TLE。旧 npm run keeptrack:sync 默认保留 data/archive/keeptrack-sats 下的空日期目录，供旧日调度识别本日已检查。未到期时只表示跳过，实际更新时间以数据库为准。直接使用 Rust 命令不生成标记。
+- 来源保留在 keeptrack_object 的 source 和 source_urls。与旧入口一致，使用 TLE 第一行的数字编号，其余有国际编号的记录按临时目标处理，norad_id 为 0。此规则仅用于 KeepTrack，不能据此识别其他来源的 Alpha-5 编号。无可用标识的行单列。相同键取最后一行，正式编号对应不同 COSPAR 时拒绝整批。零或负数质量、尺寸和雷达截面积保留为缺失。宽表仅取正式编号。
+- 统计包含原始行数、缺失标识、重复、正式和临时目标数及去重后的字段覆盖率。首次发布要求至少 10000 个不同正式编号，已有快照还要求正式编号数量达到前次的 90%。这是本机防误覆盖规则，不能证明生产数据完整。旧版仅以 NORAD 为主键的表在成功替换时升级。
+
+离线复测可运行 `cargo test --manifest-path app/Cargo.toml --locked --release --test keeptrack_catalogue -- --ignored --nocapture`，输入为 50539 个模拟目标。测试结束后清理样本。
+
 ## v0.1.155 授权事件源与全量 SOCRATES
 
-仅在本机环境或未提交的 `.env.local` 中设置 `SPACE_SAFETY_KEEPTRACK_KEY`。不要把密钥作为命令参数。统一调度启动时读取设置，未配置时安排原有 8 项，已配置时另加下表 5 组。单独运行授权命令而缺少密钥时退出 1，不访问数据库或网络。
+仅在本机环境或未提交的 `.env.local` 中设置 `SPACE_SAFETY_KEEPTRACK_KEY`。不要把密钥作为命令参数。统一调度启动时读取设置，配置后启用下表 5 组及上节物体编目。单独运行授权命令而缺少密钥时退出 1，不访问数据库或网络。
 
 ```bash
 cargo run --manifest-path app/Cargo.toml --locked --release -- data-schedule --status

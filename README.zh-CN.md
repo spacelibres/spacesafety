@@ -4,7 +4,7 @@
 
 **纯 Rust 低轨传播、协方差与交会筛查库。**
 
-[![Version](https://img.shields.io/badge/version-0.1.155-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.156-blue)](CHANGELOG.md)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](docs/RUST-API.md)
 
 **中文** · [English](README.md)
@@ -180,7 +180,8 @@ SOCRATES 交会、再入、空间环境、发射与解体、三维模型、轨�
 ## 自检
 
 ```bash
-cargo run --manifest-path app/Cargo.toml --release --locked -- data-schedule --status  # 配置密钥后也会列出 KeepTrack 五组任务
+cargo run --manifest-path app/Cargo.toml --release --locked -- data-schedule --status  # 配置密钥后也会列出 KeepTrack 编目与五组任务
+cargo run --manifest-path app/Cargo.toml --release --locked -- sync-keeptrack --dry-run  # 需要密钥，联网预览编目，不替换本地快照
 npm run data:health    # 一屏回答「昨晚的数据到底好没好」
 ```
 

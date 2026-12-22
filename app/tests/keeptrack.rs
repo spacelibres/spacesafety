@@ -38,6 +38,33 @@ fn auth_is_optional_for_public_schedule_and_required_before_writes() {
             .status
             .success()
     );
+    assert!(!run(&["sync-keeptrack"], false).status.success());
+    assert!(
+        !run(&["sync-keeptrack", "--norad", "0"], true)
+            .status
+            .success()
+    );
+    assert!(
+        !run(&["sync-keeptrack", "--input", "sample.json"], true)
+            .status
+            .success()
+    );
+    fs::write(dir.join("sample.json"),br#"[{"tle1":"1 00001U 57001A  ","source":"example"},{"tle1":"1 A0000U 26001ABC","name":"sample"}]"#).unwrap();
+    let out = run(
+        &[
+            "sync-keeptrack",
+            "--legacy-day",
+            "--dry-run",
+            "--input",
+            "sample.json",
+        ],
+        false,
+    );
+    assert!(out.status.success());
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["catalogue"]["numbered"], 1);
+    assert_eq!(report["catalogue"]["provisional"], 1);
+    assert_eq!(report["meets_initial_minimum"], false);
     assert!(!file.exists());
     let db = Connection::open(&file).unwrap();
     db.execute_batch(include_str!("../src/ledger.sql")).unwrap();
@@ -48,7 +75,7 @@ fn auth_is_optional_for_public_schedule_and_required_before_writes() {
         let data: Value = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(
             data["sources"].as_array().unwrap().len(),
-            if configured { 13 } else { 8 }
+            if configured { 14 } else { 8 }
         );
     }
     assert_eq!(before, fs::read(&file).unwrap());
@@ -69,6 +96,19 @@ fn auth_is_optional_for_public_schedule_and_required_before_writes() {
     assert_eq!(report["metrics"]["status"], "disabled");
     assert!(!db.table_exists(None, "keeptrack_metrics").unwrap());
     assert!(!dir.join("data").exists());
+    db.execute_batch("INSERT INTO data_sources(id,label,kind,format,refresh_minutes,last_success_at,created_at,updated_at) VALUES ('keeptrack-catalogue','','','',1440,strftime('%Y-%m-%dT%H:%M:%fZ','now'),'','')").unwrap();
+    let skip = run(&["sync-keeptrack", "--legacy-day"], true);
+    assert!(skip.status.success());
+    let state: Value = serde_json::from_slice(&skip.stdout).unwrap();
+    assert_eq!(state["status"], "not_due");
+    let marker = fs::read_dir(dir.join("data/archive/keeptrack-sats"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert!(marker.is_dir());
+    assert_eq!(fs::read_dir(marker).unwrap().count(), 0);
     drop(db);
     fs::remove_dir_all(dir).unwrap();
 }

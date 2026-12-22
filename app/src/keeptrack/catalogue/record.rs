@@ -1,0 +1,158 @@
+use crate::Result;
+use serde::Serialize;
+use serde_json::Value;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Record {
+    pub norad_id: u32,
+    pub cospar_id: Option<String>,
+    name: Option<String>,
+    alt_name: Option<String>,
+    #[serde(rename = "type")]
+    kind: Option<i64>,
+    launch_date: Option<String>,
+    country: Option<String>,
+    owner: Option<String>,
+    launch_site: Option<String>,
+    launch_vehicle: Option<String>,
+    manufacturer: Option<String>,
+    bus: Option<String>,
+    configuration: Option<String>,
+    shape: Option<String>,
+    launch_mass_kg: Option<f64>,
+    dry_mass_kg: Option<f64>,
+    length_m: Option<f64>,
+    diameter_m: Option<f64>,
+    span_m: Option<f64>,
+    motor: Option<String>,
+    rcs_m2: Option<f64>,
+    purpose: Option<String>,
+    source: Option<String>,
+    source_urls: Vec<String>,
+    tle1: Option<String>,
+    tle2: Option<String>,
+}
+fn urls(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::Array(a) => {
+            for item in a {
+                urls(item, out)
+            }
+        }
+        Value::String(s) => {
+            for token in s.split(|c: char| c.is_whitespace() || "[]\"',".contains(c)) {
+                if (token.starts_with("https://") || token.starts_with("http://"))
+                    && !out.iter().any(|v| v == token)
+                {
+                    out.push(token.to_owned());
+                }
+            }
+        }
+        _ => {}
+    }
+}
+fn identity(line: &str) -> (Option<u32>, Option<String>) {
+    if !line.is_ascii() || !line.starts_with("1 ") {
+        return (None, None);
+    }
+    let id = line
+        .get(2..7)
+        .map(str::trim)
+        .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|s| s.parse::<u32>().ok())
+        .filter(|n| *n > 0);
+    let cospar = line
+        .get(9..line.len().min(17))
+        .map(str::trim)
+        .filter(|s| {
+            (6..=8).contains(&s.len())
+                && s[..5].bytes().all(|b| b.is_ascii_digit())
+                && s[5..].bytes().all(|b| b.is_ascii_uppercase())
+        })
+        .map(|s| {
+            let year = s[..2].parse::<u32>().expect("two digits");
+            format!("{}-{}", year + if year < 57 { 2000 } else { 1900 }, &s[2..])
+        });
+    (id, cospar)
+}
+impl Record {
+    pub(super) fn parse(
+        v: &Value,
+        requested: Option<u32>,
+        include_tle: bool,
+    ) -> Result<Option<Self>> {
+        if !v.is_object() {
+            return Err("invalid catalogue row".into());
+        }
+        let read = |bulk: &str, single: &str| {
+            if requested.is_some() {
+                &v[single]
+            } else {
+                &v[bulk]
+            }
+        };
+        let text = |bulk: &str, single: &str| {
+            read(bulk, single)
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        };
+        let positive = |bulk: &str, single: &str| {
+            let value = read(bulk, single);
+            value
+                .as_f64()
+                .or_else(|| value.as_str()?.trim().parse().ok())
+                .filter(|n| n.is_finite() && *n > 0.)
+        };
+        let line = text("tle1", "TLE_LINE_1");
+        let (numeric, cospar_id) = identity(line.as_deref().unwrap_or_default());
+        if requested.is_some() && numeric.is_some() && numeric != requested {
+            return Err("different NORAD".into());
+        }
+        let norad_id = requested.or(numeric).unwrap_or_default();
+        if norad_id == 0 && cospar_id.is_none() {
+            return Ok(None);
+        }
+        let mut source_urls = vec![];
+        urls(read("sources", "reference_urls"), &mut source_urls);
+        let tle = |line: Option<String>, prefix: &str| {
+            line.filter(|s| {
+                include_tle
+                    && s.starts_with(prefix)
+                    && s.len() <= 80
+                    && s.is_ascii()
+                    && !s.contains(['\n', '\r'])
+            })
+        };
+        Ok(Some(Self {
+            norad_id,
+            cospar_id,
+            name: text("name", "NAME"),
+            alt_name: text("altName", "ALT_NAME"),
+            kind: read("type", "TYPE").as_i64(),
+            launch_date: text("launchDate", "LAUNCH_DATE"),
+            country: text("country", "COUNTRY"),
+            owner: text("owner", "OWNER"),
+            launch_site: text("launchSite", "LAUNCH_SITE"),
+            launch_vehicle: text("launchVehicle", "LAUNCH_VEHICLE"),
+            manufacturer: text("manufacturer", "MANUFACTURER"),
+            bus: text("bus", "BUS"),
+            configuration: text("configuration", "CONFIGURATION"),
+            shape: text("shape", "SHAPE"),
+            launch_mass_kg: positive("launchMass", "LAUNCH_MASS"),
+            dry_mass_kg: positive("dryMass", "DRY_MASS"),
+            length_m: positive("length", "LENGTH"),
+            diameter_m: positive("diameter", "DIAMETER"),
+            span_m: positive("span", "SPAN"),
+            motor: text("motor", "MOTOR"),
+            rcs_m2: positive("rcs", "RCS"),
+            purpose: text("purpose", "PURPOSE"),
+            source: text("source", "ELSET_SOURCE"),
+            source_urls,
+            tle1: tle(line, "1 "),
+            tle2: tle(text("tle2", "TLE_LINE_2"), "2 "),
+        }))
+    }
+}

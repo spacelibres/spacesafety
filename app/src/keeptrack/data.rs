@@ -129,6 +129,7 @@ impl Group {
         mut get: impl FnMut(&'static str) -> Result<Vec<u8>>,
     ) -> Result<Batch> {
         Ok(match self {
+            Self::Catalogue => return Err("catalogue requires streaming".into()),
             Self::Conjunctions => {
                 let mut items = rows::<Encounter>(get("socrates/latest")?)?;
                 for e in &mut items {

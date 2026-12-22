@@ -1,7 +1,7 @@
 use super::*;
 #[test]
 fn empty_group_cannot_replace() -> Result<()> {
-    for group in Group::ALL {
+    for group in Group::FEEDS {
         assert!(group.collect(|_| Ok(b"[]".to_vec())).is_err());
     }
     Ok(())
@@ -54,7 +54,7 @@ fn all_groups_sql_units_archive_and_daily_gate() -> Result<()> {
     let mut db = Connection::open_in_memory()?;
     let root = std::env::temp_dir().join(store::uuid(&db)?);
     let mut calls = std::collections::HashSet::new();
-    for (group, count) in Group::ALL.into_iter().zip([2, 1, 4, 2, 8]) {
+    for (group, count) in Group::FEEDS.into_iter().zip([2, 1, 4, 2, 8]) {
         let report = refresh(&mut db, group, Some(&root), |p| {
             assert!(calls.insert(p));
             fixture(p)

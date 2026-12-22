@@ -14,6 +14,7 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
+mod catalogue;
 mod data;
 mod export;
 #[cfg(test)]
@@ -29,9 +30,10 @@ pub(crate) enum Group {
     Launches,
     Upcoming,
     Metrics,
+    Catalogue,
 }
 impl Group {
-    pub const ALL: [Self; 5] = [
+    pub const FEEDS: [Self; 5] = [
         Self::Conjunctions,
         Self::Reentries,
         Self::Launches,
@@ -45,6 +47,7 @@ impl Group {
             Self::Launches => "launches",
             Self::Upcoming => "upcoming",
             Self::Metrics => "metrics",
+            Self::Catalogue => "catalogue",
         }
     }
     pub fn id(self) -> String {
@@ -97,14 +100,25 @@ impl Lease {
         bytes: i64,
         digest: &str,
     ) -> Result<Value> {
+        self.publish(db, bytes, digest, |tx, at| {
+            tx.execute_batch(include_str!("keeptrack.sql"))?;
+            batch.replace(tx, at)
+        })
+    }
+    fn publish(
+        &self,
+        db: &mut Connection,
+        bytes: i64,
+        digest: &str,
+        replace: impl FnOnce(&rusqlite::Transaction, &str) -> Result<usize>,
+    ) -> Result<Value> {
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let at = store::utc(&tx, store::now_ms()?)?;
         let valid:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM source_fetches WHERE id=? AND source_id=? AND status='running')",params![self.id,self.source],|r|r.get(0))?;
         if !valid {
             return Err("superseded".into());
         }
-        tx.execute_batch(include_str!("keeptrack.sql"))?;
-        let n = batch.replace(&tx, &at)?;
+        let n = replace(&tx, &at)?;
         sync::complete(
             tx,
             &self.source,
@@ -177,6 +191,9 @@ pub(crate) fn poll(
     if key.trim().is_empty() {
         return Err("missing KeepTrack credential".into());
     }
+    if group == Group::Catalogue {
+        return catalogue::poll(db, key, archive);
+    }
     let client = Client::with_timeout(Duration::from_secs(120));
     refresh(db, group, archive, |path| client.keeptrack(path, key))
 }
@@ -201,7 +218,7 @@ impl Options {
                 "--archive-dir" if out.archive.is_none() => out.archive = Some(value.into()),
                 "--only" if !full && out.only.is_none() => {
                     out.only = Some(
-                        Group::ALL
+                        Group::FEEDS
                             .into_iter()
                             .find(|g| g.name() == value)
                             .ok_or("unknown KeepTrack feed")?,
@@ -243,6 +260,9 @@ fn socrates(db: &mut Connection, archive: Option<&Path>) -> Result<Value> {
     Ok(result)
 }
 pub(crate) fn run(cmd: &str, args: &[String]) -> Result<()> {
+    if cmd == "sync-keeptrack" {
+        return catalogue::run(args);
+    }
     let full = cmd == "sync-socrates";
     let opts = Options::parse(args, full)?;
     let settings = Settings::load()?;
@@ -250,28 +270,16 @@ pub(crate) fn run(cmd: &str, args: &[String]) -> Result<()> {
     if !full && key.is_none() {
         return Err("KeepTrack not configured: SPACE_SAFETY_KEEPTRACK_KEY".into());
     }
-    let path = opts.db.unwrap_or_else(|| {
-        if [
-            "SPACE_SAFETY_BASE_DB",
-            "SPACE_SAFETY_DATA_DIR",
-            "SPACE_SAFETY_DB",
-        ]
-        .iter()
-        .any(|name| settings.get(name).is_some())
-        {
-            settings.database()
-        } else {
-            PathBuf::from("data/catalogue.sqlite")
-        }
-    });
+    let path = database(opts.db, &settings);
     let mut db = Connection::open(path)?;
+
     db.busy_timeout(Duration::from_secs(5))?;
     db.execute_batch("PRAGMA trusted_schema=OFF;")?;
     let mut rows = json!({});
     if full {
         rows["socrates"] = socrates(&mut db, opts.archive.as_deref())?;
     } else if let Some(key) = key {
-        for group in Group::ALL
+        for group in Group::FEEDS
             .into_iter()
             .filter(|g| opts.only.is_none_or(|chosen| chosen == *g))
         {
@@ -290,4 +298,20 @@ pub(crate) fn run(cmd: &str, args: &[String]) -> Result<()> {
         return Err("sync incomplete".into());
     }
     Ok(())
+}
+fn database(path: Option<PathBuf>, settings: &Settings) -> PathBuf {
+    path.unwrap_or_else(|| {
+        if [
+            "SPACE_SAFETY_BASE_DB",
+            "SPACE_SAFETY_DATA_DIR",
+            "SPACE_SAFETY_DB",
+        ]
+        .iter()
+        .any(|name| settings.get(name).is_some())
+        {
+            settings.database()
+        } else {
+            PathBuf::from("data/catalogue.sqlite")
+        }
+    })
 }

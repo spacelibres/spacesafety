@@ -4,7 +4,7 @@
 
 **A pure Rust library for orbit propagation, covariance transport and conjunction screening.**
 
-[![Version](https://img.shields.io/badge/version-0.1.155-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.156-blue)](CHANGELOG.md)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](docs/RUST-API.md)
 
 [中文](README.zh-CN.md) · **English**
@@ -186,6 +186,7 @@ This is scientific data, not a demo. Four rules, each one learned the hard way:
 
 ```bash
 cargo run --manifest-path app/Cargo.toml --release --locked -- data-schedule --status  # also shows KeepTrack feeds with a configured key
+cargo run --manifest-path app/Cargo.toml --release --locked -- sync-keeptrack --dry-run  # online catalogue preview, requires a key
 npm run data:health
 ```
 
