@@ -5,6 +5,7 @@ mod candidates;
 mod catalogue;
 use spacesafety::{covariance, encounter, propagation};
 mod diagnostics;
+mod discos;
 mod feeds;
 mod frames;
 mod goes;
@@ -118,6 +119,11 @@ fn run(args: &[String]) -> Result<Value> {
 }
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [cmd, rest @ ..] = args.as_slice()
+        && cmd == "sync-discos"
+    {
+        return discos::run(rest);
+    }
     if let [cmd, rest @ ..] = args.as_slice()
         && matches!(
             cmd.as_str(),

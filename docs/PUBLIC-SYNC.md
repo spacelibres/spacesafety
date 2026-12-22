@@ -5,9 +5,37 @@
 3. 按源独立校验表头、记录数、完整性与时间。原子替换，失败继续保留上一次成功数据。不同来源的编号重合不能重复计数。保留上次成功时间、行数和失败原因。GP 请求间隔至少两小时。
 4. 验收使用非星链在轨目标、历史再入记录、本地 ITC 和无结果搜索。检查分页、单一编号、时间线与观测。对照 SQLite 实测数量和磁盘增量，确认无新增 OCM，并分别报告成功、暂不可用、未配置的来源。
 
+## v0.1.157 ESA DISCOS 分页同步
+
+在本机环境或未提交的 `.env.local` 中配置 `SPACE_SAFETY_DISCOS_TOKEN`，并指定已有基础库。选库顺序与统一调度相同。令牌只进入固定 ESA 主机的请求头。未配置时，单独调用返回 1，统一调度跳过这六组。按凭据组合，预览显示 8 项公开任务、14 项单一授权源与公开任务，或 20 项全部可选任务。
+
+```bash
+cargo run --manifest-path app/Cargo.toml --locked --release -- data-schedule --status
+cargo run --manifest-path app/Cargo.toml --locked --release -- sync-discos --only fragmentations --max-pages 2
+cargo run --manifest-path app/Cargo.toml --locked --release -- sync-discos --only objects
+cargo run --manifest-path app/Cargo.toml --locked --release -- sync-discos
+```
+
+| --only | 请求的资源 | 消费表 |
+|---|---|---|
+| objects | objects | discos_objects |
+| fragmentations | fragmentations | discos_fragmentation |
+| launches | launches | discos_resource |
+| launch-vehicles | launch-vehicles | discos_resource |
+| reference | object-classes、launch-sites、tags、fragmentation-event-types、constellations/families、launch-vehicles/families、inhabitable-spacecraft | discos_resource |
+| orbits | destination-orbits、initial-orbits | discos_resource |
+
+每组至少间隔 1440 分钟。--only 也接受带 discos- 前缀的项目 ID。--max-pages 为本轮每组的页数上限，默认读取至该组结束。统一调度 --loop 每轮每组最多推进 1 页，--once 对到期组运行至结束或故障。无分页总数时按页号继续至空页，不跟随返回的链接。返回 partial 仅表示进度，确认入库请检查 ok、processed 和 data-health。received 包括无 NORAD 的 DISCOS 记录，processed 为正式表写入数。
+
+物体表用 satno 关联 NORAD，跳过无可用编号的对象。质量为 kg，尺寸为 m，截面积为 m²，非正值留空。碎裂日期沿用来源精度，坐标为度，高度为 km。其余资源按来源、资源路径与 DISCOS ID 区分，保留属性及关联编号。历史轨道只用于追溯，不能作为当前轨道预报。
+
+单次请求 60 秒，传输与解压后各限 4 MiB，每组解压后合计不超过 256 MiB。阶段表 discos_stage 和断点 discos_work 只供恢复使用。完整组提交后清除。租约 120 秒，每页续期。连接中断、限流等可在下次到期时续传，超过 24 小时的断点在下次领取时重建。重复 ID、分页矛盾、无效响应、空组、写入量不足上次 90% 等会拒绝整组并清理本次暂存。90% 是本地保护阈值。分组摘要按资源路径、页号和响应字节依次计算，不能直接与旧归档文件摘要对比。
+
+普通失败至少等待一分钟。401 或 403 暂停同库所有 DISCOS 请求一小时，429 读取 Retry-After，最少等待一分钟，缺失时等待五分钟。24 小时间隔是成功后的检查周期。调度期间请勿同时对同一数据库运行旧版 DISCOS 归档下载与导入，避免旧归档回放覆盖新快照。旧版多源脚本仍服务于其他源及历史回放。
+
 ## v0.1.156 KeepTrack 物体编目
 
-配置 `SPACE_SAFETY_KEEPTRACK_KEY` 后，统一调度增加物体编目和下节的五类数据，共 14 项。没有密钥时保持 8 项。单独执行以下命令时，除读取本地样本外均需密钥。
+配置 `SPACE_SAFETY_KEEPTRACK_KEY` 后，统一调度增加物体编目和下节的五类数据。单独执行以下命令时，除读取本地样本外均需密钥。
 
 ```bash
 cargo run --manifest-path app/Cargo.toml --locked --release -- sync-keeptrack
@@ -76,7 +104,7 @@ cargo run --manifest-path app/Cargo.toml --locked --release -- data-schedule --l
 
 JSON 的 `state` 是计划时的状态。只有 `due` 会进入抓取事务，抢占后 `result.status` 可以为 `not_due`、`running` 等跳过状态。未到期时不打开写连接。单轮中抓取失败、仍在退避、账本损坏或本地执行异常会使退出码为 1，其他端点继续执行。预览遇到无效账本也会返回 1。输出不含请求正文或外部报错原文。
 
-无 KeepTrack 密钥时只调度上表八项。Starlink 仅取清单，不下载 OCM。旧 `npm run data:schedule` 仍负责其他授权源、物体编目和重建。切换公开数据常驻进程前，先核对基础库与旧环境进程使用的 `SPACE_SAFETY_DB` 一致，待在途请求结束后停止两条旧 watch，再运行统一命令。回滚时停止统一进程，恢复 `sync-public --watch` 与 `sync-environment --watch`，保留原检查时间和租约。
+未配置授权源时只调度上表八项。Starlink 仅取清单，不下载 OCM。旧 `npm run data:schedule` 仍涉及其他授权源、物体编目和重建。切换公开数据常驻进程前，先核对基础库与旧环境进程使用的 `SPACE_SAFETY_DB` 一致，待在途请求结束后停止两条旧 watch，再运行统一命令。回滚时停止统一进程，恢复 `sync-public --watch` 与 `sync-environment --watch`，保留原检查时间和租约。
 
 ## v0.1.101 Rust 入口
 

@@ -110,6 +110,52 @@ impl Client {
             .call()?;
         Self::consume(response, &Validators::default(), limit, consume)
     }
+    pub(crate) fn discos(
+        &self,
+        resource: &'static str,
+        page: u32,
+        key: &str,
+    ) -> Result<crate::discos::Reply> {
+        let url = format!(
+            "https://discosweb.esoc.esa.int/api/{resource}?page%5Bsize%5D=100&page%5Bnumber%5D={page}"
+        );
+        self.discos_request(&url, key)
+    }
+    fn discos_request(&self, url: &str, key: &str) -> Result<crate::discos::Reply> {
+        use crate::discos::Reply;
+        let mut auth = ureq::http::HeaderValue::from_str(&format!("Bearer {key}"))?;
+        auth.set_sensitive(true);
+        let response = self
+            .0
+            .get(url)
+            .config()
+            .http_status_as_error(false)
+            .build()
+            .header("Authorization", auth)
+            .header("discosweb-api-version", "2")
+            .header("Accept", "application/vnd.api+json")
+            .header("Accept-Encoding", "gzip, deflate")
+            .call()?;
+        match response.status().as_u16() {
+            401 | 403 => Ok(Reply::Denied),
+            429 => {
+                let after = response
+                    .headers()
+                    .get("retry-after")
+                    .and_then(|h| h.to_str().ok());
+                Ok(Reply::Limited(crate::discos::retry_ms(after)))
+            }
+            200 => {
+                let page = Self::consume(response, &Validators::default(), LIMIT, |reader| {
+                    let mut bytes = vec![];
+                    reader.read_to_end(&mut bytes)?;
+                    Ok(bytes)
+                })?;
+                Ok(Reply::Page(page.body.ok_or("missing page")?, page.bytes))
+            }
+            _ => Err("DISCOS request failed".into()),
+        }
+    }
     fn consume<T>(
         mut response: ureq::http::Response<ureq::Body>,
         previous: &Validators,
@@ -212,6 +258,34 @@ mod tests {
                 .is_err()
         );
         thread.join().unwrap();
+        Ok(())
+    }
+    #[test]
+    fn discos_version_bearer_and_retry_after() -> Result<()> {
+        use crate::discos::Reply;
+        let server = TcpListener::bind("127.0.0.1:0")?;
+        let url = format!("http://{}/api/objects", server.local_addr()?);
+        let handler = std::thread::spawn(move || {
+            let (mut stream, _) = server.accept().unwrap();
+            let lines = BufReader::new(&stream)
+                .lines()
+                .map(|line| line.unwrap().to_ascii_lowercase())
+                .take_while(|s| !s.is_empty())
+                .collect::<Vec<_>>();
+            assert_eq!(lines[0], "get /api/objects http/1.1");
+            for header in [
+                "discosweb-api-version: 2",
+                "authorization: bearer fake-token",
+                "accept: application/vnd.api+json",
+            ] {
+                assert!(lines.iter().any(|line| line == header))
+            }
+            stream.write_all(b"HTTP/1.1 429 Too Many Requests\r\nRetry-After: 135\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+        });
+        let result =
+            Client::with_timeout(Duration::from_secs(5)).discos_request(&url, "fake-token")?;
+        handler.join().unwrap();
+        assert!(matches!(result, Reply::Limited(135000)));
         Ok(())
     }
     #[test]

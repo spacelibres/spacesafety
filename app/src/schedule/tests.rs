@@ -60,7 +60,7 @@ fn environment_uses_matching_digest_and_latest_deadline() -> Result<()> {
 fn separate_faults_and_hide_payloads() -> Result<()> {
     let mut db = db()?;
     db.execute_batch("INSERT INTO source_fetches(id,source_id,started_at,status,seq) VALUES('1','celestrak-eop-csv','bad','running',1);")?;
-    let mut c = Cycle::read(&mut db, false)?;
+    let mut c = Cycle::read(&mut db, Authorization::default())?;
     let mut calls = 0;
     c.execute(|e| {
         calls += 1;
@@ -81,7 +81,7 @@ fn separate_faults_and_hide_payloads() -> Result<()> {
 #[test]
 fn concurrent_claim_between_plan_and_execution_never_fetches() -> Result<()> {
     let mut db = db()?;
-    let mut c = Cycle::read(&mut db, false)?;
+    let mut c = Cycle::read(&mut db, Authorization::default())?;
     let now = store::now_ms()?;
     db.execute(
         "INSERT INTO public_sync(feed,checked) VALUES ('gp',?)",
@@ -90,7 +90,7 @@ fn concurrent_claim_between_plan_and_execution_never_fetches() -> Result<()> {
     db.execute("INSERT INTO source_fetches(id,source_id,started_at,status,seq) VALUES('1','celestrak-eop-csv',?,'running',1)",[store::utc(&db,now)?])?;
     c.execute(|e| match e {
         Endpoint::Public(Source::Gp) | Endpoint::Environment(Feed::Orientation) => {
-            e.execute(&mut db, None)
+            e.execute(&mut db, Authorization::default(), false)
         }
         _ => Ok(json!({"status":"disabled"})),
     });
@@ -102,7 +102,7 @@ fn concurrent_claim_between_plan_and_execution_never_fetches() -> Result<()> {
             .get::<_, i64>(0))?,
         1
     );
-    let mut next = Cycle::read(&mut db, false)?;
+    let mut next = Cycle::read(&mut db, Authorization::default())?;
     next.plans.retain(|p| p.status != "due");
     assert_eq!(
         next.delay(now, Duration::from_secs(600)),

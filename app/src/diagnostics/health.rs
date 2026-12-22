@@ -180,6 +180,17 @@ fn sources(db: &Connection) -> Result<BTreeMap<String, Endpoint>> {
             e.finished = r.get(8)?;
         }
     }
+    if db.table_exists(None, "discos_work")? && db.table_exists(None, "data_sources")? {
+        let mut q=db.prepare("SELECT w.source,CAST(round((julianday(d.last_attempt_at)-2440587.5)*86400000) AS INTEGER) FROM discos_work w JOIN data_sources d ON w.source=d.id")?;
+        let mut rows = q.query([])?;
+        while let Some(r) = rows.next()? {
+            if let Some(e) = map.get_mut(&r.get::<_, String>(0)?)
+                && e.status == "running"
+            {
+                e.attempt = r.get(1)?;
+            }
+        }
+    }
     for (table, sql) in [
         ("public_sync", "SELECT feed,received FROM public_sync"),
         (

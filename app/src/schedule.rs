@@ -2,6 +2,7 @@
 use crate::{
     Result,
     diagnostics::{self, Settings},
+    discos,
     keeptrack::{self, Group},
     public::{self, Source},
     store::{self, Feed},
@@ -17,6 +18,7 @@ pub(crate) enum Endpoint {
     Public(Source),
     Environment(Feed),
     KeepTrack(Group),
+    Discos(discos::Group),
 }
 
 pub(crate) struct Plan {
@@ -67,13 +69,14 @@ impl Endpoint {
             Self::Public(s) => s.id(),
             Self::Environment(f) => f.id().into(),
             Self::KeepTrack(group) => group.id(),
+            Self::Discos(g) => g.id(),
         }
     }
     pub(crate) fn plan(self, db: &Connection, now: i64) -> Result<Plan> {
         let id = self.id();
         let floor = match self {
             Self::Public(s) => s.minutes(),
-            Self::Environment(_) | Self::KeepTrack(_) => 1440,
+            Self::Environment(_) | Self::KeepTrack(_) | Self::Discos(_) => 1440,
         };
         let mut p = Plan {
             endpoint: self,
@@ -93,7 +96,7 @@ impl Endpoint {
                 return Ok(p);
             }
             p.minutes = match self {
-                Self::Public(_) | Self::KeepTrack(_) => policy.minutes.max(floor),
+                Self::Public(_) | Self::KeepTrack(_) | Self::Discos(_) => policy.minutes.max(floor),
                 Self::Environment(_) if policy.minutes > 0 => policy.minutes,
                 _ => return Err("invalid refresh interval".into()),
             };
@@ -134,6 +137,17 @@ impl Endpoint {
                         },
                     );
                 }
+            }
+            Self::Discos(group) => {
+                if let Some(at) = p.success.as_ref() {
+                    p.wait(epoch(db, at)?.saturating_add(period), "not_due")
+                }
+                if let Some(at) = retry {
+                    p.wait(epoch(db, &at)?.saturating_add(60_000), "retry_later")
+                }
+                let (busy, after) = discos::deadlines(db, group)?;
+                p.wait(busy, "running");
+                p.wait(after, "retry_later");
             }
             Self::KeepTrack(_) => {
                 if let Some(at) = p.success.as_ref() {
@@ -181,7 +195,7 @@ impl Endpoint {
         }
         Ok(p)
     }
-    fn execute(self, db: &mut Connection, key: Option<&str>) -> Result<Value> {
+    fn execute(self, db: &mut Connection, auth: Authorization, incremental: bool) -> Result<Value> {
         match self {
             Self::Public(s) => {
                 public::prepare(db)?;
@@ -189,7 +203,15 @@ impl Endpoint {
                 public::poll(db, s, &Client::with_timeout(Duration::from_secs(seconds)))
             }
             Self::Environment(f) => sync::poll_one(db, f),
-            Self::KeepTrack(g) => keeptrack::poll(db, g, key.ok_or("missing key")?, None),
+            Self::KeepTrack(g) => {
+                keeptrack::poll(db, g, auth.keeptrack.ok_or("missing key")?, None)
+            }
+            Self::Discos(g) => discos::poll(
+                db,
+                g,
+                auth.discos.ok_or("missing token")?,
+                if incremental { 1 } else { u32::MAX },
+            ),
         }
     }
 }
@@ -215,17 +237,29 @@ impl Plan {
     }
 }
 
+#[derive(Default, Clone, Copy)]
+struct Authorization<'a> {
+    keeptrack: Option<&'a str>,
+    discos: Option<&'a str>,
+}
 struct Cycle {
+    scope: &'static str,
     plans: Vec<Plan>,
     rows: Vec<Value>,
     failed: bool,
     at: String,
 }
 impl Cycle {
-    fn read(db: &mut Connection, authorized: bool) -> Result<Self> {
+    fn read(db: &mut Connection, auth: Authorization) -> Result<Self> {
         let tx = db.transaction()?;
         let now = store::now_ms()?;
         let mut cycle = Self {
+            scope: match (auth.keeptrack.is_some(), auth.discos.is_some()) {
+                (false, false) => "public_environment",
+                (true, false) => "public_environment_keeptrack",
+                (false, true) => "public_environment_discos",
+                (true, true) => "public_environment_keeptrack_discos",
+            },
             plans: vec![],
             rows: vec![],
             failed: false,
@@ -234,9 +268,13 @@ impl Cycle {
         let groups = Group::FEEDS
             .into_iter()
             .chain([Group::Catalogue])
-            .filter(|_| authorized)
+            .filter(|_| auth.keeptrack.is_some())
             .map(Endpoint::KeepTrack);
-        for endpoint in Endpoint::all().chain(groups) {
+        let esa = discos::Group::ALL
+            .into_iter()
+            .filter(|_| auth.discos.is_some())
+            .map(Endpoint::Discos);
+        for endpoint in Endpoint::all().chain(groups).chain(esa) {
             match endpoint.plan(&tx, now).and_then(|p| Ok((p.row(&tx)?, p))) {
                 Ok((row, plan)) => {
                     cycle.rows.push(row);
@@ -270,11 +308,18 @@ impl Cycle {
             let status = result["status"].as_str().unwrap_or("local_error");
             if !matches!(
                 status,
-                "ok" | "unchanged" | "not_due" | "disabled" | "running"
+                "ok" | "unchanged" | "not_due" | "disabled" | "running" | "partial"
             ) {
                 self.failed = true;
             }
             row["result"] = json!({"status":status,"processed":result["processed"],"wire_bytes":result["wire_bytes"]});
+            if matches!(p.endpoint, Endpoint::Discos(_)) {
+                for k in ["staged", "next_resource", "next_page", "received", "reason"] {
+                    if let Some(v) = result.get(k) {
+                        row["result"][k] = v.clone();
+                    }
+                }
+            }
         }
     }
     fn delay(&self, now: i64, cap: Duration) -> Duration {
@@ -286,7 +331,7 @@ impl Cycle {
             .unwrap_or(cap)
     }
     fn report(&self, live: bool) -> Value {
-        json!({"scope":if self.rows.len()>8{"public_environment_keeptrack"}else{"public_environment"},"mode":if live{"once"}else{"preview"},"planned_at_utc":self.at,
+        json!({"scope":self.scope,"mode":if live{"once"}else{"preview"},"planned_at_utc":self.at,
             "failed":self.failed,"sources":self.rows})
     }
 }
@@ -318,11 +363,11 @@ impl Mode {
         }
     }
 }
-fn read(path: &Path, key: Option<&str>) -> Result<Cycle> {
-    Cycle::read(&mut diagnostics::open(path)?, key.is_some())
+fn read(path: &Path, auth: Authorization) -> Result<Cycle> {
+    Cycle::read(&mut diagnostics::open(path)?, auth)
 }
-fn tick(path: &Path, live: bool, key: Option<&str>) -> Result<Cycle> {
-    let mut cycle = read(path, key)?;
+fn tick(path: &Path, live: bool, auth: Authorization, incremental: bool) -> Result<Cycle> {
+    let mut cycle = read(path, auth)?;
     if live {
         let mut writer = None;
         cycle.execute(|endpoint| {
@@ -332,7 +377,7 @@ fn tick(path: &Path, live: bool, key: Option<&str>) -> Result<Cycle> {
                 db.execute_batch("PRAGMA trusted_schema=OFF;")?;
                 writer = Some(db);
             }
-            endpoint.execute(writer.as_mut().expect("opened writer"), key)
+            endpoint.execute(writer.as_mut().expect("opened writer"), auth, incremental)
         });
     }
     Ok(cycle)
@@ -342,7 +387,11 @@ pub fn run(args: &[String]) -> Result<()> {
     let token = settings
         .get(keeptrack::KEY)
         .filter(|k| !k.trim().is_empty());
-    let key = token.as_deref();
+    let esa = settings.get(discos::KEY).filter(|k| !k.trim().is_empty());
+    let auth = Authorization {
+        keeptrack: token.as_deref(),
+        discos: esa.as_deref(),
+    };
     let mode = Mode::parse(args, &settings)?;
     let live = !matches!(mode, Mode::Preview);
     let path = settings.database();
@@ -360,11 +409,11 @@ pub fn run(args: &[String]) -> Result<()> {
     if let Mode::Loop(cap) = mode {
         drop(diagnostics::open(&path)?);
         loop {
-            let delay = match tick(&path, true, key) {
+            let delay = match tick(&path, true, auth, true) {
                 Ok(cycle) => {
                     println!("{}", cycle.report(true));
                     // Re-read claims after HTTP, including changes from other workers.
-                    read(&path, key)
+                    read(&path, auth)
                         .and_then(|c| Ok(c.delay(store::now_ms()?, cap)))
                         .unwrap_or(cap)
                 }
@@ -376,7 +425,7 @@ pub fn run(args: &[String]) -> Result<()> {
             std::thread::sleep(delay);
         }
     }
-    let cycle = tick(&path, live, key)?;
+    let cycle = tick(&path, live, auth, false)?;
     println!("{}", serde_json::to_string_pretty(&cycle.report(live))?);
     if cycle.failed {
         return Err("one or more scheduled sources require attention".into());

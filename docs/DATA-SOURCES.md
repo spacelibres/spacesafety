@@ -115,7 +115,7 @@ Space-Track 官方再入预测 26,184 条、公开 CDM 3,161 条、DISCOS 碎片
 | Spacebook | SATCAT / details / CSV / OMM-XML / EOP / 天气 | **每日** | 1440 min |
 | KeepTrack | 编目 + 五类 feeds | **每日** | 由 `data-schedule` 每日判定 |
 | DISCOS | objects / launches / fragmentations | 不定期 | 1440 min |
-| DISCOS | reference / launch-vehicles / orbits | 近乎静态 | 10080 min |
+| DISCOS | reference / launch-vehicles / orbits | 近乎静态 | 1440 min |
 
 频率只写在 `src/lib/sources/downloads.ts` 一处，调度器读它而不是重复一遍。
 
@@ -220,7 +220,7 @@ npm run archive:dedupe -- --apply   # 写清单后删除，并修复账本里的
 
 ### 怎么观察"数据更新得怎么样"
 
-公开观测、编目与环境数据使用 [Rust 统一调度](PUBLIC-SYNC.md)。运行 `cargo run --manifest-path app/Cargo.toml --release --locked -- data-schedule --status` 查看 8 项计划。以下 npm 调度与归档说明针对旧链路。
+公开观测、编目、环境与授权源使用 [Rust 统一调度](PUBLIC-SYNC.md)。运行 `cargo run --manifest-path app/Cargo.toml --release --locked -- data-schedule --status` 查看 8 个公开任务和按凭据启用的 KeepTrack、DISCOS 计划。以下 npm 调度与归档说明针对旧链路。
 
 ```bash
 npm run data:schedule -- --status         # 每个端点：频率 / 上次成功 / 是否到期

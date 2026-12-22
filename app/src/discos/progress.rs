@@ -1,0 +1,285 @@
+use super::*;
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct Cursor {
+    opened: i64,
+    resource: usize,
+    pub page: u32,
+    total: Option<u32>,
+    expected: Option<i64>,
+    resource_rows: i64,
+    records: i64,
+    bytes: i64,
+    expanded: u64,
+    hash: String,
+}
+impl Cursor {
+    fn new(now: i64) -> Self {
+        Self {
+            opened: now,
+            resource: 0,
+            page: 1,
+            total: None,
+            expected: None,
+            resource_rows: 0,
+            records: 0,
+            bytes: 0,
+            expanded: 0,
+            hash: String::new(),
+        }
+    }
+}
+pub(super) struct Job {
+    group: Group,
+    source: String,
+    fetch: String,
+    owner: String,
+    pub cursor: Cursor,
+}
+pub(super) enum Claim {
+    Skip(&'static str),
+    Work(Job),
+}
+impl Job {
+    pub fn resource(&self) -> Result<&'static str> {
+        self.group
+            .paths()
+            .get(self.cursor.resource)
+            .copied()
+            .ok_or_else(|| "bad DISCOS cursor".into())
+    }
+    pub fn claim(db: &mut Connection, group: Group) -> Result<Claim> {
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let now = store::now_ms()?;
+        let plan = Endpoint::Discos(group).plan(&tx, now)?;
+        if plan.status != "due" {
+            return Ok(Claim::Skip(plan.status));
+        }
+        let source = group.id();
+        let stamp = store::utc(&tx, now)?;
+        let previous = tx
+            .query_row(
+                "SELECT fetch,cursor FROM discos_work WHERE source=?",
+                [&source],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+            )
+            .optional()?;
+        let mut fetch = None;
+        let mut cursor = None;
+        if let Some((id, state)) = previous {
+            let running:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM source_fetches WHERE id=? AND source_id=? AND status='running')",params![id,source],|r|r.get(0))?;
+            if let Ok(c) = serde_json::from_str::<Cursor>(&state)
+                && (0..86_400_000).contains(&(now.saturating_sub(c.opened)))
+                && c.resource < group.paths().len()
+                && (1..=MAX_PAGE).contains(&c.page)
+            {
+                cursor = Some(c);
+                if running {
+                    fetch = Some(id);
+                }
+            } else if running {
+                tx.execute("UPDATE source_fetches SET status='aborted',finished_at=?,error='expired cursor' WHERE id=?",params![stamp,id])?;
+            }
+        }
+        if cursor.is_none() {
+            tx.execute("DELETE FROM discos_stage WHERE source=?", [&source])?;
+        }
+        let cursor = cursor.unwrap_or_else(|| Cursor::new(now));
+        tx.execute("INSERT INTO data_sources(id,label,kind,format,credential_env,refresh_minutes,created_at,updated_at) VALUES(?1,?2,'discos','json',?3,1440,?4,?4) ON CONFLICT(id) DO NOTHING",params![source,group.name(),KEY,stamp])?;
+        let fetch = if let Some(id) = fetch {
+            id
+        } else {
+            let id = store::uuid(&tx)?;
+            tx.execute("INSERT INTO source_fetches(id,source_id,started_at,seq) SELECT ?1,?2,?3,coalesce(max(seq),0)+1 FROM source_fetches",params![id,source,stamp])?;
+            id
+        };
+        let owner = store::uuid(&tx)?;
+        tx.execute("INSERT OR REPLACE INTO discos_work(source,fetch,owner,expires,cursor) VALUES(?,?,?,?,?)",params![source,fetch,owner,now+TTL,serde_json::to_string(&cursor)?])?;
+        tx.execute(
+            "UPDATE data_sources SET last_attempt_at=?1,updated_at=?1,last_error=NULL WHERE id=?2",
+            params![stamp, source],
+        )?;
+        tx.commit()?;
+        Ok(Claim::Work(Self {
+            group,
+            source,
+            fetch,
+            owner,
+            cursor,
+        }))
+    }
+    fn owns(&self, tx: &Transaction) -> Result<bool> {
+        Ok(tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM discos_work w JOIN source_fetches f ON w.fetch=f.id
+            WHERE w.source=? AND w.fetch=? AND w.owner=? AND f.status='running')",
+            params![self.source, self.fetch, self.owner],
+            |r| r.get(0),
+        )?)
+    }
+    pub fn fail(
+        &self,
+        db: &mut Connection,
+        reason: &str,
+        reset: bool,
+        pause: i64,
+    ) -> Result<Value> {
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if !self.owns(&tx)? {
+            return Ok(json!({"status":"failed","reason":"superseded"}));
+        }
+        let now = store::now_ms()?;
+        let stamp = store::utc(&tx, now)?;
+        if reset {
+            tx.execute("DELETE FROM discos_stage WHERE source=?", [&self.source])?;
+            tx.execute("DELETE FROM discos_work WHERE source=?", [&self.source])?;
+        } else {
+            tx.execute(
+                "UPDATE discos_work SET owner='',expires=0 WHERE source=?",
+                [&self.source],
+            )?;
+        }
+        if pause > 0 {
+            tx.execute("INSERT INTO discos_pause(id,until_ms) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET until_ms=max(until_ms,excluded.until_ms)",[now.saturating_add(pause)])?;
+        }
+        tx.execute(
+            "UPDATE source_fetches SET status='failed',finished_at=?,error=? WHERE id=?",
+            params![stamp, reason, self.fetch],
+        )?;
+        tx.execute(
+            "UPDATE data_sources SET last_attempt_at=?1,updated_at=?1,last_error=?2 WHERE id=?3",
+            params![stamp, reason, self.source],
+        )?;
+        tx.commit()?;
+        Ok(json!({"status":"failed","reason":reason,"resume":!reset}))
+    }
+    pub fn accept(
+        &mut self,
+        db: &mut Connection,
+        body: &[u8],
+        bytes: i64,
+        yield_now: bool,
+    ) -> Result<Option<Value>> {
+        self.cursor.expanded = self
+            .cursor
+            .expanded
+            .checked_add(body.len() as u64)
+            .filter(|n| *n <= 256 * 1024 * 1024)
+            .ok_or("group limit")?;
+        let doc: Value = serde_json::from_slice(body)?;
+        let rows = doc["data"].as_array().ok_or("missing data")?;
+        let meta = &doc["meta"]["pagination"];
+        let resource = self.resource()?;
+        let c = &mut self.cursor;
+        if !doc["errors"].is_null() || rows.len() > 100 {
+            return Err("invalid response".into());
+        }
+        if !meta["totalPages"].is_null() {
+            let total = meta["totalPages"]
+                .as_u64()
+                .filter(|n| (1..=MAX_PAGE as u64).contains(n))
+                .ok_or("invalid total")? as u32;
+            if total < c.page || c.total.is_some_and(|n| n != total) {
+                return Err("changed pagination".into());
+            }
+            c.total = Some(total);
+        }
+        for field in ["totalElements", "totalRecords"] {
+            if !meta[field].is_null() {
+                let expected = meta[field]
+                    .as_i64()
+                    .filter(|n| *n > 0)
+                    .ok_or("invalid size")?;
+                if c.expected.is_some_and(|n| n != expected) {
+                    return Err("changed count".into());
+                }
+                c.expected = Some(expected);
+            }
+        }
+        if (!meta["currentPage"].is_null() && meta["currentPage"].as_u64() != Some(c.page as u64))
+            || rows.is_empty()
+                && (c.page == 1 || c.total.is_some() || !doc["links"]["next"].is_null())
+        {
+            return Err("incomplete page".into());
+        }
+        let done = c.total == Some(c.page) || rows.is_empty();
+        c.resource_rows += rows.len() as i64;
+        if c.expected
+            .is_some_and(|n| c.resource_rows > n || done && c.resource_rows != n)
+        {
+            return Err("incomplete count".into());
+        }
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if !tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM discos_work WHERE source=? AND owner=? AND fetch=?)",
+            params![self.source, self.owner, self.fetch],
+            |r| r.get::<_, bool>(0),
+        )? {
+            return Err("superseded".into());
+        }
+        projection::stage(&tx, self.group, resource, rows)?;
+        c.records += rows.len() as i64;
+        c.bytes = c.bytes.checked_add(bytes).ok_or("length overflow")?;
+        c.hash = format!(
+            "{:x}",
+            Sha256::new()
+                .chain_update(&c.hash)
+                .chain_update(resource)
+                .chain_update(c.page.to_be_bytes())
+                .chain_update(body)
+                .finalize()
+        );
+        let now = store::now_ms()?;
+        let at = store::utc(&tx, now)?;
+        if done {
+            if c.resource + 1 == self.group.paths().len() {
+                let count = projection::publish(&tx, self.group, &at, c.records)?;
+                tx.execute("DELETE FROM discos_stage WHERE source=?", [&self.source])?;
+                tx.execute("DELETE FROM discos_work WHERE source=?", [&self.source])?;
+                let mut report = sync::complete(
+                    tx,
+                    &self.source,
+                    &self.fetch,
+                    count,
+                    &c.hash,
+                    c.bytes,
+                    &Validators::default(),
+                )?;
+                report["received"] = json!(c.records);
+                return Ok(Some(report));
+            }
+            c.resource += 1;
+            c.page = 1;
+            c.total = None;
+            c.expected = None;
+            c.resource_rows = 0;
+        } else {
+            if c.page >= MAX_PAGE {
+                return Err("page limit".into());
+            }
+            c.page += 1;
+        }
+        let until = if yield_now { 0 } else { now + TTL };
+        tx.execute(
+            "UPDATE discos_work SET cursor=?,expires=?,owner=? WHERE source=?",
+            params![
+                serde_json::to_string(&c)?,
+                until,
+                if yield_now { "" } else { &self.owner },
+                self.source
+            ],
+        )?;
+        tx.execute(
+            "UPDATE data_sources SET last_attempt_at=?1,updated_at=?1 WHERE id=?2",
+            params![at, self.source],
+        )?;
+        if tx.execute(
+            "UPDATE source_fetches SET bytes=?,records=? WHERE id=? AND status='running'",
+            params![c.bytes, c.records, self.fetch],
+        )? != 1
+        {
+            return Err("lost fetch".into());
+        }
+        tx.commit()?;
+        Ok(yield_now.then(||json!({"status":"partial","staged":c.records,"next_resource":self.group.paths()[c.resource],"next_page":c.page,"wire_bytes":c.bytes})))
+    }
+}

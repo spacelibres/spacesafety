@@ -18,6 +18,7 @@ fn schedule_cli_preview_split_db_and_noop_cycles() {
         Command::new(env!("CARGO_BIN_EXE_spacesafety"))
             .current_dir(&dir)
             .env_remove("SPACE_SAFETY_KEEPTRACK_KEY")
+            .env_remove("SPACE_SAFETY_DISCOS_TOKEN")
             .env_remove("SPACE_SAFETY_BASE_DB")
             .env("SPACE_SAFETY_DB", "other.sqlite")
             .env("SPACE_SAFETY_DATA_DIR", &dir)
