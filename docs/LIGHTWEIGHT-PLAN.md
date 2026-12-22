@@ -81,7 +81,7 @@ npm run check
 npm run build
 npm run accept:resources
 npm run accept:contracts
-npm run accept:numerics
+cargo test --locked --offline --release --lib encounter::numerics -- --nocapture --test-threads=1
 git diff --check
 ```
 

@@ -4,7 +4,7 @@
 
 **纯 Rust 低轨传播、协方差与交会筛查库。**
 
-[![Version](https://img.shields.io/badge/version-0.1.174-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.175-blue)](CHANGELOG.md)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](docs/RUST-API.md)
 
 **中文** · [English](README.md)
@@ -116,7 +116,7 @@ KeepTrack 35 224 · 解体事件 673。
 - 保留历史 OCM 读取和内存解析。上传接口 `POST /api/v1/trajectory` 对新 OCM 返回 HTTP 400。需保存并按 ID 取回的轨迹可使用 CCSDS OEM 或 Modified ITC。
 - `npm run fetch:ephemeris -- --manifest` 只保存公开清单。按需运行 `npm run ingest:starlink -- --objects STARLINK-38128` 导入指定目标的 ITC。旧 OCM 下载参数和 `--ocm-only` 已停用。`ingest:all` 仅读取已有的 .itc 文件和本地 MANIFEST.txt。
 - ITC 覆盖时间可能较短。缺少可用协方差时 Pc 保持未知。升级不会删除历史 OCM。
-- 完成 `npm run build` 后，依次运行 `npm run accept:resources`、`npm run accept:contracts`、`npm run accept:numerics`。三项分别使用隔离小样本、本机回环服务和解析算例。正式发布另需 `npm run check:release` 和远端验证。
+- 完成 `npm run build` 后，依次运行 `npm run accept:resources`、`npm run accept:contracts`、`cargo test --locked --offline --release --lib encounter::numerics -- --nocapture --test-threads=1`。最后一项是离线 Rust 测试，保留 `npm run accept:numerics` 兼容入口。三项分别使用隔离小样本、本机回环服务和解析算例。正式发布另需 `npm run check:release` 和远端验证。
 - 使用同一 Space-Track 账号的进程应共享可写计数目录，默认是 `data`，可用 `SPACE_SAFETY_ST_BUDGET_DIR` 指定。升级前停止旧进程，首次启动时 SQLite 计数器继承旧 JSON 计数。
 
 ---
