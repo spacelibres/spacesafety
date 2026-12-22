@@ -58,6 +58,13 @@ fn catalogue_modes() {
     let choice = json!({"norad_id":42,"field":"name","source":"gp"});
     let clear = json!({"norad_id":42,"field":"name","source":null});
     let ro = service(false, false);
+    request(&ro, &pki, false, "/statistics", None, 401);
+    request(&ro, &pki, false, "/browse", None, 401);
+    assert!(
+        request(&ro, &pki, true, "/browse?q=42", None, 200)
+            .1
+            .contains("/catalogue/42")
+    );
     let page = |s: &Server, code| request(s, &pki, true, "/catalogue/42?lang=en", None, code).1;
     request(&ro, &pki, false, "/catalogue/42", None, 401);
     request(&ro, &pki, true, "/catalogue/1", None, 404);
@@ -119,6 +126,7 @@ fn catalogue_modes() {
     let legacy = json!({"norad_id":"42","field":"name","source":"discos"});
     patch(&s, legacy.clone(), 503);
     page(&s, 503);
+    request(&s, &pki, true, "/statistics", None, 503);
     assert!(!wide.exists());
     let other = Connection::open(&wide).unwrap();
     other.execute_batch("CREATE TABLE catalogue_wide(norad_id INTEGER PRIMARY KEY,name__spacetrack TEXT,name__discos TEXT,name__chosen TEXT,name__spacebook TEXT,name__keeptrack TEXT,name__sbsup TEXT);
@@ -138,12 +146,31 @@ fn catalogue_modes() {
     }
     assert!(!html.contains("CelesTrak GP"));
     assert_eq!(exported(&s, "two")["result"][0]["name"], "two");
+    other
+        .execute_batch(
+            "ALTER TABLE catalogue_wide ADD COLUMN launch_date__spacetrack TEXT;
+    ALTER TABLE catalogue_wide ADD COLUMN decay_date__spacetrack TEXT;
+    ALTER TABLE catalogue_wide ADD COLUMN mass_kg__discos REAL;
+    ALTER TABLE catalogue_wide ADD COLUMN mass_kg__spacebook REAL;
+    UPDATE catalogue_wide SET mass_kg__discos=21;",
+        )
+        .unwrap();
+    db.execute_batch("CREATE TABLE object_classification(norad_id INTEGER PRIMARY KEY,regime,object_class,constellation,country,class_detail,purpose_group);
+    INSERT INTO object_classification VALUES(10,'GEO','UNKNOWN',NULL,NULL,NULL,NULL),(42,'LEO','PAYLOAD','<secret>','US','sat','science');").unwrap();
+    let stats = request(&s, &pki, true, "/statistics?regime=LEO", None, 200).1;
+    assert!(stats.contains("21.00") && stats.contains("&lt;secret&gt;"));
+    assert!(
+        request(&s, &pki, true, "/browse?purpose=science", None, 200)
+            .1
+            .contains("NORAD 42")
+    );
     patch(&s, clear, 200);
     assert_eq!(get(&s)["fields"]["name"]["value"], "one");
     db.execute("UPDATE credentials SET revoked_at='now'", [])
         .unwrap();
     patch(&s, legacy, 403);
     page(&s, 403);
+    request(&s, &pki, true, "/browse", None, 403);
     assert!(
         other
             .query_row("SELECT name__chosen IS NULL FROM catalogue_wide", [], |r| r

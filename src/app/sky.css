@@ -112,6 +112,24 @@ a.sky-item:hover,.sky-summary>a:hover {outline:1px solid var(--blue);color:var(-
 .sky-pages a,.sky-heading a,.sky-match a {color:var(--primary);font-weight:550}
 
 .sky-summary {display:grid;grid-template-columns:1.65fr 1fr;gap:32px;margin:32px 0 32px}
+.sky-pop {overflow-wrap:anywhere}
+.sky-pop .pop-counts {grid-template-columns:repeat(auto-fit,minmax(min(208px,100%),1fr))}
+.pop-counts strong {font:600 clamp(24px,3vw,40px)/1.2 var(--sans);font-variant-numeric:tabular-nums}
+.pop-counts a:last-child strong {color:var(--primary)}
+.sky-pop article h2 {font-size:18px}
+.sky-pop article a span {display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px}
+.sky-pop article a {color:var(--navy)}
+.sky-pop article a:hover {color:var(--primary)}
+.sky-pop progress {accent-color:var(--primary);width:100%;height:8px}
+.sky-pop label {min-width:0;font-size:14px}
+.sky-pop .cs-trigger {width:100%;margin-top:8px}
+.pop-results,.pop-table {margin-top:32px}
+.pop-table {overflow-x:auto}
+.pop-table table {width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse}
+.pop-table caption {font-size:18px;font-weight:600;text-align:start;padding-block:16px}
+.pop-table th,.pop-table td {padding:12px;text-align:end;white-space:nowrap;border-bottom:1px solid var(--line)}
+.pop-table th:first-child {text-align:start}
+.pop-table a {color:var(--primary)}
 .sky-summary>a {padding:24px 32px;gap:8px;min-width:0}
 .sky-line h2 {font-size:21px;font-weight:700;margin:0;line-height:1.5}
 .sky-line svg {color:var(--primary)}

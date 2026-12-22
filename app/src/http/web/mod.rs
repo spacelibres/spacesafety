@@ -7,6 +7,7 @@ mod launches;
 mod observations;
 mod operator;
 mod pages;
+mod population;
 mod reentry;
 mod sources;
 #[cfg(test)]
@@ -51,6 +52,7 @@ struct Page<'a> {
     metric: trajectories::Metric,
     filters: operator::browse::Filters,
     comparison: operator::comparison::Options<'a>,
+    population: population::Selection<'a>,
 }
 impl<'a> Page<'a> {
     fn parse(path: &'a str, args: &'a Words, cookies: &'a str) -> Api<Self> {
@@ -104,6 +106,7 @@ impl<'a> Page<'a> {
             metric: trajectories::Metric::parse(args.get("metric")),
             filters: operator::browse::Filters::parse(path, args)?,
             comparison: operator::comparison::Options::parse(path, args)?,
+            population: population::Selection::parse(path, args)?,
             upcoming: match path {
                 "/published" => args.get("upcoming").is_some_and(|v| v == "1"),
                 "/screening/socrates" => args.get("upcoming").is_none_or(|v| v != "0"),
@@ -223,7 +226,7 @@ impl<'a> Page<'a> {
             self.view,
             self.metric.key(),
             self.year,
-            self.filters.hidden() + &self.comparison.hidden(),
+            self.filters.hidden() + &self.comparison.hidden() + &self.population.hidden(),
             t("palette.global"),
             t("theme.label"),
             t("palette.apply")
@@ -273,6 +276,7 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
         "/" | "/catalogue" | "/screening/socrates" | "/reentry" | "/environment" | "/launches" => {}
         _ if launches::code(path).is_some() => {}
         _ if sources::id(path).is_some() => {}
+        "/statistics" | "/browse" => {}
         _ if trajectories::id(path).is_some() => {}
         _ => {
             return Ok(Response::builder()

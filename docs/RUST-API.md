@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.142" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.143" }
 ```
 
 ```rust
@@ -471,6 +471,22 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 ```
 
 访问 [本机预览](http://127.0.0.1:3001/)。只绑定 IPv4 回环，Host 限定 127.0.0.1 或 localhost 的 3001 端口。只提供 GET 页面与内置样式、图像，未挂载 API。网页进程只读既有数据库，不启动同步。缺少 public_index 时先按已有流程同步公共来源。
+
+#### [轨道分布](http://127.0.0.1:3001/statistics) 与 [LEO 筛选](http://127.0.0.1:3001/browse?regime=LEO&orbits=1)
+
+核心库 `spacesafety::catalogue` 提供 Heights、Regime、ObjectClass 和 family。高度单位 km。非有限、负高度、倒置区间和零远地点归入 UNKNOWN。沿用项目显示分组，远地点小于 2000 为 LEO，近地点小于 2000 且远地点达到该值为 HEO，近地点介于 2000 至 35000（含）为 MEO，更高为 GEO。HEO 表示跨界，GEO 不证明同步。名称系列包括相关碎片，不能推断运营方、用途或可机动性。
+
+两个页面按当前筛选汇总。空条件包含历史。匿名页只使用公开索引，以 NORAD 去重，SATCAT 地心 EA 记录提供高度与类别。在轨条件要求 EA、ORB 且无再入日期。仅有名称或 GP 的记录仍计入总数，不估算高度。证书服务有宽表时按编号合并 catalogue_wide 和 object_classification，仅统计交集，缺分类表返回 503。该模式使用已有分类和 Space-Track 再入日期，单列无再入记录数。质量优先 DISCOS，其次 Spacebook，仅统计有限正数，单位 kg。
+
+| 参数 | 说明 |
+|---|---|
+| `q` | 名称子串或完整 NORAD 编号 |
+| `regime`、`objectClass` | LEO、MEO、GEO、HEO、GTO、UNKNOWN 与 PAYLOAD、DEBRIS、ROCKET BODY、UNKNOWN |
+| `country`、`constellation`、`purpose`、`classDetail`、`launchYear` | 精确匹配。发射年为四位数字。UNKNOWN 代表缺失 |
+| `orbits=1` | 按页面标注的在轨或无再入记录条件过滤 |
+| `page` | /browse 按 NORAD 升序，每页 50 条，从 1 开始 |
+
+分布显示每维前 12 项，占比以当前结果总数为分母，交叉表按行前 12 项。筛选下拉最多显示 400 个候选并保留当前选择，数量仅去掉本维限制。一次请求内主库使用同一读事务，授权宽表为独立只读快照。两库更新没有跨库原子保证。页面不创建分类表或落盘缓存。
 
 #### [多源目录比对](http://127.0.0.1:3001/catalogue)
 

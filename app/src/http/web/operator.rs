@@ -92,6 +92,9 @@ enum Scope<'a> {
 
 impl Page<'_> {
     pub(super) fn workspace(&self, db: &Connection, owner: &str) -> Api<String> {
+        if matches!(self.path, "/statistics" | "/browse") {
+            return self.population_page(db, catalogue::authorized_wide()?.as_ref());
+        }
         if let Some(id) = sources::id(self.path) {
             return self.sources(db, catalogue::authorized(db, id)?, true);
         }

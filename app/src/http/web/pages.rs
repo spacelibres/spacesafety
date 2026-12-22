@@ -31,6 +31,9 @@ impl Summary {
 }
 impl Page<'_> {
     pub(super) fn render(&self, db: &Connection) -> Api<String> {
+        if matches!(self.path, "/statistics" | "/browse") {
+            return self.population_page(db, None);
+        }
         if let Some(id) = sources::id(self.path) {
             return self.sources(db, catalogue::anonymous(db, id)?, false);
         }
@@ -294,7 +297,11 @@ impl Page<'_> {
         ] {
             out += &link(filter, self.view, key)
         }
-        out += r#"</nav><nav class="sky-switch">"#;
+        out += &format!(
+            r#"<a href="/statistics">{}</a><a href="/browse?q={q}">{}</a></nav><nav class="sky-switch">"#,
+            t("pop.stats"),
+            t("pop.browse")
+        );
         for (view, key) in [("grid", "sky.grid"), ("list", "sky.list")] {
             out += &link(self.tracked, view, key)
         }

@@ -17,6 +17,8 @@ fn complete_locales() {
         for path in [
             "/",
             "/catalogue",
+            "/statistics",
+            "/browse",
             "/screening/socrates",
             "/reentry",
             "/environment",

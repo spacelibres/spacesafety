@@ -54,6 +54,9 @@ fn unavailable() -> Failure {
         json!({}),
     )
 }
+pub(super) fn authorized_wide() -> Api<Option<Connection>> {
+    WIDE_PATH.as_ref().map(|path| wide(path, false)).transpose()
+}
 fn missing() -> Failure {
     Failure::missing("unknown catalogue object".into())
 }

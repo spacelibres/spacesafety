@@ -309,6 +309,9 @@ impl Page<'_> {
             out += &select(self, "dir", "↕", DIRECTIONS, self.filters.dir);
         }
         write!(out,r#"<button class="cs-trigger">{}</button></form><nav class="sky-switch"><a href="?export=csv{}">CSV ↓</a><a href="?export=json{}">JSON ↓</a></nav></div>"#,self.t("nav.searchLabel"),self.suffix(),self.suffix()).unwrap();
+        if self.path == "/objects" {
+            write!(out,r#"<nav class="sky-switch"><a href="/statistics">{}</a><a href="/browse">{}</a></nav>"#,self.t("pop.stats"),self.t("pop.browse")).unwrap();
+        }
         out
     }
     fn each(
