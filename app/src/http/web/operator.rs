@@ -2,6 +2,7 @@
 //! Never dispatch from the anonymous preview or load trajectory bodies here.
 mod analysis;
 pub(super) mod browse;
+mod fleet;
 use super::*;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use rusqlite::{OptionalExtension, params};
@@ -99,17 +100,20 @@ impl Page<'_> {
             return self.reentry(db, true);
         }
         let (heading, body) = match self.path {
+            "/operators" => (self.t("fleet.title"), self.operators(db)?),
             "/" | "/screening" | "/trajectories" => (self.t("sky.local"), self.browse(db, owner)?),
             "/conjunctions" => (self.t("ops.events"), self.browse(db, owner)?),
             "/published" => (self.t("risk.public"), self.browse(db, owner)?),
             "/cdms" => ("CDM".into(), self.browse(db, owner)?),
             path => {
                 let (kind, raw) = path
-                    .trim_start_matches('/')
+                    .strip_prefix('/')
+                    .ok_or_else(missing)?
                     .split_once('/')
                     .ok_or_else(missing)?;
                 let id = routes::decode_id(raw)?;
                 match kind {
+                    "operators" => (self.t("fleet.title"), self.fleet(db, owner, &id)?),
                     "trajectories" => (self.t("sky.local"), self.progress(db, owner, &id)?),
                     "conjunctions" => (self.t("ops.events"), self.event(db, owner, &id)?),
                     "published" => (self.t("risk.public"), self.published_detail(db, &id)?),

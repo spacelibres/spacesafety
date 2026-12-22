@@ -12,7 +12,29 @@ pub(super) fn verify(db: &Connection, s: &Server, pki: &Path) {
     assert!(page("/reentry?lang=en", 200).contains("Space-Track TIP"));
     assert!(page("/environment?lang=en", 200).contains("Earth orientation"));
     assert!(page("/launches?lang=en", 200).contains("ESA DISCOS"));
+    let list = page("/operators?lang=en&sort=name&dir=desc", 200);
+    assert!(list.find("/operators/other").unwrap() < list.find("/operators/mine").unwrap());
+    let mine = page("/operators/mine?lang=en&q=1", 200);
+    assert!(
+        mine.contains("LEO A")
+            && mine.contains("Own trajectory uploads<strong>1002</strong>") // includes late insertion during cursor test
+            && mine.contains("/trajectories?q=x")
+            && !mine.contains("LEO B")
+    );
+    let other = page("/operators/other?lang=en", 200);
+    assert!(
+        other.contains("LEO B")
+            && !other.contains("Own trajectory uploads")
+            && !other.contains("/trajectories?q=")
+    );
+    page("/operators?sort=invalid", 400);
+    page("/operators?dir=invalid", 400);
+    page("/operators/no-such-owner", 404);
+    page("/operators/mine%2Fx", 400);
+    page("/operators?export=json", 404);
     for path in [
+        "/operators",
+        "/operators/mine",
         "/launches",
         "/environment",
         "/reentry",

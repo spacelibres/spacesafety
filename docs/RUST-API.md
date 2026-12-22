@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.137" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.138" }
 ```
 
 ```rust
@@ -90,6 +90,8 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 | `/screening`、`/trajectories` | 当前运营方的轨迹与任务进度，每页 20 条 |
 | `/trajectories/{id}` | 所有者可查队列、处理、完成、失败数。完成后显示作为主轨迹的 CDM 总数、未知概率数量和对应记录。原文下载由既有接口再次授权，光学轨迹不提供下载入口 |
 | `/conjunctions`、`/conjunctions/{id}` | 当前运营方参与的事件及正式 CDM 历史 |
+| `/operators` | 证书工作区运营方目录。按名称子串或准确 ID 搜索，`sort=name\|email\|maxObjects`，`dir=asc\|desc`。每页 20 条，缺失邮箱排末尾，排序相同时按 ID 排序。联系信息可见范围同认证目录 API |
+| `/operators/{id}` | 注册目标按名称、ID 或 NORAD 搜索。硬体半径用米，缺失值显示横线。仅本方可见自己的 operator_ephemeris 上传次数和按物体 ID 搜索轨迹的入口。不查询正文，不提供目录导出 |
 | `/published`、`/published/{cdm_id}` | 独立的 Space-Track 公开 CDM 列表与同组报文。仍需工作区认证，缺表时列表显示不可用，导出返回 503 |
 | `/reentry` | 证书工作区单独读取 Space-Track TIP、KeepTrack 预报和 Space-Track 历史消息。支持按年、名称和 NORAD 查询历史，预报不受历史筛选影响 |
 | `/environment` | 与公开页共享只读空间环境快照，工作区入口仍执行客户端证书检查 |

@@ -141,8 +141,9 @@ impl<'a> Page<'a> {
             .map(|id| option(id, self.t(&format!("theme.{id}")), self.theme))
             .collect();
         let home = if protected { "/screening" } else { "/" };
-        let nav: String = if protected {
-            [
+        let links: &[(&str, &str)] = if protected {
+            &[
+                ("/operators", "fleet.title"),
                 ("/screening", "sky.local"),
                 ("/conjunctions", "ops.events"),
                 ("/cdms", "CDM"),
@@ -151,7 +152,7 @@ impl<'a> Page<'a> {
                 ("/reentry", "entry.title"),
             ]
         } else {
-            [
+            &[
                 ("/", "sky.overview"),
                 ("/catalogue", "sky.satellites"),
                 ("/screening/socrates", "sky.near"),
@@ -159,24 +160,27 @@ impl<'a> Page<'a> {
                 ("/launches", "launch.title"),
                 ("/reentry", "entry.title"),
             ]
-        }
-        .iter()
-        .map(|(path, key)| {
-            format!(
-                r#"<a href="{path}" {}>{}</a>"#,
-                if self.path == *path {
-                    r#"aria-current="page""#
-                } else {
-                    ""
-                },
-                if *key == "CDM" {
-                    "CDM".to_owned()
-                } else {
-                    t(key)
-                }
-            )
-        })
-        .collect();
+        };
+        let nav: String = links
+            .iter()
+            .map(|(path, key)| {
+                format!(
+                    r#"<a href="{path}" {}>{}</a>"#,
+                    if self.path == *path
+                        || (*path == "/operators" && self.path.starts_with("/operators/"))
+                    {
+                        r#"aria-current="page""#
+                    } else {
+                        ""
+                    },
+                    if *key == "CDM" {
+                        "CDM".to_owned()
+                    } else {
+                        t(key)
+                    }
+                )
+            })
+            .collect();
         format!(
             r#"<!doctype html><html lang="{}" dir="{}" data-theme="{}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SpaceSafety</title>
 <link rel="stylesheet" href="/globals.css"><link rel="stylesheet" href="/sky.css"><link rel="stylesheet" href="/{}.css"></head>

@@ -12,7 +12,7 @@ const SORTS: &[(&str, &str)] = &[
     ("tca", "TCA"),
     ("messages", "risk.messages"),
 ];
-const DIRECTIONS: &[(&str, &str)] = &[("asc", "↑"), ("desc", "↓")];
+pub(super) const DIRECTIONS: &[(&str, &str)] = &[("asc", "↑"), ("desc", "↓")];
 const MAX_ROWS: u32 = 5000;
 const TYPES: &[(&str, &str)] = &[
     ("definitive", "ops.definitive"),
@@ -38,8 +38,8 @@ enum Kind {
 pub(in crate::http::web) struct Filters {
     kind: Kind,
     risk: &'static str,
-    sort: &'static str,
-    dir: &'static str,
+    pub(super) sort: &'static str,
+    pub(super) dir: &'static str,
     upload: &'static str,
     status: &'static str,
 }
@@ -84,10 +84,17 @@ impl Filters {
                     &[]
                 },
             )?,
-            sort: choice("sort", if kind == Kind::Published { SORTS } else { &[] })?,
+            sort: choice(
+                "sort",
+                match path {
+                    "/published" => SORTS,
+                    "/operators" => super::fleet::SORTS,
+                    _ => &[],
+                },
+            )?,
             dir: choice(
                 "dir",
-                if kind == Kind::Published {
+                if matches!(path, "/published" | "/operators") {
                     DIRECTIONS
                 } else {
                     &[]
@@ -140,7 +147,7 @@ AND (?5='' OR {band}=?5) ORDER BY {priority}{order} {dir} NULLS LAST,tca,cdm_id 
         })
     }
 }
-fn select(
+pub(super) fn select(
     page: &Page<'_>,
     name: &str,
     label: &str,

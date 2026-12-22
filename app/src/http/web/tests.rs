@@ -373,3 +373,87 @@ INSERT INTO space_track_cdm_public VALUES
             .contains(&p.t("ops.empty"))
     );
 }
+
+#[test]
+fn directory_and_fleet() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE operators(id,name,email,phone,max_objects);
+    INSERT INTO operators VALUES('own','Acme <Ops>','z<mail>',NULL,0),('z','Zenith','a@example.org','000',9);
+    CREATE TABLE objects(id,object_name,operator_id,norad_id,hard_body_radius,alive,maneuverability);
+    WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<21)
+    INSERT INTO objects SELECT 'id&'||i,printf('LEO %02d',i),'own',nullif(i,1),0,1,0 FROM seq;
+    CREATE TABLE trajectories(operator_id,state_source);
+    INSERT INTO trajectories VALUES('own','operator_ephemeris'),('own','spacex_optical'); PRAGMA query_only=ON;").unwrap();
+    let render = |path: &str, params: &[(&str, &str)]| {
+        let a = params
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        let p = Page::parse(path, &a, "").unwrap();
+        p.layout(p.workspace(&db, "own").unwrap(), true)
+    };
+    let list = render("/operators", &[("q", "acme")]);
+    assert!(
+        list.contains("&lt;Ops&gt;") && list.contains("&lt;mail&gt;") && !list.contains("Zenith")
+    );
+    for (sort, dir) in [("maxObjects", "desc"), ("email", "asc")] {
+        let html = render("/operators", &[("sort", sort), ("dir", dir)]);
+        assert!(html.find("Zenith").unwrap() < html.find("Acme").unwrap());
+    }
+    let first = render("/operators/own", &[("q", "LEO")]);
+    assert!(first.contains("0 m") && first.contains("—") && first.contains("?page=2&amp;q=LEO"));
+    assert_eq!(first.matches("/trajectories?q=id%26").count(), 20);
+    let second = render("/operators/own", &[("page", "2")]);
+    assert!(second.contains("LEO 21") && !second.contains("LEO 01"));
+    for lang in LANGS.keys() {
+        for path in ["/operators", "/operators/own"] {
+            let html = render(path, &[("lang", lang)]);
+            assert!(html.contains(&format!("lang=\"{lang}\"")) && !html.contains("<script"));
+            if let Ok(dir) = std::env::var("SS_FLEET_PREVIEW") {
+                let file = format!(
+                    "{}-{}.html",
+                    lang,
+                    if path.ends_with("own") {
+                        "fleet"
+                    } else {
+                        "list"
+                    }
+                );
+                std::fs::write(std::path::Path::new(&dir).join(file), html).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires local ITC observations"]
+fn observed_fleet() {
+    let mut db = database(false).unwrap();
+    let tx = db.transaction().unwrap();
+    let owner:String=tx.query_row("SELECT operator_id FROM trajectories WHERE id IN (SELECT trajectory_id FROM itc_origins) LIMIT 1",[],|r|r.get(0)).unwrap();
+    let path = format!(
+        "/operators/{}",
+        percent_encoding::utf8_percent_encode(&owner, percent_encoding::NON_ALPHANUMERIC)
+    );
+    let args = Words::new();
+    let page = Page::parse(&path, &args, "").unwrap();
+    let html = page.workspace(&tx, &owner).unwrap();
+    let count: i64 = tx
+        .query_row(
+            "SELECT count(*) FROM objects WHERE operator_id=?1",
+            [&owner],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(count > 0);
+    assert_eq!(
+        html.matches("/trajectories?q=").count(),
+        count.min(20) as usize
+    );
+    assert!(
+        !page
+            .workspace(&tx, "other-owner")
+            .unwrap()
+            .contains("/trajectories?q=")
+    );
+}
