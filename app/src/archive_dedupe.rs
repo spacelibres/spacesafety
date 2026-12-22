@@ -125,6 +125,36 @@ struct Plan {
     bytes: u64,
 }
 
+pub(crate) mod retention;
+fn captures(root: &Path, source: &str, ext: &str) -> Result<Vec<String>> {
+    let base = root.join(source);
+    if !regular(&base, true)? {
+        return Ok(Vec::new());
+    }
+    let mut files = Vec::new();
+    for day in fs::read_dir(&base)? {
+        let day = day?;
+        let Ok(date) = day.file_name().into_string() else {
+            continue;
+        };
+        if date.len() != 10 || !regular(&day.path(), true)? {
+            continue;
+        }
+        for entry in fs::read_dir(day.path())? {
+            let entry = entry?;
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
+            if !valid(&date, &name, ext) || !regular(&entry.path(), false)? {
+                continue;
+            }
+            files.push(format!("{source}/{date}/{name}"));
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
 fn scan(root: &Path) -> Result<Plan> {
     let mut plan = Plan::default();
     if !root.try_exists()? {
@@ -134,35 +164,12 @@ fn scan(root: &Path) -> Result<Plan> {
         return Err("invalid archive directory".into());
     }
     for (source, ext) in formats() {
-        let base = root.join(source);
-        if !regular(&base, true)? {
-            continue;
-        }
         let mut groups = BTreeMap::new();
-        for day in fs::read_dir(&base)? {
-            let day = day?;
-            let Ok(date) = day.file_name().into_string() else {
-                continue;
-            };
-            if date.len() != 10 || !regular(&day.path(), true)? {
-                continue;
-            }
-            for entry in fs::read_dir(day.path())? {
-                let entry = entry?;
-                let Ok(name) = entry.file_name().into_string() else {
-                    continue;
-                };
-                if !valid(&date, &name, ext) || !regular(&entry.path(), false)? {
-                    continue;
-                }
-                let key = digest(&entry.path())?;
-                plan.count += 1;
-                plan.bytes += key.0;
-                groups
-                    .entry(key)
-                    .or_insert_with(Vec::new)
-                    .push(format!("{source}/{date}/{name}"));
-            }
+        for name in captures(root, source, ext)? {
+            let key = digest(&root.join(&name))?;
+            plan.count += 1;
+            plan.bytes += key.0;
+            groups.entry(key).or_insert_with(Vec::new).push(name);
         }
         for ((size, sha256), mut members) in groups {
             members.sort();
@@ -183,6 +190,9 @@ fn scan(root: &Path) -> Result<Plan> {
 }
 
 fn verify(root: &Path, relative: &str, entry: &Removal) -> Result<()> {
+    verify_file(root, relative, entry.size, &entry.sha256)
+}
+fn verify_file(root: &Path, relative: &str, expected_size: u64, expected_hash: &str) -> Result<()> {
     let path = root.join(relative);
     let day = path.parent().unwrap();
     if !regular(root, true)?
@@ -193,7 +203,7 @@ fn verify(root: &Path, relative: &str, entry: &Removal) -> Result<()> {
         return Err("archive path changed".into());
     }
     let (size, hash) = digest(&path)?;
-    if size != entry.size || hash != entry.sha256 {
+    if size != expected_size || hash != expected_hash {
         return Err("archive contents changed".into());
     }
     Ok(())

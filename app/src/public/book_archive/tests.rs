@@ -93,7 +93,10 @@ fn single_response_round_trip_both_formats_and_existing_db_protected() -> Result
     assert_eq!(restored["archive_created"], false);
     assert_eq!(restored["status"], "ok");
     let output = dir.path().join("replay.sqlite");
+    let verified = verify_archives(dir.path(), &sources, None)?;
+    assert_eq!(verified["verified"], true);
     let r = replay(&output, dir.path(), &sources, None)?;
+    assert_eq!(r["rows"], verified["rows"]);
     assert_eq!(r["offline"], true);
     assert!(replay(&output, dir.path(), &sources, None).is_err());
     db.execute("ATTACH DATABASE ? AS other", [output.to_str().unwrap()])?;

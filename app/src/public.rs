@@ -23,6 +23,7 @@ pub enum Source {
     BookOmm,
     BookKvn,
     BookXml,
+    BookExtra(crate::schedule::download::Extra),
     Manifest,
     Socrates,
 }
@@ -58,6 +59,7 @@ impl Source {
             Self::BookOmm => "spacebook-omm",
             Self::BookKvn => "spacebook-omm-kvn",
             Self::BookXml => "spacebook-omm-xml",
+            Self::BookExtra(f) => f.id(),
             Self::Manifest => "manifest",
             Self::Socrates => "socrates",
         }
@@ -73,6 +75,7 @@ impl Source {
             Self::BookOmm => "https://www.spacebook.com/api/entity/omm/json",
             Self::BookKvn => "https://www.spacebook.com/api/entity/omm/kvn",
             Self::BookXml => "https://www.spacebook.com/api/entity/omm/xml",
+            Self::BookExtra(f) => f.url(),
             Self::Manifest => "https://api.starlink.com/public-files/ephemerides/MANIFEST.txt",
             Self::Socrates => "https://celestrak.org/SOCRATES/sort-minRange.csv",
         }
@@ -82,6 +85,7 @@ impl Source {
             Self::Radio | Self::Solar => 5,
             Self::Satcat | Self::BookCat | Self::BookXml => 1440,
             Self::BookOmm => 240,
+            Self::BookExtra(f) => f.minutes(),
             Self::Gp | Self::Manifest | Self::Debris(_) | Self::BookKvn => 120,
             Self::Socrates => 480,
         }
@@ -92,6 +96,7 @@ impl Source {
             Self::BookCat => 32,
             Self::BookOmm | Self::BookKvn => 48,
             Self::BookXml => 96,
+            Self::BookExtra(f) => f.limit_mib(),
             Self::Socrates => 64,
             Self::Gp => 12,
             _ => 4,
@@ -102,11 +107,13 @@ impl Source {
         matches!(self, Self::Radio | Self::Solar)
     }
     fn encoding_only(self) -> bool {
-        matches!(self, Self::BookKvn | Self::BookXml)
+        matches!(self, Self::BookKvn | Self::BookXml | Self::BookExtra(_))
     }
     fn format(self) -> &'static str {
         if self.observation() || matches!(self, Self::BookCat | Self::BookOmm) {
             "json"
+        } else if let Self::BookExtra(f) = self {
+            f.format()
         } else if self == Self::BookKvn {
             "kvn"
         } else if self == Self::BookXml {
@@ -293,7 +300,7 @@ fn finish(
         } else {
             if source.encoding_only() {
                 if capture.is_none() {
-                    return Err("missing OMM archive".into());
+                    return Err("missing public archive".into());
                 }
             } else {
                 catalogue::publish(&tx, source, count, modified)?;

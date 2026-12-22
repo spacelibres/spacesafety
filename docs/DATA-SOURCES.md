@@ -227,9 +227,11 @@ spacesafety archive-dedupe --db data/spacesafety.sqlite --apply
 
 旧版 12 项计划和账本断言的场景已迁入 [Rust 归档测试](../app/src/archive_dedupe.rs)。原 npm 入口转发至同一命令。详见 [参数及恢复说明](RUST-API.md#本地归档去重)。
 
+2026-12-22 UTC 的 Spacebook 实测中，普通 TLE 有 33,061 个目标，XP 有 34,231 个，共有 33,016 个。普通独有 45 个，XP 独有 1,215 个。两类星历分别为 0 和 4，覆盖范围会变化，不能按数量多寡互相替代。
+
 ### 怎么观察"数据更新得怎么样"
 
-用 `spacesafety sources-download --list` 查看 25 个历史下载入口，用 `spacesafety sources-download --status` 区分到期、冷却、执行中和仅有历史入口的来源。两条命令均为只读。Spacebook SATCAT 和 OMM JSON 另支持显式 --once 同步并归档，或 --replay 到隔离库。OMM KVN 和 XML 只支持显式归档。详见 [下载清单和刷新时间](RUST-API.md#下载清单和刷新时间)。
+用 `spacesafety sources-download --list` 查看 25 个历史下载入口，用 `spacesafety sources-download --status` 区分到期、冷却、执行中和仅有历史入口的来源。两条命令均为只读。Spacebook SATCAT 和 OMM JSON 另支持显式 --once 同步并归档，或 --replay 到隔离库。Spacebook 全部 12 项均支持显式归档和 --verify 离线核验。按时间清理前先预览[分层保留清单](RUST-API.md#归档分层保留)。详见 [下载清单和刷新时间](RUST-API.md#下载清单和刷新时间)。
 
 公开观测、编目、环境与授权源使用 [Rust 统一调度](PUBLIC-SYNC.md)。运行 `cargo run --manifest-path app/Cargo.toml --release --locked -- data-schedule --status` 查看 8 个公开任务和按凭据启用的 KeepTrack、DISCOS 计划。以下 npm 调度与归档说明针对旧链路。
 

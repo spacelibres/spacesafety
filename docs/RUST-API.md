@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.193" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.194" }
 ```
 
 ```rust
@@ -447,21 +447,46 @@ spacesafety sources-download --status --only space-track-decay,discos-orbits
 ```sh
 spacesafety sources-download --once --only spacebook-omm-json,spacebook-satcat --db data/spacesafety.sqlite
 spacesafety sources-download --once --only spacebook-omm-kvn,spacebook-omm-xml --db data/spacesafety.sqlite
+spacesafety sources-download --once --only spacebook-spaceweather,spacebook-eop --db data/spacesafety.sqlite
+spacesafety sources-download --verify --only spacebook-entity-tle,spacebook-xp-tle
 spacesafety sources-download --replay --only spacebook-omm-json --db data/replay-new.sqlite
 spacesafety sources-download --replay --only spacebook-satcat --day 2026-12-22 --root data/archive --db data/catalogue-replay-new.sqlite
 ```
 
---once 和 --replay 都必须指定 --only。公开 SATCAT 和 OMM JSON 支持两种操作，OMM KVN 与 XML 仅支持 --once。不能搭配 --force。普通 sync-spacebook 和 data-schedule 不归档原文。旧 npm 下载器仍独立运行，不能与 Rust 直采并行部署。
+--once、--verify、--replay 都必须指定 --only。12 个 Spacebook 入口均可单次归档和离线核验。公开 SATCAT 和 OMM JSON 另支持回放至新库。不能搭配 --force。普通 sync-spacebook 和 data-schedule 不归档原文。旧 npm 下载器仍独立运行，不能与 Rust 直采并行部署。
 
---once 使用已有库，依次检查是否到期。每个到期来源最多一次 GET，JSON 同一响应验证后写入精简表和原始 JSON 文件。各来源独立提交，失败时停止后续下载。使用默认根目录 data/archive 或显式 --root。仅接受扁平 JSON 对象数组，每行最高 64 KiB。解压后 SATCAT 上限 32 MiB、至少 60,000 行，OMM 上限 48 MiB、至少 28,000 行。拒绝嵌套数据、OCM 标记和不完整输入。
+--once 使用已有库，依次检查是否到期。每个到期来源最多一次 GET，JSON 同一响应验证后写入精简表和原始 JSON 文件。各来源独立提交，失败时停止后续下载。使用默认根目录 data/archive 或显式 --root。用于精简表的 SATCAT 和 OMM JSON 仅接受扁平对象数组，每个对象最高 64 KiB。解压后 SATCAT 上限 32 MiB、至少 60,000 行，OMM 上限 48 MiB、至少 28,000 行。拒绝嵌套数据、OCM 标记和不完整输入。
 
 OMM KVN 和 XML 可独立归档，用于核对三种编码的目标数，不更新 JSON 计算表。两者分别至少间隔 120 和 1,440 分钟，解压上限为 48 和 96 MiB，最多 64 KiB 每行或每个 XML 事件，至少 28,000 个不同 NORAD 编号。三种编码共存时需考虑额外磁盘空间。默认轮询不请求备用编码。
+
+其他八项只归档，不更新轨道计算表。以下名称均带 spacebook- 前缀。
+
+| 来源后缀 | 格式与最低记录数 | 解压上限 | 用途 |
+| --- | --- | --- | --- |
+| entity-tle、xp-tle | 双行根数各 20,000 组 | 各 12 MiB | 核对行号、编号、校验和及星历类型 0 或 4，XP 不进入普通 SGP4 |
+| satcat-details | JSON，60,000 个 NORAD 编号 | 128 MiB | sources-load 读取物理参数与发射信息 |
+| satcat-supplemental | JSON，20,000 个实体 ID | 32 MiB | 状态与协方差信息按 Spacebook 实体 ID 匹配 |
+| satcat-csv、satcat-details-csv | CSV，各 60,000 个 NORAD 编号 | 32、64 MiB | 详情 CSV 供 wide-build 读取 |
+| spaceweather、eop | 固定列，各 20,001 条观测 | 各 12 MiB | ingest-events 只使用观测段，原件包含预报 |
+
+--verify 在内存数据库中复用格式检查，不联网，不创建回放库。默认使用每项最新归档，支持 --day 筛选 UTC 日期和 --root 指定根目录。缺少所选文件或检验失败时返回非零退出码。成功时返回各项计数、文件路径及完整 SHA-256，文件名只校验前 12 位，需要核对历史原件时请比对独立保存的账本摘要。
 
 文件按来源、UTC 日期和 HHmmss-摘要前12位.扩展名 命名。账本记录完整 SHA-256 和路径。仅在已有副本通过校验且精简表行数匹配时发送条件请求。304 或内容相同的 200 复用副本。原文缺失时撤下条件头，已知摘要对应的表有缺行时重建。result.archive_created 报告文件是否新建，status 反映数据库快照变化。没有 result 表示本次未下载。默认不自动删除旧文件。
 
 --replay 默认选各来源最新的规范文件，--day 只取指定 UTC 日期的最后一份。重算文件摘要并核对文件名的 12 位前缀，再复用解析器和发布校验。--db 必须指向未占用的新路径，所有所选文件均通过后才发布数据库。输出完整摘要供另行核对。回放不生成在线刷新记录。文件名前缀只能检测部分损坏，不能证明来源。
 
 同一来源只允许一个写入器。文件发布和 SQLite 提交之间若发生断电，可能留下没有账本引用的完整归档。恢复时应核对摘要和账本，避免把文件存在视为在线更新成功。
+
+## 归档分层保留
+
+```sh
+spacesafety archive-retention --root data/archive
+spacesafety archive-retention --root data/archive --db data/spacesafety.sqlite --manifest-dir data/archive-retention --apply
+```
+
+默认仅预览。按来源和格式分组，以 UTC 日期中午计算年龄。最近 7 天全部保留，7 天以上至 90 天每天留首末两份，更早每月留首份。每组最新件始终保留。仅处理清单内的规范普通文件，跳过未知目录、链接和 OCM。实际清理会移除部分内容唯一的文件，请先评估回放需求。
+
+应用前暂停归档写入与其他清理任务。--apply 要求现有来源账本。显式指定 --db 可避免使用其他实例的配置。若该源正在抓取、摘要冲突或文件变化，清理中止。先在归档外保存清单，再把过期文件暂移到根目录内的 .retention-批次号 目录，按清单从零编号。提交时清空对应账本路径并保留完整摘要，随后移除暂存文件。提交失败时尝试移回原路径。断电或文件系统出错后须结合清单、账本和文件摘要核实暂存内容。此命令没有自动运行计划。
 
 ## 本地归档去重
 

@@ -63,6 +63,69 @@ pub(crate) fn formats() -> impl Iterator<Item = (&'static str, &'static str)> {
     })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Extra {
+    Tle,
+    Xp,
+    Details,
+    Supplemental,
+    CatalogueCsv,
+    DetailsCsv,
+    Weather,
+    Eop,
+}
+impl Extra {
+    const ALL: [Self; 8] = [
+        Self::Tle,
+        Self::Xp,
+        Self::Details,
+        Self::Supplemental,
+        Self::CatalogueCsv,
+        Self::DetailsCsv,
+        Self::Weather,
+        Self::Eop,
+    ];
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Self::Tle => "spacebook-entity-tle",
+            Self::Xp => "spacebook-xp-tle",
+            Self::Details => "spacebook-satcat-details",
+            Self::Supplemental => "spacebook-satcat-supplemental",
+            Self::CatalogueCsv => "spacebook-satcat-csv",
+            Self::DetailsCsv => "spacebook-satcat-details-csv",
+            Self::Weather => "spacebook-spaceweather",
+            Self::Eop => "spacebook-eop",
+        }
+    }
+    fn index(self) -> usize {
+        CATALOGUE
+            .iter()
+            .position(|s| {
+                s.id == self.id() && s.upstream == Provider::Spacebook && !s.authenticated
+            })
+            .expect("missing public Spacebook archive specification")
+    }
+    pub(crate) fn url(self) -> &'static str {
+        static URLS: LazyLock<[String; 25]> = LazyLock::new(|| {
+            std::array::from_fn(|i| format!("https://www.spacebook.com/{}", CATALOGUE[i].path))
+        });
+        &URLS[self.index()]
+    }
+    pub(crate) fn format(self) -> &'static str {
+        formats().nth(self.index()).unwrap().1
+    }
+    pub(crate) fn minutes(self) -> i64 {
+        CATALOGUE[self.index()].refresh_minutes
+    }
+    pub(crate) fn limit_mib(self) -> u64 {
+        match self {
+            Self::Tle | Self::Xp | Self::Eop | Self::Weather => 12,
+            Self::CatalogueCsv | Self::Supplemental => 32,
+            Self::DetailsCsv => 64,
+            Self::Details => 128,
+        }
+    }
+}
 impl Spec<'_> {
     fn endpoint(&self) -> Option<Endpoint> {
         match self.upstream {
@@ -79,7 +142,10 @@ impl Spec<'_> {
                 "spacebook-satcat" => Some(Endpoint::Public(Source::BookCat)),
                 "spacebook-omm-kvn" => Some(Endpoint::Public(Source::BookKvn)),
                 "spacebook-omm-xml" => Some(Endpoint::Public(Source::BookXml)),
-                _ => None,
+                id => Extra::ALL
+                    .into_iter()
+                    .find(|f| f.id() == id)
+                    .map(|f| Endpoint::Public(Source::BookExtra(f))),
             },
         }
     }
@@ -166,6 +232,7 @@ impl History {
 
 pub(super) fn merge(db: &Connection, p: &mut Plan) -> Result<()> {
     let aliases: &[&str] = match p.endpoint {
+        Endpoint::Public(Source::BookExtra(f)) => &[f.id()],
         Endpoint::Public(Source::BookKvn) => &["spacebook-omm-kvn"],
         Endpoint::Public(Source::BookXml) => &["spacebook-omm-xml"],
         Endpoint::Public(Source::BookCat) => &["spacebook-satcat"],
@@ -230,6 +297,7 @@ struct Options {
     status: bool,
     once: bool,
     replay: bool,
+    verify: bool,
     root: Option<PathBuf>,
     day: Option<String>,
     db: Option<PathBuf>,
@@ -245,6 +313,7 @@ impl Options {
                 "--list" if !o.list => o.list = true,
                 "--once" if !o.once => o.once = true,
                 "--replay" if !o.replay => o.replay = true,
+                "--verify" if !o.verify => o.verify = true,
                 "--root" if o.root.is_none() => {
                     o.root = Some(
                         it.next()
@@ -285,28 +354,30 @@ impl Options {
                 _ => return Err("unexpected sources-download option".into()),
             }
         }
-        if [o.list, o.status, o.once, o.replay]
+        if [o.list, o.status, o.once, o.replay, o.verify]
             .iter()
             .filter(|b| **b)
             .count()
             != 1
-            || o.list && o.db.is_some()
-            || !o.replay && o.day.is_some()
+            || (o.list || o.verify) && o.db.is_some()
+            || !o.replay && !o.verify && o.day.is_some()
             || o.replay && o.db.is_none()
-            || !(o.once || o.replay) && o.root.is_some()
+            || !(o.once || o.replay || o.verify) && o.root.is_some()
         {
             return Err(
-                "expected --list, --status, --once --only IDs or --replay --only IDs --db NEW"
+                "expected --list, --status, --once/--verify --only IDs or --replay --only IDs --db NEW"
                     .into(),
             );
         }
-        if (o.once || o.replay)
+        if (o.once || o.replay || o.verify)
             && (o.only.is_empty()
                 || o.specs().any(|spec| {
-                    !(o.once
+                    !((o.once || o.verify)
                         && matches!(
                             spec.endpoint(),
-                            Some(Endpoint::Public(Source::BookKvn | Source::BookXml))
+                            Some(Endpoint::Public(
+                                Source::BookKvn | Source::BookXml | Source::BookExtra(_)
+                            ))
                         )
                         || matches!(
                             spec.endpoint(),
@@ -387,7 +458,7 @@ fn status(db: &Connection, now: i64, o: &Options, access: &Access) -> Result<Val
 
 pub(crate) fn run(args: &[String]) -> Result<Value> {
     let o = Options::parse(args)?;
-    if o.once || o.replay {
+    if o.once || o.replay || o.verify {
         use crate::public::book_archive;
         let sources: Vec<_> = o
             .specs()
@@ -400,6 +471,9 @@ pub(crate) fn run(args: &[String]) -> Result<Value> {
             .root
             .as_deref()
             .unwrap_or(std::path::Path::new("data/archive"));
+        if o.verify {
+            return book_archive::verify_archives(root, &sources, o.day.as_deref());
+        }
         if o.replay {
             return book_archive::replay(
                 o.db.as_deref().unwrap(),
@@ -464,7 +538,7 @@ mod tests {
             formats().map(|(id, _)| id).collect::<BTreeSet<_>>().len(),
             25
         );
-        assert_eq!(CATALOGUE.iter().filter_map(Spec::endpoint).count(), 17);
+        assert_eq!(CATALOGUE.iter().filter_map(Spec::endpoint).count(), 25);
         for item in CATALOGUE.iter() {
             assert!(
                 item.id
@@ -508,18 +582,18 @@ mod tests {
         let o = options(&["--status"])?;
         let a = status(&db, 1, &o, &Access::default())?;
         assert_eq!(a["due"].as_array().unwrap().len(), 25);
-        assert_eq!(a["eligible"].as_array().unwrap().len(), 4);
+        assert_eq!(a["eligible"].as_array().unwrap().len(), 12);
         let mut access = Access {
             track: true,
             discos: true,
             budget: Some(json!({"exhausted":true})),
         };
         let b = status(&db, 1, &o, &access)?;
-        assert_eq!(b["eligible"].as_array().unwrap().len(), 10);
+        assert_eq!(b["eligible"].as_array().unwrap().len(), 18);
         assert_eq!(b["rows"][0]["sync_block"], "budget_exhausted");
         access.budget = Some(json!({"exhausted":false}));
         let c = status(&db, 1, &o, &access)?;
-        assert_eq!(c["eligible"].as_array().unwrap().len(), 17);
+        assert_eq!(c["eligible"].as_array().unwrap().len(), 25);
         assert_eq!(db.total_changes(), count);
         Ok(())
     }
@@ -598,8 +672,16 @@ mod tests {
     fn archive_selection_before_db_or_transport() {
         for args in [
             vec!["--once"],
+            vec!["--verify"],
+            vec![
+                "--verify",
+                "--only",
+                "spacebook-eop",
+                "--db",
+                "wrong.sqlite",
+            ],
             vec!["--once", "--only", "space-track-gp"],
-            vec!["--once", "--only", "spacebook-eop,spacebook-omm-json"],
+            vec!["--once", "--only", "spacebook-eop,space-track-gp"],
             vec!["--once", "--only", "spacebook-satcat", "--force"],
             vec!["--replay", "--only", "spacebook-satcat"],
             vec![

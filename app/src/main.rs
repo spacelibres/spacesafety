@@ -106,6 +106,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("itc-closest", [a, b, r]) => itc::closest(a, b, Some(number(r)?))?,
         ("wide-build", options) => wide_build::run(options)?,
         ("sources-download", options) => schedule::download::run(options)?,
+        ("archive-retention", options) => archive_dedupe::retention::run(options)?,
         ("archive-dedupe", options) => archive_dedupe::run(options)?,
         ("ingest-events", options) => event_import::run(options)?,
         ("sources-load", options) => sources_load::run(options)?,

@@ -20,6 +20,7 @@ use std::{
 };
 use tempfile::NamedTempFile;
 mod encodings;
+mod extra;
 
 pub(crate) fn id(source: Source) -> Result<&'static str> {
     match source {
@@ -138,6 +139,11 @@ fn checked(
     output: &mut dyn Write,
 ) -> Result<Batch> {
     let mut writer = BufWriter::with_capacity(65536, output);
+    if let Source::BookExtra(feed) = source {
+        let batch = extra::parse(feed, input, &mut writer)?;
+        writer.flush()?;
+        return Ok(batch);
+    }
     if source.encoding_only() {
         let batch = encodings::parse(source, input, &mut writer)?;
         writer.flush()?;
@@ -437,30 +443,53 @@ pub(crate) fn replay(
     let mut db = Connection::open(temp.path())?;
     super::prepare(&db)?;
     db.execute_batch(spacebook::SCHEMA)?;
+    let rows = process_files(&mut db, root, sources, day, true)?;
+    db.close().map_err(|(_, e)| e)?;
+    temp.persist_noclobber(path)?;
+    Ok(json!({"offline":true,"rows":rows}))
+}
+
+pub(crate) fn verify_archives(root: &Path, sources: &[Source], day: Option<&str>) -> Result<Value> {
+    if !regular(root, true)? {
+        return Err("invalid archive directory".into());
+    }
+    let mut db = Connection::open_in_memory()?;
+    super::prepare(&db)?;
+    db.execute_batch(spacebook::SCHEMA)?;
+    let rows = process_files(&mut db, root, sources, day, false)?;
+    Ok(json!({"offline":true,"verified":true,"rows":rows}))
+}
+fn process_files(
+    db: &mut Connection,
+    root: &Path,
+    sources: &[Source],
+    day: Option<&str>,
+    publish: bool,
+) -> Result<Value> {
     let mut rows = json!({});
     for &source in sources {
-        let file =
-            latest(&root.join(id(source)?), day, "json")?.ok_or("missing Spacebook archive")?;
+        let file = latest(&root.join(id(source)?), day, source.format())?
+            .ok_or("missing Spacebook archive")?;
         let mut input = File::open(&file)?;
         if input.metadata()?.len() > source.limit() {
             return Err("oversized Spacebook archive".into());
         }
-        let batch = checked(&mut db, source, &mut input, &mut io::sink())?;
+        let batch = checked(db, source, &mut input, &mut io::sink())?;
         if !file
             .file_name()
             .and_then(|v| v.to_str())
-            .is_some_and(|v| v.ends_with(&format!("-{}.json", &batch.digest[..12])))
+            .is_some_and(|v| v.ends_with(&format!("-{}.{}", &batch.digest[..12], source.format())))
         {
             return Err("capture digest mismatch".into());
         }
-        let tx = db.transaction()?;
-        catalogue::publish(&tx, source, batch.count, None)?;
-        tx.commit()?;
+        if publish {
+            let tx = db.transaction()?;
+            catalogue::publish(&tx, source, batch.count, None)?;
+            tx.commit()?;
+        }
         rows[id(source)?] = json!({"rows":batch.count,"sha256":batch.digest,"path":file});
     }
-    db.close().map_err(|(_, e)| e)?;
-    temp.persist_noclobber(path)?;
-    Ok(json!({"offline":true,"rows":rows}))
+    Ok(rows)
 }
 
 #[cfg(test)]

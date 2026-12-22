@@ -116,6 +116,10 @@ struct Options {
     report: bool,
     audit: bool,
 }
+pub(crate) fn validate_observed(file: impl std::io::Read, eop: bool) -> Result<usize> {
+    observed::scan(file, if eop { Feed::Eop } else { Feed::Weather }, None)
+}
+
 fn valid_day(s: &str) -> bool {
     s.len() == 10 && utc::timestamp(&format!("{s}T00:00:00Z")).is_ok()
 }

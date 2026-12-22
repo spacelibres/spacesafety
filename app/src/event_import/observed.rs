@@ -4,6 +4,10 @@ use rusqlite::{Statement, params};
 use std::io::{BufRead, BufReader, Read};
 
 pub(super) fn read(file: impl Read, feed: Feed, stmt: &mut Statement) -> Result<()> {
+    scan(file, feed, Some(stmt)).map(|_| ())
+}
+pub(super) fn scan(file: impl Read, feed: Feed, mut stmt: Option<&mut Statement>) -> Result<usize> {
+    let mut count = 0;
     let mut reader = BufReader::new(file);
     let mut line = String::new();
     let mut active = false;
@@ -42,7 +46,7 @@ pub(super) fn read(file: impl Read, feed: Feed, stmt: &mut Statement) -> Result<
             if mjd != ms.div_euclid(86400000) + 40587 {
                 return Err("inconsistent MJD".into());
             }
-            stmt.execute(params![
+            let values = params![
                 mjd,
                 real(4)?,
                 real(5)?,
@@ -53,7 +57,10 @@ pub(super) fn read(file: impl Read, feed: Feed, stmt: &mut Statement) -> Result<
                 real(10)?,
                 real(11)?,
                 int(12)?
-            ])?;
+            ];
+            if let Some(q) = stmt.as_deref_mut() {
+                q.execute(values)?;
+            }
         } else {
             let kp = (5..13)
                 .map(int)
@@ -65,7 +72,7 @@ pub(super) fn read(file: impl Read, feed: Feed, stmt: &mut Statement) -> Result<
             for i in [28, 29, 32] {
                 real(i)?;
             }
-            stmt.execute(params![
+            let values = params![
                 day,
                 int(3)?,
                 int(4)?,
@@ -78,8 +85,12 @@ pub(super) fn read(file: impl Read, feed: Feed, stmt: &mut Statement) -> Result<
                 real(30)?,
                 real(31)?,
                 serde_json::to_string(&kp)?
-            ])?;
+            ];
+            if let Some(q) = stmt.as_deref_mut() {
+                q.execute(values)?;
+            }
         }
+        count += 1;
     }
-    Ok(())
+    Ok(count)
 }
