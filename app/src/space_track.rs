@@ -16,6 +16,8 @@ use ureq::http::{HeaderValue, Response};
 mod catalogue;
 mod cdm;
 mod events;
+mod fault;
+pub(crate) use fault::safe_location;
 use std::{cell::Cell, io::Read, time::Instant};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Feed {
@@ -70,6 +72,71 @@ impl Feed {
 }
 #[cfg(test)]
 mod tests;
+
+fn selection(args: &[String]) -> Result<(bool, Vec<Feed>)> {
+    match args {
+        [flag] if flag == "--status" => Ok((false, Feed::ALL.to_vec())),
+        [flag] if flag == "--once" => Ok((true, Feed::ALL.to_vec())),
+        [flag, ids @ ..] if flag == "--only" && !ids.is_empty() => {
+            let mut selected = Vec::new();
+            for id in ids {
+                let feed = Feed::ALL
+                    .into_iter()
+                    .find(|f| f.id().strip_prefix("space-track-") == Some(id))
+                    .ok_or("unknown Space-Track feed")?;
+                if selected.contains(&feed) {
+                    return Err("duplicate Space-Track feed".into());
+                }
+                selected.push(feed);
+            }
+            Ok((true, selected))
+        }
+        _ => Err("expected sync-space-track --status | --once | --only FEED ...".into()),
+    }
+}
+
+pub(crate) fn run(args: &[String]) -> Result<()> {
+    let (live, feeds) = selection(args)?;
+    let settings = Settings::load()?;
+    let path = settings.database();
+    let (mut db, session) = if live {
+        if [
+            "SPACE_SAFETY_DB",
+            "SPACE_SAFETY_DATA_DIR",
+            "SPACE_SAFETY_BASE_DB",
+        ]
+        .iter()
+        .all(|k| settings.get(k).is_none())
+        {
+            return Err("set an explicit database for Space-Track".into());
+        }
+        let session = Session::new(&settings).ok_or("Space-Track not configured")?;
+        let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        db.busy_timeout(Duration::from_secs(5))?;
+        db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA cache_size=-4096; PRAGMA temp_store=FILE; PRAGMA temp.cache_size=-2048;")?;
+        (db, Some(session))
+    } else {
+        (crate::diagnostics::open(&path)?, None)
+    };
+    let mut report = json!({});
+    let mut failed = false;
+    for feed in feeds {
+        let endpoint = Endpoint::Track(feed);
+        let result = match session.as_ref() {
+            Some(s) => s.poll(&mut db, feed)?,
+            None => Value::Null,
+        };
+        let mut plan = endpoint.plan(&db, crate::store::now_ms()?)?.row(&db)?;
+        failed |= matches!(result["status"].as_str(), Some("failed" | "retry_later"));
+        plan["result"] = result;
+        report[feed.id()] = plan;
+    }
+    println!("{}", serde_json::to_string_pretty(&report)?);
+    if failed {
+        return Err("Space-Track refresh incomplete".into());
+    }
+    Ok(())
+}
 const USER: &str = "SPACE_SAFETY_SPACETRACK_USER";
 pub(crate) struct Session {
     user: String,
@@ -257,7 +324,13 @@ impl Session {
         if feed != Feed::Cdm {
             let result = self.bulk(db, feed, &lease);
             db.execute_batch("DROP TABLE IF EXISTS temp.st_stage")?;
-            return result.or_else(|e| lease.fail(db, crate::transport::failure(e.as_ref())));
+            return result.or_else(|e| {
+                let mut report = lease.fail(db, crate::transport::failure(e.as_ref()))?;
+                if let Some(f) = e.downcast_ref::<fault::Location>() {
+                    report["location"] = json!(f);
+                }
+                Ok(report)
+            });
         }
         let (raw, bytes) = match self.query() {
             Ok(data) => data,

@@ -130,6 +130,11 @@ fn run(args: &[String]) -> Result<Value> {
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if let [cmd, rest @ ..] = args.as_slice()
+        && cmd == "sync-space-track"
+    {
+        return space_track::run(rest);
+    }
+    if let [cmd, rest @ ..] = args.as_slice()
         && cmd == "sync-spacebook"
     {
         return spacebook::run(rest);

@@ -369,6 +369,11 @@ impl Cycle {
                 )
             {
                 row["result"]["reason"] = json!(reason);
+                if matches!(p.endpoint, Endpoint::Track(_))
+                    && let Some(location) = space_track::safe_location(&result["location"])
+                {
+                    row["result"]["location"] = location;
+                }
             }
             if matches!(p.endpoint, Endpoint::Discos(_)) {
                 for k in ["staged", "next_resource", "next_page", "received", "reason"] {

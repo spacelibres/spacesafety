@@ -1,5 +1,9 @@
 //! Full Space-Track snapshots. Validate outside the main writer transaction.
-use super::{Feed, events::Dataset};
+use super::{
+    Feed,
+    events::Dataset,
+    fault::{Field, Location},
+};
 use crate::{Result, public::Hashed};
 use rusqlite::{Connection, Transaction, params};
 use serde::{
@@ -23,7 +27,7 @@ pub(super) struct Snapshot {
 }
 impl Snapshot {
     pub fn read(db: &mut Connection, feed: Feed, reader: &mut dyn Read) -> Result<Self> {
-        let (schema, table, min) = match feed {
+        let (schema, _, min) = match feed {
             Feed::Gp => (GP, "space_track_gp", 8000),
             Feed::Satcat => (SATCAT, "space_track_satcat", 60000),
             other => Dataset::for_feed(other)?.metadata(),
@@ -57,7 +61,7 @@ impl Snapshot {
             n
         };
         if count < min {
-            return Err(format!("incomplete {table}").into());
+            return Err(Location::new(count, Field::SnapshotCount).into());
         }
         tx.commit()?;
         Ok(Self {
@@ -120,16 +124,18 @@ fn read_gp(db: &Connection, reader: &mut impl BufRead) -> Result<usize> {
         if title.trim().is_empty() {
             continue;
         }
+        let fault = |field| Location::new(count + 1, field);
         let name = title
             .strip_prefix("0 ")
-            .ok_or("missing 3LE name line")?
+            .ok_or_else(|| fault(Field::Title))?
             .trim();
         if name.chars().any(char::is_control) {
-            return Err("invalid TLE name".into());
+            return Err(fault(Field::Title).into());
         }
-        let a = line(reader)?.ok_or("missing line 1")?;
-        let b = line(reader)?.ok_or("missing line 2")?;
-        let elements = Elements::from_tle(None, a.as_bytes(), b.as_bytes())?;
+        let a = line(reader)?.ok_or_else(|| fault(Field::Line1))?;
+        let b = line(reader)?.ok_or_else(|| fault(Field::Line2))?;
+        let elements = Elements::from_tle(None, a.as_bytes(), b.as_bytes())
+            .map_err(|_| fault(super::fault::tle(&a, &b)))?;
         let m = MeanElements::from(&elements);
         if m.norad_id == 0
             || !(0.0..1.0).contains(&m.eccentricity)
@@ -143,10 +149,15 @@ fn read_gp(db: &Connection, reader: &mut impl BufRead) -> Result<usize> {
             || !elements.mean_motion_dot.is_finite()
             || !elements.mean_motion_ddot.is_finite()
         {
-            return Err("invalid GP elements".into());
+            return Err(fault(Field::Elements).into());
         }
         let epoch = m.epoch.to_rfc3339_opts(SecondsFormat::Nanos, true);
-        insert.execute(params![i64::try_from(m.norad_id)?, name, epoch, a, b])?;
+        if let Err(e) = insert.execute(params![i64::try_from(m.norad_id)?, name, epoch, a, b]) {
+            if e.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) {
+                return Err(fault(Field::DuplicateId).into());
+            }
+            return Err(e.into());
+        }
         count += 1;
     }
     Ok(count)

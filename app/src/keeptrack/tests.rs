@@ -1,5 +1,47 @@
 use super::*;
 #[test]
+fn nested_norad_total_is_atomic_and_compatible() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    let sync = |db: &mut Connection, norad: Value| {
+        refresh(db, Group::Metrics, None, |path| {
+            let mut r = fixture(path)?;
+            if path == "health" {
+                let mut h: Value = serde_json::from_slice(r.body.as_ref().unwrap())?;
+                h["noradSatellites"] = norad.clone();
+                r.body = Some(serde_json::to_vec(&h)?);
+            }
+            Ok(r)
+        })
+    };
+    assert_eq!(
+        sync(&mut db, json!({"total":300,"orbiting":201,"reentered":99}))?["status"],
+        "ok"
+    );
+    for bad in [
+        json!({"total":300,"orbiting":201}),
+        json!({"total":302,"orbiting":201,"reentered":99}),
+        json!({"total":0,"orbiting":-1,"reentered":1}),
+        json!({"total":0,"orbiting":i64::MAX,"reentered":1}),
+        json!("300"),
+        json!(1.5),
+        Value::Null,
+    ] {
+        due(&db)?;
+        assert_eq!(sync(&mut db, bad)?["status"], "failed");
+        verify(
+            &db,
+            "SELECT value=300 FROM keeptrack_metrics WHERE name='noradSatellites'",
+        )?;
+    }
+    due(&db)?;
+    assert_eq!(sync(&mut db, json!(332))?["status"], "ok");
+    verify(
+        &db,
+        "SELECT value=332 FROM keeptrack_metrics WHERE name='noradSatellites'",
+    )?;
+    Ok(())
+}
+#[test]
 fn empty_group_cannot_replace() -> Result<()> {
     for group in Group::FEEDS {
         assert!(group.collect(|_| Ok(b"[]".to_vec())).is_err());

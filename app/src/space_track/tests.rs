@@ -15,6 +15,71 @@ fn budget() -> Budget {
         daily: 20,
     }
 }
+#[test]
+fn selected_feeds_are_closed_and_unique() -> Result<()> {
+    let args = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
+    assert_eq!(
+        selection(&args("--only gp decay"))?,
+        (true, vec![Feed::Gp, Feed::Decay])
+    );
+    assert_eq!(selection(&args("--status"))?, (false, Feed::ALL.to_vec()));
+    for s in [
+        "",
+        "--only",
+        "--only gp gp",
+        "--only https://example.org",
+        "--once gp",
+        "--only gp/format/json",
+    ] {
+        assert!(selection(&args(s)).is_err());
+    }
+    Ok(())
+}
+#[test]
+fn location_identifies_invalid_record_without_content() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    let mut check = |feed: Feed, input: String, n: usize, field: &str| -> Result<()> {
+        let err = catalogue::Snapshot::read(&mut db, feed, &mut input.as_bytes())
+            .err()
+            .expect("invalid batch");
+        let loc = err
+            .downcast_ref::<fault::Location>()
+            .expect("typed location");
+        let val = json!(loc);
+        assert_eq!(val, json!({"record":n,"field":field}));
+        assert_eq!(safe_location(&val), Some(val));
+        assert!(!err.to_string().contains("private"));
+        Ok(())
+    };
+    let good = tle(5);
+    check(Feed::Gp, format!("{good}private\n"), 2, "title")?;
+    check(Feed::Gp, format!("{good}0 private\n"), 2, "line1")?;
+    check(Feed::Gp, format!("{good}0 private\n1 x\n2 y\n"), 2, "line1")?;
+    check(Feed::Gp, good.repeat(2), 2, "duplicate_id")?;
+    check(Feed::Gp, good, 1, "snapshot_count")?;
+    for (key, field) in [
+        ("MSG_EPOCH", "msg_epoch"),
+        ("DECAY_EPOCH", "decay_epoch"),
+        ("NORAD_CAT_ID", "norad_cat_id"),
+        ("MSG_TYPE", "msg_type"),
+    ] {
+        let row = event(Feed::Decay.path(), 11);
+        let mut bad = row.clone();
+        bad[key] = json!({"private":"private"});
+        check(Feed::Decay, json!([row, bad]).to_string(), 2, field)?;
+        check(Feed::Decay, json!([row, bad, row]).to_string(), 2, field)?;
+    }
+    for value in [
+        json!({"record":0,"field":"private"}),
+        json!({"record":1,"field":"title","extra":"private"}),
+        json!({"record":-1,"field":"title"}),
+    ] {
+        assert!(safe_location(&value).is_none());
+    }
+    assert!(!db.table_exists(None, "space_track_gp")?);
+    assert!(!db.table_exists(None, "space_track_decay")?);
+    Ok(())
+}
 fn server(replies: Vec<(u16, &'static str)>) -> (Session, thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -99,7 +164,9 @@ fn server(replies: Vec<(u16, &'static str)>) -> (Session, thread::JoinHandle<()>
                 }
                 assert_eq!(
                     line,
-                    if body == "empty-satcat" {
+                    if body == "private" {
+                        "GET /basicspacedata/query/class/gp/format/3le HTTP/1.1\r\n"
+                    } else if body == "empty-satcat" {
                         "GET /basicspacedata/query/class/satcat/format/json HTTP/1.1\r\n"
                     } else {
                         "GET /basicspacedata/query/class/cdm_public/format/json HTTP/1.1\r\n"
@@ -124,6 +191,22 @@ fn server(replies: Vec<(u16, &'static str)>) -> (Session, thread::JoinHandle<()>
         },
         handle,
     )
+}
+#[test]
+fn bulk_diagnostic_survives_transport_and_respects_backoff() -> Result<()> {
+    let (s, t) = server(vec![(200, "{}"), (200, "private")]);
+    let mut db = Connection::open_in_memory()?;
+    let report = s.poll(&mut db, Feed::Gp)?;
+    t.join().unwrap();
+    assert_eq!(report["status"], "failed");
+    assert_eq!(report["location"], json!({"record":1,"field":"title"}));
+    assert!(!report.to_string().contains("private"));
+    let reason: String = db.query_row("SELECT last_error FROM data_sources", [], |r| r.get(0))?;
+    assert_eq!(reason, "invalid_response");
+    assert_eq!(s.poll(&mut db, Feed::Gp)?["status"], "retry_later");
+    assert!(!db.table_exists(None, "space_track_gp")?);
+    fs::remove_dir_all(s.budget.dir)?;
+    Ok(())
 }
 #[test]
 fn refresh_session_once_and_preserve_history() -> Result<()> {

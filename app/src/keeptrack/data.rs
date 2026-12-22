@@ -123,6 +123,18 @@ fn quantity(v: &Value) -> Result<i64> {
         .filter(|n| *n >= 0)
         .ok_or_else(|| "invalid metric".into())
 }
+fn norad_total(v: &Value) -> Result<i64> {
+    if !v.is_object() {
+        return quantity(v);
+    }
+    let orbiting = quantity(&v["orbiting"])?;
+    let reentered = quantity(&v["reentered"])?;
+    let total = quantity(&v["total"])?;
+    if orbiting.checked_add(reentered) != Some(total) {
+        return Err("inconsistent NORAD counts".into());
+    }
+    Ok(total)
+}
 impl Group {
     pub(super) fn collect(
         self,
@@ -209,7 +221,12 @@ impl Group {
                     "orbitingSatellites",
                     "reenteredSatellites",
                 ] {
-                    metrics.insert(key.into(), quantity(&health[key])?);
+                    let count = if key == "noradSatellites" {
+                        norad_total(&health[key])?
+                    } else {
+                        quantity(&health[key])?
+                    };
+                    metrics.insert(key.into(), count);
                 }
                 Batch::Metrics(metrics)
             }

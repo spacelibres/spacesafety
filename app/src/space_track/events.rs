@@ -2,6 +2,7 @@
 use super::{
     Feed,
     cdm::{stamp, text},
+    fault::{Field, Location},
 };
 use crate::Result;
 use rusqlite::{Connection, Statement, Transaction, params};
@@ -41,7 +42,18 @@ impl Dataset {
     where
         D::Error: 'static,
     {
-        Ok(parser.deserialize_seq(Rows { db, kind: self })?)
+        // A visitor that returns Ok early makes serde expect a closing bracket.
+        // Preserve the first failure even if the batch contains more records.
+        let mut failure = None;
+        let result = parser.deserialize_seq(Rows {
+            db,
+            kind: self,
+            failure: &mut failure,
+        });
+        if let Some(err) = failure {
+            return Err(err);
+        }
+        Ok(result?)
     }
     pub fn publish(self, tx: &Transaction, count: usize) -> Result<usize> {
         let (schema, table, _) = self.metadata();
@@ -97,13 +109,17 @@ impl Dataset {
 struct Rows<'a> {
     db: &'a Connection,
     kind: Dataset,
+    failure: &'a mut Option<Box<dyn std::error::Error>>,
 }
 impl<'de> Visitor<'de> for Rows<'_> {
     type Value = usize;
     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str("Space-Track array")
     }
-    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> std::result::Result<usize, A::Error> {
+    fn visit_seq<A: SeqAccess<'de>>(
+        self,
+        mut seq: A,
+    ) -> std::result::Result<Self::Value, A::Error> {
         let sql=match self.kind{
             Dataset::Tip|Dataset::Boxscore=>"INSERT INTO temp.st_stage VALUES(?,?,?,?,?,?,?,?,?,?,?)",
             Dataset::Decay=>"INSERT INTO temp.st_stage VALUES(?,?,?,?,?,?,?,?,?)
@@ -114,10 +130,18 @@ impl<'de> Visitor<'de> for Rows<'_> {
             Dataset::LaunchSite=>"INSERT INTO temp.st_stage VALUES(?,?)",
         };
         let mut stmt = self.db.prepare(sql).map_err(Error::custom)?;
+        let mut ordinal = 0;
         while let Some(row) = seq.next_element::<Value>()? {
-            Record(row)
-                .write(self.kind, &mut stmt)
-                .map_err(Error::custom)?;
+            ordinal += 1;
+            let record = Record(row);
+            if let Err(err) = record.write(self.kind, &mut stmt) {
+                *self.failure = Some(if err.is::<rusqlite::Error>() {
+                    err
+                } else {
+                    Location::new(ordinal, record.failed_field(self.kind)).into()
+                });
+                return Err(Error::custom("invalid event record"));
+            }
         }
         let count: i64 = self
             .db
@@ -128,6 +152,26 @@ impl<'de> Visitor<'de> for Rows<'_> {
 }
 struct Record(Value);
 impl Record {
+    fn failed_field(&self, kind: Dataset) -> Field {
+        if matches!(kind, Dataset::Decay | Dataset::Tip) {
+            if !self.integer("NORAD_CAT_ID").is_ok_and(|id| id > 0) {
+                return Field::NoradCatId;
+            }
+            if !matches!(stamp(&self.0["MSG_EPOCH"]), Ok(Some(_))) {
+                return Field::MsgEpoch;
+            }
+            if !matches!(stamp(&self.0["DECAY_EPOCH"]), Ok(Some(_))) {
+                return Field::DecayEpoch;
+            }
+            if self.measure("WINDOW", 0., f64::MAX).is_err() {
+                return Field::Window;
+            }
+            if matches!(kind, Dataset::Decay) && self.required("MSG_TYPE").is_err() {
+                return Field::MsgType;
+            }
+        }
+        Field::EventRecord
+    }
     fn field(&self, k: &str) -> Result<Option<String>> {
         text(&self.0[k])
     }
