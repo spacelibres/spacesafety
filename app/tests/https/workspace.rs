@@ -1,0 +1,155 @@
+use super::*;
+
+// Runs against the isolated operator-feed fixture, before bulk history is inserted.
+pub(super) fn verify(db: &Connection, s: &Server, pki: &Path) {
+    let page = |path: &str, code| request(s, pki, true, path, None, code).1;
+    db.execute(
+        "UPDATE cdms SET file_json=? WHERE id='b'",
+        [r#"{"TCA":"2026-01-01T01:02:03.123456789Z"}"#],
+    )
+    .unwrap();
+    assert!(page("/cdms/b", 200).contains("2026-01-01T01:02:03.123456789Z"));
+    for path in [
+        "/screening",
+        "/trajectories/t0001",
+        "/conjunctions",
+        "/conjunctions/e",
+        "/cdms",
+        "/cdms/a",
+    ] {
+        request(s, pki, false, path, None, 401);
+    }
+    for path in [
+        "/globalS.css",
+        "/conjunctions/hidden",
+        "/trajectories/private",
+        "/trajectories/optical",
+        "/cdms/c",
+    ] {
+        page(path, 404);
+    }
+    page("/cdms/b%2Fa", 400);
+    page("/screening?page=0", 400);
+    request(s, pki, true, "/screening", Some(""), 405);
+    let (headers, html) = request(
+        s,
+        pki,
+        true,
+        "/screening?lang=en&theme=light&color=04-solar-storm",
+        None,
+        200,
+    );
+    for h in [
+        "__Host-ss_lang=en",
+        "; Secure",
+        "HttpOnly",
+        "cache-control: no-store",
+        "content-security-policy:",
+        "referrer-policy: no-referrer",
+    ] {
+        assert!(headers.contains(h), "{h}")
+    }
+    assert!(html.contains("LEO A") && html.contains("No jobs") && html.contains("?page=2"));
+    assert_eq!(html.matches("href=\"/trajectories/").count(), 20);
+    assert!(!html.contains("LEO B"));
+    for path in [
+        "/sky.css",
+        "/globals.css",
+        "/vi-tokens.css",
+        "/04-solar-storm.css",
+    ] {
+        let (headers, css) = request(s, pki, true, path, None, 200);
+        assert!(headers.contains("text/css") && css.len() > 100)
+    }
+    let (code, _, html) = send(
+        s,
+        pki,
+        true,
+        "/conjunctions",
+        "GET",
+        "",
+        "Cookie: ss_lang=fr; __Host-ss_lang=ar; __Host-ss_theme=light\r\n",
+    );
+    assert_eq!(code, 200);
+    assert!(
+        html.contains("dir=\"rtl\"")
+            && html.contains("data-theme=\"light\"")
+            && html.contains("/conjunctions/e")
+            && !html.contains("/conjunctions/hidden")
+    );
+    // Optional local layout review of synthetic pages. No production database or files.
+    if let Some(root) = std::env::var_os("SS_TEST_WORKSPACE_PREVIEW") {
+        let dir = PathBuf::from(root);
+        std::fs::create_dir(&dir).unwrap();
+        for path in [
+            "globals.css",
+            "vi-tokens.css",
+            "sky.css",
+            "01-electric-orbit.css",
+        ] {
+            std::fs::write(dir.join(path), page(&format!("/{path}"), 200)).unwrap();
+        }
+        for (name, path) in [
+            ("screening", "/screening"),
+            ("cdm", "/cdms/b?lang=ar"),
+            ("history", "/conjunctions/e"),
+        ] {
+            std::fs::write(
+                dir.join(format!("{name}.html")),
+                page(path, 200)
+                    .replace("rel=\"stylesheet\" href=\"/", "rel=\"stylesheet\" href=\""),
+            )
+            .unwrap();
+        }
+    }
+    let event = page("/conjunctions/e", 200);
+    assert!(event.contains("/cdms/a") && event.contains("/cdms/b") && !event.contains("/cdms/c"));
+    let messages = page("/cdms", 200);
+    assert!(!messages.contains("/cdms/c") && messages.contains("/cdms/b"));
+    let message = page("/cdms/a?lang=en", 200);
+    for v in [
+        "Collision probability<bdi>—",
+        "1451234567890000000",
+        "/conjunctions/e",
+        "/api/v1/cdm/a?format=kvn",
+    ] {
+        assert!(message.contains(v), "{v}")
+    }
+    db.execute_batch("UPDATE cdms SET probability_of_collision=0,object1_name='<img>' WHERE id='a';
+    INSERT INTO screening_jobs(id,trajectory_id,status,created_at,seq) VALUES('w','t0001','pending','t',1);").unwrap();
+    let message = page("/cdms/a?lang=en", 200);
+    assert!(
+        message.contains("Collision probability<bdi>0")
+            && message.contains("&lt;img&gt;")
+            && !message.contains("<img>")
+    );
+    let progress = page("/trajectories/t0001?lang=en", 200);
+    assert!(progress.contains("Queued") && !progress.contains("/cdms/a"));
+    db.execute_batch(
+        "UPDATE trajectories SET screened_status='screened' WHERE id='t0001';
+    UPDATE screening_jobs SET status='completed' WHERE id='w';",
+    )
+    .unwrap();
+    let complete = page("/trajectories/t0001?lang=en", 200);
+    assert!(
+        complete.contains("Completed")
+            && complete.contains("/cdms/a")
+            && !complete.contains("/cdms/c")
+    );
+    db.execute_batch("UPDATE credentials SET operator_id='other'")
+        .unwrap();
+    page("/trajectories/t0001", 404);
+    assert!(page("/cdms/c?lang=en", 200).contains("Hypothetical"));
+    assert!(!page("/conjunctions/e", 200).contains("/cdms/c"));
+    db.execute_batch("UPDATE credentials SET revoked_at='t'")
+        .unwrap();
+    page("/cdms/c", 403);
+    db.execute_batch(
+        "UPDATE credentials SET operator_id='mine',revoked_at=NULL;
+    UPDATE cdms SET file_json='{}' WHERE id='b';
+    UPDATE cdms SET probability_of_collision=NULL,object1_name='X' WHERE id='a';
+    DELETE FROM screening_jobs WHERE id='w';
+    UPDATE trajectories SET screened_status='not_screened' WHERE id='t0001';",
+    )
+    .unwrap();
+}

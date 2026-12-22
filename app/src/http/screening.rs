@@ -46,6 +46,31 @@ impl Counts {
 }
 
 pub(super) fn progress(db: &Connection, id: &str, owner: &str) -> Api<Reply> {
+    Ok(json_reply(200, json!(snapshot(db, id, owner)?)))
+}
+#[derive(serde::Serialize)]
+pub(super) struct Progress<'a> {
+    pub trajectory_id: &'a str,
+    pub state: &'static str,
+    pub screened_status: String,
+    pub jobs: Jobs,
+    pub fault: Value,
+    pub cdms: Option<Messages>,
+}
+#[derive(serde::Serialize)]
+pub(super) struct Jobs {
+    pub total: i64,
+    pub queued: i64,
+    pub processing: i64,
+    pub completed: i64,
+    pub failed: i64,
+}
+#[derive(serde::Serialize)]
+pub(super) struct Messages {
+    pub total: i64,
+    pub unknown_pc: i64,
+}
+pub(super) fn snapshot<'a>(db: &Connection, id: &'a str, owner: &str) -> Api<Progress<'a>> {
     let (status, private): (String, bool) = db
         .query_row(
             "SELECT screened_status,upload_type='hypothetical'
@@ -102,19 +127,30 @@ pub(super) fn progress(db: &Connection, id: &str, owner: &str) -> Api<Reply> {
             FROM cdms WHERE trajectory1_id=?1 AND operator1_id=?2 AND is_hypothetical=?3",
             rusqlite::params![id, owner, private],
             |r| {
-                Ok(json!({"total":r.get::<_,i64>(0)?,
-                "unknown_pc":r.get::<_,i64>(1)?}))
+                Ok(Messages {
+                    total: r.get(0)?,
+                    unknown_pc: r.get(1)?,
+                })
             },
-        )?
+        )
+        .map(Some)?
     } else {
-        Value::Null
+        None
     };
-    Ok(json_reply(
-        200,
-        json!({"trajectory_id":id,"state":state,"screened_status":status,
-        "jobs":{"total":counts.total,"queued":counts.legacy+counts.reserved,"processing":counts.dispatched,
-        "completed":counts.completed,"failed":counts.failed},"fault":reason,"cdms":messages}),
-    ))
+    Ok(Progress {
+        trajectory_id: id,
+        state,
+        screened_status: status,
+        jobs: Jobs {
+            total: counts.total,
+            queued: counts.legacy + counts.reserved,
+            processing: counts.dispatched,
+            completed: counts.completed,
+            failed: counts.failed,
+        },
+        fault: reason,
+        cdms: messages,
+    })
 }
 
 #[cfg(test)]

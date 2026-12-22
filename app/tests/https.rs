@@ -16,6 +16,8 @@ mod schema;
 mod tle;
 #[path = "https/worker_batch.rs"]
 mod worker_batch;
+#[path = "https/workspace.rs"]
+mod workspace;
 
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -177,7 +179,7 @@ fn send(
     extra: &str,
 ) -> (u16, String, String) {
     let mut tls = connect(s, pki, cert.then_some("client"));
-    let url = if path.starts_with("/api/") {
+    let url = if path.starts_with('/') {
         path.to_owned()
     } else {
         format!("/api/v1/{path}")
@@ -594,6 +596,7 @@ fn verify_conjunctions(db: &Connection, s: &Server, pki: &Path) {
         ('2','b','2099-01-01T00:00:50Z',0.02,2,1,'A','P',2,'B','D'),
         ('3','c','2099-01-01T00:01:40Z',NULL,1,2,'B','D',1,'A','P'),
         ('4','d','2099-01-01T00:03:00Z',0,3,1,'A','P',2,'B','D');").unwrap();
+    workspace::verify(db, s, pki);
     let feed = get("cdm?source=public", 200);
     assert_eq!(feed["token"], Value::Null);
     let rows = feed["result"].as_array().unwrap();

@@ -2,6 +2,7 @@
 use super::*;
 use std::{collections::BTreeMap, sync::LazyLock};
 mod observations;
+mod operator;
 mod pages;
 #[cfg(test)]
 mod tests;
@@ -98,6 +99,9 @@ impl<'a> Page<'a> {
         esc(&LANGS[self.lang][k])
     }
     fn shell(&self, content: String) -> String {
+        self.layout(content, false)
+    }
+    fn layout(&self, content: String, protected: bool) -> String {
         let t = |k| self.t(k);
         let option = |id: &str, label: String, selected: &str| {
             format!(
@@ -117,11 +121,20 @@ impl<'a> Page<'a> {
             .iter()
             .map(|id| option(id, self.t(&format!("theme.{id}")), self.theme))
             .collect();
-        let nav: String = [
-            ("/", "sky.overview"),
-            ("/catalogue", "sky.satellites"),
-            ("/screening/socrates", "sky.near"),
-        ]
+        let home = if protected { "/screening" } else { "/" };
+        let nav: String = if protected {
+            [
+                ("/screening", "sky.local"),
+                ("/conjunctions", "ops.events"),
+                ("/cdms", "CDM"),
+            ]
+        } else {
+            [
+                ("/", "sky.overview"),
+                ("/catalogue", "sky.satellites"),
+                ("/screening/socrates", "sky.near"),
+            ]
+        }
         .iter()
         .map(|(path, key)| {
             format!(
@@ -131,7 +144,11 @@ impl<'a> Page<'a> {
                 } else {
                     ""
                 },
-                t(key)
+                if *key == "CDM" {
+                    "CDM".to_owned()
+                } else {
+                    t(key)
+                }
             )
         })
         .collect();
@@ -139,7 +156,7 @@ impl<'a> Page<'a> {
             r#"<!doctype html><html lang="{}" dir="{}" data-theme="{}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SpaceSafety</title>
 <link rel="stylesheet" href="/globals.css"><link rel="stylesheet" href="/sky.css"><link rel="stylesheet" href="/{}.css"></head>
 <body><div class="app"><header class="sky-nav"><div class="sky-wrap">
-<a class="sky-logo" href="/"><div class="sidebar-brand"><span aria-hidden="true">{}</span></div><bdi class="sky-wordmark" dir="ltr"><span>Space</span><span>Safety</span></bdi></a>
+<a class="sky-logo" href="{home}"><div class="sidebar-brand"><span aria-hidden="true">{}</span></div><bdi class="sky-wordmark" dir="ltr"><span>Space</span><span>Safety</span></bdi></a>
 <nav>{nav}</nav><div class="lang-picker"><select class="cs-trigger" form="prefs" name="lang" aria-label="{}">{languages}</select></div></div>
 <form id="prefs" class="global-themebar"><div><span class="theme-status-dot"></span><strong>{}</strong></div>
 <div class="themebar-controls"><input type="hidden" name="q" value="{}"><input type="hidden" name="page" value="{}"><input type="hidden" name="upcoming" value="{}"><input type="hidden" name="tracked" value="{}"><input type="hidden" name="view" value="{}"><input type="hidden" name="metric" value="{}">
@@ -174,6 +191,20 @@ fn asset(kind: &str, data: impl Into<Bytes>) -> Reply {
         .body(Full::new(data.into()))
         .unwrap()
 }
+fn stylesheet(path: &str) -> Option<Reply> {
+    let data = match path {
+        "/globals.css" => include_str!("../../../../src/app/globals.css"),
+        "/sky.css" => include_str!("../../../../src/app/sky.css"),
+        "/vi-tokens.css" => COLORS[0].1,
+        _ => {
+            COLORS
+                .iter()
+                .find(|(id, _)| path == format!("/{id}.css"))?
+                .1
+        }
+    };
+    Some(asset("text/css; charset=utf-8", data))
+}
 fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
     if method != Method::GET {
         return Ok(Response::builder()
@@ -183,7 +214,9 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
             .unwrap());
     }
     let path = uri.path();
-    let css = |data: &'static str| Ok(asset("text/css; charset=utf-8", data));
+    if let Some(css) = stylesheet(path) {
+        return Ok(css);
+    }
     match path {
         "/orbit-dawn.webp" => {
             return Ok(asset(
@@ -191,17 +224,10 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
                 Bytes::from_static(include_bytes!("../../../../public/orbit-dawn.webp")),
             ));
         }
-        "/globals.css" => return css(include_str!("../../../../src/app/globals.css")),
-        "/sky.css" => return css(include_str!("../../../../src/app/sky.css")),
-        "/vi-tokens.css" => return css(COLORS[0].1),
+
         "/" | "/catalogue" | "/screening/socrates" => {}
         _ if trajectories::id(path).is_some() => {}
         _ => {
-            for (id, data) in COLORS {
-                if path == format!("/{id}.css") {
-                    return css(data);
-                }
-            }
             return Ok(Response::builder()
                 .status(404)
                 .body(Full::default())
@@ -213,18 +239,49 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
     let mut db = database(false)?;
     let tx = db.transaction()?;
     let html = p.shell(p.render(&tx)?);
+    Ok(document(&p, &args, html, false))
+}
+fn document(p: &Page<'_>, args: &Words, html: String, protected: bool) -> Reply {
+    let (prefix, extra) = if protected {
+        ("__Host-", "; Secure")
+    } else {
+        ("", "")
+    };
     let mut r = asset("text/html; charset=utf-8", html);
     for (key, value) in [("lang", p.lang), ("theme", p.theme), ("color", p.color)] {
         if args.contains_key(key) {
             r.headers_mut().append(
                 "set-cookie",
-                format!("ss_{key}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000")
+                format!("{prefix}ss_{key}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000{extra}")
                     .parse()
                     .unwrap(),
             );
         }
     }
-    Ok(r)
+    r
+}
+pub(super) fn operator(
+    db: &Connection,
+    owner: &str,
+    uri: &hyper::Uri,
+    cookies: &str,
+) -> Api<Reply> {
+    let path = uri.path();
+    if let Some(mut css) = stylesheet(path) {
+        protect(&mut css);
+        return Ok(css);
+    }
+    let args = lists::Query::parse(uri.query().unwrap_or_default())?.0;
+    let prefs = cookies
+        .split(';')
+        .filter_map(|c| c.trim().strip_prefix("__Host-"))
+        .collect::<Vec<_>>()
+        .join(";");
+    let p = Page::parse(path, &args, &prefs)?;
+    let body = p.workspace(db, owner)?;
+    let mut reply = document(&p, &args, p.layout(body, true), true);
+    protect(&mut reply);
+    Ok(reply)
 }
 async fn handle(req: Request<Incoming>) -> std::result::Result<Reply, Infallible> {
     let (h, _) = req.into_parts();
@@ -243,7 +300,12 @@ async fn handle(req: Request<Incoming>) -> std::result::Result<Reply, Infallible
     .await
     .unwrap_or_else(|_| Err(Failure::internal()))
     .unwrap_or_else(|e| e.response("web"));
+    protect(&mut reply);
+    Ok(reply)
+}
+fn protect(reply: &mut Reply) {
     for (key, value) in [
+        ("referrer-policy", "no-referrer"),
         ("cache-control", "no-store"),
         (
             "content-security-policy",
@@ -255,7 +317,6 @@ async fn handle(req: Request<Incoming>) -> std::result::Result<Reply, Infallible
             .headers_mut()
             .insert(key, hyper::header::HeaderValue::from_static(value));
     }
-    Ok(reply)
 }
 pub(crate) fn serve() -> Result<()> {
     let db =

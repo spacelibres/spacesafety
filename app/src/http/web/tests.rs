@@ -193,3 +193,59 @@ INSERT INTO ct_gp(norad,name,epoch,motion) VALUES(3,'GP-X','t',15); PRAGMA query
         .unwrap();
     assert!(gp.contains("GP-X") && gp.contains("15 rev/d") && !gp.contains("A&amp;B"));
 }
+#[test]
+fn workspace_is_separate_and_translated() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(crate::screening_schema::SCHEMA).unwrap();
+    for path in [
+        "/screening",
+        "/conjunctions",
+        "/cdms",
+        "/cdms/c",
+        "/conjunctions/e",
+    ] {
+        assert_eq!(
+            route(&Method::GET, &path.parse().unwrap(), "")
+                .unwrap()
+                .status(),
+            404
+        );
+    }
+    for lang in LANGS.keys() {
+        let args = Words::from([("lang".into(), lang.clone())]);
+        for path in ["/screening", "/conjunctions", "/cdms"] {
+            let p = Page::parse(path, &args, "").unwrap();
+            let html = p.layout(p.workspace(&db, "a&b").unwrap(), true);
+            assert!(html.contains(&p.t("ops.empty")) && html.contains("a&amp;b"));
+            assert!(!html.contains("/catalogue"));
+        }
+    }
+}
+#[test]
+#[ignore = "requires local ITC observations"]
+fn observed_workspace() {
+    let mut db = database(false).unwrap();
+    let tx = db.transaction().unwrap();
+    let mut query=tx.prepare("SELECT t.id,t.operator_id FROM trajectories t JOIN itc_origins i ON t.id=i.trajectory_id ORDER BY t.id LIMIT 8").unwrap();
+    let args = Words::new();
+    let mut n = 0;
+    for row in query
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .unwrap()
+    {
+        let (id, owner) = row.unwrap();
+        let path = format!("/trajectories/{id}");
+        let p = Page::parse(&path, &args, "").unwrap();
+        let snapshot = screening::snapshot(&tx, &id, &owner).unwrap();
+        let html = p.workspace(&tx, &owner).unwrap();
+        assert!(html.contains(&p.t(&format!("ops.{}", snapshot.state))));
+        assert!(html.contains(&format!(
+            "{} / {}",
+            snapshot.jobs.completed, snapshot.jobs.total
+        )));
+        assert_eq!(p.workspace(&tx, "not-the-owner").unwrap_err().0, 404);
+        n += 1;
+    }
+    assert!(n > 0);
+    println!("verified {n} observed screening pages");
+}

@@ -182,7 +182,7 @@ enum Action {
     Write(String, directory::Mutation, bool),
 }
 impl State {
-    fn authorize(&self, fp: &str, method: Method, uri: hyper::Uri) -> Api<Action> {
+    fn authorize(&self, fp: &str, method: Method, uri: hyper::Uri, cookies: &str) -> Api<Action> {
         let mut db = database(self.write)?;
         let streams = self.write
             && matches!(method, Method::GET | Method::HEAD)
@@ -213,6 +213,9 @@ impl State {
             return Ok(Action::Reply(reply));
         }
         let action = match method {
+            Method::GET | Method::HEAD if !uri.path().starts_with("/api/") => {
+                Action::Reply(web::operator(&tx, &operator, &uri, cookies)?)
+            }
             Method::GET | Method::HEAD => {
                 Action::Reply(routes::get(&tx, &operator, &uri, &self.pages)?)
             }
@@ -265,10 +268,20 @@ impl State {
                 .map_err(|_| Failure::internal())?;
         }
         let auth = fp.clone();
-        let action =
-            tokio::task::spawn_blocking(move || self.authorize(&auth, parts.method, parts.uri))
-                .await
-                .map_err(|_| Failure::internal())??;
+        let cookie = parts.headers.get("cookie").cloned();
+        let action = tokio::task::spawn_blocking(move || {
+            self.authorize(
+                &auth,
+                parts.method,
+                parts.uri,
+                cookie
+                    .as_ref()
+                    .and_then(|h| h.to_str().ok())
+                    .unwrap_or_default(),
+            )
+        })
+        .await
+        .map_err(|_| Failure::internal())??;
         let (owner, op, admin) = match action {
             Action::Reply(r) => return Ok(r),
             Action::Write(o, op, admin) => (o, op, admin),

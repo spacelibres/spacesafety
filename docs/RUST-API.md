@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.131" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.132" }
 ```
 
 ```rust
@@ -80,6 +80,19 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 ```
 
 默认只读。仅在明确允许更新凭据使用时间、运营商、对象、保存非 OCM 原文和生成任务的库上使用 `serve-api --write`。默认端口为 3443，仅允许回环地址。独立进程测试使用隔离库和临时端口。
+
+### 运营方网页工作区
+
+启动上述 HTTPS 服务后，在信任服务端证书且持有已登记客户端证书的浏览器中打开 `https://localhost:3443/screening`。主机名须与证书匹配。页面沿用 API 的证书指纹、吊销检查、运营方限流和数据库事务。匿名 3001 预览不提供此工作区。界面偏好使用专属的 Secure、HttpOnly Cookie，页面禁用脚本、嵌入与缓存。
+
+| 页面 | 范围 |
+| --- | --- |
+| `/screening`、`/trajectories` | 当前运营方的轨迹与任务进度，每页 20 条 |
+| `/trajectories/{id}` | 所有者可查队列、处理、完成、失败数。完成后显示作为主轨迹的 CDM 总数、未知概率数量和对应记录。原文下载由既有接口再次授权，光学轨迹不提供下载入口 |
+| `/conjunctions`、`/conjunctions/{id}` | 当前运营方参与的事件及正式 CDM 历史 |
+| `/cdms`、`/cdms/{id}` | 双方可见相关正式消息，假设推演只对第一运营方可见。详情链接现有 JSON、KVN 接口 |
+
+所有列表支持 `?page=2` 等页码。概率缺失显示破折号，概率为零显示 0。TCA 保留原始 GPS 纳秒，详情仅从不超过 256 KiB 的有效 JSON 中补充带 Z 的可解析 UTC 时间。网页不创建任务、修改轨迹或存储 OCM。页面权限限定在工作区查询，原有版本化 API 的可见范围未调整。
 
 | 方法与路径 | 结果 |
 | --- | --- |
