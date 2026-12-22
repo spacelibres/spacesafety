@@ -34,6 +34,31 @@ fn fragmentation(a: &Value, links: &Value) -> Value {
         "altitude":num(&a["altitude"]).filter(|n|*n>=0.),"comment":text(&a["comment"]),"objectsUrl":url,
         "memberCount":links["objects"]["data"].as_array().map_or(0,Vec::len)})
 }
+pub(crate) fn archive_fragment(row: Value, stmt: &mut rusqlite::Statement) -> Result<()> {
+    let a = &row["attributes"];
+    if !a.is_object()
+        || forbidden(&row)
+        || row["type"]
+            .as_str()
+            .is_some_and(|s| !matches!(s, "fragmentation" | "fragmentations"))
+    {
+        return Err("invalid fragmentation".into());
+    }
+    let id = text(&row["id"]).ok_or("missing fragmentation id")?;
+    let fields = fragmentation(a, &row["relationships"]);
+    stmt.execute(params![
+        id,
+        fields["epoch"].as_str(),
+        fields["eventType"].as_str(),
+        fields["latitude"].as_f64(),
+        fields["longitude"].as_f64(),
+        fields["altitude"].as_f64(),
+        fields["comment"].as_str(),
+        fields["objectsUrl"].as_str(),
+        fields["memberCount"].as_i64()
+    ])?;
+    Ok(())
+}
 fn relation_ids(v: &Value) -> Value {
     let mut out = json!({});
     if let Some(map) = v.as_object() {

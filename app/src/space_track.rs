@@ -16,6 +16,8 @@ use ureq::http::{HeaderValue, Response};
 mod catalogue;
 pub(crate) use catalogue::insert_satcat;
 mod cdm;
+pub(crate) use cdm::archive_row as archive_cdm;
+pub(crate) use events::Dataset;
 mod decay;
 mod events;
 pub(crate) mod export;

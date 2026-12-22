@@ -2,11 +2,13 @@
 mod adapter;
 mod batch;
 mod candidates;
+mod capture;
 mod catalog_rebuild;
 mod catalogue;
 mod classify;
 mod comparison;
 mod debris;
+mod event_import;
 mod sources_load;
 mod spacebook;
 mod wide_build;
@@ -102,6 +104,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("itc-closest", [a, b]) => itc::closest(a, b, None)?,
         ("itc-closest", [a, b, r]) => itc::closest(a, b, Some(number(r)?))?,
         ("wide-build", options) => wide_build::run(options)?,
+        ("ingest-events", options) => event_import::run(options)?,
         ("sources-load", options) => sources_load::run(options)?,
         ("master-build", options) => master::run(options)?,
         ("catalog-rebuild", options) => catalog_rebuild::run(options)?,
@@ -248,6 +251,9 @@ fn main() -> Result<()> {
 fn execute(args: &[String]) -> Result<()> {
     let response = run(args)?;
     println!("{}", serde_json::to_string_pretty(&response)?);
+    if response["command"] == "ingest-events" && response["result"]["audit"]["passed"] == false {
+        return Err("event data audit failed".into());
+    }
     if (response["command"] == "sync-environment" || response["command"] == "sync-public")
         && response["result"].as_object().is_some_and(|rows| {
             rows.values()

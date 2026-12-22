@@ -113,7 +113,7 @@ pub(crate) fn latest(dir: &Path, ext: &str) -> Result<Option<PathBuf>> {
     Ok(best)
 }
 
-fn captured(path: &Path, meta: &fs::Metadata) -> Result<i64> {
+pub(crate) fn captured(path: &Path, meta: &fs::Metadata) -> Result<i64> {
     let day = path
         .parent()
         .and_then(Path::file_name)

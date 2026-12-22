@@ -14,6 +14,7 @@ use std::time::{Duration, SystemTime};
 mod progress;
 mod projection;
 use progress::{Claim, Job};
+pub(crate) use projection::archive_fragment;
 #[cfg(test)]
 mod tests;
 pub(crate) const KEY: &str = "SPACE_SAFETY_DISCOS_TOKEN";

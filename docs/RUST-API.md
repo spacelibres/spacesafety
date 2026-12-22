@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.189" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.190" }
 ```
 
 ```rust
@@ -424,6 +424,34 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- candidate-review
 ```
 
 从原始历元或相对偏移 `offset_ms` 开始。也可改传绝对 UTC Unix 毫秒 `start_epoch_ms`。所有点应在原始历元 ±7 天之内。默认 1 点、间隔 60000 毫秒，最多 1024 点，步长范围 1 至 604800000 毫秒。任一点失败则整批报错。返回 `element_epoch`、`start_utc`、`end_utc` 保留小数秒，`states[].epoch_ms` 向下取整到毫秒。双目标使用相同的绝对 UTC 起点，选择默认 EME2000 后将 `states` 分别传给 closest 或 screen。禁止把 TEME 输出直接当作 EME2000 使用。
+
+## 本地事件归档与编目关联
+
+```sh
+spacesafety ingest-events --report
+spacesafety ingest-events --audit
+spacesafety ingest-events --only cdm --date 2025-01-01 --check
+spacesafety ingest-events --db data/events.sqlite --archive-root data/archive
+```
+
+--report 仅读取已入库摘要。--check 在临时表解析文件，标明 incoming 或 stored，不修改业务库。--audit 检查所有已存事件和可用的固定列历史归档，输出 failed、skipped，存在失败时退出码非零。审计的样本分布检查沿用历史数据集预期，如零概率和零坐标需要复核。解析器原样保留合法的零值。没有任何事件表时审计失败。可选历史归档或宽表缺失时显示跳过，仍需单独验收覆盖范围。
+
+不加上述选项时执行写入。默认读取 data/archive 下日期目录中最新的匹配文件，--date 仅选择指定 UTC 日期，--only 仅选择一项。JSON 支持数组与完整 data 文档。环境 KVN 只接受 BEGIN OBSERVED 与 END OBSERVED 之间的观测。
+
+| 选项 | 归档目录 | 存储规则 |
+| --- | --- | --- |
+| cdm | space-track-cdm-public | 最近距离从米转为千米，缺失 Pc 保持为空 |
+| tip | space-track-tip | 保留消息和预报历元，经度归一化 |
+| decay | space-track-decay | 保留原始时间精度与已确认再入优先级 |
+| frag | discos-fragmentations | 保留缺失位置、日期和可用成员数 |
+| boxscore | space-track-boxscore | 按国家合并 |
+| site | space-track-launch-site | 按发射场编码合并 |
+| eop | spacebook-eop | 13 列，核对 MJD 与日期 |
+| weather | spacebook-spaceweather | 33 列，保留八个 Kp 值 |
+
+单文件上限 512 MiB，单条 JSON 1 MiB，单行 KVN 16 KiB。未找到的来源标为 missing。找到的来源任一失败即取消本轮写入。归档时钟单独记录，同键遇到较新归档或不早于本次捕获的在线成功记录时只补缺口。有在线环境快照时仅补缺日，不修改大气驱动输入、在线抓取账本或配额。无下载、无 OCM 持久化。
+
+分别对 Space-Track、CelesTrak 和已有宽表报告匹配数，CDM 列出第一目标、第二目标与双方匹配数。可通过 SPACE_SAFETY_WIDE_DB 指定宽表路径。匹配数量按事件记录计算，不代表独立目标数量或碰撞风险。兼容命令 npm run ingest:events 与 npm run test:events 调用 Rust 实现。
 
 ## 五源对照宽表
 

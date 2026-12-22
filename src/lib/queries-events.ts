@@ -9,7 +9,7 @@ import { getDb } from "@/db";
  *
  * `queries.ts` reads the tables the application itself writes — operators,
  * objects, trajectories, CDMs. This module reads the tables **loaders** write
- * from archived source files (`event-feeds.ts`, `keeptrack-feeds.ts`), which have
+ * from archived source files (Rust `ingest-events` and KeepTrack), which have
  * no drizzle schema and a different lifecycle: they are replaced wholesale from a
  * capture, never edited by the app.
  *

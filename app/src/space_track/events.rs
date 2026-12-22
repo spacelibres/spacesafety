@@ -15,13 +15,28 @@ use serde_json::Value;
 use std::fmt;
 
 #[derive(Clone, Copy)]
-pub(super) enum Dataset {
+pub(crate) enum Dataset {
     Tip,
     Decay,
     Boxscore,
     LaunchSite,
 }
 impl Dataset {
+    pub(crate) fn insert_sql(self) -> &'static str {
+        match self{
+            Dataset::Tip|Dataset::Boxscore=>"INSERT INTO temp.st_stage VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            Dataset::Decay=>"INSERT INTO temp.st_stage VALUES(?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(norad_id,msg_epoch) DO UPDATE SET
+                decay_epoch=excluded.decay_epoch,name=excluded.name,intldes=excluded.intldes,
+                country=excluded.country,rcs_size=excluded.rcs_size,source=excluded.source,msg_type=excluded.msg_type
+                WHERE (st_stage.msg_type IS NOT 'Historical' OR excluded.msg_type='Historical')
+                AND (st_stage.decay_epoch='' OR excluded.decay_epoch<>'' OR excluded.msg_type IS NOT st_stage.msg_type)",
+            Dataset::LaunchSite=>"INSERT INTO temp.st_stage VALUES(?,?)",
+        }
+    }
+    pub(crate) fn archive_row(self, row: Value, stmt: &mut Statement) -> Result<()> {
+        Record(row).write(self, stmt)
+    }
     pub fn for_feed(feed: Feed) -> Result<Self> {
         Ok(match feed {
             Feed::Tip => Self::Tip,
@@ -122,16 +137,7 @@ impl<'de> Visitor<'de> for Rows<'_> {
         self,
         mut seq: A,
     ) -> std::result::Result<Self::Value, A::Error> {
-        let sql=match self.kind{
-            Dataset::Tip|Dataset::Boxscore=>"INSERT INTO temp.st_stage VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-            Dataset::Decay=>"INSERT INTO temp.st_stage VALUES(?,?,?,?,?,?,?,?,?)
-                ON CONFLICT(norad_id,msg_epoch) DO UPDATE SET
-                decay_epoch=excluded.decay_epoch,name=excluded.name,intldes=excluded.intldes,
-                country=excluded.country,rcs_size=excluded.rcs_size,source=excluded.source,msg_type=excluded.msg_type
-                WHERE (st_stage.msg_type IS NOT 'Historical' OR excluded.msg_type='Historical')
-                AND (st_stage.decay_epoch='' OR excluded.decay_epoch<>'' OR excluded.msg_type IS NOT st_stage.msg_type)",
-            Dataset::LaunchSite=>"INSERT INTO temp.st_stage VALUES(?,?)",
-        };
+        let sql = self.kind.insert_sql();
         let mut stmt = self.db.prepare(sql).map_err(Error::custom)?;
         let mut ordinal = 0;
         while let Some(row) = seq.next_element::<Value>()? {

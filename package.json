@@ -1,6 +1,6 @@
 {
   "name": "spacesafety",
-  "version": "0.1.189",
+  "version": "0.1.190",
   "private": true,
   "description": "Space Safety — satellite orbit safety & conjunction assessment dashboard",
   "scripts": {
@@ -102,8 +102,8 @@
     "models:sync": "node --conditions=react-server --import tsx tools/models-sync.ts",
     "catalogue:classify": "node --conditions=react-server --import tsx tools/catalogue-classify.ts",
     "test:wide": "node --conditions=react-server --import tsx tests/wide-query.test.ts",
-    "test:events": "node --conditions=react-server --import tsx tests/event-feeds.test.ts",
-    "ingest:events": "node --conditions=react-server --import tsx tools/event-feeds-sync.ts",
+    "test:events": "cargo test --manifest-path app/Cargo.toml --locked --release --bin spacesafety event_import:: && cargo run --manifest-path app/Cargo.toml --locked --release -- ingest-events --audit",
+    "ingest:events": "cargo run --manifest-path app/Cargo.toml --locked --release -- ingest-events",
     "models:restore-spacebook": "node --conditions=react-server --import tsx tools/models-restore-spacebook.ts",
     "check:css": "cargo run --locked --release --manifest-path tools/release/Cargo.toml -- vi",
     "patch": "node --conditions=react-server --import tsx tools/patch.ts",
