@@ -175,6 +175,8 @@ fn server(replies: Vec<(u16, &'static str)>) -> (Session, thread::JoinHandle<()>
                     line,
                     if body == "private" {
                         gp_request.as_str()
+                    } else if body.contains("DECAY_EPOCH") {
+                        "GET /basicspacedata/query/class/decay/format/json HTTP/1.1\r\n"
                     } else if body == "empty-satcat" {
                         "GET /basicspacedata/query/class/satcat/format/json HTTP/1.1\r\n"
                     } else {
@@ -763,6 +765,99 @@ fn decay_invalid_batch_is_private_and_atomic() -> Result<()> {
                 assert!(import(&mut db, Feed::Decay, vec![bad]).is_err());
             }
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn decay_unpadded_hour_is_calendar_checked() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    let mut row = event(Feed::Decay.path(), 1);
+    row["DECAY_EPOCH"] = json!("2024-02-29 0:00:00");
+    import(&mut db, Feed::Decay, vec![row.clone()])?;
+    assert_eq!(
+        db.query_row("SELECT decay_epoch FROM space_track_decay", [], |r| r
+            .get::<_, String>(0))?,
+        "2024-02-29T00:00:00.000Z"
+    );
+    row["DECAY_EPOCH"] = json!("2024-02-29 9:08:07Z");
+    import(&mut db, Feed::Decay, vec![row.clone()])?;
+    assert_eq!(
+        db.query_row("SELECT decay_epoch FROM space_track_decay", [], |r| r
+            .get::<_, String>(0))?,
+        "2024-02-29T09:08:07.000Z"
+    );
+    for s in [
+        "2023-02-29 0:00:00",
+        "2024-02-29 0:60:00",
+        "2024-02-29 9:00:60",
+        "2024-02-29  :00:00",
+        "2024-02-29 0:00:00+08:00",
+    ] {
+        row["DECAY_EPOCH"] = json!(s);
+        assert!(import(&mut db, Feed::Decay, vec![row.clone()]).is_err());
+    }
+    let mut tip = event(Feed::Tip.path(), 1);
+    tip["DECAY_EPOCH"] = json!("2024-02-29 0:00:00");
+    assert!(import(&mut db, Feed::Tip, vec![tip]).is_err());
+    Ok(())
+}
+
+#[test]
+fn decay_failed_scan_is_bounded_private_and_atomic() -> Result<()> {
+    let body = r#"[
+      {"NORAD_CAT_ID":1,"MSG_EPOCH":"2024-01-01 00:00:00","DECAY_EPOCH":"2024-01-01","MSG_TYPE":"Historical"},
+      {"NORAD_CAT_ID":2,"MSG_EPOCH":"2024-01-01 00:00:00","DECAY_EPOCH":"private","MSG_TYPE":"Historical"},
+      {"NORAD_CAT_ID":3,"MSG_EPOCH":"2024-01-01 00:00:00","DECAY_EPOCH":"2024-01-01 0:00:00","MSG_TYPE":"Historical"},
+      {"NORAD_CAT_ID":4,"MSG_EPOCH":null},
+      {"NORAD_CAT_ID":5,"MSG_EPOCH":"2024-01-01 00:00:00","DECAY_EPOCH":"   "},
+      {"NORAD_CAT_ID":6,"MSG_EPOCH":"2024-01-01 00:00:00","DECAY_EPOCH":"2024-01-01 12:00:00 UTC"},
+      {"NORAD_CAT_ID":0,"OBJECT_NAME":"private"}
+    ]"#;
+    let (s, t) = server(vec![(200, "{}"), (200, body)]);
+    let mut db = Connection::open_in_memory()?;
+    import(&mut db, Feed::Decay, vec![event(Feed::Decay.path(), 99)])?;
+    let report = s.poll(&mut db, Feed::Decay)?;
+    t.join().unwrap();
+    assert_eq!(report["reason"], "invalid_response");
+    assert_eq!(
+        report["location"],
+        json!({"record":2,"field":"decay_epoch_format"})
+    );
+    let issues = &report["decay_issues"];
+    assert_eq!(
+        issues,
+        &json!({"scanned":6,"array_end":true,"counts":{"text":1,"message_time":1,"blank":1,"utc_suffix":1,"norad":1}})
+    );
+    assert_eq!(safe_issues(issues).as_ref(), Some(issues));
+    assert!(!report.to_string().contains("private"));
+    assert_eq!(
+        db.query_row(
+            "SELECT group_concat(norad_id) FROM space_track_decay",
+            [],
+            |r| r.get::<_, String>(0)
+        )?,
+        "99"
+    );
+    assert_eq!(s.poll(&mut db, Feed::Decay)?["status"], "retry_later");
+    fs::remove_dir_all(s.budget.dir)?;
+    for (tail, n) in [
+        ("{}".to_owned(), 1),
+        (
+            "0,".repeat(decay::DIAGNOSTIC_LIMIT as usize),
+            decay::DIAGNOSTIC_LIMIT,
+        ),
+    ] {
+        let raw = format!("[{tail}");
+        let err = catalogue::Snapshot::read(&mut db, Feed::Decay, &mut raw.as_bytes())
+            .err()
+            .unwrap();
+        let location = err.downcast_ref::<fault::Location>().unwrap();
+        let stats = json!(location.decay_issues);
+        assert_eq!(
+            stats,
+            json!({"scanned":n,"array_end":false,"counts":{"norad":n}})
+        );
     }
     Ok(())
 }

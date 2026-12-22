@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.180" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.181" }
 ```
 
 ```rust
@@ -646,6 +646,8 @@ CSV 带 UTF-8 BOM、CRLF 和附件名。可能被表格软件解释为公式的�
 - 证书服务 `GET /api/v1/catalogue/export?format=json&q=ONEWEB` 支持 CSV 和 JSON，使用与详情相同的来源和名称偏好，最多 1000 条。可按 norad 精确过滤。该路径要求有效客户端证书，匿名 `/api/export` 不读取新增的供应方表。旧部署配置的独立宽表仍按原有下载授权边界处理，请核对该文件是否允许公开。
 - 在没有独立宽表的工作区，`/browse` 和 `/statistics` 按编号合并本机来源。名称按偏好显示，统计分类取源表，不受个人偏好影响。高度优先使用 CelesTrak SATCAT 同一行的近远地点，缺整条记录时才用 Space-Track SATCAT。只有 CelesTrak 明确标为地心 ORB 且两份编目均没有再入日期的目标才计入在轨。质量只取 DISCOS 有限正值。
 - `sync-space-track --only decay` 读取授权再入消息。[Decay 模型](https://www.space-track.org/basicspacedata/modeldef/class/decay/format/html) 的 DECAY_EPOCH 是可空文本，区别于 [TIP 模型](https://www.space-track.org/basicspacedata/modeldef/class/tip/format/html) 的非空日期时间。Rust 接受有效的 YYYY-MM-DD、精确到分钟的 UTC 时间和完整 UTC 时间。只有日期或分钟时保留原精度，显式 JSON null 在旧库非空列保存为空串，表示时间未知。缺字段、空白字符串、日历错误或无法构成消息键时整批回滚。TIP 及消息修订时间仍要求完整时间。
+- Decay 额外允许 `YYYY-MM-DD H:MM:SS` 和相同写法带 Z，按 UTC 补齐小时首位，仍验证日历和时分秒。[历史显示样本](https://www.cnes-geipan.fr/sites/default/files/Space-Track.pdf#page=1) 有这类写法，当前真实 JSON 是否使用仍待验证。TIP 和 MSG_EPOCH 沿用原校验。
+- Decay 记录校验失败仍整批回滚。保留首个 `location.record` 和 `location.field`，另以 `decay_issues` 报告同一响应内的匿名计数。scanned 从首个错误开始，包含后续有效记录，最多 200,000 条。array_end 仅表示已读到数组末尾，达到限额或数据截断时为 false。counts 每条错误记录只计第一项，合计不超过 scanned。分类用于区分缺键、空白、非文本、日历、时区等异常，不能用来推定时间值。后续行只校验，不写暂存表。不会记录样本原文或额外发起请求。
 - 成功结果 `decay_precision` 中的 day、minute、timestamp、unknown 分别为本批按编号和消息时刻合并后的日期、分钟、完整时间和未知数量，合计与 processed 对应。计数针对传入消息，不是新增对象数。相同键优先保留历史消息，同类修订的未知时间不能覆盖已知时间。授权历史页按编号读取截至查询时已发布的最新 Historical 消息，再排除未知与未来再入时间。公开页面仍只读取公开编目。
 - Rust 的 `sync-space-track --only gp` 请求未再入、近 10 天的 GP JSON，流式读取上限 64 MiB。缺少有效原始 TLE 的记录仍须通过 OMM 校验，成功结果的 `tle_unavailable` 统计这类目标。TLE 接口不会由数值反推两行。授权地球优先读取与本地 GP 编号及历元一致的数值根数，旧库兼容原始两行。展示窗仍为 7 天。
 - 证书服务 `/globe` 使用本机 CelesTrak 和 Space-Track GP。先排除晚于本次系统截止时刻的历元，再排除与展示时刻相差超过七天的根数。在剩余候选中选择较新历元，同历元采用 Space-Track。有过窗候选且其他候选均为未来历元时计入 outside_window。无候选合格时不绘制。分别列出两源成功绘制数量。地球视图不读取宽表偏好，独立宽表缺少对应编号时详情可能不可用。匿名地球只查询公开表。两种视图均为同一观测 EOP 时刻的推算，超过七天的根数不绘制。

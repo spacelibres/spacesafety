@@ -2,7 +2,7 @@
 use super::{
     Feed,
     cdm::{stamp, text},
-    decay::Epoch,
+    decay::{DIAGNOSTIC_LIMIT, Epoch, Issues},
     fault::{Field, Location},
 };
 use crate::Result;
@@ -141,7 +141,12 @@ impl<'de> Visitor<'de> for Rows<'_> {
                 *self.failure = Some(if err.is::<rusqlite::Error>() {
                     err
                 } else {
-                    Location::new(ordinal, record.failed_field(self.kind)).into()
+                    let field = record.failed_field(self.kind);
+                    let issues =
+                        matches!(self.kind, Dataset::Decay).then(|| record.scan(&field, &mut seq));
+                    let mut location = Location::new(ordinal, field);
+                    location.decay_issues = issues;
+                    location.into()
                 });
                 return Err(Error::custom("invalid event record"));
             }
@@ -170,7 +175,7 @@ impl Record {
             } else if !matches!(stamp(&self.0["DECAY_EPOCH"]), Ok(Some(_))) {
                 return Field::DecayEpoch;
             }
-            if self.measure("WINDOW", 0., f64::MAX).is_err() {
+            if matches!(kind, Dataset::Tip) && self.measure("WINDOW", 0., f64::MAX).is_err() {
                 return Field::Window;
             }
             if matches!(kind, Dataset::Decay) && self.required("MSG_TYPE").is_err() {
@@ -219,53 +224,85 @@ impl Record {
                     count("COUNTRY_TOTAL")?
                 ])?;
             }
-            Dataset::Tip | Dataset::Decay => {
-                let id = self.integer("NORAD_CAT_ID")?;
-                if id == 0 {
-                    return Err("invalid NORAD".into());
-                }
-                let msg = stamp(&self.0["MSG_EPOCH"])?.ok_or("missing message time")?;
-                if matches!(kind, Dataset::Tip) {
-                    let decay = stamp(&self.0["DECAY_EPOCH"])?.ok_or("missing reentry time")?;
-                    let high = match self.field("HIGH_INTEREST")?.as_deref() {
-                        Some("Y") => true,
-                        Some("N") | None => false,
-                        _ => return Err("invalid flag".into()),
-                    };
-                    let rev = self.field("REV")?.map(|s| s.parse::<u32>()).transpose()?;
-                    let lon = self
-                        .measure("LON", -180., 360.)?
-                        .map(|x| if x > 180. { x - 360. } else { x });
-                    stmt.execute(params![
-                        id,
-                        msg,
-                        decay,
-                        self.measure("WINDOW", 0., f64::MAX)?,
-                        rev,
-                        self.field("DIRECTION")?,
-                        self.measure("LAT", -90., 90.)?,
-                        lon,
-                        self.measure("INCL", 0., 180.)?,
-                        high,
-                        self.field("ID")?
-                    ])?;
-                } else {
-                    stmt.execute(params![
-                        id,
-                        msg,
-                        Epoch::parse(&self.0)
-                            .map_err(|_| "invalid reentry time")?
-                            .stored(),
-                        self.field("OBJECT_NAME")?,
-                        self.field("INTLDES")?,
-                        self.field("COUNTRY")?,
-                        self.field("RCS_SIZE")?,
-                        self.field("SOURCE")?,
-                        self.required("MSG_TYPE")?
-                    ])?;
-                }
+            Dataset::Decay => self.decay(Some(stmt))?,
+            Dataset::Tip => {
+                let (id, msg) = self.key()?;
+                let decay = stamp(&self.0["DECAY_EPOCH"])?.ok_or("missing reentry time")?;
+                let high = match self.field("HIGH_INTEREST")?.as_deref() {
+                    Some("Y") => true,
+                    Some("N") | None => false,
+                    _ => return Err("invalid flag".into()),
+                };
+                let rev = self.field("REV")?.map(|s| s.parse::<u32>()).transpose()?;
+                let lon = self
+                    .measure("LON", -180., 360.)?
+                    .map(|x| if x > 180. { x - 360. } else { x });
+                stmt.execute(params![
+                    id,
+                    msg,
+                    decay,
+                    self.measure("WINDOW", 0., f64::MAX)?,
+                    rev,
+                    self.field("DIRECTION")?,
+                    self.measure("LAT", -90., 90.)?,
+                    lon,
+                    self.measure("INCL", 0., 180.)?,
+                    high,
+                    self.field("ID")?
+                ])?;
             }
         }
         Ok(())
+    }
+    fn key(&self) -> Result<(u32, String)> {
+        let id = self.integer("NORAD_CAT_ID")?;
+        if id == 0 {
+            return Err("invalid NORAD".into());
+        }
+        let msg = stamp(&self.0["MSG_EPOCH"])?.ok_or("missing message time")?;
+        Ok((id, msg))
+    }
+    fn decay(&self, stmt: Option<&mut Statement>) -> Result<()> {
+        let (id, msg) = self.key()?;
+        let fields = params![
+            id,
+            msg,
+            Epoch::parse(&self.0)
+                .map_err(|_| "invalid reentry time")?
+                .stored(),
+            self.field("OBJECT_NAME")?,
+            self.field("INTLDES")?,
+            self.field("COUNTRY")?,
+            self.field("RCS_SIZE")?,
+            self.field("SOURCE")?,
+            self.required("MSG_TYPE")?
+        ];
+        if let Some(stmt) = stmt {
+            stmt.execute(fields)?;
+        }
+        Ok(())
+    }
+    // After the first error no more rows are staged. The transport byte limit still applies.
+    fn scan<'de>(&self, first: &Field, seq: &mut impl SeqAccess<'de>) -> Issues {
+        let mut issues = Issues::default();
+        issues.scanned = 1;
+        issues.reject(first, &self.0);
+        while issues.scanned < DIAGNOSTIC_LIMIT {
+            match seq.next_element::<Value>() {
+                Ok(Some(row)) => {
+                    issues.scanned += 1;
+                    let next = Record(row);
+                    if next.decay(None).is_err() {
+                        issues.reject(&next.failed_field(Dataset::Decay), &next.0);
+                    }
+                }
+                Ok(None) => {
+                    issues.array_end = true;
+                    break;
+                }
+                Err(_) => break,
+            }
+        }
+        issues
     }
 }

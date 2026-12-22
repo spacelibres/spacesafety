@@ -33,6 +33,17 @@ impl Epoch {
                 crate::utc::timestamp(&format!("{minute}:00")).map_err(|_| Field::DecayMinute)?;
             return Ok(Self::Minute(format!("{}Z", &iso[..16])));
         }
+        // Historical Decay displays also use a single unpadded hour.
+        // Only pad that field. Validate all other columns as normal UTC.
+        let padded;
+        let value =
+            if minute.len() == 18 && minute.as_bytes()[10] == b' ' && minute.as_bytes()[12] == b':'
+            {
+                padded = Value::String(format!("{}0{}", &minute[..11], &minute[11..]));
+                &padded
+            } else {
+                value
+            };
         stamp(value)
             .ok()
             .flatten()
@@ -74,4 +85,95 @@ impl Precision {
             },
         )
     }
+}
+
+// Fixed labels only. A failed delivery never includes a raw example or an object id.
+use serde::Deserialize;
+use std::collections::BTreeMap;
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+enum Issue {
+    Norad,
+    MessageTime,
+    MessageType,
+    Metadata,
+    MissingEpoch,
+    NonText,
+    Blank,
+    NonAscii,
+    ZeroDate,
+    Offset,
+    UtcSuffix,
+    SlashDate,
+    OrdinalDate,
+    Calendar,
+    Numeric,
+    Text,
+    Other,
+}
+impl Issue {
+    fn classify(field: &Field, row: &Value) -> Self {
+        match field {
+            Field::NoradCatId => Self::Norad,
+            Field::MsgEpoch => Self::MessageTime,
+            Field::MsgType => Self::MessageType,
+            Field::DecayEpochMissing => Self::MissingEpoch,
+            Field::DecayEpoch => Self::NonText,
+            Field::DecayDate | Field::DecayMinute | Field::DecayEpochFormat => {
+                let s = row["DECAY_EPOCH"].as_str().unwrap_or_default().trim();
+                if s.is_empty() {
+                    Self::Blank
+                } else if !s.is_ascii() {
+                    Self::NonAscii
+                } else if s.starts_with("0000-") {
+                    Self::ZeroDate
+                } else if s.ends_with(" UTC") || s.ends_with(" GMT") {
+                    Self::UtcSuffix
+                } else if s.contains('/') {
+                    Self::SlashDate
+                } else if s.get(11..).is_some_and(|t| t.contains(['+', '-'])) {
+                    Self::Offset
+                } else if s.as_bytes().get(4) == Some(&b'-') && s.as_bytes().get(7) == Some(&b'-') {
+                    Self::Calendar
+                } else if s.as_bytes().get(4) == Some(&b'-')
+                    && s.get(5..8)
+                        .is_some_and(|d| d.bytes().all(|b| b.is_ascii_digit()))
+                {
+                    Self::OrdinalDate
+                } else if s.bytes().all(|b| b.is_ascii_digit()) {
+                    Self::Numeric
+                } else if s.bytes().any(|b| b.is_ascii_alphabetic()) {
+                    Self::Text
+                } else {
+                    Self::Other
+                }
+            }
+            _ => Self::Metadata,
+        }
+    }
+}
+
+// A bounded suffix starting at the first rejected row, including valid rows.
+pub(super) const DIAGNOSTIC_LIMIT: u32 = 200_000;
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Issues {
+    pub(super) scanned: u32,
+    pub(super) array_end: bool,
+    counts: BTreeMap<Issue, u32>,
+}
+impl Issues {
+    pub(super) fn reject(&mut self, field: &Field, row: &Value) {
+        *self.counts.entry(Issue::classify(field, row)).or_default() += 1;
+    }
+}
+pub(crate) fn safe_issues(value: &Value) -> Option<Value> {
+    let issues = serde_json::from_value::<Issues>(value.clone()).ok()?;
+    let total: u64 = issues.counts.values().copied().map(u64::from).sum();
+    (issues.scanned <= DIAGNOSTIC_LIMIT
+        && total > 0
+        && total <= u64::from(issues.scanned)
+        && issues.counts.values().all(|&n| n > 0))
+    .then(|| serde_json::json!(issues))
 }

@@ -174,3 +174,30 @@ fn decay_summary_accepts_only_counts() -> Result<()> {
     assert!(!c.report(true).to_string().contains("private"));
     Ok(())
 }
+
+#[test]
+fn decay_failure_filter_rejects_untrusted_categories() -> Result<()> {
+    let mut db = db()?;
+    let good = json!({"scanned":2,"array_end":true,"counts":{"blank":1}});
+    for issues in [
+        good.clone(),
+        json!({"scanned":2,"array_end":true,"counts":{"private":1}}),
+        json!({"scanned":2,"array_end":true,"counts":{"blank":3}}),
+        json!({"scanned":2,"array_end":true,"counts":{"blank":1},"detail":"private"}),
+        json!({"scanned":200001,"array_end":false,"counts":{"blank":1}}),
+    ] {
+        let mut c = Cycle::read(&mut db, Authorization::default(), Lane::All)?;
+        let endpoint = Endpoint::Track(crate::space_track::Feed::Decay);
+        let plan = endpoint.plan(&db, store::now_ms()?)?;
+        c.rows.push(plan.row(&db)?);
+        c.plans.push(plan);
+        c.execute(|_|Ok(json!({"status":"failed","reason":"invalid_response","location":{"record":1,"field":"decay_epoch_format"},"decay_issues":issues})));
+        let result = &c.rows.last().unwrap()["result"];
+        assert_eq!(
+            result.get("decay_issues"),
+            (issues == good).then_some(&good)
+        );
+        assert!(!c.report(true).to_string().contains("private"));
+    }
+    Ok(())
+}

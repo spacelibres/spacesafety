@@ -35,10 +35,16 @@ pub(super) enum Field {
 pub(super) struct Location {
     record: usize,
     field: Field,
+    #[serde(skip)]
+    pub(super) decay_issues: Option<super::decay::Issues>,
 }
 impl Location {
     pub(super) fn new(record: usize, field: Field) -> Self {
-        Self { record, field }
+        Self {
+            record,
+            field,
+            decay_issues: None,
+        }
     }
 }
 impl fmt::Display for Location {

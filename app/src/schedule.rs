@@ -383,6 +383,12 @@ impl Cycle {
                     && let Some(location) = space_track::safe_location(&result["location"])
                 {
                     row["result"]["location"] = location;
+                    if matches!(p.endpoint, Endpoint::Track(space_track::Feed::Decay))
+                        && reason == "invalid_response"
+                        && let Some(issues) = space_track::safe_issues(&result["decay_issues"])
+                    {
+                        row["result"]["decay_issues"] = issues;
+                    }
                 }
             }
             if matches!(p.endpoint, Endpoint::Discos(_)) {

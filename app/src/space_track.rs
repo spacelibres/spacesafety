@@ -19,6 +19,7 @@ mod decay;
 mod events;
 mod fault;
 mod omm;
+pub(crate) use decay::safe_issues;
 pub(crate) use fault::safe_location;
 use std::{cell::Cell, io::Read, time::Instant};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -352,6 +353,9 @@ impl Session {
                 let mut report = lease.fail(db, crate::transport::failure(e.as_ref()))?;
                 if let Some(f) = e.downcast_ref::<fault::Location>() {
                     report["location"] = json!(f);
+                    if let Some(issues) = &f.decay_issues {
+                        report["decay_issues"] = json!(issues);
+                    }
                 }
                 Ok(report)
             });
