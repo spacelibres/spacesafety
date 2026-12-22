@@ -152,7 +152,11 @@ pub(crate) fn query(
         searches.join(" OR ")
     )))
 }
-fn selected(r: &Row<'_>) -> Option<(DateTime<Utc>, Option<MeanElements>)> {
+fn selected(
+    r: &Row<'_>,
+    instant: DateTime<Utc>,
+    cutoff: DateTime<Utc>,
+) -> std::result::Result<(DateTime<Utc>, Option<MeanElements>), Outcome> {
     let ct = r
         .get::<_, String>(1)
         .ok()
@@ -166,12 +170,24 @@ fn selected(r: &Row<'_>) -> Option<(DateTime<Utc>, Option<MeanElements>)> {
         let data = spacesafety_gp::Elements::from_tle(None, a.as_bytes(), b.as_bytes()).ok()?;
         (data.norad_id == u64::from(r.get::<_, u32>(0).ok()?)).then(|| MeanElements::from(&data))
     })();
-    match (ct, st) {
-        (Some(epoch), Some(t)) if epoch > t.epoch => Some((epoch, None)),
-        (_, Some(t)) => Some((t.epoch, Some(t))),
-        (Some(epoch), None) => Some((epoch, None)),
-        _ => None,
+    // Candidates are ordered so Space-Track wins an exact tie.
+    let mut reason = Outcome::Failed;
+    let mut best = None;
+    for (epoch, track) in [ct.map(|e| (e, None)), st.map(|e| (e.epoch, Some(e)))]
+        .into_iter()
+        .flatten()
+    {
+        if epoch > cutoff {
+            if matches!(reason, Outcome::Failed) {
+                reason = Outcome::Future;
+            }
+        } else if instant.signed_duration_since(epoch).abs() > Duration::days(7) {
+            reason = Outcome::Stale;
+        } else if best.is_none_or(|(prev, _)| epoch >= prev) {
+            best = Some((epoch, track));
+        }
     }
+    best.ok_or(reason)
 }
 
 #[derive(Default, Clone, Copy)]
@@ -179,14 +195,16 @@ pub(crate) struct Counts {
     pub shown: usize,
     pub missing: usize,
     pub stale: usize,
+    pub future: usize,
+    pub back_propagated: usize,
     pub failed: usize,
 }
 impl Counts {
     pub fn total(&self) -> usize {
-        self.shown + self.missing + self.stale + self.failed
+        self.shown + self.missing + self.stale + self.future + self.failed
     }
     fn report(self) -> Value {
-        json!({"total":self.total(),"projected":self.shown,"missing_gp":self.missing,"outside_window":self.stale,"failed":self.failed})
+        json!({"total":self.total(),"projected":self.shown,"missing_gp":self.missing,"outside_window":self.stale,"future_epoch":self.future,"back_propagated":self.back_propagated,"failed":self.failed})
     }
 }
 pub(crate) const CLASSES: [ObjectClass; 4] = [
@@ -195,16 +213,25 @@ pub(crate) const CLASSES: [ObjectClass; 4] = [
     ObjectClass::RocketBody,
     ObjectClass::Unknown,
 ];
+struct Cutoff(DateTime<Utc>);
+impl Default for Cutoff {
+    fn default() -> Self {
+        Self(std::time::SystemTime::now().into())
+    }
+}
 #[derive(Default)]
 pub(crate) struct Coverage {
+    cutoff: Cutoff,
     pub counts: Counts,
     pub classes: [Counts; 4],
     pub track: usize,
     pub book: usize,
     pub supplement: usize,
 }
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum Outcome {
-    Shown,
+    Shown(bool),
+    Future,
     Missing,
     Stale,
     Failed,
@@ -274,27 +301,30 @@ impl Coverage {
             let index = CLASSES.iter().position(|c| *c == class).unwrap();
             let outcome = if !r.get::<_, bool>(22)? {
                 Outcome::Missing
-            } else if let Some((epoch, track)) = selected(r) {
-                if instant.signed_duration_since(epoch).abs() > Duration::days(7) {
-                    Outcome::Stale
-                } else {
-                    let gp = track.map_or_else(|| elements(r, epoch, 0), Ok);
-                    match gp.and_then(|e| project(&e, instant, transform)) {
-                        Ok((id, pos, height)) => {
-                            self.track += usize::from(track.is_some());
-                            self.book += usize::from(track.is_none() && r.get::<_, bool>(23)?);
-                            plot(id, pos, height);
-                            Outcome::Shown
+            } else {
+                match selected(r, instant, self.cutoff.0) {
+                    Err(reason) => reason,
+                    Ok((epoch, track)) => {
+                        let gp = track.map_or_else(|| elements(r, epoch, 0), Ok);
+                        match gp.and_then(|e| project(&e, instant, transform)) {
+                            Ok((id, pos, height)) => {
+                                self.track += usize::from(track.is_some());
+                                self.book += usize::from(track.is_none() && r.get::<_, bool>(23)?);
+                                plot(id, pos, height);
+                                Outcome::Shown(epoch > instant)
+                            }
+                            Err(_) => Outcome::Failed,
                         }
-                        Err(_) => Outcome::Failed,
                     }
                 }
-            } else {
-                Outcome::Failed
             };
             for c in [&mut self.counts, &mut self.classes[index]] {
                 match outcome {
-                    Outcome::Shown => c.shown += 1,
+                    Outcome::Shown(back) => {
+                        c.shown += 1;
+                        c.back_propagated += usize::from(back);
+                    }
+                    Outcome::Future => c.future += 1,
                     Outcome::Missing => c.missing += 1,
                     Outcome::Stale => c.stale += 1,
                     Outcome::Failed => c.failed += 1,
@@ -327,7 +357,7 @@ pub fn run() -> Result<Value> {
         classes[class.code()] = counts.report()
     }
     Ok(
-        json!({"scope":"public_satcat_leo","instant_utc":instant.to_rfc3339(),"window_days":7,"frame":"ITRF",
+        json!({"scope":"public_satcat_leo","as_of_utc":result.cutoff.0.to_rfc3339(),"instant_utc":instant.to_rfc3339(),"window_days":7,"frame":"ITRF",
         "projected_by_source":{"celestrak":result.shown_ct(),"spacebook":result.book},
         "counts":result.counts.report(),"classes":classes}),
     )

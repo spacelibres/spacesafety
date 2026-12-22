@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.176" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.177" }
 ```
 
 ```rust
@@ -489,7 +489,8 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 `spacesafety leo-coverage` 只读公开数据库，汇总与匿名 `/globe?scope=leo` 同一查询范围的结果，可在不启用 http 的构建中运行。它不返回位置数组。instant_utc 取 EOP 最后实测日期零时前一秒，需要相邻实测记录。缺少 EOP 时命令报错，页面提示不可用。此时不能用零填充。
 
 - counts.total 统计公开 SATCAT 中地心 EA、类型 ORB、无衰减日期、有效高度对且远地点低于 2000 km 的编号。classes 按载荷、碎片、火箭体和未知分组。页面搜索按匹配后的编号统计。
-- 每个编号只归入一项。projected 表示在该时刻通过 SGP4 和地固转换，missing_gp 表示没有对应根数记录，outside_window 表示根数历元与展示时刻相差超过七日，failed 包括历元解析、根数校验和推算错误。四项合计等于 total。存在记录但格式错误不计为缺失。覆盖不能证明根数精度、目标工作状态或交会筛查完整性。
+- 每个编号只归入一项。projected 表示在该时刻通过 SGP4 和地固转换，missing_gp 表示没有对应根数记录，outside_window 表示根数历元与展示时刻相差超过七日，failed 包括历元解析、根数校验和推算错误。future_epoch 表示可解析候选的历元均晚于本次查询截止时刻 as_of_utc。五项合计等于 total。存在记录但格式错误不计为缺失。覆盖不能证明根数精度、目标工作状态或交会筛查完整性。
+- as_of_utc 取扫描开始前的系统 UTC。展示时刻 instant_utc 由 EOP 决定。满足 instant_utc < 根数历元 ≤ as_of_utc 且成功推算的位置计入 back_propagated。这是 projected 的子集，不再加到总数。历元是轨道根数的参考时刻，不能据此推断实际观测时间。
 - 证书区额外排除 Space-Track 报告衰减的编号。仅有 Space-Track 编目时，采用无衰减日期、有效低轨高度的补充候选，单列其数量。该来源没有公开 ORB 标记。全部 GP 模式仍按有根数的编号并集展示，与低轨编目分母不同。
 
 #### [轨道分布](http://127.0.0.1:3001/statistics) 与 [LEO 筛选](http://127.0.0.1:3001/browse?regime=LEO&orbits=1)
@@ -625,7 +626,7 @@ CSV 带 UTF-8 BOM、CRLF 和附件名。可能被表格软件解释为公式的�
 - 证书服务 `GET /api/v1/catalogue/export?format=json&q=ONEWEB` 支持 CSV 和 JSON，使用与详情相同的来源和名称偏好，最多 1000 条。可按 norad 精确过滤。该路径要求有效客户端证书，匿名 `/api/export` 不读取新增的供应方表。旧部署配置的独立宽表仍按原有下载授权边界处理，请核对该文件是否允许公开。
 - 在没有独立宽表的工作区，`/browse` 和 `/statistics` 按编号合并本机来源。名称按偏好显示，统计分类取源表，不受个人偏好影响。高度优先使用 CelesTrak SATCAT 同一行的近远地点，缺整条记录时才用 Space-Track SATCAT。只有 CelesTrak 明确标为地心 ORB 且两份编目均没有再入日期的目标才计入在轨。质量只取 DISCOS 有限正值。
 - Rust 的 `sync-space-track --only gp` 请求未再入、近 10 天的 GP JSON，流式读取上限 64 MiB。缺少有效原始 TLE 的记录仍须通过 OMM 校验，成功结果的 `tle_unavailable` 统计这类目标。TLE 接口不会由数值反推两行。授权地球优先读取与本地 GP 编号及历元一致的数值根数，旧库兼容原始两行。展示窗仍为 7 天。
-- 证书服务 `/globe` 使用本机 CelesTrak 和 Space-Track GP。比较同一编号的历元，同历元采用 Space-Track。分别列出两源成功绘制数量。地球视图不读取宽表偏好，独立宽表缺少对应编号时详情可能不可用。匿名地球只查询公开表。两种视图均为同一观测 EOP 时刻的推算，超过七天的根数不绘制。
+- 证书服务 `/globe` 使用本机 CelesTrak 和 Space-Track GP。先排除晚于本次系统截止时刻的历元，再排除与展示时刻相差超过七天的根数。在剩余候选中选择较新历元，同历元采用 Space-Track。有过窗候选且其他候选均为未来历元时计入 outside_window。无候选合格时不绘制。分别列出两源成功绘制数量。地球视图不读取宽表偏好，独立宽表缺少对应编号时详情可能不可用。匿名地球只查询公开表。两种视图均为同一观测 EOP 时刻的推算，超过七天的根数不绘制。
 
 `GET /api/v1/catalogue/44714` 返回 `catalogue`、`norad_id`、`fields`、`gp_epoch` 和 `received_ms`。后两者分别表示 GP 历元和每个公开来源最近成功接收的 UTC Unix 毫秒，未知时不补当前时间。每个字段含 `values`、`chosen`、`effective_source`、`value` 与 `disagrees`。比较排除缺失值和空白，保留数值零。指定来源暂时缺失时保留选择，按字段优先级回退，来源恢复后再采用。
 

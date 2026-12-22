@@ -138,10 +138,27 @@ impl Page<'_> {
         let shown = t("globe.shown");
         let missing = t("globe.missing");
         let failed = t("ops.failed");
+        let future = t("globe.future");
+        let back = t("globe.back");
+        let timing = |c: crate::fleet::Counts| {
+            let mut info = String::new();
+            if c.future > 0 {
+                write!(info, "<span>{future} <bdi>{}</bdi></span>", c.future).unwrap();
+            }
+            if c.back_propagated > 0 {
+                write!(info, "<span>{back} <bdi>{}</bdi></span>", c.back_propagated).unwrap();
+            }
+            if info.is_empty() {
+                info
+            } else {
+                format!(r#"<div class="sky-line">{info}</div>"#)
+            }
+        };
         let total = snapshot.total();
         if total > 0 {
             let ratio = 100.0 * counts.shown as f64 / total as f64;
             write!(out,r#"<div class="sky-line"><strong>{shown} <bdi>{} / {total} · {ratio:.1}%</bdi></strong><span>{missing} <b>{}</b> · <bdi>|Δt| &gt; 7 d</bdi> {} · {failed} {}</span></div>"#,counts.shown,counts.missing,counts.stale,counts.failed).unwrap();
+            out.push_str(&timing(counts));
             if !self.all_gp {
                 if snapshot.coverage.supplement > 0 {
                     write!(
@@ -172,7 +189,7 @@ impl Page<'_> {
                         continue;
                     }
                     let label = t(key);
-                    write!(out,r#"<article class="sky-item"><div class="sky-line"><strong>{label}</strong><bdi>{} / {n}</bdi></div><progress aria-label="{label} · {shown}" max="{n}" value="{}"></progress><p>{missing} {} · <bdi>|Δt| &gt; 7 d</bdi> {} · {failed} {}</p></article>"#,c.shown,c.shown,c.missing,c.stale,c.failed).unwrap()
+                    write!(out,r#"<article class="sky-item"><div class="sky-line"><strong>{label}</strong><bdi>{} / {n}</bdi></div><progress aria-label="{label} · {shown}" max="{n}" value="{}"></progress><p>{missing} {} · <bdi>|Δt| &gt; 7 d</bdi> {} · {failed} {}</p>{}</article>"#,c.shown,c.shown,c.missing,c.stale,c.failed,timing(c)).unwrap()
                 }
                 out.push_str("</div></details>");
             }

@@ -105,6 +105,27 @@ fn scope_age_gaps_and_limits() {
     let html = page.globe(&db).unwrap();
     assert!(html.contains("data-fleet='[[25544,"));
     assert_eq!(html, page.globe(&db).unwrap());
+    db.execute(
+        "UPDATE ct_gp SET epoch='2099-01-01T00:00:00Z' WHERE norad=25544",
+        [],
+    )
+    .unwrap();
+    let future = page.globe(&db).unwrap();
+    assert!(future.contains(&format!("{} <bdi>1</bdi>", page.t("globe.future"))));
+    assert!(!future.contains("data-fleet='[[25544,"));
+    db.execute(
+        "UPDATE ct_gp SET epoch='2025-01-02T00:00:00Z' WHERE norad=25544",
+        [],
+    )
+    .unwrap();
+    let back = page.globe(&db).unwrap();
+    assert!(back.contains(&format!("{} <bdi>1</bdi>", page.t("globe.back"))));
+    assert!(back.contains("data-fleet='[[25544,"));
+    db.execute(
+        "UPDATE ct_gp SET epoch='2025-01-01T00:00:00Z' WHERE norad=25544",
+        [],
+    )
+    .unwrap();
     db.execute_batch(
         "INSERT INTO ct_satcat(norad,name,center,orbit_type,perigee,apogee,kind,decay) VALUES
     (1,'old','EA','ORB',350,380,'PAY',NULL),(3,'missing-elements','EA','ORB',350,380,'DEB',NULL),
@@ -140,6 +161,46 @@ fn observed_multi_constellation() {
         .at(&db, dt.timestamp_millis())
         .unwrap();
     let snapshot = Snapshot::read(&db, "", false, dt, &tr).unwrap();
+    for authorized in [false, true] {
+        let scoped = Snapshot::collect(&db, "", false, dt, &tr, authorized).unwrap();
+        let c = scoped.coverage.counts;
+        assert_eq!(
+            c.total(),
+            c.shown + c.future + c.stale + c.missing + c.failed
+        );
+        assert!(c.back_propagated <= c.shown);
+        assert_eq!(c.shown, scoped.dots.len());
+        assert_eq!(
+            c.future,
+            scoped
+                .coverage
+                .classes
+                .iter()
+                .map(|v| v.future)
+                .sum::<usize>()
+        );
+        assert_eq!(
+            c.back_propagated,
+            scoped
+                .coverage
+                .classes
+                .iter()
+                .map(|v| v.back_propagated)
+                .sum::<usize>()
+        );
+        if !authorized {
+            assert_eq!(scoped.coverage.track, 0);
+        }
+        eprintln!(
+            "authorized={authorized} total={} projected={} future={} back={} failed={} track={}",
+            c.total(),
+            c.shown,
+            c.future,
+            c.back_propagated,
+            c.failed,
+            scoped.coverage.track
+        );
+    }
     let absent = if crate::spacebook::available(&db).unwrap() {
         "AND NOT EXISTS(SELECT 1 FROM sb_omm b JOIN sb_catalogue k USING(norad) WHERE b.norad=s.norad AND b.intl=s.intl AND b.intl=k.intl AND k.decay IS NULL AND b.intl<>'' AND b.ephemeris=0)"
     } else {
