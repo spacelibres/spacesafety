@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.136" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.137" }
 ```
 
 ```rust
@@ -93,6 +93,12 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 | `/published`、`/published/{cdm_id}` | 独立的 Space-Track 公开 CDM 列表与同组报文。仍需工作区认证，缺表时列表显示不可用，导出返回 503 |
 | `/reentry` | 证书工作区单独读取 Space-Track TIP、KeepTrack 预报和 Space-Track 历史消息。支持按年、名称和 NORAD 查询历史，预报不受历史筛选影响 |
 | `/environment` | 与公开页共享只读空间环境快照，工作区入口仍执行客户端证书检查 |
+| `/launches` | 工作区独立查询 KeepTrack 发射计划和历史统计、Space-Track 目标数及 ESA DISCOS 解体记录。不会将授权表挂到匿名页面 |
+
+#### 发射与解体记录
+
+- KeepTrack 的 NET 为最早计划时间。未来计划依时间排序，未知或不可解析时间单列，两表分别最多 50 行。已过期的计划不会自动转成发射历史。年度统计保留近 30 个有记录的年份，按运载工具和年份列出发射次数最高的 12 组。源数据未给出的成功数、失败数显示为破折号。
+- Space-Track 的 ALL 行单列，按在轨目标总数展示前 30 个国家或地区。ESA DISCOS 按源日期展示最近 50 条记录和前 12 类事件。完整位置要求非负有限高度、纬度在 ±90° 内且经度在 ±180° 内。无时刻时保留日期。页面不请求记录中的外部链接。
 | `/cdms`、`/cdms/{id}` | 双方可见相关正式消息，假设推演只对第一运营方可见。详情链接现有 JSON、KVN 接口 |
 
 所有列表支持 `?page=2` 等页码。概率缺失显示破折号，概率为零显示 0。TCA 保留原始 GPS 纳秒，详情仅从不超过 256 KiB 的有效 JSON 中补充带 Z 的可解析 UTC 时间。网页不创建任务、修改轨迹或存储 OCM。页面权限限定在工作区查询，原有版本化 API 的可见范围未调整。
@@ -454,6 +460,9 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 - [CelesTrak 地球定向字段](https://celestrak.org/SpaceData/EOP-format.php)按 MJD 转换为 UTC 日期。X、Y 以角秒显示，UT1−UTC 与 LOD 以秒显示。坐标变换仍由 Rust 计算路径按轨迹时间查询 EOP。网页不修改传播模型，也不依据指标生成碰撞概率。
 
 #### 其他公开页面
+
+- [编目发射组](http://127.0.0.1:3001/launches) 依照 [CelesTrak SATCAT 字段](https://celestrak.org/satcat/satcat-format.php) 的国际编号前缀 YYYY-NNN 归组。纳入有 1 至 3 个大写字母后缀、序号非零、发射日期有效且不晚于 UTC 当日的条目。按编号年份统计。组内日期不一致时列出日期范围，名称为一条代表性编目记录。按源分类列出 PAY、R/B、DEB，其他类别只计入总数。不能据此推算发射尝试总数或成功率。
+- `/launches?year=1998&q=25544` 可按编号年份及 NORAD、国际编号或名称检索。命中任一成员时仍展示整组数量。`/launches/1998-067?page=2` 展示组内成员及目录链接。列表和明细每页 20 条。页面读取既有数据库，不拉取轨迹文件。
 
 - [再入监测](http://127.0.0.1:3001/reentry) 仅读取 CelesTrak SATCAT 中中心代码 EA、日期有效且不晚于 UTC 当日的 DECAY_DATE。保留日期精度，不推断落点。两种再入页面均可通过 `?year=2025&q=STARLINK&page=2` 筛选历史，每页 20 个目标。年度图按全部历史统计，显示最近 5 个有记录的年份，可展开至 20 个，选择年份会重置名称和页码。
 

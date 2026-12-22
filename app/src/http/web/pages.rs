@@ -31,6 +31,9 @@ impl Summary {
 }
 impl Page<'_> {
     pub(super) fn render(&self, db: &Connection) -> Api<String> {
+        if self.path == "/launches" || launches::code(self.path).is_some() {
+            return self.launches(db);
+        }
         if self.path == "/environment" {
             return self.environment(db);
         }

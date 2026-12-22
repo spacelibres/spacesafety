@@ -2,6 +2,8 @@
 use super::*;
 use std::{collections::BTreeMap, sync::LazyLock};
 mod environment;
+mod history;
+mod launches;
 mod observations;
 mod operator;
 mod pages;
@@ -97,7 +99,7 @@ impl<'a> Page<'a> {
             },
             path,
             year: match args.get("year").map(String::as_str) {
-                Some(v) if path == "/reentry" && !v.is_empty() => {
+                Some(v) if matches!(path, "/reentry" | "/launches") && !v.is_empty() => {
                     if v.len() != 4 || !v.bytes().all(|b| b.is_ascii_digit()) {
                         return Err(Failure::bad("invalid year"));
                     }
@@ -145,6 +147,7 @@ impl<'a> Page<'a> {
                 ("/conjunctions", "ops.events"),
                 ("/cdms", "CDM"),
                 ("/environment", "env.title"),
+                ("/launches", "launch.title"),
                 ("/reentry", "entry.title"),
             ]
         } else {
@@ -153,6 +156,7 @@ impl<'a> Page<'a> {
                 ("/catalogue", "sky.satellites"),
                 ("/screening/socrates", "sky.near"),
                 ("/environment", "env.title"),
+                ("/launches", "launch.title"),
                 ("/reentry", "entry.title"),
             ]
         }
@@ -248,7 +252,8 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
             ));
         }
 
-        "/" | "/catalogue" | "/screening/socrates" | "/reentry" | "/environment" => {}
+        "/" | "/catalogue" | "/screening/socrates" | "/reentry" | "/environment" | "/launches" => {}
+        _ if launches::code(path).is_some() => {}
         _ if trajectories::id(path).is_some() => {}
         _ => {
             return Ok(Response::builder()

@@ -89,6 +89,9 @@ enum Scope<'a> {
 
 impl Page<'_> {
     pub(super) fn workspace(&self, db: &Connection, owner: &str) -> Api<String> {
+        if self.path == "/launches" {
+            return self.launch_feeds(db);
+        }
         if self.path == "/environment" {
             return self.environment(db);
         }

@@ -1,8 +1,9 @@
 //! Catalogue dates, historical tracking messages and forecasts have different meanings.
 //! Only the certificate workspace reads the vendor message tables.
+use super::history::Timeline;
 use super::*;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{Row, params};
 use std::fmt::Write;
 
 const SIZE: i64 = 20;
@@ -24,61 +25,6 @@ fn text(r: &Row<'_>, key: &str) -> rusqlite::Result<String> {
 }
 fn metric(out: &mut String, key: &str, val: &str) {
     write!(out, "<span>{key}<bdi>{val}</bdi></span>").unwrap()
-}
-struct Timeline {
-    years: Vec<(i64, i64)>,
-    total: i64,
-    current: i64,
-}
-impl Timeline {
-    fn read(db: &Connection, source: &str, now: &str) -> Api<Self> {
-        let mut stmt=db.prepare(&format!("SELECT CAST(strftime('%Y',epoch) AS INTEGER),count(*) FROM ({source}) GROUP BY 1 ORDER BY 1 DESC"))?;
-        let years = stmt
-            .query_map([now], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<rusqlite::Result<Vec<(i64, i64)>>>()?;
-        let total = years.iter().map(|(_, count)| count).sum();
-        let current = years
-            .iter()
-            .find(|(yr, _)| yr.to_string() == now[..4])
-            .map_or(0, |p| p.1);
-        Ok(Self {
-            years,
-            total,
-            current,
-        })
-    }
-    fn draw(&self, out: &mut String, label: &str, selected: &str) {
-        if self.total == 0 {
-            return;
-        }
-        let peak = self.years.iter().take(20).map(|v| v.1).max().unwrap();
-        write!(
-            out,
-            r#"<article class="entry-graph"><h3>{label}</h3><div class="entry-years">"#
-        )
-        .unwrap();
-        for (i, (year, n)) in self.years.iter().take(20).enumerate() {
-            if i == 5 {
-                write!(
-                    out,
-                    r#"</div><details><summary>{year} – {}</summary><div class="entry-years">"#,
-                    self.years[self.years.len().min(20) - 1].0
-                )
-                .unwrap()
-            }
-            let current = if year.to_string() == selected {
-                r#"aria-current="true""#
-            } else {
-                ""
-            };
-            write!(out,r##"<a href="?year={year}#records" {current}><time>{year}</time><svg aria-hidden="true" viewBox="0 0 {peak} 10" preserveAspectRatio="none"><rect width="{n}" height="10" fill="currentColor"/></svg><bdi>{n}</bdi></a>"##).unwrap()
-        }
-        out.push_str("</div>");
-        if self.years.len() > 5 {
-            out.push_str("</details>")
-        }
-        out.push_str("</article>");
-    }
 }
 
 impl Page<'_> {
@@ -109,21 +55,8 @@ impl Page<'_> {
         if !db.table_exists(None, table)? {
             return Ok(out + " · " + &self.t("sky.unavailable") + "</section></section>");
         }
-        if !protected && db.table_exists(None, "public_sync")? {
-            let stamp:Option<(Option<String>,bool)>=db.query_row("SELECT datetime(received/1000,'unixepoch'),error IS NOT NULL FROM public_sync WHERE feed='satcat'",[],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
-            if let Some((at, failed)) = stamp {
-                if let Some(at) = at {
-                    write!(
-                        out,
-                        "<small> · {} <bdi>{at} UTC</bdi></small>",
-                        self.t("ops.updated")
-                    )
-                    .unwrap()
-                }
-                if failed {
-                    write!(out, "<small> · {}</small>", self.t("sky.unavailable")).unwrap()
-                }
-            }
+        if !protected {
+            self.satcat_stamp(db, &mut out)?;
         }
         let stats = Timeline::read(db, source, now)?;
         write!(out,r#"<div class="entry-head"><span>{}<strong>{}</strong></span><span>{} UTC<strong>{}</strong></span>"#,self.t("entry.objects"),stats.total,&now[..4],stats.current).unwrap();
@@ -145,16 +78,7 @@ impl Page<'_> {
         stats.draw(&mut out, &self.t("entry.years"), self.year);
         out += "</section>";
         let year = self.year;
-        write!(out,r##"<form id="records" class="sky-switch" action="#records"><input type="hidden" name="year" value="{year}">"##).unwrap();
-        if !year.is_empty() {
-            write!(
-                out,
-                r##"<a href="/reentry#records">{year} × · {}</a>"##,
-                self.t("risk.dates")
-            )
-            .unwrap()
-        }
-        write!(out,r#"<input type="search" class="cs-trigger" name="q" aria-label="{0}" placeholder="{0}" value="{1}"><button class="cs-trigger">{2}</button></form><div class="sky-cards">"#,self.t("sky.find"),esc(self.q),self.t("nav.searchLabel")).unwrap();
+        self.history_filter(&mut out);
         let mut stmt=db.prepare(&format!("SELECT * FROM ({source}) WHERE (?5='' OR strftime('%Y',epoch)=?5) AND (?2='' OR instr(upper(name),upper(?2))>0 OR CAST(norad AS TEXT)=?2) ORDER BY julianday(epoch) DESC,norad LIMIT ?3 OFFSET ?4"))?;
         let mut rows = stmt.query(params![
             now,

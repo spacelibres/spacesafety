@@ -13,6 +13,10 @@
 .sky-logo {gap:16px;font-weight:700;font-size:22px;letter-spacing:-.5px}
 .sky-nav .sky-wrap nav {gap:32px;font-size:14px;flex-wrap:wrap}
 .entry-wrap {padding-top:24px}
+.launch-wrap {padding-top:24px}
+.launch-wrap .entry-years>span {display:grid;grid-template-columns:auto minmax(0,1fr) 6ch;align-items:center;gap:12px;font:13px var(--mono)}
+.launch-wrap h3 {margin-block:16px}
+.launch-wrap .env-scroll td {max-width:34ch;white-space:normal;overflow-wrap:anywhere}
 .env-wrap .obs-grid {margin-bottom:16px}
 .env-wrap .obs-value small {font-family:var(--mono)}
 .env-wrap .entry-head strong {font:600 20px var(--mono)}

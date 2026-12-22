@@ -20,6 +20,7 @@ fn complete_locales() {
             "/screening/socrates",
             "/reentry",
             "/environment",
+            "/launches",
         ] {
             let args = Words::from([("lang".into(), lang.clone())]);
             let p = Page::parse(path, &args, "").unwrap();
