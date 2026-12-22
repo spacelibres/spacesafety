@@ -31,6 +31,9 @@ impl Summary {
 }
 impl Page<'_> {
     pub(super) fn render(&self, db: &Connection) -> Api<String> {
+        if self.path == "/models" {
+            return self.gallery(db, false);
+        }
         if matches!(self.path, "/statistics" | "/browse") {
             return self.population_page(db, None);
         }
@@ -298,9 +301,10 @@ impl Page<'_> {
             out += &link(filter, self.view, key)
         }
         out += &format!(
-            r#"<a href="/statistics">{}</a><a href="/browse?q={q}">{}</a></nav><nav class="sky-switch">"#,
+            r#"<a href="/statistics">{}</a><a href="/browse?q={q}">{}</a><a href="/models">{}</a></nav><nav class="sky-switch">"#,
             t("pop.stats"),
-            t("pop.browse")
+            t("pop.browse"),
+            t("mesh.title")
         );
         for (view, key) in [("grid", "sky.grid"), ("list", "sky.list")] {
             out += &link(self.tracked, view, key)

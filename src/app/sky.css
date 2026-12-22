@@ -94,6 +94,11 @@ a.sky-item:hover,.sky-summary>a:hover {outline:1px solid var(--blue);color:var(-
 .sky-metrics b {color:var(--text);font-weight:570;font-variant-numeric:tabular-nums}
 .sky-item-link {color:var(--primary);border-top:1px solid var(--line);padding-top:16px;font-weight:560}
 .sky-sources {overflow-wrap:anywhere}
+.sky-gallery .sky-search {margin-block:24px}
+.sky-gallery article {overflow-wrap:anywhere}
+.sky-gallery article img {width:100%;aspect-ratio:4/3;object-fit:contain;border-radius:var(--control-radius)}
+.sky-gallery details {font-size:12px;color:var(--muted)}
+.sky-gallery summary {cursor:pointer}
 .sky-sources details {margin-block:24px}
 .sky-sources summary {cursor:pointer}
 .sky-sources details[open]>summary {margin-bottom:16px}

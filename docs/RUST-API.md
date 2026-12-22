@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.143" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.144" }
 ```
 
 ```rust
@@ -517,6 +517,18 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 - 在顶部选择语言、明暗模式、配色并应用。偏好保存到带 ss_ 前缀的本机 Cookie。VI 资源来自项目现有图标、CSS 和六套预设，翻译摘自现有公共词表。升级 VI 时需同时核对 `app/src/http/web` 内的静态资源。
 
 ## 模型匹配与文件读取
+
+使用启用 http 功能的 Rust CLI，设置 SPACE_SAFETY_DB 指向已有数据库。在仓库根目录执行以下命令。第一条只刷新 NASA 目录，后两条分别按 /models 中的 ID 获取单个模型和预览。
+
+```text
+spacesafety sync-models
+spacesafety sync-models --mesh "nasa:3D Models/Hubble Space Telescope (A)/Hubble Space Telescope (A).glb"
+spacesafety sync-models --preview "nasa:3D Models/Hubble Space Telescope (A)/Hubble Space Telescope (A).glb"
+```
+
+每次刷新读取 NASA-3D-Resources 的 master 提交和完整树。单件下载固定该提交，限 4 MiB，按 URL 摘要命名到 data/models/nasa。检查长度与文件头后复用，不做自动清理。版本改变后旧文件可能失去目录关联。文件头检查不能保证模型内容安全或目标身份准确，禁止用模型尺寸推导碰撞半径。
+
+回环 /models?q=Hubble&page=1 每页 20 条，仅列 NASA，预览和下载只读取已登记本地文件。证书工作区另支持 source=spacebook 的已有目录。既有 HTTPS 模型文件接口仍公开，data/models 下不得保存私有文件。
 
 Rust 回环 HTTPS 服务提供以下公开 GET 与 HEAD 入口。请求使用独立的共享限流额度，不需要客户端证书。模型仅供可视化，匹配结果不能作为目标身份、尺寸或碰撞半径的依据。
 

@@ -52,6 +52,8 @@ fn run(args: &[String]) -> Result<Value> {
         return Err("expected command, see docs/RUST-LEO-PLAN.md".into());
     };
     let output = match (cmd.as_str(), a) {
+        #[cfg(feature = "http")]
+        ("sync-models", args) => http::models::sync::run(args)?,
         #[cfg(feature = "worker")]
         ("scheduler", args) => worker::ledger::local::scheduler::run(args)?,
         #[cfg(feature = "worker")]

@@ -1,5 +1,6 @@
 //! Public model lookup and bounded-memory delivery from the local asset directory.
 use super::*;
+pub(crate) mod sync;
 use http_body_util::StreamBody;
 use hyper::body::Frame;
 use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
@@ -127,6 +128,9 @@ fn lookup(uri: &hyper::Uri) -> Api<Reply> {
 }
 
 fn local_url(path: &str) -> Option<String> {
+    asset_url(path, false).map(|s| format!("/api{s}"))
+}
+pub(super) fn asset_url(path: &str, preview: bool) -> Option<String> {
     const SEGMENT: &percent_encoding::AsciiSet = &NON_ALPHANUMERIC
         .remove(b'-')
         .remove(b'.')
@@ -145,10 +149,11 @@ fn local_url(path: &str) -> Option<String> {
         .collect::<Vec<_>>()
         .join("/");
     let asset = open_asset(&url).ok()?;
-    asset
-        .mime
-        .starts_with("model/")
-        .then(|| format!("/api/models/{url}"))
+    (asset.size > 0
+        && asset
+            .mime
+            .starts_with(if preview { "image/" } else { "model/" }))
+    .then(|| format!("/models/{url}"))
 }
 
 struct Asset {

@@ -19,6 +19,7 @@ fn complete_locales() {
             "/catalogue",
             "/statistics",
             "/browse",
+            "/models",
             "/screening/socrates",
             "/reentry",
             "/environment",

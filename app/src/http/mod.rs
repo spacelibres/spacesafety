@@ -5,7 +5,7 @@ mod directory;
 mod export;
 mod kvn;
 mod lists;
-mod models;
+pub(crate) mod models;
 mod paging;
 mod routes;
 mod screening;

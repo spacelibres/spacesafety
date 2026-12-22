@@ -2,6 +2,7 @@
 use super::*;
 use std::{collections::BTreeMap, sync::LazyLock};
 mod environment;
+mod gallery;
 mod history;
 mod launches;
 mod observations;
@@ -53,6 +54,7 @@ struct Page<'a> {
     filters: operator::browse::Filters,
     comparison: operator::comparison::Options<'a>,
     population: population::Selection<'a>,
+    model_source: &'a str,
 }
 impl<'a> Page<'a> {
     fn parse(path: &'a str, args: &'a Words, cookies: &'a str) -> Api<Self> {
@@ -107,6 +109,11 @@ impl<'a> Page<'a> {
             filters: operator::browse::Filters::parse(path, args)?,
             comparison: operator::comparison::Options::parse(path, args)?,
             population: population::Selection::parse(path, args)?,
+            model_source: if path == "/models" {
+                args.get("source").map_or("", String::as_str)
+            } else {
+                ""
+            },
             upcoming: match path {
                 "/published" => args.get("upcoming").is_some_and(|v| v == "1"),
                 "/screening/socrates" => args.get("upcoming").is_none_or(|v| v != "0"),
@@ -226,7 +233,10 @@ impl<'a> Page<'a> {
             self.view,
             self.metric.key(),
             self.year,
-            self.filters.hidden() + &self.comparison.hidden() + &self.population.hidden(),
+            self.filters.hidden()
+                + &self.comparison.hidden()
+                + &self.population.hidden()
+                + &self.gallery_hidden(),
             t("palette.global"),
             t("theme.label"),
             t("palette.apply")
@@ -276,7 +286,7 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
         "/" | "/catalogue" | "/screening/socrates" | "/reentry" | "/environment" | "/launches" => {}
         _ if launches::code(path).is_some() => {}
         _ if sources::id(path).is_some() => {}
-        "/statistics" | "/browse" => {}
+        "/statistics" | "/browse" | "/models" => {}
         _ if trajectories::id(path).is_some() => {}
         _ => {
             return Ok(Response::builder()
@@ -339,27 +349,32 @@ pub(super) fn operator(
     protect(&mut reply);
     Ok(reply)
 }
-async fn handle(req: Request<Incoming>) -> std::result::Result<Reply, Infallible> {
+async fn handle(req: Request<Incoming>) -> std::result::Result<WireReply, Infallible> {
     let (h, _) = req.into_parts();
     let mut reply = tokio::task::spawn_blocking(move || {
         let host = h.headers.get("host").and_then(|v| v.to_str().ok());
         if !matches!(host, Some("127.0.0.1:3001" | "localhost:3001")) {
             return Err(Failure::forbidden("local preview only"));
         }
+        if h.method == Method::GET
+            && let Some(path) = h.uri.path().strip_prefix("/models/")
+        {
+            return gallery::file(&database(false)?, path, &h.uri);
+        }
         let cookies = h
             .headers
             .get("cookie")
             .and_then(|v| v.to_str().ok())
             .unwrap_or_default();
-        route(&h.method, &h.uri, cookies)
+        route(&h.method, &h.uri, cookies).map(buffered)
     })
     .await
     .unwrap_or_else(|_| Err(Failure::internal()))
-    .unwrap_or_else(|e| e.response("web"));
+    .unwrap_or_else(|e| buffered(e.response("web")));
     protect(&mut reply);
     Ok(reply)
 }
-fn protect(reply: &mut Reply) {
+fn protect<B>(reply: &mut Response<B>) {
     for (key, value) in [
         ("referrer-policy", "no-referrer"),
         ("cache-control", "no-store"),

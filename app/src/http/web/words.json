@@ -1,5 +1,10 @@
 {
   "zh-CN": {
+    "mesh.title": "三维模型",
+    "mesh.note": "仅供外观参考，不能据此确认目标身份、尺寸或碰撞半径。",
+    "mesh.remote": "仅有清单",
+    "mesh.local": "本地模型",
+    "mesh.download": "下载模型",
     "pop.any": "全部",
     "pop.stats": "轨道分布",
     "pop.browse": "筛选目标",
@@ -225,6 +230,11 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "mesh.title": "三維模型",
+    "mesh.note": "僅供外觀參考，不能據此確認目標身分、尺寸或碰撞半徑。",
+    "mesh.remote": "僅有清單",
+    "mesh.local": "本機模型",
+    "mesh.download": "下載模型",
     "pop.any": "全部",
     "pop.stats": "軌道分布",
     "pop.browse": "篩選目標",
@@ -450,6 +460,11 @@
     "launch.status": "狀態"
   },
   "en": {
+    "mesh.title": "3D models",
+    "mesh.note": "For visual reference only. Models do not establish identity, dimensions or collision radius.",
+    "mesh.remote": "Catalogue only",
+    "mesh.local": "Local models",
+    "mesh.download": "Download model",
     "pop.any": "All",
     "pop.stats": "Orbit distribution",
     "pop.browse": "Filter objects",
@@ -675,6 +690,11 @@
     "launch.status": "Status"
   },
   "ja": {
+    "mesh.title": "3D モデル",
+    "mesh.note": "外観の参考用です。対象の識別や寸法、衝突半径の決定には使えません。",
+    "mesh.remote": "目録のみ",
+    "mesh.local": "保存済みモデル",
+    "mesh.download": "モデルをダウンロード",
     "pop.any": "すべて",
     "pop.stats": "軌道分布",
     "pop.browse": "対象を絞り込む",
@@ -900,6 +920,11 @@
     "launch.status": "状態"
   },
   "ko": {
+    "mesh.title": "3D 모델",
+    "mesh.note": "외형 참고용입니다. 물체 식별, 크기 또는 충돌 반경 결정에 사용할 수 없습니다.",
+    "mesh.remote": "목록만 있음",
+    "mesh.local": "로컬 모델",
+    "mesh.download": "모델 다운로드",
     "pop.any": "전체",
     "pop.stats": "궤도 분포",
     "pop.browse": "물체 필터",
@@ -1125,6 +1150,11 @@
     "launch.status": "상태"
   },
   "es": {
+    "mesh.title": "Modelos 3D",
+    "mesh.note": "Solo para referencia visual. No determinan la identidad, las dimensiones ni el radio de colisión.",
+    "mesh.remote": "Solo catálogo",
+    "mesh.local": "Modelos locales",
+    "mesh.download": "Descargar modelo",
     "pop.any": "Todos",
     "pop.stats": "Distribución orbital",
     "pop.browse": "Filtrar objetos",
@@ -1350,6 +1380,11 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "mesh.title": "Modelos 3D",
+    "mesh.note": "Apenas para referência visual. Não determinam identidade, dimensões ou raio de colisão.",
+    "mesh.remote": "Somente catálogo",
+    "mesh.local": "Modelos locais",
+    "mesh.download": "Baixar modelo",
     "pop.any": "Todos",
     "pop.stats": "Distribuição orbital",
     "pop.browse": "Filtrar objetos",
@@ -1575,6 +1610,11 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "mesh.title": "Modèles 3D",
+    "mesh.note": "Pour référence visuelle uniquement. Ces modèles ne déterminent ni identité, ni dimensions, ni rayon de collision.",
+    "mesh.remote": "Catalogue seul",
+    "mesh.local": "Modèles locaux",
+    "mesh.download": "Télécharger le modèle",
     "pop.any": "Tous",
     "pop.stats": "Répartition orbitale",
     "pop.browse": "Filtrer les objets",
@@ -1800,6 +1840,11 @@
     "launch.status": "État"
   },
   "de": {
+    "mesh.title": "3D-Modelle",
+    "mesh.note": "Nur zur Veranschaulichung. Identität, Abmessungen und Kollisionsradius lassen sich daraus nicht ableiten.",
+    "mesh.remote": "Nur Katalog",
+    "mesh.local": "Lokale Modelle",
+    "mesh.download": "Modell herunterladen",
     "pop.any": "Alle",
     "pop.stats": "Bahnverteilung",
     "pop.browse": "Objekte filtern",
@@ -2025,6 +2070,11 @@
     "launch.status": "Status"
   },
   "it": {
+    "mesh.title": "Modelli 3D",
+    "mesh.note": "Solo per riferimento visivo. Non determinano identità, dimensioni o raggio di collisione.",
+    "mesh.remote": "Solo catalogo",
+    "mesh.local": "Modelli locali",
+    "mesh.download": "Scarica modello",
     "pop.any": "Tutti",
     "pop.stats": "Distribuzione orbitale",
     "pop.browse": "Filtra oggetti",
@@ -2250,6 +2300,11 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "mesh.title": "3D-модели",
+    "mesh.note": "Только для наглядности. Модели не определяют идентичность, размеры или радиус столкновения.",
+    "mesh.remote": "Только каталог",
+    "mesh.local": "Локальные модели",
+    "mesh.download": "Скачать модель",
     "pop.any": "Все",
     "pop.stats": "Распределение по орбитам",
     "pop.browse": "Фильтр объектов",
@@ -2475,6 +2530,11 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "mesh.title": "نماذج ثلاثية الأبعاد",
+    "mesh.note": "للعرض فقط. لا تحدد النماذج هوية الجسم أو أبعاده أو نصف قطر التصادم.",
+    "mesh.remote": "فهرس فقط",
+    "mesh.local": "نماذج محلية",
+    "mesh.download": "تنزيل النموذج",
     "pop.any": "الكل",
     "pop.stats": "توزيع المدارات",
     "pop.browse": "تصفية الأجسام",
@@ -2700,6 +2760,11 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "mesh.title": "3D मॉडल",
+    "mesh.note": "केवल दृश्य संदर्भ के लिए। इनसे पहचान, आयाम या टक्कर की त्रिज्या निर्धारित नहीं होती।",
+    "mesh.remote": "केवल सूची",
+    "mesh.local": "स्थानीय मॉडल",
+    "mesh.download": "मॉडल डाउनलोड करें",
     "pop.any": "सभी",
     "pop.stats": "कक्षा वितरण",
     "pop.browse": "वस्तुएँ छाँटें",
@@ -2925,6 +2990,11 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "mesh.title": "Model 3D",
+    "mesh.note": "Hanya untuk acuan visual. Model tidak menentukan identitas, dimensi, atau radius tabrakan.",
+    "mesh.remote": "Katalog saja",
+    "mesh.local": "Model lokal",
+    "mesh.download": "Unduh model",
     "pop.any": "Semua",
     "pop.stats": "Sebaran orbit",
     "pop.browse": "Filter objek",
@@ -3150,6 +3220,11 @@
     "launch.status": "Status"
   },
   "vi": {
+    "mesh.title": "Mô hình 3D",
+    "mesh.note": "Chỉ để tham khảo hình dáng. Không dùng để xác định danh tính, kích thước hay bán kính va chạm.",
+    "mesh.remote": "Chỉ có danh mục",
+    "mesh.local": "Mô hình cục bộ",
+    "mesh.download": "Tải mô hình",
     "pop.any": "Tất cả",
     "pop.stats": "Phân bố quỹ đạo",
     "pop.browse": "Lọc vật thể",
@@ -3375,6 +3450,11 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "mesh.title": "แบบจำลอง 3 มิติ",
+    "mesh.note": "ใช้ดูรูปลักษณ์เท่านั้น ไม่ใช้ยืนยันตัวตน ขนาด หรือรัศมีการชน",
+    "mesh.remote": "เฉพาะรายการ",
+    "mesh.local": "แบบจำลองในเครื่อง",
+    "mesh.download": "ดาวน์โหลดแบบจำลอง",
     "pop.any": "ทั้งหมด",
     "pop.stats": "การกระจายวงโคจร",
     "pop.browse": "กรองวัตถุ",
@@ -3600,6 +3680,11 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "mesh.title": "3B modeller",
+    "mesh.note": "Yalnızca görsel referans içindir. Kimliği, boyutları veya çarpışma yarıçapını belirlemez.",
+    "mesh.remote": "Yalnızca katalog",
+    "mesh.local": "Yerel modeller",
+    "mesh.download": "Modeli indir",
     "pop.any": "Tümü",
     "pop.stats": "Yörünge dağılımı",
     "pop.browse": "Nesneleri filtrele",
@@ -3825,6 +3910,11 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "mesh.title": "3D-modellen",
+    "mesh.note": "Alleen voor visuele referentie. Modellen bepalen geen identiteit, afmetingen of botsingsstraal.",
+    "mesh.remote": "Alleen catalogus",
+    "mesh.local": "Lokale modellen",
+    "mesh.download": "Model downloaden",
     "pop.any": "Alle",
     "pop.stats": "Baanverdeling",
     "pop.browse": "Objecten filteren",
@@ -4050,6 +4140,11 @@
     "launch.status": "Status"
   },
   "pl": {
+    "mesh.title": "Modele 3D",
+    "mesh.note": "Wyłącznie do wizualizacji. Modele nie określają tożsamości, wymiarów ani promienia kolizji.",
+    "mesh.remote": "Tylko katalog",
+    "mesh.local": "Modele lokalne",
+    "mesh.download": "Pobierz model",
     "pop.any": "Wszystkie",
     "pop.stats": "Rozkład orbit",
     "pop.browse": "Filtruj obiekty",
@@ -4275,6 +4370,11 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "mesh.title": "مدل‌های سه‌بعدی",
+    "mesh.note": "فقط برای نمایش است. هویت، ابعاد و شعاع برخورد را تعیین نمی‌کند.",
+    "mesh.remote": "فقط فهرست",
+    "mesh.local": "مدل‌های محلی",
+    "mesh.download": "دریافت مدل",
     "pop.any": "همه",
     "pop.stats": "توزیع مدارها",
     "pop.browse": "پالایش اجرام",
@@ -4500,6 +4600,11 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "mesh.title": "3D-моделі",
+    "mesh.note": "Лише для наочності. Моделі не визначають ідентичність, розміри чи радіус зіткнення.",
+    "mesh.remote": "Лише каталог",
+    "mesh.local": "Локальні моделі",
+    "mesh.download": "Завантажити модель",
     "pop.any": "Усі",
     "pop.stats": "Розподіл орбіт",
     "pop.browse": "Фільтр об’єктів",
@@ -4725,6 +4830,11 @@
     "launch.status": "Стан"
   },
   "he": {
+    "mesh.title": "מודלים תלת־ממדיים",
+    "mesh.note": "להמחשה בלבד. המודלים אינם קובעים זהות, ממדים או רדיוס התנגשות.",
+    "mesh.remote": "קטלוג בלבד",
+    "mesh.local": "מודלים מקומיים",
+    "mesh.download": "הורדת מודל",
     "pop.any": "הכול",
     "pop.stats": "התפלגות מסלולים",
     "pop.browse": "סינון עצמים",

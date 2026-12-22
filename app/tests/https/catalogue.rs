@@ -58,6 +58,14 @@ fn catalogue_modes() {
     let choice = json!({"norad_id":42,"field":"name","source":"gp"});
     let clear = json!({"norad_id":42,"field":"name","source":null});
     let ro = service(false, false);
+    request(&ro, &pki, false, "/models", None, 401);
+    db.execute_batch(
+        "CREATE TABLE model_asset(id,source,name,filename,size_bytes,local_path,local_preview);
+    INSERT INTO model_asset VALUES('s','spacebook','restricted','s.glb',0,NULL,NULL);",
+    )
+    .unwrap();
+    let models = request(&ro, &pki, true, "/models?source=spacebook", None, 200).1;
+    assert!(models.contains("restricted"));
     request(&ro, &pki, false, "/statistics", None, 401);
     request(&ro, &pki, false, "/browse", None, 401);
     assert!(
