@@ -40,7 +40,7 @@ impl Snapshot {
             .ok_or("missing table columns")?
             .1;
         db.execute_batch(&format!(
-            "DROP TABLE IF EXISTS temp.st_stage; CREATE TEMP TABLE st_stage({create}"
+            "DROP TABLE IF EXISTS temp.st_stage; DROP TABLE IF EXISTS temp.st_omm; CREATE TEMP TABLE st_stage({create}"
         ))?;
         let tx = db.transaction()?;
         let mut hashed = Hashed {
@@ -49,7 +49,18 @@ impl Snapshot {
         };
         let mut input = BufReader::with_capacity(65536, &mut hashed);
         let count = if feed == Feed::Gp {
-            read_gp(&tx, &mut input)?
+            while input
+                .fill_buf()?
+                .first()
+                .is_some_and(u8::is_ascii_whitespace)
+            {
+                input.consume(1);
+            }
+            if input.fill_buf()?.first() == Some(&b'[') {
+                super::omm::read(&tx, &mut input)?
+            } else {
+                read_gp(&tx, &mut input)?
+            }
         } else {
             let mut parser = serde_json::Deserializer::from_reader(input);
             let n = if feed == Feed::Satcat {
@@ -94,6 +105,7 @@ impl Snapshot {
             tx.execute("DELETE FROM space_track_gp WHERE norad_id NOT IN (SELECT norad_id FROM temp.st_stage)",[])?;
             tx.execute("INSERT INTO space_track_gp SELECT norad_id,name,epoch,line1,line2,? FROM temp.st_stage WHERE true
             ON CONFLICT(norad_id) DO UPDATE SET name=excluded.name,epoch=excluded.epoch,line1=excluded.line1,line2=excluded.line2,updated_at=excluded.updated_at WHERE excluded.epoch>=space_track_gp.epoch",[at])?;
+            super::omm::publish(tx)?;
         } else {
             tx.execute("DELETE FROM space_track_satcat", [])?;
             tx.execute("INSERT INTO space_track_satcat SELECT norad_id,intl_des,object_type,sat_name,country,launch,site,decay,period_min,inclination_deg,apogee_km,perigee_km,rcs_value,rcs_size,current,comment,comment_code,file_ref,launch_year,launch_num,launch_piece,? FROM temp.st_stage",[at])?;

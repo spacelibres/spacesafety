@@ -347,6 +347,9 @@ impl Cycle {
                 self.failed = true;
             }
             row["result"] = json!({"status":status,"processed":result["processed"],"wire_bytes":result["wire_bytes"]});
+            if let Some(n) = result["tle_unavailable"].as_u64() {
+                row["result"]["tle_unavailable"] = json!(n);
+            }
             if matches!(p.endpoint, Endpoint::Track(_) | Endpoint::KeepTrack(_))
                 && status == "failed"
                 && let Some(reason) = result["reason"].as_str()

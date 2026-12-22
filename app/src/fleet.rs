@@ -7,18 +7,18 @@ use spacesafety_gp::{
     Frame, MeanElements, Orbit,
     chrono::{DateTime, Duration, Utc},
 };
-fn elements(r: &Row<'_>, epoch: DateTime<Utc>) -> crate::Result<MeanElements> {
+fn elements(r: &Row<'_>, epoch: DateTime<Utc>, offset: usize) -> crate::Result<MeanElements> {
     Ok(MeanElements {
         norad_id: u64::from(r.get::<_, u32>(0)?),
         epoch,
-        mean_motion_rev_per_day: r.get(2)?,
-        eccentricity: r.get(3)?,
-        inclination_deg: r.get(4)?,
-        raan_deg: r.get(5)?,
-        arg_perigee_deg: r.get(6)?,
-        mean_anomaly_deg: r.get(7)?,
-        ephemeris_type: r.get(8)?,
-        bstar: r.get(9)?,
+        mean_motion_rev_per_day: r.get(offset + 2)?,
+        eccentricity: r.get(offset + 3)?,
+        inclination_deg: r.get(offset + 4)?,
+        raan_deg: r.get(offset + 5)?,
+        arg_perigee_deg: r.get(offset + 6)?,
+        mean_anomaly_deg: r.get(offset + 7)?,
+        ephemeris_type: r.get(offset + 8)?,
+        bstar: r.get(offset + 9)?,
     })
 }
 pub(crate) fn observed(db: &Connection) -> rusqlite::Result<Option<DateTime<Utc>>> {
@@ -93,6 +93,12 @@ pub(crate) fn query(
         "NULL,NULL"
     };
 
+    let omm = if st && db.table_exists(None, "space_track_omm")? {
+        joins.push_str(" LEFT JOIN space_track_omm o ON o.norad_id=t.norad_id AND o.epoch=t.epoch");
+        "o.epoch,o.motion,o.eccentricity,o.inclination,o.raan,o.argp,o.anomaly,o.ephemeris,o.bstar"
+    } else {
+        "NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL"
+    };
     let satcat = db.table_exists(None, "ct_satcat")?;
     let extra = protected && db.table_exists(None, "space_track_satcat")?;
     if !all {
@@ -141,7 +147,7 @@ pub(crate) fn query(
     };
     let book_column = if ct { "coalesce(g.from_book,0)" } else { "0" };
     Ok(Some(format!(
-        "{prefix}SELECT p.norad,{cols},{heights},{tle},{public},{auth},({has_gp}),{book_column} FROM ({}) p{joins} WHERE {} ORDER BY p.norad",
+        "{prefix}SELECT p.norad,{cols},{heights},{tle},{public},{auth},({has_gp}),{book_column},{omm} FROM ({}) p{joins} WHERE {} ORDER BY p.norad",
         sets.join(" UNION "),
         searches.join(" OR ")
     )))
@@ -152,6 +158,9 @@ fn selected(r: &Row<'_>) -> Option<(DateTime<Utc>, Option<MeanElements>)> {
         .ok()
         .and_then(|s| s.parse::<DateTime<Utc>>().ok());
     let st = (|| {
+        if let Ok(epoch) = r.get::<_, String>(24) {
+            return elements(r, epoch.parse().ok()?, 23).ok();
+        }
         let a = r.get::<_, String>(13).ok()?;
         let b = r.get::<_, String>(14).ok()?;
         let data = spacesafety_gp::Elements::from_tle(None, a.as_bytes(), b.as_bytes()).ok()?;
@@ -269,7 +278,7 @@ impl Coverage {
                 if instant.signed_duration_since(epoch).abs() > Duration::days(7) {
                     Outcome::Stale
                 } else {
-                    let gp = track.map_or_else(|| elements(r, epoch), Ok);
+                    let gp = track.map_or_else(|| elements(r, epoch, 0), Ok);
                     match gp.and_then(|e| project(&e, instant, transform)) {
                         Ok((id, pos, height)) => {
                             self.track += usize::from(track.is_some());

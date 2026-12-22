@@ -73,7 +73,7 @@ fn cached_track(db: &Connection, id: u64) -> Api<Option<Record>> {
     }
     let data = db
         .query_row(
-            "SELECT name,line1,line2 FROM space_track_gp WHERE norad_id=?",
+            "SELECT name,line1,line2 FROM space_track_gp WHERE norad_id=? AND line1<>'' AND line2<>''",
             [id as i64],
             |r| {
                 Ok((

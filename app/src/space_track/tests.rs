@@ -146,9 +146,14 @@ fn server(replies: Vec<(u16, &'static str)>) -> (Session, thread::JoinHandle<()>
                     write!(socket, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n").unwrap();
                     let mut out = std::io::BufWriter::new(socket);
                     if feed == Feed::Gp {
+                        write!(out, "[").unwrap();
                         for id in 1..=42000 {
-                            write!(out, "{}", tle(id)).unwrap();
+                            if id > 1 {
+                                write!(out, ",").unwrap()
+                            }
+                            serde_json::to_writer(&mut out, &omm::tests::row(id)).unwrap();
                         }
+                        write!(out, "]").unwrap();
                     } else {
                         write!(out, "[").unwrap();
                         for id in 1..=72000 {
@@ -162,10 +167,14 @@ fn server(replies: Vec<(u16, &'static str)>) -> (Session, thread::JoinHandle<()>
                     out.flush().unwrap();
                     continue;
                 }
+                let gp_request = format!(
+                    "GET /basicspacedata/query/class/{} HTTP/1.1\r\n",
+                    Feed::Gp.path()
+                );
                 assert_eq!(
                     line,
                     if body == "private" {
-                        "GET /basicspacedata/query/class/gp/format/3le HTTP/1.1\r\n"
+                        gp_request.as_str()
                     } else if body == "empty-satcat" {
                         "GET /basicspacedata/query/class/satcat/format/json HTTP/1.1\r\n"
                     } else {
@@ -372,7 +381,7 @@ fn malformed_and_rollback() -> Result<()> {
     );
     Ok(())
 }
-fn tle(id: u32) -> String {
+pub(super) fn tle(id: u32) -> String {
     let fix = |s: String| {
         let checksum = s
             .bytes()
@@ -412,6 +421,9 @@ fn bulk_http_and_sqlite() -> Result<()> {
         let report = s.poll(&mut db, feed)?;
         eprintln!("{feed:?} {report}");
         assert_eq!(report["processed"], n);
+        if feed == Feed::Gp {
+            assert_eq!(report["tle_unavailable"], n);
+        }
         assert_eq!(s.poll(&mut db, feed)?["status"], "not_due");
         assert!(!db.query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_temp_master WHERE name='st_stage')",
@@ -438,7 +450,7 @@ fn bulk_http_and_sqlite() -> Result<()> {
             [],
             |r| r.get::<_, String>(0)
         )?,
-        "3le"
+        "json"
     );
     db.execute(
         "UPDATE data_sources SET last_success_at=NULL WHERE id='space-track-satcat'",
@@ -516,6 +528,9 @@ fn events_http_and_sqlite() -> Result<()> {
         let report = s.poll(&mut db, feed)?;
         eprintln!("{feed:?} {report}");
         assert_eq!(report["processed"], n);
+        if feed == Feed::Gp {
+            assert_eq!(report["tle_unavailable"], n);
+        }
         assert_eq!(s.poll(&mut db, feed)?["status"], "not_due");
     }
     t.join().unwrap();

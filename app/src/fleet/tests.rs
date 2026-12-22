@@ -39,3 +39,24 @@ fn no_snapshot_and_exact_window() -> Result<()> {
     assert_eq!(c.classes[1].stale, 1);
     Ok(())
 }
+#[test]
+fn numeric_only_orbit_requires_exact_epoch() -> Result<()> {
+    let db = Connection::open_in_memory()?;
+    db.execute_batch("CREATE TABLE space_track_gp(norad_id,name,epoch,line1,line2);
+INSERT INTO space_track_gp VALUES(123456789,'example','2025-01-01T00:00:00Z','','');
+CREATE TABLE space_track_omm(norad_id,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar);
+INSERT INTO space_track_omm VALUES(123456789,'2025-01-01T00:00:00Z',15.5,0.001,51.6,30.,40.,50.,0,0.0001);")?;
+    let sql = query(&db, true, true)?.unwrap();
+    let get = || db.query_row(&sql, [""], |r| Ok(selected(r)));
+    let (_, Some(elements)) = get()?.unwrap() else {
+        panic!()
+    };
+    assert_eq!(elements.norad_id, 123456789);
+    assert_eq!(elements.bstar, 0.0001);
+    db.execute(
+        "UPDATE space_track_omm SET epoch='2025-01-02T00:00:00Z'",
+        [],
+    )?;
+    assert!(get()?.is_none());
+    Ok(())
+}

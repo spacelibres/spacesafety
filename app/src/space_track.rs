@@ -17,6 +17,7 @@ mod catalogue;
 mod cdm;
 mod events;
 mod fault;
+mod omm;
 pub(crate) use fault::safe_location;
 use std::{cell::Cell, io::Read, time::Instant};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,7 +62,7 @@ impl Feed {
     fn path(self) -> &'static str {
         match self {
             Self::Cdm => "cdm_public/format/json",
-            Self::Gp => "gp/format/3le",
+            Self::Gp => omm::PATH,
             Self::Satcat => "satcat/format/json",
             Self::Tip => "tip/format/json",
             Self::Decay => "decay/format/json",
@@ -276,7 +277,8 @@ impl Session {
     fn bulk(&self, db: &mut Connection, feed: Feed, lease: &Lease) -> Result<Value> {
         let response = self.request(feed)?;
         let limit = match feed {
-            Feed::Gp | Feed::Tip => 16,
+            Feed::Gp => 64,
+            Feed::Tip => 16,
             Feed::Decay | Feed::Satcat => 80,
             Feed::Boxscore | Feed::LaunchSite => 2,
             Feed::Cdm => return Err("unexpected CDM".into()),
@@ -295,11 +297,24 @@ impl Session {
             catalogue::Snapshot::read(db, feed, &mut prefix.as_slice().chain(reader))
         })?;
         let batch = result.body.ok_or("empty snapshot")?;
-        lease
+        let mut missing = 0i64;
+        let mut report = lease
             .publish(db, result.bytes, &batch.digest, |tx, at| {
-                batch.publish(tx, at)
+                let n = batch.publish(tx, at)?;
+                if feed == Feed::Gp {
+                    missing = tx.query_row(
+                        "SELECT count(*) FROM space_track_gp WHERE line1=''",
+                        [],
+                        |r| r.get(0),
+                    )?;
+                }
+                Ok(n)
             })
-            .map_err(|_| "snapshot rejected".into())
+            .map_err(|_| "snapshot rejected")?;
+        if feed == Feed::Gp {
+            report["tle_unavailable"] = json!(missing)
+        }
+        Ok(report)
     }
     pub(crate) fn poll(&self, db: &mut Connection, feed: Feed) -> Result<Value> {
         db.execute_batch(include_str!("ledger.sql"))?;
@@ -323,7 +338,9 @@ impl Session {
         };
         if feed != Feed::Cdm {
             let result = self.bulk(db, feed, &lease);
-            db.execute_batch("DROP TABLE IF EXISTS temp.st_stage")?;
+            db.execute_batch(
+                "DROP TABLE IF EXISTS temp.st_stage; DROP TABLE IF EXISTS temp.st_omm",
+            )?;
             return result.or_else(|e| {
                 let mut report = lease.fail(db, crate::transport::failure(e.as_ref()))?;
                 if let Some(f) = e.downcast_ref::<fault::Location>() {

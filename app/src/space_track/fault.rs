@@ -14,6 +14,8 @@ pub(super) enum Field {
     IdMismatch,
     TlePair,
     Elements,
+    OmmSystem,
+    OmmEpoch,
     DuplicateId,
     SnapshotCount,
     NoradCatId,
