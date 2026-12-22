@@ -11,7 +11,7 @@ const SATCAT:&str="SELECT norad,name,decay AS epoch,owner AS country,kind AS cla
 FROM ct_satcat WHERE center='EA' AND length(decay)=10 AND date(decay,'+0 days')=decay AND decay<=date(?1)";
 const HISTORY:&str="SELECT norad_id AS norad,name,decay_epoch AS epoch,country,rcs_size AS class,source AS feed FROM
 (SELECT *,row_number() OVER(PARTITION BY norad_id ORDER BY julianday(msg_epoch) DESC,msg_epoch DESC) AS rn
-FROM space_track_decay WHERE msg_type='Historical') WHERE rn=1 AND julianday(decay_epoch)<=julianday(?1)";
+FROM space_track_decay WHERE msg_type='Historical' AND julianday(msg_epoch)<=julianday(?1)) WHERE rn=1 AND decay_epoch<>'' AND julianday(decay_epoch)<=julianday(?1)";
 const TIP:&str="SELECT norad_id AS norad,NULL AS name,decay_epoch AS epoch,window_min AS minutes,direction,lat_deg AS lat,lon_deg AS lon,high_interest,msg_epoch,'Space-Track TIP' AS feed
 FROM (SELECT *,row_number() OVER(PARTITION BY norad_id,julianday(decay_epoch) ORDER BY julianday(msg_epoch) DESC,tip_id DESC) AS rn
 FROM space_track_tip WHERE julianday(decay_epoch)>=julianday(?1)) WHERE rn=1";
@@ -245,6 +245,10 @@ INSERT INTO keeptrack_reentry VALUES(1,'B','2026-01-01T01:00:00Z',1.5,NULL,NULL,
 CREATE TABLE space_track_decay(norad_id,name,decay_epoch,country,rcs_size,source,msg_epoch,msg_type);
 INSERT INTO space_track_decay VALUES(7,'earlier','2024-01-01',NULL,NULL,'TIP','2024-01-02','Historical'),
 (7,'corrected','2025-01-01',NULL,NULL,'TIP','2025-01-02','Historical'),
+(7,'future-msg','2025-01-02',NULL,NULL,'TIP','2030-01-01','Historical'),
+(9,'unknown-time','',NULL,NULL,'TIP','2025-01-01','Historical'),
+(10,'minute-only','2025-01-01T12:34Z',NULL,NULL,'TIP','2025-01-02','Historical'),
+(11,'future-time','2030-01-01',NULL,NULL,'TIP','2025-01-01','Historical'),
 (8,'forecastonly','2025-01-01',NULL,NULL,'TIP','2025-01-01','Prediction');PRAGMA query_only=ON;").unwrap();
         let a = Timeline::read(&db, SATCAT, NOW).unwrap();
         assert_eq!((a.total, a.current), (1, 0));
@@ -270,6 +274,8 @@ INSERT INTO space_track_decay VALUES(7,'earlier','2024-01-01',NULL,NULL,'TIP','2
             "1 h 0 min",
             "&lt;new&gt;",
             "corrected",
+            "<bdi>2025-01-01</bdi>",
+            "<bdi>2025-01-01T12:34Z</bdi>",
             "KeepTrack<strong>1",
             "Space-Track TIP<strong>1",
             "2026 UTC<strong>0",
@@ -281,6 +287,9 @@ INSERT INTO space_track_decay VALUES(7,'earlier','2024-01-01',NULL,NULL,'TIP','2
             "expired",
             "earlier",
             "forecastonly",
+            "future-msg",
+            "unknown-time",
+            "future-time",
             "45 min",
             "<new>",
         ] {

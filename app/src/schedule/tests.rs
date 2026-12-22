@@ -160,3 +160,17 @@ fn independent_observation_deadline() -> Result<()> {
     );
     Ok(())
 }
+#[test]
+fn decay_summary_accepts_only_counts() -> Result<()> {
+    let mut db = db()?;
+    let mut c = Cycle::read(&mut db, Authorization::default(), Lane::All)?;
+    let endpoint = Endpoint::Track(crate::space_track::Feed::Decay);
+    let plan = endpoint.plan(&db, store::now_ms()?)?;
+    c.rows.push(plan.row(&db)?);
+    c.plans.push(plan);
+    c.execute(|_|Ok(json!({"status":"ok","decay_precision":{"unknown":1,"day":2,"minute":"private","timestamp":-1,"extra":"private"}})));
+    let result = &c.rows.last().unwrap()["result"];
+    assert_eq!(result["decay_precision"], json!({"unknown":1,"day":2}));
+    assert!(!c.report(true).to_string().contains("private"));
+    Ok(())
+}

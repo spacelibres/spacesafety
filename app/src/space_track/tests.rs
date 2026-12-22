@@ -528,8 +528,11 @@ fn events_http_and_sqlite() -> Result<()> {
         let report = s.poll(&mut db, feed)?;
         eprintln!("{feed:?} {report}");
         assert_eq!(report["processed"], n);
-        if feed == Feed::Gp {
-            assert_eq!(report["tle_unavailable"], n);
+        if feed == Feed::Decay {
+            assert_eq!(
+                report["decay_precision"],
+                json!({"day":0,"minute":0,"timestamp":n,"unknown":0})
+            );
         }
         assert_eq!(s.poll(&mut db, feed)?["status"], "not_due");
     }
@@ -659,6 +662,100 @@ fn incomplete_or_failed_reference_keeps_old_data() -> Result<()> {
                 .get::<_, i64>(0))?,
             100
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn decay_time_precision_and_unknown_revisions() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    let make = |id, epoch: Value| {
+        let mut r = event(Feed::Decay.path(), id);
+        r["DECAY_EPOCH"] = epoch;
+        r
+    };
+    let day = make(1, json!("2024-02-29"));
+    let unknown = make(1, Value::Null);
+    let rows = vec![
+        day.clone(),
+        unknown.clone(),
+        make(2, json!("2024-02-29 23:59")),
+        make(3, json!("2024-02-29T23:59:59.123456Z")),
+        make(4, Value::Null),
+    ];
+    assert_eq!(import(&mut db, Feed::Decay, rows)?, 4);
+    assert_eq!(
+        json!(decay::Precision::staged(&db)?),
+        json!({"day":1,"minute":1,"timestamp":1,"unknown":1})
+    );
+    let values = |db: &Connection| {
+        db.prepare("SELECT decay_epoch FROM space_track_decay ORDER BY norad_id")?
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()
+    };
+    let expected = [
+        "2024-02-29",
+        "2024-02-29T23:59Z",
+        "2024-02-29T23:59:59.123456Z",
+        "",
+    ];
+    assert_eq!(values(&db)?, expected);
+    import(&mut db, Feed::Decay, vec![unknown])?;
+    assert_eq!(values(&db)?, expected);
+    import(
+        &mut db,
+        Feed::Decay,
+        vec![make(4, json!("2025-01-01T01:30Z"))],
+    )?;
+    assert_eq!(values(&db)?[3], "2025-01-01T01:30Z");
+    Ok(())
+}
+
+#[test]
+fn decay_invalid_batch_is_private_and_atomic() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    let row = event(Feed::Decay.path(), 1);
+    import(&mut db, Feed::Decay, vec![row.clone()])?;
+    for (epoch, field) in [
+        (Some("2023-02-29"), "decay_date"),
+        (Some("2025-12-01 24:00"), "decay_minute"),
+        (Some("private"), "decay_epoch_format"),
+        (Some("2025-01-01T12:05:01+01:00"), "decay_epoch_format"),
+        (Some(""), "decay_epoch_format"),
+        (None, "decay_epoch_missing"),
+    ] {
+        let mut bad = row.clone();
+        if let Some(s) = epoch {
+            bad["DECAY_EPOCH"] = json!(s)
+        } else {
+            bad.as_object_mut().unwrap().remove("DECAY_EPOCH");
+        }
+        let err = import(
+            &mut db,
+            Feed::Decay,
+            vec![event(Feed::Decay.path(), 2), bad],
+        )
+        .unwrap_err();
+        let loc = err.downcast_ref::<fault::Location>().unwrap();
+        assert_eq!(json!(loc), json!({"record":2,"field":field}));
+        assert!(!err.to_string().contains("private"));
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM space_track_decay", [], |r| r
+                .get::<_, u32>(0))?,
+            1
+        );
+    }
+    for key in ["DECAY_EPOCH", "MSG_EPOCH"] {
+        for epoch in [Value::Null, json!("2025-12-01"), json!("2025-12-01 23:00")] {
+            let mut bad = event(Feed::Tip.path(), 2);
+            bad[key] = epoch.clone();
+            assert!(import(&mut db, Feed::Tip, vec![bad]).is_err());
+            if key == "MSG_EPOCH" {
+                let mut bad = row.clone();
+                bad[key] = epoch;
+                assert!(import(&mut db, Feed::Decay, vec![bad]).is_err());
+            }
+        }
     }
     Ok(())
 }

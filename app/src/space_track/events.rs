@@ -2,6 +2,7 @@
 use super::{
     Feed,
     cdm::{stamp, text},
+    decay::Epoch,
     fault::{Field, Location},
 };
 use crate::Result;
@@ -81,6 +82,7 @@ impl Dataset {
                 decay_epoch=excluded.decay_epoch,name=excluded.name,intldes=excluded.intldes,
                 country=excluded.country,rcs_size=excluded.rcs_size,source=excluded.source,msg_type=excluded.msg_type
                 WHERE (space_track_decay.msg_type IS NOT 'Historical' OR excluded.msg_type='Historical')
+                AND (space_track_decay.decay_epoch='' OR excluded.decay_epoch<>'' OR excluded.msg_type IS NOT space_track_decay.msg_type)
                 AND (decay_epoch,name,intldes,country,rcs_size,source,msg_type) IS NOT
                 (excluded.decay_epoch,excluded.name,excluded.intldes,excluded.country,
                 excluded.rcs_size,excluded.source,excluded.msg_type)",[])?;
@@ -126,7 +128,8 @@ impl<'de> Visitor<'de> for Rows<'_> {
                 ON CONFLICT(norad_id,msg_epoch) DO UPDATE SET
                 decay_epoch=excluded.decay_epoch,name=excluded.name,intldes=excluded.intldes,
                 country=excluded.country,rcs_size=excluded.rcs_size,source=excluded.source,msg_type=excluded.msg_type
-                WHERE st_stage.msg_type IS NOT 'Historical' OR excluded.msg_type='Historical'",
+                WHERE (st_stage.msg_type IS NOT 'Historical' OR excluded.msg_type='Historical')
+                AND (st_stage.decay_epoch='' OR excluded.decay_epoch<>'' OR excluded.msg_type IS NOT st_stage.msg_type)",
             Dataset::LaunchSite=>"INSERT INTO temp.st_stage VALUES(?,?)",
         };
         let mut stmt = self.db.prepare(sql).map_err(Error::custom)?;
@@ -160,7 +163,11 @@ impl Record {
             if !matches!(stamp(&self.0["MSG_EPOCH"]), Ok(Some(_))) {
                 return Field::MsgEpoch;
             }
-            if !matches!(stamp(&self.0["DECAY_EPOCH"]), Ok(Some(_))) {
+            if matches!(kind, Dataset::Decay) {
+                if let Err(field) = Epoch::parse(&self.0) {
+                    return field;
+                }
+            } else if !matches!(stamp(&self.0["DECAY_EPOCH"]), Ok(Some(_))) {
                 return Field::DecayEpoch;
             }
             if self.measure("WINDOW", 0., f64::MAX).is_err() {
@@ -218,8 +225,8 @@ impl Record {
                     return Err("invalid NORAD".into());
                 }
                 let msg = stamp(&self.0["MSG_EPOCH"])?.ok_or("missing message time")?;
-                let decay = stamp(&self.0["DECAY_EPOCH"])?.ok_or("missing reentry time")?;
                 if matches!(kind, Dataset::Tip) {
+                    let decay = stamp(&self.0["DECAY_EPOCH"])?.ok_or("missing reentry time")?;
                     let high = match self.field("HIGH_INTEREST")?.as_deref() {
                         Some("Y") => true,
                         Some("N") | None => false,
@@ -246,7 +253,9 @@ impl Record {
                     stmt.execute(params![
                         id,
                         msg,
-                        decay,
+                        Epoch::parse(&self.0)
+                            .map_err(|_| "invalid reentry time")?
+                            .stored(),
                         self.field("OBJECT_NAME")?,
                         self.field("INTLDES")?,
                         self.field("COUNTRY")?,

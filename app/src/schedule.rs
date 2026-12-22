@@ -347,6 +347,13 @@ impl Cycle {
                 self.failed = true;
             }
             row["result"] = json!({"status":status,"processed":result["processed"],"wire_bytes":result["wire_bytes"]});
+            if matches!(p.endpoint, Endpoint::Track(crate::space_track::Feed::Decay)) {
+                for key in ["day", "minute", "timestamp", "unknown"] {
+                    if let Some(n) = result["decay_precision"][key].as_u64() {
+                        row["result"]["decay_precision"][key] = json!(n);
+                    }
+                }
+            }
             if let Some(n) = result["tle_unavailable"].as_u64() {
                 row["result"]["tle_unavailable"] = json!(n);
             }

@@ -15,6 +15,7 @@ use std::{cell::RefCell, time::Duration};
 use ureq::http::{HeaderValue, Response};
 mod catalogue;
 mod cdm;
+mod decay;
 mod events;
 mod fault;
 mod omm;
@@ -297,6 +298,9 @@ impl Session {
             catalogue::Snapshot::read(db, feed, &mut prefix.as_slice().chain(reader))
         })?;
         let batch = result.body.ok_or("empty snapshot")?;
+        let precision = (feed == Feed::Decay)
+            .then(|| decay::Precision::staged(db))
+            .transpose()?;
         let mut missing = 0i64;
         let mut report = lease
             .publish(db, result.bytes, &batch.digest, |tx, at| {
@@ -313,6 +317,9 @@ impl Session {
             .map_err(|_| "snapshot rejected")?;
         if feed == Feed::Gp {
             report["tle_unavailable"] = json!(missing)
+        }
+        if let Some(precision) = precision {
+            report["decay_precision"] = json!(precision);
         }
         Ok(report)
     }
