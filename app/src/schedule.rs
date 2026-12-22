@@ -107,6 +107,18 @@ impl Endpoint {
                 Self::Environment(_) if policy.minutes > 0 => policy.minutes,
                 _ => return Err("invalid refresh interval".into()),
             };
+            if matches!(self, Self::Track(space_track::Feed::Decay))
+                && let Some(at) = policy.attempt.as_ref()
+            {
+                p.wait(
+                    epoch(db, at)?.saturating_add(86_400_000),
+                    if policy.failed {
+                        "retry_later"
+                    } else {
+                        "not_due"
+                    },
+                );
+            }
             if policy.failed {
                 retry = Some(policy.attempt.ok_or("missing attempt time")?);
             }

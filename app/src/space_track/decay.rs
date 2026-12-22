@@ -177,3 +177,24 @@ pub(crate) fn safe_issues(value: &Value) -> Option<Value> {
         && issues.counts.values().all(|&n| n > 0))
     .then(|| serde_json::json!(issues))
 }
+
+// Only a completed fetch can advance the cursor. Round down to a whole second so
+// overlap is harmless under the (NORAD, message epoch) revision key.
+pub(super) fn incremental_path(db: &Connection) -> crate::Result<Option<String>> {
+    let start: Option<String> = db.query_row(
+        "SELECT max(started_at) FROM source_fetches
+        WHERE source_id='space-track-decay' AND status IN ('ok','unchanged')",
+        [],
+        |r| r.get(0),
+    )?;
+    let Some(at) = start else { return Ok(None) };
+    if !db.table_exists(None, "space_track_decay")? {
+        return Err("missing prior decay history".into());
+    }
+    let (utc, _) = crate::utc::timestamp(&at)?;
+    Ok(Some(format!(
+        "decay/MSG_EPOCH/%3E{}%20{}/format/json",
+        &utc[..10],
+        &utc[11..19]
+    )))
+}

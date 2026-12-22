@@ -127,7 +127,16 @@ fn server(replies: Vec<(u16, &'static str)>) -> (Session, thread::JoinHandle<()>
                         if id > 1 {
                             write!(out, ",").unwrap()
                         }
-                        serde_json::to_writer(&mut out, &event(path, id)).unwrap();
+                        if path == export::PATH {
+                            write!(
+                                out,
+                                "{}",
+                                export_fixture(n.parse::<u32>().unwrap() + 1 - id)
+                            )
+                            .unwrap();
+                        } else {
+                            serde_json::to_writer(&mut out, &event(path, id)).unwrap();
+                        }
                     }
                     write!(out, "]").unwrap();
                     out.flush().unwrap();
@@ -857,6 +866,180 @@ fn decay_failed_scan_is_bounded_private_and_atomic() -> Result<()> {
         assert_eq!(
             stats,
             json!({"scanned":n,"array_end":false,"counts":{"norad":n}})
+        );
+    }
+    Ok(())
+}
+
+pub(super) fn export_fixture(id: u32) -> String {
+    let mut row = omm::tests::row(id);
+    for (key, v) in [
+        ("ORIGINATOR", "TEST LAB"),
+        ("CREATION_DATE", "2026-01-01 12:00:00"),
+        ("OBJECT_ID", "2000-001A"),
+        ("ELEMENT_SET_NO", "123"),
+        ("REV_AT_EPOCH", "458"),
+        ("MEAN_MOTION_DOT", "0.00000023"),
+        ("MEAN_MOTION_DDOT", "0"),
+        ("PERIOD", "135.0"),
+    ] {
+        row[key] = json!(v);
+    }
+    format!(
+        r#"{{ "VENDOR_FIELD" : "preserve this", {}"#,
+        &row.to_string()[1..]
+    )
+}
+
+#[test]
+fn omm_export_one_refresh_two_outputs_and_no_early_repeat() -> Result<()> {
+    let (s, t) = server(vec![
+        (200, "{}"),
+        (
+            200,
+            "gp/decay_date/null-val/epoch/%3Enow-10/format/json|8000",
+        ),
+    ]);
+    let mut db = Connection::open_in_memory()?;
+    db.execute_batch(
+        "CREATE TABLE objects(norad_id INTEGER);
+        INSERT INTO objects VALUES(55),(NULL),(55),(2),(8001);",
+    )?;
+    let dir = tempfile::tempdir()?;
+    let report = export::execute(&mut db, &s, Some(dir.path()))?;
+    t.join().unwrap();
+    assert_eq!(report["count"], 2);
+    assert_eq!(report["targets"], 3);
+    assert_eq!(report["missing"], 1);
+    assert_eq!(report["gp_processed"], 8000);
+    let raw = fs::read_to_string(dir.path().join("starlink-omm.json"))?;
+    assert_eq!(
+        raw,
+        format!("[\n{},\n{}\n]\n", export_fixture(2), export_fixture(55))
+    );
+    let kvn = fs::read_to_string(dir.path().join("starlink-omm.kvn"))?;
+    assert_eq!(kvn.matches("DATA_STOP").count(), 2);
+    assert!(kvn.find("NORAD_CAT_ID = 2\n").unwrap() < kvn.find("NORAD_CAT_ID = 55\n").unwrap());
+    for line in [
+        "EPOCH = 2000-06-27T18:50:19.733568",
+        "CREATION_DATE = 2026-01-01T12:00:00",
+        "ORIGINATOR = TEST LAB",
+        "PERIOD = 135.0",
+        "MEAN_MOTION_DOT = 0.00000023",
+    ] {
+        assert_eq!(kvn.lines().filter(|s| *s == line).count(), 2);
+    }
+    assert!(!db.table_exists(Some("temp"), "omm_targets")?);
+    assert_eq!(s.poll(&mut db, Feed::Gp)?["status"], "not_due");
+    assert!(export::execute(&mut db, &s, Some(dir.path())).is_err());
+    assert_eq!(
+        fs::read_to_string(dir.path().join("starlink-omm.json"))?,
+        raw
+    );
+    assert_eq!(fs::read_dir(dir.path())?.count(), 2);
+    assert_eq!(
+        Connection::open(s.budget.dir.join("space-track-budget.sqlite"))?.query_row(
+            "SELECT dayCount FROM budget",
+            [],
+            |r| r.get::<_, i32>(0)
+        )?,
+        2
+    );
+    fs::remove_dir_all(s.budget.dir)?;
+    Ok(())
+}
+
+#[test]
+fn omm_export_short_response_does_not_publish() -> Result<()> {
+    let (s, t) = server(vec![
+        (200, "{}"),
+        (200, "gp/decay_date/null-val/epoch/%3Enow-10/format/json|2"),
+    ]);
+    let mut db = Connection::open_in_memory()?;
+    db.execute_batch("CREATE TABLE objects(norad_id INTEGER);INSERT INTO objects VALUES(2)")?;
+    let dir = tempfile::tempdir()?;
+    for name in ["starlink-omm.json", "starlink-omm.kvn"] {
+        fs::write(dir.path().join(name), "previous")?;
+    }
+    assert!(export::execute(&mut db, &s, Some(dir.path())).is_err());
+    t.join().unwrap();
+    for name in ["starlink-omm.json", "starlink-omm.kvn"] {
+        assert_eq!(fs::read_to_string(dir.path().join(name))?, "previous");
+    }
+    assert!(!db.table_exists(None, "space_track_gp")?);
+    assert!(!db.table_exists(Some("temp"), "omm_targets")?);
+    assert_eq!(s.poll(&mut db, Feed::Gp)?["status"], "retry_later");
+    fs::remove_dir_all(s.budget.dir)?;
+    Ok(())
+}
+
+#[test]
+fn decay_daily_backoff_and_incremental_empty_success() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    db.execute_batch(include_str!("../ledger.sql"))?;
+    assert!(decay::incremental_path(&db)?.is_none());
+    let now = store::now_ms()?;
+    let attempt = store::utc(&db, now - 3_601_000)?;
+    db.execute("INSERT INTO data_sources(id,label,kind,format,last_attempt_at,last_error,created_at,updated_at)
+        VALUES('space-track-decay','decay','space-track','json',?1,'invalid_response',?1,?1)",[&attempt])?;
+    let plan = Endpoint::Track(Feed::Decay).plan(&db, now)?.row(&db)?;
+    assert_eq!(plan["state"], "retry_later");
+    assert_eq!(
+        plan["next_allowed_utc"],
+        store::utc(&db, now - 3_601_000 + 86_400_000)?
+    );
+    db.execute_batch("UPDATE data_sources SET last_error=NULL,last_success_at='2025-01-01T10:00:01Z',last_attempt_at='2025-01-01T10:00:00Z';
+        INSERT INTO source_fetches(id,source_id,started_at,status,seq) VALUES('a','space-track-decay','2025-01-01T10:00:00.500Z','ok',1)")?;
+    assert!(decay::incremental_path(&db).is_err());
+    import(&mut db, Feed::Decay, vec![event(Feed::Decay.path(), 1)])?;
+    let (s, t) = server(vec![
+        (200, "{}"),
+        (
+            200,
+            "decay/MSG_EPOCH/%3E2025-01-01%2010:00:00/format/json|0",
+        ),
+    ]);
+    let report = s.poll(&mut db, Feed::Decay)?;
+    t.join().unwrap();
+    assert_eq!(report["status"], "unchanged");
+    assert_eq!(report["processed"], 0);
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM space_track_decay", [], |r| r
+            .get::<_, i32>(0))?,
+        1
+    );
+    assert_eq!(s.poll(&mut db, Feed::Decay)?["status"], "not_due");
+    fs::remove_dir_all(s.budget.dir)?;
+    Ok(())
+}
+
+#[test]
+fn omm_export_rejects_escaped_ocm_and_nested_fields_before_capture() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    db.execute_batch(
+        "CREATE TEMP TABLE omm_targets(norad INTEGER PRIMARY KEY,raw TEXT);
+                       INSERT INTO omm_targets(norad) VALUES(5)",
+    )?;
+    for extra in [
+        r#""CCSDS_OC\u004d_VERS":"3.0""#,
+        r#""COMMENT":"TRAJ_\u0053TART""#,
+        r#""OTHER":{"child":1}"#,
+    ] {
+        let input = format!("[{{{extra},{}]", &export_fixture(5)[1..]);
+        let error = catalogue::Snapshot::read_special(
+            &mut db,
+            Feed::Gp,
+            &mut input.as_bytes(),
+            true,
+            false,
+        )
+        .err()
+        .ok_or("unexpected success")?;
+        assert!(error.to_string().contains("invalid OMM fields"), "{error}");
+        assert_eq!(
+            db.query_row("SELECT count(raw) FROM temp.omm_targets", [], |row| row
+                .get::<_, i64>(0))?,
+            0
         );
     }
     Ok(())

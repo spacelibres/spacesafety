@@ -27,6 +27,15 @@ pub(super) struct Snapshot {
 }
 impl Snapshot {
     pub fn read(db: &mut Connection, feed: Feed, reader: &mut dyn Read) -> Result<Self> {
+        Self::read_special(db, feed, reader, false, false)
+    }
+    pub(super) fn read_special(
+        db: &mut Connection,
+        feed: Feed,
+        reader: &mut dyn Read,
+        export: bool,
+        delta: bool,
+    ) -> Result<Self> {
         let (schema, _, min) = match feed {
             Feed::Gp => (GP, "space_track_gp", 8000),
             Feed::Satcat => (SATCAT, "space_track_satcat", 60000),
@@ -57,8 +66,11 @@ impl Snapshot {
                 input.consume(1);
             }
             if input.fill_buf()?.first() == Some(&b'[') {
-                super::omm::read(&tx, &mut input)?
+                super::omm::read(&tx, &mut input, export)?
             } else {
+                if export {
+                    return Err("expected OMM JSON".into());
+                }
                 read_gp(&tx, &mut input)?
             }
         } else {
@@ -71,7 +83,7 @@ impl Snapshot {
             parser.end()?;
             n
         };
-        if count < min {
+        if count < min && !(feed == Feed::Decay && delta) {
             return Err(Location::new(count, Field::SnapshotCount).into());
         }
         tx.commit()?;

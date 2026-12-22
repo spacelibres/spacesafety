@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.182" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.183" }
 ```
 
 ```rust
@@ -424,6 +424,16 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- candidate-review
 ```
 
 从原始历元或相对偏移 `offset_ms` 开始。也可改传绝对 UTC Unix 毫秒 `start_epoch_ms`。所有点应在原始历元 ±7 天之内。默认 1 点、间隔 60000 毫秒，最多 1024 点，步长范围 1 至 604800000 毫秒。任一点失败则整批报错。返回 `element_epoch`、`start_utc`、`end_utc` 保留小数秒，`states[].epoch_ms` 向下取整到毫秒。双目标使用相同的绝对 UTC 起点，选择默认 EME2000 后将 `states` 分别传给 closest 或 screen。禁止把 TEME 输出直接当作 EME2000 使用。
+
+## Space-Track OMM 导出
+
+- `spacesafety export-omm --check` 只读本地 objects 的去重 NORAD 数和 GP 账本。无需登录，目标数不保证与供应方覆盖数相同。
+- `spacesafety export-omm --validate` 会登录并实际刷新 GP 库，逐条验证 JSON 和 KVN，丢弃输出。与常规同步和导出共用两小时间隔及租约。需要文件时直接执行导出，两次调用无法连续取数。
+- `spacesafety export-omm --out-dir DIR` 写入 starlink-omm.json 和 starlink-omm.kvn。省略参数使用 data 目录。保留 export:omm 命令入口。仅在授权范围内使用文件。
+
+数据来自一次近十天、未衰减的 GP 查询。选中消息临时存于连接的 SQLite 临时表，按编号排序。JSON 数组中的每条对象保留供应方原文。KVN 沿用项目格式，保留历元小数位，创建时间缺省用历元，来源缺省用 18 SPCS。未经外部 CCSDS 一致性认证。拒绝 OCM 标记及嵌套字段。报告 targets、count、missing，零匹配时不覆盖文件。两份文件暂存后依次替换，替换错误时尝试恢复旧文件。中断或断电时无法保证成对更新，文件失败不会撤销已提交的 GP 同步。
+
+按 [Space-Track 指南](https://www.space-track.org/documentation)，Decay 自上一次尝试起至少等待一天。首次完整读取，随后自上一次成功抓取的开始时间按消息历元增量更新。增量允许空响应数组。
 
 ## 本地 3LE 文件
 

@@ -17,6 +17,7 @@ mod catalogue;
 mod cdm;
 mod decay;
 mod events;
+pub(crate) mod export;
 mod fault;
 mod omm;
 pub(crate) use decay::safe_issues;
@@ -233,6 +234,9 @@ impl Session {
         Ok(cookie)
     }
     fn request(&self, feed: Feed) -> Result<Response<ureq::Body>> {
+        self.request_path(feed.path())
+    }
+    fn request_path(&self, path: &str) -> Result<Response<ureq::Body>> {
         for _ in 0..2 {
             if self.cookie.borrow().is_none() {
                 if self
@@ -253,7 +257,7 @@ impl Session {
             let response = self
                 .client
                 .agent()
-                .get(self.url(&format!("basicspacedata/query/class/{}", feed.path())))
+                .get(self.url(&format!("basicspacedata/query/class/{path}")))
                 .config()
                 .http_status_as_error(false)
                 .build()
@@ -276,9 +280,21 @@ impl Session {
     fn query(&self) -> Result<(Vec<u8>, i64)> {
         self.body(self.request(Feed::Cdm)?, 8 * 1024 * 1024)
     }
-    fn bulk(&self, db: &mut Connection, feed: Feed, lease: &Lease) -> Result<Value> {
-        let response = self.request(feed)?;
+    fn bulk(&self, db: &mut Connection, feed: Feed, lease: &Lease, export: bool) -> Result<Value> {
+        let delta = if feed == Feed::Decay {
+            decay::incremental_path(db)?
+        } else {
+            None
+        };
+        let response = if export {
+            self.request_path(export::PATH)?
+        } else if let Some(path) = &delta {
+            self.request_path(path)?
+        } else {
+            self.request(feed)?
+        };
         let limit = match feed {
+            Feed::Gp if export => 80,
             Feed::Gp => 64,
             Feed::Tip => 16,
             Feed::Decay | Feed::Satcat => 80,
@@ -296,7 +312,12 @@ impl Session {
                 self.budget.charge(true)?;
                 return Err("rate limited".into());
             }
-            catalogue::Snapshot::read(db, feed, &mut prefix.as_slice().chain(reader))
+            let mut input = prefix.as_slice().chain(reader);
+            if export || delta.is_some() {
+                catalogue::Snapshot::read_special(db, feed, &mut input, export, delta.is_some())
+            } else {
+                catalogue::Snapshot::read(db, feed, &mut input)
+            }
         })?;
         let batch = result.body.ok_or("empty snapshot")?;
         let precision = (feed == Feed::Decay)
@@ -325,6 +346,12 @@ impl Session {
         Ok(report)
     }
     pub(crate) fn poll(&self, db: &mut Connection, feed: Feed) -> Result<Value> {
+        self.poll_with(db, feed, false)
+    }
+    fn poll_with(&self, db: &mut Connection, feed: Feed, export: bool) -> Result<Value> {
+        if export && feed != Feed::Gp {
+            return Err("OMM requires GP".into());
+        }
         db.execute_batch(include_str!("ledger.sql"))?;
         let lease = match Lease::acquire(
             db,
@@ -345,7 +372,7 @@ impl Session {
             Claim::Start(l) => l,
         };
         if feed != Feed::Cdm {
-            let result = self.bulk(db, feed, &lease);
+            let result = self.bulk(db, feed, &lease, export);
             db.execute_batch(
                 "DROP TABLE IF EXISTS temp.st_stage; DROP TABLE IF EXISTS temp.st_omm",
             )?;

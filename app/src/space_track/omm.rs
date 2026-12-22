@@ -142,6 +142,7 @@ impl Record {
     }
 }
 struct Rows<'a> {
+    export: bool,
     db: &'a Connection,
     fault: &'a mut Option<Location>,
 }
@@ -160,13 +161,62 @@ impl<'de> Visitor<'de> for Rows<'_> {
             .prepare("INSERT INTO temp.st_omm VALUES(?,?,?,?,?,?,?,?,?,?)")
             .map_err(Error::custom)?;
         let mut n = 0;
-        while let Some(row) = seq.next_element::<Value>()? {
+        let mut capture = if self.export {
+            Some(
+                self.db
+                    .prepare("UPDATE temp.omm_targets SET raw=?1 WHERE norad=?2")
+                    .map_err(Error::custom)?,
+            )
+        } else {
+            None
+        };
+        loop {
+            let (row, raw) = if self.export {
+                let Some(raw) = seq.next_element::<Box<serde_json::value::RawValue>>()? else {
+                    break;
+                };
+                if raw.get().len() > 65536
+                    || raw.get().to_ascii_uppercase().contains("CCSDS_OCM_VERS")
+                {
+                    return Err(Error::custom("invalid OMM record"));
+                }
+                (
+                    serde_json::from_str(raw.get())
+                        .map_err(|_| Error::custom("invalid GP JSON"))?,
+                    Some(raw),
+                )
+            } else {
+                let Some(row) = seq.next_element::<Value>()? else {
+                    break;
+                };
+                (row, None)
+            };
             n += 1;
             let mut invalid = |field| {
                 *self.fault = Some(Location::new(n, field));
                 A::Error::custom("invalid GP")
             };
             let parsed = Record::parse(&row).map_err(&mut invalid)?;
+            if let (Some(stmt), Some(raw)) = (&mut capture, raw) {
+                if row.as_object().is_none_or(|obj| {
+                    obj.iter().any(|(key, value)| {
+                        value.is_object()
+                            || value.is_array()
+                            || [key.as_str(), value.as_str().unwrap_or_default()]
+                                .iter()
+                                .any(|s| {
+                                    let s = s.to_ascii_uppercase();
+                                    ["CCSDS_OCM_VERS", "TRAJ_START", "TRAJ_REF_FRAME", "<OCM"]
+                                        .iter()
+                                        .any(|needle| s.contains(needle))
+                                })
+                    })
+                }) {
+                    return Err(Error::custom("invalid OMM fields"));
+                }
+                stmt.execute(params![raw.get(), parsed.elements.norad_id as i64])
+                    .map_err(|_| Error::custom("OMM capture failed"))?;
+            }
             if let Err(err) = parsed.insert(&row, &mut head, &mut values) {
                 if err.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) {
                     return Err(invalid(Field::DuplicateId));
@@ -177,13 +227,14 @@ impl<'de> Visitor<'de> for Rows<'_> {
         Ok(n)
     }
 }
-pub(super) fn read(db: &Connection, reader: impl Read) -> Result<usize> {
+pub(super) fn read(db: &Connection, reader: impl Read, export: bool) -> Result<usize> {
     db.execute_batch(&format!("CREATE TEMP TABLE st_omm{COLUMNS}"))?;
     let mut parser = serde_json::Deserializer::from_reader(reader);
     let mut fault = None;
     let result = (&mut parser).deserialize_seq(Rows {
         db,
         fault: &mut fault,
+        export,
     });
     if let Some(e) = fault {
         return Err(e.into());
