@@ -21,7 +21,7 @@ pub(crate) enum Endpoint {
     Environment(Feed),
     KeepTrack(Group),
     Discos(discos::Group),
-    PublicCdm,
+    Track(space_track::Feed),
 }
 
 pub(crate) struct Plan {
@@ -73,14 +73,14 @@ impl Endpoint {
             Self::Environment(f) => f.id().into(),
             Self::KeepTrack(group) => group.id(),
             Self::Discos(g) => g.id(),
-            Self::PublicCdm => "space-track-cdm-public".into(),
+            Self::Track(feed) => feed.id().into(),
         }
     }
     pub(crate) fn plan(self, db: &Connection, now: i64) -> Result<Plan> {
         let id = self.id();
         let floor = match self {
             Self::Public(s) => s.minutes(),
-            Self::PublicCdm => 60,
+            Self::Track(feed) => feed.minutes(),
             Self::Environment(_) | Self::KeepTrack(_) | Self::Discos(_) => 1440,
         };
         let mut p = Plan {
@@ -101,7 +101,7 @@ impl Endpoint {
                 return Ok(p);
             }
             p.minutes = match self {
-                Self::PublicCdm | Self::Public(_) | Self::KeepTrack(_) | Self::Discos(_) => {
+                Self::Track(_) | Self::Public(_) | Self::KeepTrack(_) | Self::Discos(_) => {
                     policy.minutes.max(floor)
                 }
                 Self::Environment(_) if policy.minutes > 0 => policy.minutes,
@@ -156,7 +156,7 @@ impl Endpoint {
                 p.wait(busy, "running");
                 p.wait(after, "retry_later");
             }
-            Self::PublicCdm | Self::KeepTrack(_) => {
+            Self::Track(_) | Self::KeepTrack(_) => {
                 if let Some(at) = p.success.as_ref() {
                     p.wait(epoch(db, at)?.saturating_add(period), "not_due");
                 }
@@ -213,7 +213,7 @@ impl Endpoint {
             Self::KeepTrack(g) => {
                 keeptrack::poll(db, g, auth.keeptrack.ok_or("missing key")?, None)
             }
-            Self::PublicCdm => auth.track.ok_or("missing credentials")?.poll(db),
+            Self::Track(feed) => auth.track.ok_or("missing credentials")?.poll(db, feed),
             Self::Discos(g) => discos::poll(
                 db,
                 g,
@@ -284,8 +284,11 @@ impl Cycle {
             .into_iter()
             .filter(|_| auth.discos.is_some())
             .map(Endpoint::Discos);
-        let track = auth.track.map(|_| Endpoint::PublicCdm);
-        if track.is_some() {
+        let track = space_track::Feed::ALL
+            .into_iter()
+            .filter(|_| auth.track.is_some())
+            .map(Endpoint::Track);
+        if auth.track.is_some() {
             cycle.scope.push_str("_space_track");
         }
         for endpoint in Endpoint::all().chain(groups).chain(esa).chain(track) {

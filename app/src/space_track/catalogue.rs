@@ -1,0 +1,252 @@
+//! Full Space-Track snapshots. Validate outside the main writer transaction.
+use super::Feed;
+use crate::{Result, public::Hashed};
+use rusqlite::{Connection, Transaction, params};
+use serde::{
+    Deserializer,
+    de::{Error, SeqAccess, Visitor},
+};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use spacesafety_gp::{Elements, MeanElements, chrono::SecondsFormat};
+use std::{
+    fmt,
+    io::{BufRead, BufReader, Read},
+};
+
+const GP: &str = "CREATE TABLE IF NOT EXISTS space_track_gp(norad_id INTEGER PRIMARY KEY,name TEXT NOT NULL,epoch TEXT NOT NULL,line1 TEXT NOT NULL,line2 TEXT NOT NULL,updated_at TEXT NOT NULL)";
+const SATCAT: &str = include_str!("satcat.sql");
+pub(super) struct Snapshot {
+    feed: Feed,
+    count: usize,
+    pub digest: String,
+}
+impl Snapshot {
+    pub fn read(db: &mut Connection, feed: Feed, reader: &mut dyn Read) -> Result<Self> {
+        let (schema, table, min) = match feed {
+            Feed::Gp => (GP, "space_track_gp", 8000),
+            Feed::Satcat => (SATCAT, "space_track_satcat", 60000),
+            Feed::Cdm => return Err("not a catalogue".into()),
+        };
+        let create = schema
+            .split(';')
+            .next()
+            .unwrap()
+            .split_once('(')
+            .ok_or("missing table columns")?
+            .1;
+        db.execute_batch(&format!(
+            "DROP TABLE IF EXISTS temp.st_stage; CREATE TEMP TABLE st_stage({create}"
+        ))?;
+        let tx = db.transaction()?;
+        let mut hashed = Hashed {
+            reader,
+            hash: Sha256::new(),
+        };
+        let mut input = BufReader::with_capacity(65536, &mut hashed);
+        let count = if feed == Feed::Gp {
+            read_gp(&tx, &mut input)?
+        } else {
+            let mut parser = serde_json::Deserializer::from_reader(input);
+            let n = (&mut parser).deserialize_seq(Satcat(&tx))?;
+            parser.end()?;
+            n
+        };
+        if count < min {
+            return Err(format!("incomplete {table}").into());
+        }
+        tx.commit()?;
+        Ok(Self {
+            feed,
+            count,
+            digest: format!("{:x}", hashed.hash.finalize()),
+        })
+    }
+    pub fn publish(&self, tx: &Transaction, at: &str) -> Result<usize> {
+        let table = match self.feed {
+            Feed::Gp => {
+                tx.execute_batch(GP)?;
+                if tx.query_row("SELECT coalesce((SELECT max(epoch) FROM space_track_gp)>(SELECT max(epoch) FROM temp.st_stage),0)",[],|r|r.get::<_,bool>(0))?{return Err("older GP snapshot".into())}
+                "space_track_gp"
+            }
+            Feed::Satcat => {
+                tx.execute_batch(SATCAT)?;
+                "space_track_satcat"
+            }
+            Feed::Cdm => return Err("not a catalogue".into()),
+        };
+        let before: i64 = tx.query_row(&format!("SELECT count(*) FROM main.{table}"), [], |r| {
+            r.get(0)
+        })?;
+        if i64::try_from(self.count)? * 10 < before * 9 {
+            return Err("excessive catalogue loss".into());
+        }
+        // Keep an existing newer epoch for an individual object still in the feed.
+        if self.feed == Feed::Gp {
+            tx.execute("DELETE FROM space_track_gp WHERE norad_id NOT IN (SELECT norad_id FROM temp.st_stage)",[])?;
+            tx.execute("INSERT INTO space_track_gp SELECT norad_id,name,epoch,line1,line2,? FROM temp.st_stage WHERE true
+            ON CONFLICT(norad_id) DO UPDATE SET name=excluded.name,epoch=excluded.epoch,line1=excluded.line1,line2=excluded.line2,updated_at=excluded.updated_at WHERE excluded.epoch>=space_track_gp.epoch",[at])?;
+        } else {
+            tx.execute("DELETE FROM space_track_satcat", [])?;
+            tx.execute("INSERT INTO space_track_satcat SELECT norad_id,intl_des,object_type,sat_name,country,launch,site,decay,period_min,inclination_deg,apogee_km,perigee_km,rcs_value,rcs_size,current,comment,comment_code,file_ref,launch_year,launch_num,launch_piece,? FROM temp.st_stage",[at])?;
+        }
+        let n: i64 = tx.query_row(&format!("SELECT count(*) FROM main.{table}"), [], |r| {
+            r.get(0)
+        })?;
+        if usize::try_from(n)? != self.count {
+            return Err("publication count mismatch".into());
+        }
+        Ok(self.count)
+    }
+}
+fn line(reader: &mut impl BufRead) -> Result<Option<String>> {
+    let mut s = String::new();
+    if reader.take(512).read_line(&mut s)? == 0 {
+        return Ok(None);
+    }
+    if s.len() >= 512 {
+        return Err("oversized TLE line".into());
+    }
+    Ok(Some(s.trim_end_matches(['\r', '\n']).into()))
+}
+fn read_gp(db: &Connection, reader: &mut impl BufRead) -> Result<usize> {
+    let mut insert = db.prepare("INSERT INTO temp.st_stage VALUES(?,?,?,?,?,'')")?;
+    let mut count = 0;
+    while let Some(title) = line(reader)? {
+        if title.trim().is_empty() {
+            continue;
+        }
+        let name = title
+            .strip_prefix("0 ")
+            .ok_or("missing 3LE name line")?
+            .trim();
+        if name.chars().any(char::is_control) {
+            return Err("invalid TLE name".into());
+        }
+        let a = line(reader)?.ok_or("missing line 1")?;
+        let b = line(reader)?.ok_or("missing line 2")?;
+        let elements = Elements::from_tle(None, a.as_bytes(), b.as_bytes())?;
+        let m = MeanElements::from(&elements);
+        if m.norad_id == 0
+            || !(0.0..1.0).contains(&m.eccentricity)
+            || !(0.0..=180.).contains(&m.inclination_deg)
+            || ![m.raan_deg, m.arg_perigee_deg, m.mean_anomaly_deg]
+                .iter()
+                .all(|v| (0.0..=360.).contains(v))
+            || !m.mean_motion_rev_per_day.is_finite()
+            || m.mean_motion_rev_per_day <= 0.
+            || !m.bstar.is_finite()
+            || !elements.mean_motion_dot.is_finite()
+            || !elements.mean_motion_ddot.is_finite()
+        {
+            return Err("invalid GP elements".into());
+        }
+        let epoch = m.epoch.to_rfc3339_opts(SecondsFormat::Nanos, true);
+        insert.execute(params![i64::try_from(m.norad_id)?, name, epoch, a, b])?;
+        count += 1;
+    }
+    Ok(count)
+}
+struct Satcat<'a>(&'a Connection);
+#[cfg(test)]
+#[test]
+fn protect_newer_epochs_and_reject_large_losses() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    db.execute_batch(GP)?;
+    db.execute_batch("INSERT INTO space_track_gp VALUES(1,'retain','2026','a','b',''),(2,'update','2025','a','b','');
+        CREATE TEMP TABLE st_stage AS SELECT * FROM space_track_gp;
+        UPDATE st_stage SET epoch='2024',name='older'")?;
+    let batch = Snapshot {
+        feed: Feed::Gp,
+        count: 2,
+        digest: String::new(),
+    };
+    assert!(batch.publish(&db.transaction()?, "now").is_err());
+    db.execute(
+        "UPDATE st_stage SET epoch='2027',name='newer' WHERE norad_id=2",
+        [],
+    )?;
+    let tx = db.transaction()?;
+    batch.publish(&tx, "now")?;
+    tx.commit()?;
+    for (id, name) in [(1, "retain"), (2, "newer")] {
+        assert_eq!(
+            db.query_row(
+                "SELECT name FROM space_track_gp WHERE norad_id=?",
+                [id],
+                |r| r.get::<_, String>(0)
+            )?,
+            name
+        );
+    }
+    db.execute(
+        "INSERT INTO space_track_gp VALUES(3,'extra','2023','a','b','')",
+        [],
+    )?;
+    assert!(batch.publish(&db.transaction()?, "now").is_err());
+    Ok(())
+}
+use super::cdm::text as scalar;
+struct Object<'a>(&'a Value);
+impl Object<'_> {
+    fn insert(&self, stmt: &mut rusqlite::Statement) -> Result<()> {
+        let text = |k: &str| scalar(&self.0[k]);
+        let number = |k: &str| text(k)?.map(|v| crate::number(&v)).transpose();
+        let integer =
+            |k: &str| -> Result<Option<u32>> { Ok(text(k)?.map(|v| v.parse()).transpose()?) };
+        let id = integer("NORAD_CAT_ID")?
+            .filter(|i| *i != 0)
+            .ok_or("invalid id")?;
+        let inc = number("INCLINATION")?;
+        if inc.is_some_and(|n| !(0.0..=180.).contains(&n)) {
+            return Err("invalid inclination".into());
+        }
+        if text("SATNAME")?.is_none() && text("INTLDES")?.is_none() {
+            return Err("missing identity".into());
+        }
+        stmt.execute(params![
+            id,
+            text("INTLDES")?,
+            text("OBJECT_TYPE")?,
+            text("SATNAME")?,
+            text("COUNTRY")?,
+            text("LAUNCH")?,
+            text("SITE")?,
+            text("DECAY")?,
+            number("PERIOD")?,
+            inc,
+            number("APOGEE")?,
+            number("PERIGEE")?,
+            number("RCSVALUE")?,
+            text("RCS_SIZE")?,
+            text("CURRENT")?,
+            text("COMMENT")?,
+            text("COMMENTCODE")?,
+            text("FILE")?,
+            integer("LAUNCH_YEAR")?,
+            integer("LAUNCH_NUM")?,
+            text("LAUNCH_PIECE")?
+        ])?;
+        Ok(())
+    }
+}
+impl<'de> Visitor<'de> for Satcat<'_> {
+    type Value = usize;
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("SATCAT array")
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> std::result::Result<usize, A::Error> {
+        let mut insert = self
+            .0
+            .prepare(
+                "INSERT INTO temp.st_stage VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'')",
+            )
+            .map_err(Error::custom)?;
+        let mut n = 0;
+        while let Some(row) = seq.next_element::<Value>()? {
+            Object(&row).insert(&mut insert).map_err(Error::custom)?;
+            n += 1;
+        }
+        Ok(n)
+    }
+}

@@ -26,8 +26,12 @@ impl Lease {
         }
         let at = store::utc(&tx, ms)?;
         let source = endpoint.id();
+        let format = match endpoint {
+            Endpoint::Track(crate::space_track::Feed::Gp) => "3le",
+            _ => "json",
+        };
         tx.execute("INSERT INTO data_sources(id,label,kind,format,credential_env,refresh_minutes,created_at,updated_at)
-            VALUES(?1,?2,?3,'json',?4,?5,?6,?6) ON CONFLICT(id) DO NOTHING",params![source,label,kind,key,plan.minutes,at])?;
+            VALUES(?1,?2,?3,?7,?4,?5,?6,?6) ON CONFLICT(id) DO NOTHING",params![source,label,kind,key,plan.minutes,at,format])?;
         tx.execute("UPDATE source_fetches SET status='aborted',finished_at=?1,error='expired lease' WHERE source_id=?2 AND status='running'",params![at,source])?;
         let id = store::uuid(&tx)?;
         tx.execute("INSERT INTO source_fetches(id,source_id,started_at,seq) SELECT ?1,?2,?3,coalesce(max(seq),0)+1 FROM source_fetches",params![id,source,at])?;

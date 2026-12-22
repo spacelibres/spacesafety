@@ -1,5 +1,8 @@
 use super::*;
-use crate::transport::Client;
+use crate::{
+    diagnostics::{Settings, budget::Budget},
+    transport::Client,
+};
 
 const URL: &str = "https://www.space-track.org";
 fn credentials() -> Option<(String, String)> {
@@ -24,7 +27,7 @@ fn gateway() -> Failure {
 
 #[derive(Default)]
 struct Session {
-    cookie: Option<String>,
+    cookie: Option<ureq::http::HeaderValue>,
     login: Option<Instant>,
     query: Option<Instant>,
 }
@@ -38,6 +41,7 @@ pub(super) fn get(id: u64) -> Api<Record> {
     session.fetch(
         Client::with_timeout(Duration::from_secs(18)).agent(),
         URL,
+        &Budget::new(&Settings::load().map_err(|_| gateway())?),
         id,
         &user,
         &pass,
@@ -48,6 +52,7 @@ impl Session {
         &mut self,
         agent: &ureq::Agent,
         base: &str,
+        budget: &Budget,
         id: u64,
         user: &str,
         pass: &str,
@@ -65,12 +70,18 @@ impl Session {
             {
                 return Err(unavailable("Space-Track login cooldown"));
             }
+            budget
+                .charge(false)
+                .map_err(|_| unavailable("Space-Track budget unavailable"))?;
             self.login = Some(Instant::now());
             let mut res = agent
                 .post(format!("{base}/ajaxauth/login"))
                 .send_form([("identity", user), ("password", pass)])
-                .map_err(|_| gateway())?;
-            if !res.status().is_success() || read(&mut res)?.to_ascii_lowercase().contains("failed")
+                .map_err(|e| upstream(e, budget))?;
+            if !res.status().is_success()
+                || read(&mut res, budget)?
+                    .to_ascii_lowercase()
+                    .contains("failed")
             {
                 return Err(gateway());
             }
@@ -88,27 +99,32 @@ impl Session {
             if cookie.is_empty() {
                 return Err(gateway());
             }
-            self.cookie = Some(cookie);
+            let mut value = ureq::http::HeaderValue::from_str(&cookie).map_err(|_| gateway())?;
+            value.set_sensitive(true);
+            self.cookie = Some(value);
         }
+        budget
+            .charge(false)
+            .map_err(|_| unavailable("Space-Track budget unavailable"))?;
         self.query = Some(Instant::now());
         let url = format!(
             "{base}/basicspacedata/query/class/gp/NORAD_CAT_ID/{id}/orderby/NORAD_CAT_ID/limit/1/format/3le"
         );
         let mut res = agent
             .get(url)
-            .header("cookie", self.cookie.as_deref().ok_or_else(gateway)?)
+            .header("cookie", self.cookie.clone().ok_or_else(gateway)?)
             .call()
             .map_err(|err| {
                 if matches!(err, ureq::Error::StatusCode(401 | 403)) {
                     self.cookie = None
                 }
-                gateway()
+                upstream(err, budget)
             })?;
         if !res.status().is_success() {
             self.cookie = None;
             return Err(gateway());
         }
-        let body = read(&mut res)?;
+        let body = read(&mut res, budget)?;
         if body.trim_start().starts_with('<') {
             self.cookie = None;
             return Err(gateway());
@@ -116,14 +132,26 @@ impl Session {
         parse(id, &body)
     }
 }
-fn read(res: &mut ureq::http::Response<ureq::Body>) -> Api<String> {
-    res.body_mut()
+fn upstream(e: ureq::Error, budget: &Budget) -> Failure {
+    if matches!(e, ureq::Error::StatusCode(429)) {
+        let _ = budget.charge(true);
+    }
+    gateway()
+}
+fn read(res: &mut ureq::http::Response<ureq::Body>, budget: &Budget) -> Api<String> {
+    let body = res
+        .body_mut()
         .with_config()
         .limit(16384)
         .read_to_string()
-        .map_err(|_| gateway())
+        .map_err(|_| gateway())?;
+    if body.to_ascii_lowercase().contains("rate limit") {
+        budget.charge(true).map_err(|_| gateway())?;
+        return Err(gateway());
+    }
+    Ok(body)
 }
-fn parse(id: u64, raw: &str) -> Api<Record> {
+pub(super) fn parse(id: u64, raw: &str) -> Api<Record> {
     let lines = raw
         .lines()
         .filter(|l| !l.trim().is_empty())
@@ -166,6 +194,37 @@ mod tests {
             parse(5, &SAMPLE.replace("4753", "4750")),
             Err(Failure(502, ..))
         ));
+    }
+    #[test]
+    fn preferred_local_epoch_and_raw_lines() {
+        let db = Connection::open_in_memory().unwrap();
+        let mut sample = SAMPLE.lines();
+        sample.next();
+        db.execute_batch("CREATE TABLE space_track_gp(norad_id INTEGER PRIMARY KEY,name TEXT,line1 TEXT,line2 TEXT)").unwrap();
+        db.execute(
+            "INSERT INTO space_track_gp VALUES(5,'TEST',?,?)",
+            [sample.next().unwrap(), sample.next().unwrap()],
+        )
+        .unwrap();
+        let local = |args: &str| {
+            let uri = format!("/api/v1/tle?norad_id=5{args}").parse().unwrap();
+            Lookup::parse(&db, &uri)
+                .unwrap()
+                .local
+                .unwrap()
+                .lines
+                .is_some()
+        };
+        assert!(local(""));
+        db.execute_batch(include_str!("../../public.sql")).unwrap();
+        db.execute_batch("INSERT INTO ct_gp VALUES(5,'CT','ABC','1999-01-01T00:00:00Z',15,0.001,52,45,30,1,0,'U',1,2,0,0,0)").unwrap();
+        assert!(local(""));
+        assert!(!local("&source=celestrak"));
+        db.execute("UPDATE ct_gp SET epoch='2026-12-22T00:00:00Z'", [])
+            .unwrap();
+        assert!(!local(""));
+        assert!(local("&source=space-track"));
+        assert!(local("&format=3le"));
     }
     #[test]
     fn session_reuse_and_limits() {
@@ -212,20 +271,30 @@ mod tests {
             .timeout_global(Some(Duration::from_secs(5)))
             .build()
             .new_agent();
+        let budget = Budget {
+            dir: std::env::temp_dir()
+                .join(store::uuid(&Connection::open_in_memory().unwrap()).unwrap()),
+            hourly: 3,
+            daily: 4,
+        };
         let mut session = Session::default();
         for _ in 0..2 {
-            let record = session.fetch(&agent, &url, 5, "test", "a&b").unwrap();
+            let record = session
+                .fetch(&agent, &url, &budget, 5, "test", "a&b")
+                .unwrap();
             assert_eq!(
                 record.elements.international_designator.as_deref(),
                 Some("58002B")
             );
             assert_eq!(record.elements.object_name.as_deref(), Some("VANGUARD 1"));
             assert!(matches!(
-                session.fetch(&agent, &url, 5, "test", "a&b"),
+                session.fetch(&agent, &url, &budget, 5, "test", "a&b"),
                 Err(Failure(503, ..))
             ));
             session.query = None;
         }
         mock.join().unwrap();
+        assert!(budget.charge(false).is_err());
+        std::fs::remove_dir_all(budget.dir).unwrap();
     }
 }

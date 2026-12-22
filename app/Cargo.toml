@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-cli"
-version = "0.1.158"
+version = "0.1.159"
 edition = "2024"
 publish = false
 
@@ -10,7 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"], optional = true }
-spacesafety-gp = { path = "../gp", features = ["serde"], optional = true }
+spacesafety-gp = { path = "../gp", features = ["serde"] }
 sofars = "0.6.3"
 spacesafety = { path = ".." }
 spaceenv = { git = "https://github.com/spacelibres/STKCraft-SpaceEnv.git", branch = "main" }
@@ -33,7 +33,7 @@ percent-encoding = { version = "2", optional = true }
 getrandom = { version = "0.4", optional = true }
 
 [features]
-http = ["dep:sha2", "dep:pulldown-cmark", "dep:tokio-util", "dep:tokio-stream", "tokio/fs", "dep:spacesafety-gp", "dep:subtle", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio-rustls", "dep:percent-encoding", "dep:getrandom", "dep:tokio", "tokio/net", "tokio/io-util"]
+http = ["dep:sha2", "dep:pulldown-cmark", "dep:tokio-util", "dep:tokio-stream", "tokio/fs", "dep:subtle", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio-rustls", "dep:percent-encoding", "dep:getrandom", "dep:tokio", "tokio/net", "tokio/io-util"]
 worker = ["dep:tonic", "dep:tonic-prost", "dep:prost", "dep:tokio", "dep:tokio-stream", "dep:tonic-prost-build", "dep:protoc-bin-vendored-win32"]
 
 [dependencies.tonic]

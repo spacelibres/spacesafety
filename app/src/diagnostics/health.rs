@@ -2,6 +2,7 @@ use super::*;
 use std::collections::BTreeMap;
 
 const TABLES: &[(&str, &str)] = &[
+    ("space_track_gp", "Space-Track GP"),
     ("space_track_satcat", "Space-Track SATCAT"),
     ("satcat", "合并 SATCAT"),
     ("discos_objects", "DISCOS 对象"),

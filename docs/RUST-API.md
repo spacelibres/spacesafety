@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.158" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.159" }
 ```
 
 ```rust
@@ -446,8 +446,8 @@ fn predict(elements: &Elements) -> Result<State, Error> {
 在已登记的客户端证书下调用 `GET /api/v1/tle?norad_id=43877&source=celestrak&propagate=1&step_seconds=60`。也可传 `object_id`，同时给出时两者须对应。每次响应按请求时刻计算 `age_hours`，负数代表历元在未来。请先核实来源和龄期。
 
 - `source=celestrak` 读取同步到现有库的 GP 快照。只返回 JSON，`tle` 为 null。未建表返回 503，缺少目标返回 404。原始国际编号保留各来源表示。
-- `source=space-track` 从固定 HTTPS 地址获取原文。`SPACE_SAFETY_SPACETRACK_USER` 和 `SPACE_SAFETY_SPACETRACK_PASS` 由进程环境提供。只在内存复用登录会话，查询至少间隔 3 秒，重新登录至少间隔 10 分钟。忙、冷却或缺凭据返回 503，上游错误或校验失败返回 502。
-- 省略来源时，有凭据默认 Space-Track，否则 JSON 使用 CelesTrak。在线失败不会自动更换来源。`format=text` 或 `format=3le` 仅提供 Space-Track 原文，无传播结果。
+- `source=space-track` 先读取本地 space_track_gp，缺少目标才访问固定 HTTPS 地址。在线请求需要进程环境提供 SPACE_SAFETY_SPACETRACK_USER 和 SPACE_SAFETY_SPACETRACK_PASS。只在内存复用会话，单目标查询至少间隔 3 秒，重新登录至少间隔 10 分钟。登录和查询均计入共享预算。忙、冷却、额度耗尽或缺凭据返回 503，上游错误或校验失败返回 502。
+- 省略来源时，JSON 选择本地历元较新的根数，同历元选 Space-Track。两边都没有目标且配置凭据时才查询线上。在线失败不会自动更换来源。`format=text` 或 `format=3le` 仅提供 Space-Track 根数，无传播结果。检查 source、epoch 和 age_hours，本地快照可能过期。
 - `propagate` 为自根数历元起算的小时数，0 至 168。步长 1 至 3600 秒，精确到毫秒，默认 60 秒。含起点最多 10,081 个采样时刻，超限返回 400。JSON 只含成功点，检查 `failures` 和逐点时间。无协方差，不能据此推断碰撞概率，也不能把从旧历元起算的七天当作未来七天。
 
 ## 瞬时轨道根数

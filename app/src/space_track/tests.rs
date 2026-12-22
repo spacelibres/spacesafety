@@ -46,13 +46,47 @@ fn server(replies: Vec<(u16, &'static str)>) -> (Session, thread::JoinHandle<()>
                 );
                 "Set-Cookie: sid=fake; Secure; HttpOnly\r\nSet-Cookie: other=x; Path=/\r\n"
             } else {
+                if body == "gp" || body == "satcat" {
+                    let feed = if body == "gp" { Feed::Gp } else { Feed::Satcat };
+                    assert_eq!(
+                        line,
+                        format!(
+                            "GET /basicspacedata/query/class/{} HTTP/1.1\r\n",
+                            feed.path()
+                        )
+                    );
+                    assert!(headers.contains(&"cookie: sid=fake; other=x".into()));
+                    write!(socket, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n").unwrap();
+                    let mut out = std::io::BufWriter::new(socket);
+                    if feed == Feed::Gp {
+                        for id in 1..=42000 {
+                            write!(out, "{}", tle(id)).unwrap();
+                        }
+                    } else {
+                        write!(out, "[").unwrap();
+                        for id in 1..=72000 {
+                            if id > 1 {
+                                write!(out, ",").unwrap()
+                            }
+                            serde_json::to_writer(&mut out,&json!({"NORAD_CAT_ID":id.to_string(),"SATNAME":"TEST OBJECT","COUNTRY":"US","SITE":"AFETR","PERIOD":"95.2","LAUNCH":"2026-02-01","INTLDES":"2026-001A","DECAY":null,"OBJECT_TYPE":"PAYLOAD","APOGEE":"475","PERIGEE":"465","INCLINATION":"51.6","RCSVALUE":"0","RCS_SIZE":"LARGE","CURRENT":"Y","LAUNCH_YEAR":"2026","LAUNCH_NUM":"1","LAUNCH_PIECE":"A","COMMENT":null,"COMMENTCODE":"","FILE":"1"})).unwrap()
+                        }
+                        write!(out, "]").unwrap();
+                    }
+                    out.flush().unwrap();
+                    continue;
+                }
                 assert_eq!(
                     line,
-                    "GET /basicspacedata/query/class/cdm_public/format/json HTTP/1.1\r\n"
+                    if body == "empty-satcat" {
+                        "GET /basicspacedata/query/class/satcat/format/json HTTP/1.1\r\n"
+                    } else {
+                        "GET /basicspacedata/query/class/cdm_public/format/json HTTP/1.1\r\n"
+                    }
                 );
                 assert!(headers.contains(&"cookie: sid=fake; other=x".into()));
                 ""
             };
+            let body = if body == "empty-satcat" { "[]" } else { body };
             write!(socket,"HTTP/1.1 {code} Test\r\n{cookie}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).unwrap();
         }
     });
@@ -82,8 +116,8 @@ fn refresh_session_once_and_preserve_history() -> Result<()> {
         (200, "[]"),
     ]);
     let mut db = Connection::open_in_memory()?;
-    assert_eq!(s.poll(&mut db)?["processed"], 1);
-    assert_eq!(s.poll(&mut db)?["status"], "not_due");
+    assert_eq!(s.poll(&mut db, Feed::Cdm)?["processed"], 1);
+    assert_eq!(s.poll(&mut db, Feed::Cdm)?["status"], "not_due");
     assert_eq!(
         db.query_row(
             "SELECT min_range_km,pc,emergency,sat1_norad,tca FROM space_track_cdm_public",
@@ -100,9 +134,9 @@ fn refresh_session_once_and_preserve_history() -> Result<()> {
     );
     for status in ["ok", "failed"] {
         db.execute("UPDATE data_sources SET last_success_at=NULL", [])?;
-        assert_eq!(s.poll(&mut db)?["status"], status);
+        assert_eq!(s.poll(&mut db, Feed::Cdm)?["status"], status);
     }
-    assert_eq!(s.poll(&mut db)?["status"], "retry_later");
+    assert_eq!(s.poll(&mut db, Feed::Cdm)?["status"], "retry_later");
     assert_eq!(
         db.query_row("SELECT count(*) FROM space_track_cdm_public", [], |r| r
             .get::<_, i32>(0))?,
@@ -136,7 +170,7 @@ fn login_errors_are_private() -> Result<()> {
     for code in [200, 302] {
         let (s, t) = server(vec![(code, "Failed test@example.org")]);
         let mut db = Connection::open_in_memory()?;
-        let r = s.poll(&mut db)?;
+        let r = s.poll(&mut db, Feed::Cdm)?;
         assert_eq!(
             r,
             json!({"status":"failed","reason":"request_or_budget_failed"})
@@ -215,5 +249,110 @@ fn malformed_and_rollback() -> Result<()> {
             .get::<_, i32>(0))?,
         0
     );
+    Ok(())
+}
+fn tle(id: u32) -> String {
+    let fix = |s: String| {
+        let checksum = s
+            .bytes()
+            .map(|b| {
+                if b.is_ascii_digit() {
+                    u32::from(b - b'0')
+                } else {
+                    u32::from(b == b'-')
+                }
+            })
+            .sum::<u32>()
+            % 10;
+        format!("{s}{checksum}")
+    };
+    let a = fix(format!(
+        "1 {id:05}U 58002B   00179.78495062  .00000023  00000-0  28098-4 0  475"
+    ));
+    let b = fix(format!(
+        "2 {id:05}  34.2682 348.7242 1859667 331.7664  19.3264 10.8241915741366"
+    ));
+    format!("0 TEST {id}\r\n{a}\r\n{b}\r\n")
+}
+#[test]
+fn bulk_http_and_sqlite() -> Result<()> {
+    let (mut s, t) = server(vec![
+        (200, "{}"),
+        (200, "gp"),
+        (200, "satcat"),
+        (200, "empty-satcat"),
+    ]);
+    s.client = Client::with_timeout(Duration::from_secs(60));
+    fs::create_dir(&s.budget.dir)?;
+    let file = s.budget.dir.join("isolated.sqlite");
+    let mut db = Connection::open(&file)?;
+    db.execute_batch("CREATE TABLE ct_gp(norad INTEGER PRIMARY KEY,name TEXT);INSERT INTO ct_gp VALUES(5,'other');")?;
+    for (feed, n) in [(Feed::Gp, 42000), (Feed::Satcat, 72000)] {
+        let report = s.poll(&mut db, feed)?;
+        eprintln!("{feed:?} {report}");
+        assert_eq!(report["processed"], n);
+        assert_eq!(s.poll(&mut db, feed)?["status"], "not_due");
+        assert!(!db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_temp_master WHERE name='st_stage')",
+            [],
+            |r| r.get::<_, bool>(0)
+        )?);
+    }
+    assert_eq!(
+        db.query_row("SELECT name FROM ct_gp WHERE norad=5", [], |r| r
+            .get::<_, String>(0))?,
+        "other"
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT period_min FROM space_track_satcat WHERE norad_id=72000",
+            [],
+            |r| r.get::<_, f64>(0)
+        )?,
+        95.2
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT format FROM data_sources WHERE id='space-track-gp'",
+            [],
+            |r| r.get::<_, String>(0)
+        )?,
+        "3le"
+    );
+    db.execute(
+        "UPDATE data_sources SET last_success_at=NULL WHERE id='space-track-satcat'",
+        [],
+    )?;
+    assert_eq!(s.poll(&mut db, Feed::Satcat)?["status"], "failed");
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM space_track_satcat", [], |r| r
+            .get::<_, i64>(0))?,
+        72000
+    );
+    t.join().unwrap();
+    drop(db);
+    eprintln!("isolated db bytes {}", file.metadata()?.len());
+    fs::remove_dir_all(s.budget.dir)?;
+    Ok(())
+}
+#[test]
+fn reject_incomplete_or_damaged_catalogues() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    for input in [
+        tle(5),
+        tle(5).repeat(2),
+        tle(5).replace("4753", "4750"),
+        "X".repeat(512),
+    ] {
+        assert!(catalogue::Snapshot::read(&mut db, Feed::Gp, &mut input.as_bytes()).is_err());
+    }
+    for input in [
+        "[]",
+        "[{",
+        r#"[{"NORAD_CAT_ID":"1","SATNAME":"a","INCLINATION":181}]"#,
+    ] {
+        assert!(catalogue::Snapshot::read(&mut db, Feed::Satcat, &mut input.as_bytes()).is_err());
+    }
+    assert!(!db.table_exists(None, "space_track_gp")?);
     Ok(())
 }

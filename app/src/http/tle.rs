@@ -66,6 +66,28 @@ fn snapshot(db: &Connection, id: u64) -> Api<Record> {
         lines: None,
     })
 }
+fn cached_track(db: &Connection, id: u64) -> Api<Option<Record>> {
+    if !db.table_exists(None, "space_track_gp")? {
+        return Ok(None);
+    }
+    let data = db
+        .query_row(
+            "SELECT name,line1,line2 FROM space_track_gp WHERE norad_id=?",
+            [id as i64],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            },
+        )
+        .optional()?;
+    data.map(|(name, a, b)| {
+        track::parse(id, &format!("0 {name}\n{a}\n{b}")).map_err(|_| Failure::internal())
+    })
+    .transpose()
+}
 impl Lookup {
     pub(super) fn parse(db: &Connection, uri: &hyper::Uri) -> Api<Self> {
         let q = lists::Query::parse(uri.query().unwrap_or_default())?.0;
@@ -127,17 +149,28 @@ impl Lookup {
             ));
         }
         let local = match get("source") {
-            Some("celestrak") => true,
-            Some("space-track") => false,
-            None => !text && !track::configured(),
+            Some("celestrak") if text => {
+                return Err(Failure::bad("CelesTrak GP snapshot has no raw TLE"));
+            }
+            Some("celestrak") => Some(snapshot(db, id)?),
+            Some("space-track") => cached_track(db, id)?,
+            None if text => cached_track(db, id)?,
+            None => {
+                let st = cached_track(db, id)?;
+                match snapshot(db, id) {
+                    Ok(ct) => Some(match st {
+                        Some(other) if other.elements.datetime >= ct.elements.datetime => other,
+                        _ => ct,
+                    }),
+                    Err(Failure(404 | 503, ..)) if st.is_some() || track::configured() => st,
+                    Err(e) => return Err(e),
+                }
+            }
             _ => return Err(lists::bad("source")),
         };
-        if local && text {
-            return Err(Failure::bad("CelesTrak GP snapshot has no raw TLE"));
-        }
         Ok(Self {
             id,
-            local: local.then(|| snapshot(db, id)).transpose()?,
+            local,
             text,
             span,
             step_ms,

@@ -24,7 +24,7 @@ struct Message {
     first: Object,
     second: Object,
 }
-fn text(v: &Value) -> Result<Option<String>> {
+pub(super) fn text(v: &Value) -> Result<Option<String>> {
     match v {
         Value::Null => Ok(None),
         Value::String(s) if s.trim().is_empty() || s.trim().eq_ignore_ascii_case("null") => {

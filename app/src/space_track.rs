@@ -13,7 +13,39 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{cell::RefCell, time::Duration};
 use ureq::http::{HeaderValue, Response};
+mod catalogue;
 mod cdm;
+use std::io::Read;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Feed {
+    Cdm,
+    Gp,
+    Satcat,
+}
+impl Feed {
+    pub const ALL: [Self; 3] = [Self::Cdm, Self::Gp, Self::Satcat];
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Cdm => "space-track-cdm-public",
+            Self::Gp => "space-track-gp",
+            Self::Satcat => "space-track-satcat",
+        }
+    }
+    pub fn minutes(self) -> i64 {
+        match self {
+            Self::Cdm => 60,
+            Self::Gp => 120,
+            Self::Satcat => 1440,
+        }
+    }
+    fn path(self) -> &'static str {
+        match self {
+            Self::Cdm => "cdm_public/format/json",
+            Self::Gp => "gp/format/3le",
+            Self::Satcat => "satcat/format/json",
+        }
+    }
+}
 #[cfg(test)]
 mod tests;
 const USER: &str = "SPACE_SAFETY_SPACETRACK_USER";
@@ -106,7 +138,7 @@ impl Session {
         cookie.set_sensitive(true);
         Ok(cookie)
     }
-    fn query(&self) -> Result<(Vec<u8>, i64)> {
+    fn request(&self, feed: Feed) -> Result<Response<ureq::Body>> {
         for _ in 0..2 {
             if self.cookie.borrow().is_none() {
                 self.cookie.replace(Some(self.login()?));
@@ -116,7 +148,7 @@ impl Session {
             let response = self
                 .client
                 .agent()
-                .get(self.url("basicspacedata/query/class/cdm_public/format/json"))
+                .get(self.url(&format!("basicspacedata/query/class/{}", feed.path())))
                 .config()
                 .http_status_as_error(false)
                 .build()
@@ -127,17 +159,58 @@ impl Session {
                 self.cookie.take();
                 continue;
             }
-            return self.body(response, 8 * 1024 * 1024);
+            if response.status().as_u16() == 429 {
+                self.budget.charge(true)?;
+                return Err("rate limited".into());
+            }
+            return Ok(response);
         }
         Err("unauthorized".into())
     }
-    pub(crate) fn poll(&self, db: &mut Connection) -> Result<Value> {
+    fn query(&self) -> Result<(Vec<u8>, i64)> {
+        self.body(self.request(Feed::Cdm)?, 8 * 1024 * 1024)
+    }
+    fn bulk(&self, db: &mut Connection, feed: Feed, lease: &Lease) -> Result<Value> {
+        let response = self.request(feed)?;
+        let limit = if feed == Feed::Gp { 16 } else { 80 } * 1024 * 1024;
+        let result = Client::consume(response, &Validators::default(), limit, |reader| {
+            let mut prefix = vec![];
+            reader.take(2048).read_to_end(&mut prefix)?;
+            if String::from_utf8_lossy(&prefix)
+                .to_ascii_lowercase()
+                .contains("rate limit")
+            {
+                self.budget.charge(true)?;
+                return Err("rate limited".into());
+            }
+            catalogue::Snapshot::read(db, feed, &mut prefix.as_slice().chain(reader))
+        })?;
+        let batch = result.body.ok_or("empty snapshot")?;
+        lease.publish(db, result.bytes, &batch.digest, |tx, at| {
+            batch.publish(tx, at)
+        })
+    }
+    pub(crate) fn poll(&self, db: &mut Connection, feed: Feed) -> Result<Value> {
         db.execute_batch(include_str!("ledger.sql"))?;
-        let lease =
-            match Lease::acquire(db, Endpoint::PublicCdm, "Public CDM", "space-track", USER)? {
-                Claim::Skip(status) => return Ok(json!({"status":status,"wire_bytes":0})),
-                Claim::Start(l) => l,
-            };
+        let lease = match Lease::acquire(
+            db,
+            Endpoint::Track(feed),
+            match feed {
+                Feed::Cdm => "Public CDM",
+                Feed::Gp => "Space-Track GP",
+                Feed::Satcat => "Space-Track SATCAT",
+            },
+            "space-track",
+            USER,
+        )? {
+            Claim::Skip(status) => return Ok(json!({"status":status,"wire_bytes":0})),
+            Claim::Start(l) => l,
+        };
+        if feed != Feed::Cdm {
+            let result = self.bulk(db, feed, &lease);
+            db.execute_batch("DROP TABLE IF EXISTS temp.st_stage")?;
+            return result.or_else(|_| lease.fail(db, "bulk_sync_failed"));
+        }
         let Ok((raw, bytes)) = self.query() else {
             return lease.fail(db, "request_or_budget_failed");
         };
