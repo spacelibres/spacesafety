@@ -11,16 +11,16 @@ mod health;
 mod inventory;
 #[cfg(test)]
 mod tests;
-struct Settings(String);
+pub(crate) struct Settings(String);
 impl Settings {
-    fn load() -> Result<Self> {
+    pub(crate) fn load() -> Result<Self> {
         match fs::read_to_string(".env.local") {
             Ok(s) => Ok(Self(s)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self(String::new())),
             Err(e) => Err(e.into()),
         }
     }
-    fn get(&self, key: &str) -> Option<String> {
+    pub(crate) fn get(&self, key: &str) -> Option<String> {
         std::env::var(key)
             .ok()
             .or_else(|| {
@@ -32,7 +32,7 @@ impl Settings {
             })
             .filter(|v| !v.is_empty())
     }
-    fn database(&self) -> PathBuf {
+    pub(crate) fn database(&self) -> PathBuf {
         if let Some(p) = self.get("SPACE_SAFETY_BASE_DB") {
             return p.into();
         }
@@ -49,7 +49,7 @@ impl Settings {
         current
     }
 }
-fn open(path: &Path) -> Result<Connection> {
+pub(crate) fn open(path: &Path) -> Result<Connection> {
     let db = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,

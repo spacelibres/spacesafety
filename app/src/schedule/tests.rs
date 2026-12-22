@@ -1,0 +1,116 @@
+use super::*;
+fn db() -> Result<Connection> {
+    let db = Connection::open_in_memory()?;
+    public::prepare(&db)?;
+    db.execute_batch(include_str!("../environment.sql"))?;
+    Ok(db)
+}
+#[test]
+fn due_boundaries_keep_legacy_checks_and_configured_minima() -> Result<()> {
+    let db = db()?;
+    db.execute_batch("INSERT INTO public_sync(feed,checked) VALUES('gp',1000),('satcat',2000);
+    INSERT INTO observation_feed(source,checked_at) VALUES ('radio',3000),('solar',4000);
+    INSERT INTO data_sources(id,label,kind,format,refresh_minutes,enabled,created_at,updated_at) VALUES
+    ('public-radio','','','',10,1,'',''),('public-solar','','','',1,1,'',''),('public-satcat','','','',1,0,'','');")?;
+    for (source, deadline) in [
+        (Source::Gp, 7_201_000),
+        (Source::Radio, 603_000),
+        (Source::Solar, 304_000),
+    ] {
+        let endpoint = Endpoint::Public(source);
+        let p = endpoint.plan(&db, deadline - 1)?;
+        assert_eq!(p.status, "not_due");
+        assert_eq!(p.next, Some(deadline));
+        assert_eq!(endpoint.plan(&db, deadline)?.status, "due");
+    }
+    let off = Endpoint::Public(Source::Satcat).plan(&db, 99_999_999)?;
+    assert_eq!(off.status, "disabled");
+    assert_eq!(off.next, None);
+    Ok(())
+}
+#[test]
+fn environment_uses_matching_digest_and_latest_deadline() -> Result<()> {
+    let db = db()?;
+    let endpoint = Endpoint::Environment(Feed::Weather);
+    db.execute_batch(
+        "INSERT INTO environment_snapshot VALUES ('CelesTrak SW CSV','abc','1970-01-01','',3);
+    INSERT INTO source_fetches(id,source_id,started_at,finished_at,status,seq,sha256,etag) VALUES
+    ('1','celestrak-sw-csv','','1970-01-01T00:00:00.123Z','unchanged',1,'abc','A'),
+    ('2','celestrak-sw-csv','','1970-01-02T00:00:00.123Z','ok',2,'def','B');",
+    )?;
+    let p = endpoint.plan(&db, 86_400_122)?;
+    assert_eq!(p.status, "not_due");
+    assert_eq!(p.validators.etag.as_deref(), Some("A"));
+    assert_eq!(endpoint.plan(&db, 86_400_123)?.status, "due");
+    db.execute_batch("UPDATE environment_snapshot SET sha256='new';
+    INSERT INTO data_sources(id,label,kind,format,last_attempt_at,last_error,created_at,updated_at) VALUES
+    ('celestrak-sw-csv','','','','1970-01-01 00:00:01','redacted','','');
+    INSERT INTO source_fetches(id,source_id,started_at,status,seq) VALUES('3','celestrak-sw-csv','1970-01-01 00:11:00','running',3);")?;
+    let p = endpoint.plan(&db, 0)?;
+    assert_eq!(p.status, "running");
+    assert_eq!(p.next, Some(960_000));
+    assert!(p.validators.etag.is_none());
+    assert_eq!(endpoint.plan(&db, 960_000)?.status, "due");
+    db.execute_batch("DELETE FROM source_fetches WHERE id='3'")?;
+    assert_eq!(endpoint.plan(&db, 900_999)?.status, "retry_later");
+    assert_eq!(endpoint.plan(&db, 901_000)?.status, "due");
+    Ok(())
+}
+#[test]
+fn separate_faults_and_hide_payloads() -> Result<()> {
+    let mut db = db()?;
+    db.execute_batch("INSERT INTO source_fetches(id,source_id,started_at,status,seq) VALUES('1','celestrak-eop-csv','bad','running',1);")?;
+    let mut c = Cycle::read(&mut db)?;
+    let mut calls = 0;
+    c.execute(|e| {
+        calls += 1;
+        match e {
+            Endpoint::Public(Source::Radio) => Err("sensitive".into()),
+            Endpoint::Public(Source::Gp) => Ok(json!({"status":"failed","error":"sensitive"})),
+            _ => Ok(json!({"status":"unchanged","wire_bytes":0})),
+        }
+    });
+    assert_eq!(calls, 7);
+    assert!(c.failed);
+    let r = c.report(true);
+    assert!(!r.to_string().contains("sensitive"));
+    assert_eq!(r["sources"][7]["state"], "invalid_ledger");
+    assert_eq!(r["sources"][6]["result"]["status"], "unchanged");
+    Ok(())
+}
+#[test]
+fn concurrent_claim_between_plan_and_execution_never_fetches() -> Result<()> {
+    let mut db = db()?;
+    let mut c = Cycle::read(&mut db)?;
+    let now = store::now_ms()?;
+    db.execute(
+        "INSERT INTO public_sync(feed,checked) VALUES ('gp',?)",
+        [now],
+    )?;
+    db.execute("INSERT INTO source_fetches(id,source_id,started_at,status,seq) VALUES('1','celestrak-eop-csv',?,'running',1)",[store::utc(&db,now)?])?;
+    c.execute(|e| match e {
+        Endpoint::Public(Source::Gp) | Endpoint::Environment(Feed::Orientation) => {
+            e.execute(&mut db)
+        }
+        _ => Ok(json!({"status":"disabled"})),
+    });
+    assert!(!c.failed, "{}", c.report(true));
+    assert_eq!(c.rows[3]["result"]["status"], "not_due");
+    assert_eq!(c.rows[7]["result"]["status"], "running");
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM source_fetches", [], |r| r
+            .get::<_, i64>(0))?,
+        1
+    );
+    let mut next = Cycle::read(&mut db)?;
+    next.plans.retain(|p| p.status != "due");
+    assert_eq!(
+        next.delay(now, Duration::from_secs(600)),
+        Duration::from_secs(300)
+    );
+    assert_eq!(
+        next.delay(now, Duration::from_secs(60)),
+        Duration::from_secs(60)
+    );
+    Ok(())
+}

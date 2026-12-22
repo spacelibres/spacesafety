@@ -14,6 +14,7 @@ mod itc;
 mod observations;
 mod public;
 mod scenario;
+mod schedule;
 #[cfg(any(feature = "http", feature = "worker"))]
 mod screening_fault;
 #[cfg(any(test, feature = "worker"))]
@@ -116,6 +117,11 @@ fn run(args: &[String]) -> Result<Value> {
 }
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [cmd, rest @ ..] = args.as_slice()
+        && cmd == "data-schedule"
+    {
+        return schedule::run(rest);
+    }
     if let [cmd, rest @ ..] = args.as_slice()
         && matches!(cmd.as_str(), "data-health" | "data-inventory")
     {

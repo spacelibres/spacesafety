@@ -1,6 +1,6 @@
 {
   "name": "spacesafety",
-  "version": "0.1.153",
+  "version": "0.1.154",
   "private": true,
   "description": "Space Safety — satellite orbit safety & conjunction assessment dashboard",
   "scripts": {

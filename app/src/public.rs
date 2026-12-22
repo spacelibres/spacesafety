@@ -21,7 +21,15 @@ pub enum Source {
     Socrates,
 }
 impl Source {
-    fn key(self) -> &'static str {
+    pub(crate) const ALL: [Self; 6] = [
+        Self::Radio,
+        Self::Solar,
+        Self::Satcat,
+        Self::Gp,
+        Self::Manifest,
+        Self::Socrates,
+    ];
+    pub(crate) fn key(self) -> &'static str {
         match self {
             Self::Radio => "radio",
             Self::Solar => "solar",
@@ -41,7 +49,7 @@ impl Source {
             Self::Socrates => "https://celestrak.org/SOCRATES/sort-minRange.csv",
         }
     }
-    fn minutes(self) -> i64 {
+    pub(crate) fn minutes(self) -> i64 {
         match self {
             Self::Radio | Self::Solar => 5,
             Self::Satcat => 1440,
@@ -58,7 +66,7 @@ impl Source {
         }) * 1024
             * 1024
     }
-    fn observation(self) -> bool {
+    pub(crate) fn observation(self) -> bool {
         matches!(self, Self::Radio | Self::Solar)
     }
     fn format(self) -> &'static str {
@@ -70,7 +78,7 @@ impl Source {
             "csv"
         }
     }
-    fn id(self) -> String {
+    pub(crate) fn id(self) -> String {
         format!("public-{}", self.key())
     }
 }
@@ -109,15 +117,12 @@ fn claim(db: &mut Connection, source: Source, at: i64) -> Result<Option<Lease>> 
             iso
         ],
     )?;
-    let (enabled, minutes): (bool, i64) = tx.query_row(
-        "SELECT enabled,refresh_minutes FROM data_sources WHERE id=?",
-        [&id],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
-    if !enabled {
+    let plan = crate::schedule::Endpoint::Public(source).plan(&tx, at)?;
+    if plan.status != "due" {
+        tx.commit()?;
         return Ok(None);
     }
-    let due = at.saturating_sub(minutes.max(source.minutes()).saturating_mul(60_000));
+    let due = at.saturating_sub(plan.minutes.saturating_mul(60_000));
     let acquired = if source.observation() {
         tx.execute("INSERT INTO observation_feed(source,checked_at) VALUES(?1,?2) ON CONFLICT(source) DO UPDATE SET checked_at=?2 WHERE checked_at<=?3",params![key,at,due])?
     } else {
@@ -281,7 +286,7 @@ fn finish(
         &response.validators,
     )
 }
-fn poll(db: &mut Connection, source: Source, client: &Client) -> Result<Value> {
+pub(crate) fn poll(db: &mut Connection, source: Source, client: &Client) -> Result<Value> {
     let Some(lease) = claim(db, source, now()?)? else {
         let (enabled, error): (bool, Option<String>) = db.query_row(
             "SELECT enabled,last_error FROM data_sources WHERE id=?",
@@ -366,9 +371,7 @@ pub fn wait_gp() -> Result<Value> {
     run(Some("gp"))
 }
 pub fn run(only: Option<&str>) -> Result<Value> {
-    use Source::*;
-    let feeds = [Radio, Solar, Satcat, Gp, Manifest, Socrates];
-    let selected: Vec<_> = feeds
+    let selected: Vec<_> = Source::ALL
         .into_iter()
         .filter(|f| only.is_none_or(|k| f.key() == k || k == "observations" && f.observation()))
         .collect();
@@ -376,11 +379,7 @@ pub fn run(only: Option<&str>) -> Result<Value> {
         return Err("unknown public source".into());
     }
     let mut db = open()?;
-    db.execute_batch(include_str!("public.sql"))?;
-    db.execute_batch(include_str!("ledger.sql"))?;
-    db.execute_batch(
-        "PRAGMA temp_store=FILE;PRAGMA temp.cache_size=-2048;PRAGMA cache_size=-4096;",
-    )?;
+    prepare(&db)?;
     let client = Client::with_timeout(std::time::Duration::from_secs(360));
     let short = Client::with_timeout(std::time::Duration::from_secs(20));
     let mut report = json!({});
@@ -398,6 +397,14 @@ pub fn run(only: Option<&str>) -> Result<Value> {
     Ok(report)
 }
 
+pub(crate) fn prepare(db: &Connection) -> Result<()> {
+    db.execute_batch(include_str!("public.sql"))?;
+    db.execute_batch(include_str!("ledger.sql"))?;
+    db.execute_batch(
+        "PRAGMA temp_store=FILE;PRAGMA temp.cache_size=-2048;PRAGMA cache_size=-4096;",
+    )?;
+    Ok(())
+}
 #[cfg(test)]
 mod tests {
     use super::*;

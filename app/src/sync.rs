@@ -8,7 +8,8 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
 
 impl Feed {
-    fn id(self) -> &'static str {
+    pub(crate) const ALL: [Self; 2] = [Self::Weather, Self::Orientation];
+    pub(crate) fn id(self) -> &'static str {
         match self {
             Self::Weather => "celestrak-sw-csv",
             Self::Orientation => "celestrak-eop-csv",
@@ -49,61 +50,20 @@ impl<'a> Ledger<'a> {
         })?;
         tx.execute("INSERT INTO data_sources(id,label,kind,format,refresh_minutes,notes,created_at,updated_at)
             VALUES(?1,?2,'public','csv',1440,?3,?4,?4) ON CONFLICT(id) DO NOTHING",params![feed.id(),feed.label(),feed.url(),now])?;
-        let enabled: bool = tx.query_row(
-            "SELECT enabled FROM data_sources WHERE id=?",
-            [feed.id()],
-            |r| r.get(0),
+        let at = store::now_ms()?;
+        let plan = crate::schedule::Endpoint::Environment(feed).plan(&tx, at)?;
+        if plan.status != "due" {
+            // The post-poll report needs a source row even for a legacy lease.
+            tx.commit()?;
+            return Ok(Decision::Skip(plan.status));
+        }
+        tx.execute(
+            "UPDATE source_fetches SET status='aborted',finished_at=?1,error='expired lease'
+            WHERE source_id=?2 AND status='running'",
+            params![now, feed.id()],
         )?;
-        if !enabled {
-            return Ok(Decision::Skip("disabled"));
-        }
-        tx.execute("UPDATE source_fetches SET status='aborted',finished_at=?1,error='expired lease'
-            WHERE source_id=?2 AND status='running' AND datetime(started_at)<datetime('now','-5 minutes')",params![now,feed.id()])?;
-        let running: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM source_fetches WHERE source_id=? AND status='running')",
-            [feed.id()],
-            |r| r.get(0),
-        )?;
-        if running {
-            return Ok(Decision::Skip("running"));
-        }
-        let backoff: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM data_sources WHERE id=? AND last_error IS NOT NULL
-            AND datetime(last_attempt_at)>datetime('now','-15 minutes'))",
-            [feed.id()],
-            |r| r.get(0),
-        )?;
-        if backoff {
-            return Ok(Decision::Skip("retry_later"));
-        }
-        let digest: Option<String> = tx
-            .query_row(
-                "SELECT sha256 FROM environment_snapshot WHERE source=?",
-                [feed.label()],
-                |r| r.get(0),
-            )
-            .optional()?;
-        let last: Option<(bool, Validators)> = tx
-            .query_row(
-                "SELECT (julianday('now')-julianday(f.finished_at))*1440 < d.refresh_minutes,
-            f.etag,f.last_modified FROM source_fetches f JOIN data_sources d ON d.id=f.source_id
-            WHERE f.source_id=?1 AND f.sha256=?2 AND f.status IN ('ok','unchanged')
-            ORDER BY f.finished_at DESC, f.seq DESC LIMIT 1",
-                params![feed.id(), digest],
-                |r| {
-                    Ok((
-                        r.get(0)?,
-                        Validators {
-                            etag: r.get(1)?,
-                            modified: r.get(2)?,
-                        },
-                    ))
-                },
-            )
-            .optional()?;
-        if matches!(last, Some((true, _))) {
-            return Ok(Decision::Skip("not_due"));
-        }
+        let digest = plan.digest;
+        let validators = plan.validators;
         let id: String = tx.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?;
         tx.execute("INSERT INTO source_fetches(id,source_id,started_at,seq) SELECT ?1,?2,?3,coalesce(max(seq),0)+1 FROM source_fetches",params![id,feed.id(),now])?;
         tx.execute(
@@ -114,7 +74,7 @@ impl<'a> Ledger<'a> {
         Ok(Decision::Fetch(Lease {
             id,
             digest,
-            validators: last.map(|(_, v)| v).unwrap_or_default(),
+            validators,
         }))
     }
 
@@ -191,12 +151,16 @@ impl<'a> Ledger<'a> {
     }
 }
 
+pub(crate) fn poll_one(db: &mut Connection, feed: Feed) -> Result<Value> {
+    let client = Client::new();
+    Ledger::new(db)?.poll(feed, |validators| client.fetch(feed.url(), validators))
+}
 pub fn run() -> Result<Value> {
     let mut db = store::open()?;
     let mut ledger = Ledger::new(&mut db)?;
     let client = Client::new();
     let mut report = json!({});
-    for feed in [Feed::Weather, Feed::Orientation] {
+    for feed in Feed::ALL {
         report[feed.id()] = ledger.poll(feed, |validators| client.fetch(feed.url(), validators))?;
     }
     Ok(report)

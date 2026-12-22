@@ -5,6 +5,33 @@
 3. 按源独立校验表头、记录数、完整性与时间。原子替换，失败继续保留上一次成功数据。不同来源的编号重合不能重复计数。保留上次成功时间、行数和失败原因。GP 请求间隔至少两小时。
 4. 验收使用非星链在轨目标、历史再入记录、本地 ITC 和无结果搜索。检查分页、单一编号、时间线与观测。对照 SQLite 实测数量和磁盘增量，确认无新增 OCM，并分别报告成功、暂不可用、未配置的来源。
 
+## v0.1.154 公开数据与环境统一调度
+
+在仓库根目录运行。使用已有 SQLite 基础库，优先读取进程环境，再取同名的 `.env.local` 设置。选库顺序为 `SPACE_SAFETY_BASE_DB`、`SPACE_SAFETY_DATA_DIR/spacesafety-base.sqlite`、`SPACE_SAFETY_DB`。写入模式要求至少设置其中一项，库不存在时退出。只读模式还可使用诊断命令的默认库。
+
+```bash
+cargo run --manifest-path app/Cargo.toml --locked --release -- data-schedule --status
+cargo run --manifest-path app/Cargo.toml --locked --release -- data-schedule --once --dry-run
+cargo run --manifest-path app/Cargo.toml --locked --release -- data-schedule --once
+cargo run --manifest-path app/Cargo.toml --locked --release -- data-schedule --loop
+```
+
+前两条只读预览，不建表、不发请求。后两条分别执行单轮或常驻。常驻在一轮完成后重新读取租约，按最近到期时间等待，至少间隔 5 秒。最长休眠由 `SPACE_SAFETY_SCHEDULE_INTERVAL_MINUTES` 控制，默认 10，接受 1 至 1440 的整数。每轮输出一行 JSON。按 Ctrl+C 停止。
+
+| 来源 | 默认间隔 | 到期依据 |
+|---|---|---|
+| SatNOGS、NOAA GOES | 5 分钟 | observation_feed.checked_at |
+| GP、Starlink 文件名清单 | 120 分钟 | public_sync.checked |
+| SOCRATES | 480 分钟 | public_sync.checked |
+| SATCAT | 1440 分钟 | public_sync.checked |
+| 空间天气、地球定向参数 | 1440 分钟 | 与当前快照摘要相同的最近成功或未变请求的完成时间 |
+
+公开端点采用配置与默认间隔中的较长者，失败也计时。两个环境端点遵守配置的正整数分钟间隔，失败后至少等待 15 分钟，执行租约 5 分钟。停用时无下次时间。下次允许请求的时间表示最早可尝试的时刻，实际数据新鲜度另看 `data-health`、`data-inventory`。已有旧快照但没有成功记录时，`last_success_utc` 为空。
+
+JSON 的 `state` 是计划时的状态。只有 `due` 会进入抓取事务，抢占后 `result.status` 可以为 `not_due`、`running` 等跳过状态。未到期时不打开写连接。单轮中抓取失败、仍在退避、账本损坏或本地执行异常会使退出码为 1，其他端点继续执行。预览遇到无效账本也会返回 1。输出不含请求正文或外部报错原文。
+
+此命令只调度上表八项。Starlink 仅取清单，不下载 OCM。旧 `npm run data:schedule` 仍负责授权源和重建。切换公开数据常驻进程前，先核对基础库与旧环境进程使用的 `SPACE_SAFETY_DB` 一致，待在途请求结束后停止两条旧 watch，再运行统一命令。回滚时停止统一进程，恢复 `sync-public --watch` 与 `sync-environment --watch`，保留原检查时间和租约。
+
 ## v0.1.101 Rust 入口
 
 运行 `cargo run --manifest-path app/Cargo.toml --locked --release -- sync-public`。可追加 `--only gp`、`--only satcat`、`--only manifest`、`--only socrates`、`--only radio`、`--only solar` 或 `--only observations`。GP 可用 `--only gp --wait-due` 等待到期后检查一次。单独追加 `--watch` 每五分钟唤醒，按来源到期联网。停止进程后不再定时刷新。原 npm 脚本调用 Cargo，要求 Rust、SQLite 及 TLS 开发环境，见 [构建与迁移计划](RUST-LEO-PLAN.md)。

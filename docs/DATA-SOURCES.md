@@ -218,6 +218,8 @@ npm run archive:dedupe -- --apply   # 写清单后删除，并修复账本里的
 
 ### 怎么观察"数据更新得怎么样"
 
+公开观测、编目与环境数据使用 [Rust 统一调度](PUBLIC-SYNC.md)。运行 `cargo run --manifest-path app/Cargo.toml --release --locked -- data-schedule --status` 查看 8 项计划。以下 npm 调度与归档说明针对旧链路。
+
 ```bash
 npm run data:schedule -- --status         # 每个端点：频率 / 上次成功 / 是否到期
 npm run data:schedule -- --once           # 按节奏跑一轮（到期才抓，抓完才重建）

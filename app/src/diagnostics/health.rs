@@ -140,17 +140,8 @@ impl Endpoint {
 }
 fn sources(db: &Connection) -> Result<BTreeMap<String, Endpoint>> {
     let mut map = BTreeMap::<String, Endpoint>::new();
-    for id in [
-        "public-gp",
-        "public-satcat",
-        "public-manifest",
-        "public-socrates",
-        "public-radio",
-        "public-solar",
-        "celestrak-eop-csv",
-        "celestrak-sw-csv",
-    ] {
-        map.entry(id.into()).or_default();
+    for scheduled in crate::schedule::Endpoint::all() {
+        map.entry(scheduled.id()).or_default();
     }
     if db.table_exists(None, "data_sources")? {
         let mut q = db.prepare("SELECT id,enabled,refresh_minutes FROM data_sources")?;

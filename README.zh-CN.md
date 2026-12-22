@@ -4,7 +4,7 @@
 
 **纯 Rust 低轨传播、协方差与交会筛查库。**
 
-[![Version](https://img.shields.io/badge/version-0.1.153-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.154-blue)](CHANGELOG.md)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](docs/RUST-API.md)
 
 **中文** · [English](README.md)
@@ -180,6 +180,7 @@ SOCRATES 交会、再入、空间环境、发射与解体、三维模型、轨�
 ## 自检
 
 ```bash
+cargo run --manifest-path app/Cargo.toml --release --locked -- data-schedule --status  # 公开源与环境调度预览
 npm run data:health    # 一屏回答「昨晚的数据到底好没好」
 ```
 
