@@ -10,6 +10,7 @@ mod history;
 mod rules;
 #[cfg(test)]
 mod tests;
+mod vi;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 type Refs = BTreeMap<String, String>;
@@ -168,18 +169,22 @@ impl Repo<'_> {
 }
 fn audit() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let mode = match args.first().map(String::as_str).filter(|_| args.len() == 1) {
-        Some("candidate") => Mode::Candidate,
-        Some("release") => Mode::Release,
-        Some("verify") => Mode::Verify,
-        _ => return Err("usage: spacesafety-release candidate|release|verify".into()),
-    };
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()?;
     let repo = Repo(&root);
+    if args == ["vi"] {
+        return repo.vi();
+    }
+    let mode = match args.first().map(String::as_str).filter(|_| args.len() == 1) {
+        Some("candidate") => Mode::Candidate,
+        Some("release") => Mode::Release,
+        Some("verify") => Mode::Verify,
+        _ => return Err("usage: spacesafety-release candidate|release|verify|vi".into()),
+    };
     let version = repo.manifests()?;
     repo.rules()?;
+    repo.vi()?;
     let count = repo.check(mode, &version)?;
     println!(
         "{} OK · v{version} · {count} historical tags{}",

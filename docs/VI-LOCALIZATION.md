@@ -15,6 +15,6 @@
 ## 验证
 
 - 运行 `node --conditions=react-server --import tsx tests/vi-public.test.ts` 和 `node --conditions=react-server --import tsx tests/vi-tokens.test.ts`。
-- 运行 `node --conditions=react-server --import tsx tools/check.ts`。词典键一致仅证明字段可用。
+- 运行 `npm run check`，覆盖 Rust 工程与旧站兼容检查。单独核对配色、样式变量和图标可运行 `cargo run --locked --release --manifest-path tools/release/Cargo.toml -- vi`。词典键一致仅证明字段可用。
 - 对首页、卫星目录和接近预测分别以 22 种语言请求并比较标题。抽查阿拉伯语、波斯语、希伯来语的阅读方向。
 - 在浏览器中切换配色和明暗模式，比较导航 SVG 的实际填充色、圆环描边色、产品名前后两段各自的文字颜色和标签图标。切换后恢复原设置。

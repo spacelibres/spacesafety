@@ -40,6 +40,37 @@ fn complete_locales() {
     }
 }
 #[test]
+fn navigation_uses_selected_vi_in_every_locale() {
+    assert_eq!(COLORS.len(), 6);
+    for lang in LANGS.keys() {
+        for (id, css) in COLORS {
+            let path = format!("/{id}.css");
+            assert!(stylesheet(&path).is_some());
+            for theme in ["dark", "light"] {
+                let args = Words::from([
+                    ("lang".into(), lang.clone()),
+                    ("color".into(), id.into()),
+                    ("theme".into(), theme.into()),
+                ]);
+                let html = Page::parse("/", &args, "").unwrap().shell(String::new());
+                assert!(html.contains(&format!(r#"data-theme="{theme}""#)));
+                assert!(html.contains(&format!(r#"href="{path}""#)));
+                assert!(css.contains(&format!(r#"[data-theme="{theme}"]"#)));
+                let brand = html
+                    .split_once(r#"class="sky-logo""#)
+                    .unwrap()
+                    .1
+                    .split_once("</a>")
+                    .unwrap()
+                    .0;
+                assert!(brand.contains(include_str!("icon.svg")));
+                assert!(brand.contains(r#"<bdi class="sky-wordmark" dir="ltr"><span>Space</span><span>Safety</span></bdi>"#));
+                assert!(!brand.to_ascii_lowercase().contains("spacelibre"));
+            }
+        }
+    }
+}
+#[test]
 fn read_only_and_escaped() {
     let db = fixture();
     db.execute_batch("INSERT INTO sl_index VALUES(1,'<script>'); INSERT INTO observation_feed VALUES('radio',1,1,'[{\"id\":11,\"station\":7,\"frames\":3,\"norad\":25544,\"at\":1000,\"name\":\"A&B\"}]'); INSERT INTO socrates_event(norad1,norad2,name1,name2,tca,min_range_km,rel_speed_kms,fetched_at) VALUES(1,2,'A','B','2099-01-01T00:00:00Z',0.123,2,'t');PRAGMA query_only=ON;").unwrap();

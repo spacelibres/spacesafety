@@ -111,6 +111,7 @@ fn source(path: &str) -> bool {
         )
 }
 fn inspect(path: &str, text: &str) -> Result<()> {
+    vi::source(path, text)?;
     if path == ".gitignore" {
         ignore_rules(text)?
     }

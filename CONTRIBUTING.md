@@ -3,7 +3,7 @@
 本文件是项目的**约束性规范**。任何代码改动、提交、发布都必须满足这里的条款；
 与之冲突的实现不予合入。规则的修改本身也需要走版本流程，并写入 `CHANGELOG.md`。
 
-规则更新于 0.1.150，执行 [Rust 迁移计划](docs/RUST-LEO-PLAN.md)。
+规则更新于 0.1.151，执行 [Rust 迁移计划](docs/RUST-LEO-PLAN.md)。
 
 ## 1. 技术栈（硬性）
 
@@ -174,7 +174,9 @@ npm run check               # Rust 工程规则和旧站兼容检查
 
 综合命令先运行 `cargo run --locked --release --manifest-path tools/release/Cargo.toml -- candidate`，严格检查时将 candidate 改为 release。Rust 工具核对版本和历史标签、Python 脚本与调用、忽略规则、核心文件跟踪、敏感路径、索引与工作区的令牌特征，以及 Rust 网页词典和直接引用的键。
 
-随后运行 `node --conditions=react-server --import tsx tools/check.ts`，检查旧站词典、引用、硬编码文案、VI 配色与标志和客户端构建产物。两部分均须通过。
+Rust 综合检查同时检查场景与网页颜色来源、六套 VI 明暗配色、CSS 变量、矢量标志与双色字标。单独检查配色与标志可运行 `cargo run --locked --release --manifest-path tools/release/Cargo.toml -- vi` 或 `npm run check:css`。
+
+随后运行 `node --conditions=react-server --import tsx tools/check.ts`，检查旧站词典、引用、硬编码文案、组件语法树中的颜色常量和客户端构建产物。两部分均须通过。
 
 **发布后**还要跑一次（它联远端，所以不在提交前那三条里）：
 
