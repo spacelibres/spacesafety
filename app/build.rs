@@ -70,6 +70,8 @@ fn replay_assets() {
         );
         for (rel, mime) in [
             ("spaceeyes.js", "text/javascript"),
+            ("mesh.js", "text/javascript"),
+            ("mesh_bg.wasm", "application/wasm"),
             ("spaceeyes_bg.wasm", "application/wasm"),
         ] {
             let file = PathBuf::from("../target/viewer")

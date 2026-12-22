@@ -5,6 +5,7 @@ mod tests;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use rusqlite::params;
 use std::fmt::Write;
+pub(super) mod inspect;
 const PAGE: i64 = 20;
 const NASA: &str = "nasa-github";
 fn available(path: &str, preview: bool, public: bool) -> Option<String> {
@@ -106,7 +107,8 @@ impl Page<'_> {
             }
             let name = esc(&r.get::<_, String>(1)?);
             let filename = esc(&r.get::<_, String>(2)?);
-            let size = match r.get::<_, i64>(3)? {
+            let bytes = r.get::<_, i64>(3)?;
+            let size = match bytes {
                 n if n > 0 => format!("{:.2} MiB", n as f64 / 1048576.),
                 _ => "—".to_string(),
             };
@@ -124,6 +126,13 @@ impl Page<'_> {
             }
             write!(cards,r#"<div class="sky-item-title"><strong><bdi>{name}</bdi></strong><small><bdi>{filename}</bdi></small></div><div class="sky-metrics"><span><bdi>{}</bdi><bdi>{size}</bdi></span></div>"#,if src==NASA{"NASA"}else{"Spacebook"}).unwrap();
             if let Some(url) = local {
+                if src == NASA
+                    && url.ends_with(".glb")
+                    && (1..=4194304).contains(&bytes)
+                    && replay::resource("/viewer/mesh.js").is_some()
+                {
+                    cards += &self.inspector(&r.get::<_, String>(1)?, &url, None);
+                }
                 write!(
                     cards,
                     r#"<a class="sky-item-link" download="{filename}" href="{}">{} ↓</a>"#,
@@ -190,6 +199,9 @@ impl Page<'_> {
                 )
                 .unwrap()
             }
+        }
+        if out.contains("data-mesh=") {
+            out += inspect::SCRIPT;
         }
         Ok(out + "</nav></section>")
     }

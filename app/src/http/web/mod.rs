@@ -223,7 +223,7 @@ impl<'a> Page<'a> {
             })
             .collect();
         format!(
-            r#"<!doctype html><html lang="{}" dir="{}" data-theme="{}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SpaceSafety</title>
+            r#"<!doctype html><html lang="{}" dir="{}" data-theme="{}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SpaceSafety</title><link rel="icon" href="/viewer/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/globals.css"><link rel="stylesheet" href="/sky.css"><link rel="stylesheet" href="/{}.css"></head>
 <body><div class="app"><header class="sky-nav"><div class="sky-wrap">
 <a class="sky-logo" href="{home}"><div class="sidebar-brand"><span aria-hidden="true">{}</span></div><bdi class="sky-wordmark" dir="ltr"><span>Space</span><span>Safety</span></bdi></a>
@@ -395,14 +395,15 @@ pub(super) fn operator(
     };
     let mut reply = document(&p, &args, p.layout(body, true), true);
     protect(&mut reply);
-    if path == "/globe" {
+    if matches!(path, "/globe" | "/models") {
         viewer_policy(&mut reply)
     }
     Ok(reply)
 }
 async fn handle(req: Request<Incoming>) -> std::result::Result<WireReply, Infallible> {
     let (h, _) = req.into_parts();
-    let playback = replay::id(h.uri.path()).is_some() || h.uri.path() == "/globe";
+    let playback =
+        replay::id(h.uri.path()).is_some() || matches!(h.uri.path(), "/globe" | "/models");
     let mut reply = tokio::task::spawn_blocking(move || {
         let host = h.headers.get("host").and_then(|v| v.to_str().ok());
         if !matches!(host, Some("127.0.0.1:3001" | "localhost:3001")) {

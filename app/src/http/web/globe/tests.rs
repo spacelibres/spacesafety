@@ -8,6 +8,10 @@ fn workspace_viewer_assets() {
         "/viewer/spaceeyes.js",
         "/viewer/spaceeyes_bg.wasm",
         "/viewer/bridge.js",
+        "/viewer/mesh.js",
+        "/viewer/mesh_bg.wasm",
+        "/viewer/inspect.js",
+        "/viewer/icon.svg",
     ] {
         if let Some((mime, bytes)) = replay::resource(path) {
             assert!(!bytes.is_empty());

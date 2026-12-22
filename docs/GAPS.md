@@ -77,7 +77,7 @@
 | G35 | `/catalogue?q=` 头部计数与分页用未筛选总数 | `countWideObjects(filters)` + 「匹配 · N / 总数」 | 实测 `?q=STARLINK-1309` → 匹配 · 1 / 72,432 |
 | G36 | 交会详情页缺官方那张图，且公开发布的 CDM 没有详情页 | 新增 `/conjunctions/<cdmId>` 详情（元信息条 + 参与方 + 消息历史 + 收敛图）；列表行链接过去 | 实测：8 条消息的图渲染 2 条曲线 16 个点、历史 8 行、滚动 0 |
 | G37 | 列表页没有列设置（官方筛选栏的齿轮）| `src/lib/columns.ts` + `ColumnSettings`（cookie 持久化），`/objects` 10 列可显隐 | 浏览器实测：取消「质量」后表头少一列，cookie `cols.objects` 写入 |
-| G38 | SpaceEyes 暂未加载卫星 GLB | 保留模型匹配接口 | 待验收模型方向、跟随和内存预算 |
+| G38 | SpaceEyes 的模型跟随 | 已接入按需 GLB 详情与选星切换 | 尚无实测姿态及在轨比例模型 |
 | G39 | 页面没有导出（官方详情页有 Download ▾）| `/api/export?what=objects|catalogue|conjunctions&format=csv|json`，三个列表页挂菜单 | 实测：objects CSV 5.2 MB / 42,427 行；catalogue `?q=STARLINK` 89 KB；conjunctions 仅未来 4.5 KB |
 
 ---

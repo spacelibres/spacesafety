@@ -11,6 +11,12 @@ pub(super) fn id(path: &str) -> Option<&str> {
         .filter(|v| trajectories::valid(v))
 }
 pub(super) fn resource(path: &str) -> Option<(&'static str, &'static [u8])> {
+    if path == "/viewer/icon.svg" {
+        return Some(("image/svg+xml", include_bytes!("icon.svg")));
+    }
+    if path == "/viewer/inspect.js" {
+        return Some(("text/javascript", include_bytes!("gallery/inspect.js")));
+    }
     if path == "/viewer/bridge.js" {
         return Some(("text/javascript", include_bytes!("replay/bridge.js")));
     }

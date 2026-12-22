@@ -407,3 +407,17 @@ a.sky-item:hover,.sky-summary>a:hover {outline:1px solid var(--blue);color:var(-
 .sky-item details {overflow-wrap:anywhere;font-size:14px}
 .sky-hero p {max-width:58%}
 @media(max-width:760px){.sky-hero p {max-width:100%}}
+
+.sky-mesh {margin-block:12px;padding:12px;background:var(--bg-elev2);border-radius:var(--radius)}
+.sky-mesh[hidden],.sky-mesh [hidden] {display:none}
+.sky-mesh summary {cursor:pointer;color:var(--primary);font-weight:600}
+.sky-mesh[aria-busy] summary::after {content:" …"}
+.sky-mesh canvas {display:block;width:100%;height:clamp(240px,44vh,480px);touch-action:none;cursor:grab}
+.sky-mesh canvas:active {cursor:grabbing}
+.sky-mesh button {color:var(--text);border:1px solid var(--line);border-radius:var(--radius);background:var(--bg);padding:8px 16px;cursor:pointer}
+.sky-gallery .sky-item:has(.sky-mesh[open]) {grid-column:1 / -1}
+.sky-gallery .sky-item:has(.sky-mesh[open]) > img {display:none}
+.sky-gallery .sky-mesh[open] {font-size:1rem;color:var(--text)}
+.sky-gallery .sky-mesh[open] canvas {height:clamp(300px,54vh,620px)}
+.sky-mesh[data-object] {width:min(calc(100% - 32px),1200px);margin:16px auto}
+.sky-mesh canvas:focus-visible {outline:2px solid var(--primary)}

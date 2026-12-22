@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.171" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.172" }
 ```
 
 ```rust
@@ -540,11 +540,13 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 cargo run --release --locked --manifest-path tools/release/Cargo.toml -- viewer-assets ../spaceeyes.tar.gz target/spaceeyes
 cargo build --locked --release --target wasm32-unknown-unknown --manifest-path viewer/Cargo.toml
 wasm-bindgen --target web --no-typescript --out-dir target/viewer --out-name spaceeyes target/wasm32-unknown-unknown/release/spacesafety_viewer.wasm
+cargo build --locked --release --target wasm32-unknown-unknown --no-default-features --features mesh --manifest-path viewer/Cargo.toml
+wasm-bindgen --target web --no-typescript --out-dir target/viewer --out-name mesh target/wasm32-unknown-unknown/release/spacesafety_viewer.wasm
 $env:SPACE_SAFETY_WEB_ASSETS = '1'
 cargo run --release --locked --manifest-path app/Cargo.toml --features http -- serve-web
 ```
 
-SpaceEyes 0.0.106 的 bevy-runtime 模块通过 create_headless_app 创建三维场景。用相邻已观测 EOP 的旋转矩阵把 ITRF 米换到地心、ICRF 轴向的千米，UTC 经 Hifitime 转 TDB。按原样本时刻取 Bevy Transform，回到地固视角做正交投影。SpaceSafety Rust 光栅绘制使用 VI 色板和 [Natural Earth 陆地轮廓 v5.1.2](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_110m_land.geojson)。地球为球形示意，点大小仅用于选择。显示精度不参与碰撞计算。未启用完整的 browser-render、外部纹理或卫星模型。
+SpaceEyes 0.0.106 的 bevy-runtime 模块通过 create_headless_app 创建三维场景。用相邻已观测 EOP 的旋转矩阵把 ITRF 米换到地心、ICRF 轴向的千米，UTC 经 Hifitime 转 TDB。按原样本时刻取 Bevy Transform，回到地固视角做正交投影。SpaceSafety Rust 光栅绘制使用 VI 色板和 [Natural Earth 陆地轮廓 v5.1.2](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_110m_land.geojson)。地球为球形示意，点大小仅用于选择。显示精度不参与碰撞计算。未启用完整的 browser-render 或外部纹理。
 
 拖动旋转、滚轮缩放、双击回到目标、单击选星。ITC 回放以 120 倍速选择不晚于目标时刻的样本。支持滑块、键盘和逐点前后移动。场景失败保留二维交互，时钟 Wasm 不可用保留静态图。运行无需 Node 或外部地图服务。测试源码归档时将 SS_TEST_SPACEEYES 设为该文件的绝对路径。
 
@@ -575,6 +577,10 @@ spacesafety sync-models
 spacesafety sync-models --mesh "nasa:3D Models/Hubble Space Telescope (A)/Hubble Space Telescope (A).glb"
 spacesafety sync-models --preview "nasa:3D Models/Hubble Space Telescope (A)/Hubble Space Telescope (A).glb"
 ```
+
+交互构建中，已登记的本地 NASA GLB 可以在 [模型目录](http://127.0.0.1:3001/models?q=Hubble) 展开。对 [低轨目标](http://127.0.0.1:3001/globe?q=20580)，只有未再入的 CelesTrak 载荷才参与建议。对照本地模型名的完整字母数字串或 3 到 6 位首字母，排除重名和多个候选。建议只是外观参考，不构成身份确认。点击展开前不获取 GLB 和模型 Wasm，关闭或切换时释放实例。用拖动、方向键旋转，滚轮或加减键缩放，重置可回到初始视角。
+
+viewer 的 mesh 特性使用 draco-core 2.6.0 和 png 0.18。支持单一内嵌缓冲、Draco 三角形、浮点位置与法线、可选 UV0 和内嵌 PNG 基色。未实现通用 glTF 播放器、动画、PBR 或卫星真实姿态。最多 4 MiB 文件、512 KiB JSON、256 个节点、32 组网格、10 万点、10 万三角形、32 MiB 纹理输出、1024×1024 像素；不兼容时保留原图与下载。方向和缩放只改变展示。测试前设置 SS_TEST_GLB 指向本地哈勃 A 文件，执行 cargo test --release --locked --all-features --manifest-path viewer/Cargo.toml -- --include-ignored。
 
 每次刷新读取 NASA-3D-Resources 的 master 提交和完整树。单件下载固定该提交，限 4 MiB，按 URL 摘要命名到 data/models/nasa。检查长度与文件头后复用，不做自动清理。版本改变后旧文件可能失去目录关联。文件头检查不能保证模型内容安全或目标身份准确，禁止用模型尺寸推导碰撞半径。
 

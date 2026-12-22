@@ -16,6 +16,7 @@
     const p = points[i];
     slider.value = i;
     if (fleet) {
+      document.dispatchEvent(new CustomEvent("spaceeyes-focus",{detail:p[0]}));
       const label = "NORAD " + p[0];
       slider.setAttribute("aria-valuetext", label);
       el("target").textContent = label + " →";

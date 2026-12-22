@@ -36,3 +36,44 @@ fn filtered_gallery() {
         assert!(file(&db, path, &uri).is_err());
     }
 }
+
+#[test]
+fn suggestions_are_local_unambiguous_payloads() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE model_asset(name,source,size_bytes,local_path);
+    CREATE TABLE ct_satcat(norad INTEGER PRIMARY KEY, name,kind,decay);
+    INSERT INTO ct_satcat VALUES(20580,'HST','PAY',NULL),(6,'HST','DEB',NULL),(7,'HST','PAY','2022-01-01');").unwrap();
+    db.execute(
+        "INSERT INTO model_asset VALUES('Hubble Space Telescope','nasa-github',1024,'nasa/a.glb')",
+        [],
+    )
+    .unwrap();
+    let args = Words::new();
+    let p = Page::parse("/globe", &args, "").unwrap();
+    assert!(
+        p.suggest_with(&db, [20580].into_iter(), |s| Some(s.into()))
+            .unwrap()
+            .contains("data-object=\"20580\"")
+    );
+    assert!(
+        p.suggest_with(&db, [6, 7].into_iter(), |s| Some(s.into()))
+            .unwrap()
+            .is_empty()
+    );
+    db.execute_batch("INSERT INTO ct_satcat VALUES(10,'HST','PAY',NULL)")
+        .unwrap();
+    assert!(
+        p.suggest_with(&db, [20580].into_iter(), |s| Some(s.into()))
+            .unwrap()
+            .is_empty()
+    );
+    db.execute_batch(
+        "DELETE FROM ct_satcat WHERE norad=10; UPDATE model_asset SET source='spacebook'",
+    )
+    .unwrap();
+    assert!(
+        p.suggest_with(&db, [20580].into_iter(), |s| Some(s.into()))
+            .unwrap()
+            .is_empty()
+    );
+}

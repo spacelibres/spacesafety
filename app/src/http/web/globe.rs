@@ -192,6 +192,11 @@ impl Page<'_> {
 <div id="transport" hidden dir="ltr"><button id="back">−1</button><input type="range" min="0" max="{}" value="0" aria-label="NORAD"><button id="forward">+1</button></div>
 <small id="fallback">Wasm · {unavailable}</small><small id="flat" hidden>3D · {unavailable}</small><small> · SpaceEyes / Natural Earth</small></article></section>"#,t("orbit.Alt"),first.height_km,snapshot.dots.len()-1).unwrap();
         if replay::resource("/viewer/clock.wasm").is_some() {
+            let models = self.suggestions(db, snapshot.dots.iter().map(|d| d.norad))?;
+            if !models.is_empty() {
+                out += &models;
+                out += gallery::inspect::SCRIPT;
+            }
             out += r#"<script defer src="/viewer/bridge.js"></script>"#
         }
         if out.len() > 3 * 1024 * 1024 - 65536 {
