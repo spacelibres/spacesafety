@@ -39,7 +39,7 @@ fn attempt(
 ) -> Result<Value> {
     let lease = claim(db, src, at)?.ok_or("test source not due")?;
     let mut requests = 0;
-    let result = capture(db, src, root, &lease, |v, consume| {
+    let result = capture(db, src, root, &lease, false, |v, consume| {
         requests += 1;
         assert_eq!(v.etag.is_some(), conditional);
         Ok(Response {
@@ -206,7 +206,7 @@ fn no_visible_capture_on_truncation_stale_claim_or_post_publish_failure() -> Res
     let old = claim(&mut db, src, at + 3 * 172800000)?.unwrap();
     let _new = claim(&mut db, src, at + 4 * 172800000)?.unwrap();
     assert!(
-        capture(&mut db, src, root, &old, |_, consume| Ok(Response {
+        capture(&mut db, src, root, &old, false, |_, consume| Ok(Response {
             body: Some(consume(&mut data.as_bytes())?),
             bytes: 1,
             validators: Validators::default()
@@ -225,5 +225,30 @@ fn no_visible_capture_on_truncation_stale_claim_or_post_publish_failure() -> Res
     let base = root.join(id(src)?);
     assert!(latest(&base, None, "json")?.is_none());
     assert!(fs::read_dir(&base)?.all(|p| p.unwrap().path().is_dir()));
+    Ok(())
+}
+
+#[test]
+fn forced_archive_drops_validators_but_requires_a_due_claim() -> Result<()> {
+    let mut db = db()?;
+    let dir = tempfile::tempdir()?;
+    let src = Source::BookCat;
+    let data = payload(src);
+    let at = store::now_ms()?;
+    attempt(&mut db, dir.path(), src, at, Some(&data), false)?;
+    assert!(claim(&mut db, src, at)?.is_none());
+    let lease = claim(&mut db, src, at + 172800000)?.unwrap();
+    assert!(lease.validators.etag.is_some());
+    let result = capture(&mut db, src, dir.path(), &lease, true, |v, consume| {
+        assert!(v.etag.is_none() && v.modified.is_none());
+        Ok(Response {
+            body: Some(consume(&mut data.as_bytes())?),
+            bytes: data.len() as i64,
+            validators: Validators::default(),
+        })
+    });
+    let report = complete(&mut db, src, lease, result)?;
+    assert_eq!(report["archive_created"], false);
+    assert_eq!(report["status"], "unchanged");
     Ok(())
 }

@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.196" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.197" }
 ```
 
 ```rust
@@ -442,6 +442,22 @@ spacesafety sources-download --status --only space-track-decay,discos-orbits
 - due 只描述到期情况。eligible 列出已到期、有直采入口、具备所需本地配置且当前预算未耗尽的候选项。它不验证远端授权，也不预留额度。实际同步前需再取得执行权，实际请求仍逐次扣减预算。Space-Track 配额沿用本机调度配置，--db 仅选择来源账本。
 - sync_block 为 archive_only 代表该项只有历史入口。credentials_missing 和 budget_exhausted 分别表示缺少配置和配额耗尽。只读报告不输出凭据或上游错误原文。
 
+### 统一归档调度
+
+```sh
+spacesafety sources-download --sweep --db data/spacesafety.sqlite
+spacesafety sources-download --sweep --only space-track-gp,spacebook-eop,discos-objects --concurrency 2 --max-pages 4
+spacesafety sources-download --sweep --only spacebook-omm-json --force
+spacesafety sources-download --loop --concurrency 1 --prune
+```
+
+- --sweep 执行一轮，默认检查清单全部 25 项。--only 可跨提供方选择，不接受未知、重复或 OCM 来源。--loop 每轮完成后等五分钟再检查，按行输出 JSON，失败后继续。开发环境未启用常驻下载。普通 data-schedule 不开启归档。
+- --concurrency 须为正整数，默认 3。Spacebook、Space-Track 和 DISCOS 最多三路并行，各自顺序执行。--max-pages 只分配给本轮 DISCOS 任务。--force 对已到期来源禁用条件请求，不能跳过执行权、禁用、限频、预算或退避。Space-Track 和 DISCOS 已使用无条件请求。
+- 沿用已有数据库和归档目录。--once、--sweep 及 --loop 为账本旁的 .sources-download.lock 后缀文件及归档目录内同名隐藏文件取得系统锁。锁随进程退出释放，文件可保留。循环在等待时也持锁。请勿删除正在使用的锁文件。旧部署切换时先停掉旧下载进程。
+- skipped 标出未到期、禁用、已有任务、缺凭据或配额等原因。partial 表示有来源受阻或仍有分页待续。created 和 reused 区分新建与复用文件。单轮实际请求失败、账本损坏或清理失败返回非零，其他提供方仍可完成。仅因缺少凭据或未到期跳过时不报下载成功，调用方应同时检查 skipped、partial 及 rows。
+- 默认不清理。显式 --prune 仅对本轮创建文件的来源和格式应用分层保留策略，清单位于归档目录同级的 archive-retention。需要先预览时请独立运行 archive-retention。兼容入口 npm run sources:download 沿用旧版自动保留策略，转调 sources-download --sweep --prune，可附加 --only、--loop、--force、--concurrency 或只读 --list、--status。上层 npm 任务仍有独立的重建判断。
+- 归档调度不创建新数据库。--db 可指定已存在的文件，未指定时遵循 Settings 数据库选择顺序。不要与旧部署或其他调度同时写入同一实例。
+
 ### DISCOS 分页归档与核验
 
 ```sh
@@ -481,7 +497,7 @@ spacesafety sources-download --replay --only spacebook-omm-json --db data/replay
 spacesafety sources-download --replay --only spacebook-satcat --day 2026-12-22 --root data/archive --db data/catalogue-replay-new.sqlite
 ```
 
---once、--verify、--replay 都必须指定 --only。12 个 Spacebook 入口均可单次归档和离线核验。公开 SATCAT 和 OMM JSON 另支持回放至新库。不能搭配 --force。普通 sync-spacebook 和 data-schedule 不归档原文。旧 npm 下载器仍独立运行，不能与 Rust 直采并行部署。
+--once、--verify、--replay 都必须指定 --only。12 个 Spacebook 入口均可单次归档和离线核验。公开 SATCAT 和 OMM JSON 另支持回放至新库。不能搭配 --force。普通 sync-spacebook 和 data-schedule 不归档原文。npm 下载入口已转调 Rust 统一归档调度。
 
 --once 使用已有库，依次检查是否到期。每个到期来源最多一次 GET，JSON 同一响应验证后写入精简表和原始 JSON 文件。各来源独立提交，失败时停止后续下载。使用默认根目录 data/archive 或显式 --root。用于精简表的 SATCAT 和 OMM JSON 仅接受扁平对象数组，每个对象最高 64 KiB。解压后 SATCAT 上限 32 MiB、至少 60,000 行，OMM 上限 48 MiB、至少 28,000 行。拒绝嵌套数据、OCM 标记和不完整输入。
 

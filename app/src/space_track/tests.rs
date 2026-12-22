@@ -1167,7 +1167,10 @@ fn archived_cdm_dedup_damage_and_rollback() -> Result<()> {
         "UPDATE source_fetches SET finished_at='2025-01-01T00:00:00Z'",
         [],
     )?;
-    assert_eq!(poll(&mut db)?["archive_created"], false);
+    let repeated = poll(&mut db)?;
+    assert_eq!(repeated["archive_created"], false);
+    assert_eq!(repeated["status"], "unchanged");
+    assert_eq!(repeated["processed"], 1);
     fs::write(file, format!("{ROW} "))?;
     assert!(archive::verify(root.path(), &[Feed::Cdm], None).is_err());
     fs::write(file, ROW)?;

@@ -285,7 +285,7 @@ pub(super) fn download(
             partial |= report["status"] == "partial";
             failed = !matches!(
                 report["status"].as_str(),
-                Some("ok" | "partial" | "not_due" | "running" | "disabled")
+                Some("ok" | "unchanged" | "partial" | "not_due" | "running" | "disabled")
             );
             report
         };

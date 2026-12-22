@@ -3,6 +3,7 @@ use super::{
     Endpoint, Plan, Policy, Settings, Source, diagnostics, discos, epoch, space_track, store,
 };
 use crate::Result;
+mod sweep;
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -291,8 +292,13 @@ pub(super) fn merge(db: &Connection, p: &mut Plan) -> Result<()> {
     Ok(())
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Options {
+    sweep: bool,
+    prune: bool,
+    looping: bool,
+    force: bool,
+    concurrency: Option<usize>,
     list: bool,
     status: bool,
     once: bool,
@@ -311,6 +317,20 @@ impl Options {
         let mut it = args.iter();
         while let Some(flag) = it.next() {
             match flag.as_str() {
+                "--sweep" if !o.sweep => o.sweep = true,
+                "--prune" if !o.prune => o.prune = true,
+                "--loop" if !o.looping => o.looping = true,
+                "--force" if !o.force => o.force = true,
+                "--concurrency" if o.concurrency.is_none() => {
+                    o.concurrency = Some(
+                        it.next()
+                            .ok_or("missing concurrency")?
+                            .parse::<usize>()
+                            .ok()
+                            .filter(|n| *n > 0)
+                            .ok_or("positive concurrency required")?,
+                    )
+                }
                 "--max-pages" if o.max_pages.is_none() => {
                     o.max_pages = Some(
                         it.next()
@@ -365,7 +385,18 @@ impl Options {
                 _ => return Err("unexpected sources-download option".into()),
             }
         }
-        if [o.list, o.status, o.once, o.replay, o.verify]
+        // The npm alias supplies --sweep even when listing the catalogue.
+        if (o.list || o.status) && o.sweep {
+            o.sweep = false;
+            o.prune = false;
+        }
+        if o.looping {
+            o.sweep = true;
+        }
+        if !o.sweep && (o.force || o.prune || o.concurrency.is_some()) {
+            return Err("--prune, --force and --concurrency require --sweep".into());
+        }
+        if [o.list, o.status, o.once, o.replay, o.verify, o.sweep]
             .iter()
             .filter(|b| **b)
             .count()
@@ -373,10 +404,10 @@ impl Options {
             || (o.list || o.verify) && o.db.is_some()
             || !o.replay && !o.verify && o.day.is_some()
             || o.replay && o.db.is_none()
-            || !(o.once || o.replay || o.verify) && o.root.is_some()
+            || !(o.once || o.replay || o.verify || o.sweep) && o.root.is_some()
         {
             return Err(
-                "expected --list, --status, --once/--verify --only IDs or --replay --only IDs --db NEW"
+                "expected --list, --status, --sweep, --loop, --once/--verify --only IDs or --replay --only IDs --db NEW"
                     .into(),
             );
         }
@@ -407,7 +438,9 @@ impl Options {
         {
             return Err("select one archive provider".into());
         }
-        if o.max_pages.is_some() && (!o.once || o.specs().any(|s| s.upstream != Provider::Discos)) {
+        if o.max_pages.is_some()
+            && (!(o.once || o.sweep) || !o.specs().any(|s| s.upstream == Provider::Discos))
+        {
             return Err("--max-pages requires DISCOS --once".into());
         }
         Ok(o)
@@ -481,52 +514,25 @@ fn status(db: &Connection, now: i64, o: &Options, access: &Access) -> Result<Val
 
 pub(crate) fn run(args: &[String]) -> Result<Value> {
     let o = Options::parse(args)?;
-    if o.once || o.replay || o.verify {
-        use crate::public::book_archive;
-        if o.specs().any(|s| s.upstream == Provider::Discos) {
-            let groups: Vec<_> = o
-                .specs()
-                .filter_map(|s| match s.endpoint() {
-                    Some(Endpoint::Discos(g)) => Some(g),
-                    _ => None,
-                })
-                .collect();
-            let root = o
-                .root
-                .as_deref()
-                .unwrap_or(std::path::Path::new("data/archive"));
-            if o.verify {
-                return discos::archive::verify(root, &groups, o.day.as_deref());
-            }
-            return discos::archive::once(
-                root,
-                &groups,
-                o.db.as_deref(),
-                o.max_pages.unwrap_or(u32::MAX),
-            );
-        }
-        if o.specs().any(|s| s.upstream == Provider::SpaceTrack) {
-            let feeds: Vec<_> = o
-                .specs()
-                .filter_map(|s| match s.endpoint() {
-                    Some(Endpoint::Track(f)) => Some(f),
-                    _ => None,
-                })
-                .collect();
-            let root = o
-                .root
-                .as_deref()
-                .unwrap_or(std::path::Path::new("data/archive"));
-            if o.verify {
-                return space_track::archive::verify(root, &feeds, o.day.as_deref());
-            }
-            return space_track::archive::once(root, &feeds, o.db.as_deref());
-        }
-        let sources: Vec<_> = o
+    if o.sweep || o.once {
+        return sweep::run(o);
+    }
+    if o.replay || o.verify {
+        return archive(&o);
+    }
+    if o.list {
+        return Ok(o.list());
+    }
+    inspect(&o)
+}
+fn archive(o: &Options) -> Result<Value> {
+    use crate::public::book_archive;
+    if o.specs().any(|s| s.upstream == Provider::Discos) {
+        let groups: Vec<_> = o
             .specs()
-            .map(|s| match s.endpoint() {
-                Some(Endpoint::Public(source)) => source,
-                _ => unreachable!(),
+            .filter_map(|s| match s.endpoint() {
+                Some(Endpoint::Discos(g)) => Some(g),
+                _ => None,
             })
             .collect();
         let root = o
@@ -534,25 +540,56 @@ pub(crate) fn run(args: &[String]) -> Result<Value> {
             .as_deref()
             .unwrap_or(std::path::Path::new("data/archive"));
         if o.verify {
-            return book_archive::verify_archives(root, &sources, o.day.as_deref());
+            return discos::archive::verify(root, &groups, o.day.as_deref());
         }
-        if o.replay {
-            return book_archive::replay(
-                o.db.as_deref().unwrap(),
-                root,
-                &sources,
-                o.day.as_deref(),
-            );
+        return discos::archive::once(
+            root,
+            &groups,
+            o.db.as_deref(),
+            o.max_pages.unwrap_or(u32::MAX),
+        );
+    }
+    if o.specs().any(|s| s.upstream == Provider::SpaceTrack) {
+        let feeds: Vec<_> = o
+            .specs()
+            .filter_map(|s| match s.endpoint() {
+                Some(Endpoint::Track(f)) => Some(f),
+                _ => None,
+            })
+            .collect();
+        let root = o
+            .root
+            .as_deref()
+            .unwrap_or(std::path::Path::new("data/archive"));
+        if o.verify {
+            return space_track::archive::verify(root, &feeds, o.day.as_deref());
         }
-        let path = match o.db.as_ref() {
-            Some(path) => path.clone(),
-            None => Settings::load()?.database(),
-        };
-        return book_archive::once(&path, root, &sources);
+        return space_track::archive::once(root, &feeds, o.db.as_deref());
     }
-    if o.list {
-        return Ok(o.list());
+    let sources: Vec<_> = o
+        .specs()
+        .map(|s| match s.endpoint() {
+            Some(Endpoint::Public(source)) => source,
+            _ => unreachable!(),
+        })
+        .collect();
+    let root = o
+        .root
+        .as_deref()
+        .unwrap_or(std::path::Path::new("data/archive"));
+    if o.verify {
+        return book_archive::verify_archives(root, &sources, o.day.as_deref());
     }
+    if o.replay {
+        return book_archive::replay(o.db.as_deref().unwrap(), root, &sources, o.day.as_deref());
+    }
+    let path = match o.db.as_ref() {
+        Some(path) => path.clone(),
+        None => Settings::load()?.database(),
+    };
+    book_archive::once(&path, root, &sources, o.force)
+}
+fn inspect(o: &Options) -> Result<Value> {
     let config = Settings::load()?;
     let mut db = diagnostics::open(&o.db.clone().unwrap_or_else(|| config.database()))?;
     let tx = db.transaction()?;
@@ -567,7 +604,7 @@ pub(crate) fn run(args: &[String]) -> Result<Value> {
             .then(|| diagnostics::budget::status(&config, &store::utc(&tx, now)?))
             .transpose()?,
     };
-    status(&tx, now, &o, &access)
+    status(&tx, now, o, &access)
 }
 
 #[cfg(test)]

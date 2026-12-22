@@ -175,7 +175,22 @@ pub(crate) fn complete(
     bytes: i64,
     validators: &Validators,
 ) -> Result<Value> {
-    let status = if count == 0 { "unchanged" } else { "ok" };
+    // The legacy rebuild chain counts successful new archive bodies. A full
+    // authenticated response can process many rows while reusing the same file.
+    let reused = (source_id.starts_with("space-track-") || source_id.starts_with("discos-"))
+        && tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM source_fetches current JOIN source_fetches old
+        ON old.source_id=current.source_id AND old.path=current.path
+        WHERE current.id=?1 AND current.path IS NOT NULL AND old.sha256=?2
+        AND old.status IN ('ok','unchanged'))",
+            params![lease_id, digest],
+            |r| r.get::<_, bool>(0),
+        )?;
+    let status = if count == 0 || reused {
+        "unchanged"
+    } else {
+        "ok"
+    };
     if tx.execute("UPDATE source_fetches SET status=?1,bytes=?2,records=?3,sha256=?4,etag=?5,last_modified=?6,
              finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?7 AND status='running'",
              params![status,bytes,i64::try_from(count)?,digest,validators.etag,validators.modified,lease_id])?!=1{

@@ -46,6 +46,28 @@ struct Selection {
     latest: Vec<String>,
 }
 fn select(root: &Path, now: i64) -> Result<Selection> {
+    selected(root, now, |_, _| true)
+}
+pub(crate) fn after_download(
+    root: &Path,
+    db: &Path,
+    ids: &std::collections::BTreeSet<String>,
+) -> Result<usize> {
+    let plan = selected(root, store::now_ms()?, |id, ext| {
+        ids.contains(id) && !(id == "space-track-gp" && ext == "json")
+    })?;
+    if !plan.files.is_empty() {
+        let o = Options {
+            root: root.into(),
+            db: Some(db.into()),
+            manifest: root.with_file_name("archive-retention"),
+            apply: true,
+        };
+        apply(&o, &plan, &mut json!({}))?;
+    }
+    Ok(plan.files.len())
+}
+fn selected(root: &Path, now: i64, include: impl Fn(&str, &str) -> bool) -> Result<Selection> {
     let mut result = Selection::default();
     if !root.try_exists()? {
         return Ok(result);
@@ -54,6 +76,9 @@ fn select(root: &Path, now: i64) -> Result<Selection> {
         return Err("invalid archive root".into());
     }
     for (source, ext) in formats() {
+        if !include(source, ext) {
+            continue;
+        }
         let names = captures(root, source, ext)?;
         result.count += names.len();
         let remove = expired(&names, now)?;
@@ -254,6 +279,29 @@ mod tests {
             apply: true,
         };
         Ok((dir, o, c))
+    }
+    #[test]
+    fn sweep_only_retires_selected_source_and_format() -> Result<()> {
+        let (_dir, o, _c) = fixture()?;
+        let db = o.db.as_deref().unwrap();
+        let ids = BTreeSet::from(["space-track-gp".to_owned()]);
+        let old = o.root.join("space-track-gp/2020-01-01");
+        fs::create_dir_all(&old)?;
+        for i in 0..3 {
+            let hash = format!("{:x}", Sha256::digest([i]));
+            fs::write(old.join(format!("0{i}0000-{}.json", &hash[..12])), [i])?;
+        }
+        assert_eq!(after_download(&o.root, db, &ids)?, 0);
+        let chosen = BTreeSet::from(["spacebook-omm-json".to_owned()]);
+        assert_eq!(after_download(&o.root, db, &chosen)?, 2);
+        assert_eq!(after_download(&o.root, db, &chosen)?, 0);
+        assert_eq!(fs::read_dir(old)?.count(), 3);
+        assert!(
+            o.root
+                .join("spacebook-omm-json/2020-02-01/reserved.ocm")
+                .exists()
+        );
+        Ok(())
     }
     #[test]
     fn preview_apply_and_repeat() -> Result<()> {

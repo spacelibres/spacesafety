@@ -231,7 +231,7 @@ spacesafety archive-dedupe --db data/spacesafety.sqlite --apply
 
 ### 怎么观察"数据更新得怎么样"
 
-用 `spacesafety sources-download --list` 查看 25 个历史下载入口，用 `spacesafety sources-download --status` 区分到期、冷却、执行中和仅有历史入口的来源。两条命令均为只读。Spacebook SATCAT 和 OMM JSON 另支持显式 --once 同步并归档，或 --replay 到隔离库。Spacebook 全部 12 项均支持显式归档和 --verify 离线核验。按时间清理前先预览[分层保留清单](RUST-API.md#归档分层保留)。详见 [下载清单和刷新时间](RUST-API.md#下载清单和刷新时间)。
+用 `spacesafety sources-download --list` 查看 25 个下载入口，用 `spacesafety sources-download --status` 区分到期、冷却、执行中和仅有历史入口的来源。两条命令均为只读。Spacebook SATCAT 和 OMM JSON 另支持显式 --once 同步并归档，或 --replay 到隔离库。Spacebook 12 项、Space-Track 7 项和 DISCOS 6 组均支持显式归档和 --verify 离线核验。跨提供方使用 [Rust 统一归档调度](RUST-API.md#统一归档调度)，普通轮询不保存原件。按时间清理前先预览[分层保留清单](RUST-API.md#归档分层保留)。详见 [下载清单和刷新时间](RUST-API.md#下载清单和刷新时间)。
 
 公开观测、编目、环境与授权源使用 [Rust 统一调度](PUBLIC-SYNC.md)。运行 `cargo run --manifest-path app/Cargo.toml --release --locked -- data-schedule --status` 查看 8 个公开任务和按凭据启用的 KeepTrack、DISCOS 计划。以下 npm 调度与归档说明针对旧链路。
 
@@ -243,10 +243,9 @@ sqlite3 data/catalogue.sqlite \
   "SELECT source_id, status, bytes, started_at FROM source_fetches ORDER BY started_at DESC LIMIT 10"
 ```
 
-`--status` 只看"上次成功"，账本才是逐次的证据：`ok` 与 `unchanged` 的条数直接说明
-这一轮有没有真的传输。两种 `unchanged` 要分开看：
+核对每次请求请看账本的 bytes 和状态。两种 `unchanged` 都可能出现。
 
-- **304**：服务器说没变。四个源都不发 validator，所以正常情况下一轮里 **304 永远是 0**。
+- **304**：服务器确认内容没变。Spacebook 仅在原件完整且存在校验头时发送条件请求。
 - **同哈希**：传了整份，但内容与上一份逐字节相同（归档不再写新档）。这在
   `space-track-launch-site` 这类静态表、或两次抓取间隔很短时是常态。
 

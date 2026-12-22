@@ -374,7 +374,7 @@ fn archive_failures_keep_previous_and_drop_incomplete() -> Result<()> {
     let expire = |db: &Connection| -> Result<()> {
         due(db)?;
         db.execute(
-            "UPDATE source_fetches SET finished_at=datetime('now','-2 days') WHERE status='ok'",
+            "UPDATE source_fetches SET finished_at=datetime('now','-2 days') WHERE status IN ('ok','unchanged')",
             [],
         )?;
         Ok(())
@@ -382,6 +382,7 @@ fn archive_failures_keep_previous_and_drop_incomplete() -> Result<()> {
     expire(&db)?;
     let again = good(&mut db)?;
     assert_eq!(again["archive_created"], false, "{again}");
+    assert_eq!(again["status"], "unchanged");
     assert_eq!(first["archive"], again["archive"]);
     for case in 0..6 {
         expire(&db)?;

@@ -72,6 +72,7 @@ fn capture<F>(
     source: Source,
     root: &Path,
     lease: &Lease,
+    force: bool,
     request: F,
 ) -> Result<Value>
 where
@@ -96,7 +97,7 @@ where
         &restored
     }else{lease};
     let empty = Validators::default();
-    let validators = if pending.previous.is_some() {
+    let validators = if !force && pending.previous.is_some() {
         &lease.validators
     } else {
         &empty
@@ -113,7 +114,7 @@ where
     finish(db, source, lease, response, Some(pending))
 }
 
-pub(crate) fn once(db_path: &Path, root: &Path, sources: &[Source]) -> Result<Value> {
+pub(crate) fn once(db_path: &Path, root: &Path, sources: &[Source], force: bool) -> Result<Value> {
     let mut db = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     db.busy_timeout(std::time::Duration::from_secs(5))?;
     db.execute_batch("PRAGMA trusted_schema=OFF;")?;
@@ -127,7 +128,7 @@ pub(crate) fn once(db_path: &Path, root: &Path, sources: &[Source]) -> Result<Va
         let mut row = plan.row(&db)?;
         if plan.status == "due" && !failed {
             if let Some(lease) = claim(&mut db, source, store::now_ms()?)? {
-                let result = capture(&mut db, source, root, &lease, |v, consume| {
+                let result = capture(&mut db, source, root, &lease, force, |v, consume| {
                     source
                         .client()
                         .stream(source.url(), v, source.limit(), consume)

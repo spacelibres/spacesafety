@@ -26,7 +26,7 @@
  * ## One cycle
  *
  *   1. Ask `dueForRefresh()` which endpoints are past their frequency.
- *   2. Fetch those (via `scripts/sources-download.ts`, the tested path).
+ *   2. Fetch those via the Rust sources-download command.
  *   3. If KeepTrack's archive is not from today, sync it and its five feeds.
  *   4. If anything was fetched, rebuild what depends on it:
  *      load → wide → classify, plus the event feeds when a Space-Track feed moved.
