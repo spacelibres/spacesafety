@@ -3,14 +3,14 @@
 use super::*;
 use std::{thread, time::Instant};
 
-struct Scheduler(Child);
+pub(super) struct Scheduler(Child);
 impl Drop for Scheduler {
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
 }
-fn scheduler(path: &Path, args: &[&str]) -> Scheduler {
+pub(super) fn scheduler(path: &Path, args: &[&str]) -> Scheduler {
     Scheduler(
         Command::new(env!("CARGO_BIN_EXE_spacesafety"))
             .env("SPACE_SAFETY_DB", path)
@@ -21,7 +21,7 @@ fn scheduler(path: &Path, args: &[&str]) -> Scheduler {
             .unwrap(),
     )
 }
-fn wait_for(mut ready: impl FnMut() -> bool) {
+pub(super) fn wait_for(mut ready: impl FnMut() -> bool) {
     let until = Instant::now() + Duration::from_secs(15);
     while !ready() {
         assert!(Instant::now() < until, "screening timeout");

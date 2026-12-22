@@ -1,6 +1,9 @@
 #![cfg(feature = "http")]
 #[path = "https/catalogue.rs"]
 mod catalogue;
+#[cfg(feature = "worker")]
+#[path = "https/contracts.rs"]
+mod contracts;
 #[path = "https/directory.rs"]
 mod directory;
 #[path = "https/export.rs"]
