@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.139" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.140" }
 ```
 
 ```rust
@@ -38,11 +38,26 @@ fn main() -> spacesafety::Result<()> {
 - `closest` 返回 `Approach`，`screen` 返回可选 `Screening`，`screen_with` 支持通过回调返回 `Error::Cancelled` 或 `Error::Deadline`。无有效重叠区间时 closest 报错，screen 返回 Ok(None)。有交集且未命中筛查盒时 events 为空。
 - 合计硬体半径、三维距离和交会平面投影距离均为米。Pc 是独立的 Result，缺半径、低速、时间边界、无可用协方差或积分失败都保留原因。线性插值和独立高斯误差假设限制了适用范围。不可把估算当作避碰指令。
 
+## 同一目标的预报比较
+
+用 [Rust 示例](../examples/accuracy.rs) 或 `cargo run --locked --example accuracy` 核对调用。通过 `spacesafety::accuracy::Comparison::evaluate` 传入一条参考轨迹切片和一组预报切片。调用方负责核对目标身份、参考来源、时标和坐标系。输入均为 EME2000 的 Sample，使用 UTC Unix 毫秒、km、km/s 和可选的 3×3 位置协方差 km²。库不查库或保存输入，额外内存随预报条数增长。
+
+- 每条预报在首点加 `horizon_ms`（默认 10800000）处各取一次。时间轴必须严格递增且至少两个点。禁止外推。非原始历元采用相邻点线性插值，`max_gap_ms` 默认为 60000，设为 0 只允许原始点。不同采样网格可引入明显的弦差，优先使用共同历元。
+- `evaluations` 按预报起始时刻升序，保留从零开始的输入序号。超窗和插值间隔过大分别标记对应轨迹的 window、gap，未比较的条目不进入统计。时间网格非法、时距溢出、参考基底退化会返回错误。
+- 以参考位置和速度建立径向、沿轨、法向基底。预报减参考得到三轴有符号差值（米）。仅投影预报协方差，插值时两端都需正定。缺少有效协方差时标准差和归一化量为空。参考也可能是预报，不代表独立真值。
+- `rtn` 按 R、T、N 输出均值、总体标准差、RMS 和经验分布。归一化量是各轴绝对差除以该轴标准差，只对有标准差的样本计算均值和严格超过 3σ 的比例。MCP 的 CDF 按升序给出每个次序统计量及其累计比例，重复值取最后一个比例。无可比较样本时整个统计为空。
+
+MCP 工具 `compare_predictions` 接受 1 至 64 条预报，参考和各条预报分别为 2 至 2048 点，整条请求仍受 1 MiB 限制。下列人工算例返回 `error_m=[0,1,0]`，无协方差。
+
+```json
+{"frame":"EME2000","reference":[{"epoch_ms":0,"position_km":[7000,-7.5,0],"velocity_km_s":[0,7.5,0]},{"epoch_ms":1000,"position_km":[7000,0,0],"velocity_km_s":[0,7.5,0]}],"predictions":[[{"epoch_ms":0,"position_km":[7000,-7.499,0],"velocity_km_s":[0,7.5,0]},{"epoch_ms":1000,"position_km":[7000,0.001,0],"velocity_km_s":[0,7.5,0]}]],"horizon_ms":1000,"max_gap_ms":0}
+```
+
 ## MCP 与 Skill
 
 使用 `cargo build --release --locked --manifest-path mcp/Cargo.toml` 构建。默认程序位置是 `mcp/target/release/spacesafety-mcp`，Windows 文件名带 .exe。将客户端 stdio command 指向其绝对路径，不传参数。Codex 使用 `codex mcp add spacesafety -- <绝对路径>` 注册，使用 `codex mcp get spacesafety` 核对。将 [skills/spacesafety](../skills/spacesafety/SKILL.md) 整个目录安装到用户的 Codex skills 目录。新会话可用 `$spacesafety` 调用。
 
-[stdio 协议](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 每行一条 JSON-RPC 消息。客户端完成 [初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) 后使用 [tools/list 和 tools/call](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。支持 propagate、propagate_gp、closest、screen、classify_pc。输入单行上限 1 MiB，双目标筛查的每条轨迹 2 至 2048 个点。服务器仅处理传入数据，无文件访问、数据库工具、网络请求或写入工具。示例使用人工状态。
+[stdio 协议](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 每行一条 JSON-RPC 消息。客户端完成 [初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) 后使用 [tools/list 和 tools/call](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。支持 propagate、propagate_gp、closest、screen、classify_pc、compare_predictions。输入单行上限 1 MiB，双目标筛查的每条轨迹 2 至 2048 个点。服务器仅处理传入数据，无文件访问、数据库工具、网络请求或写入工具。示例使用人工状态。
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"example","version":"1"}}}

@@ -56,7 +56,60 @@ fn geometry(a: Approach) -> Value {
     })
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ComparisonRequest {
+    frame: String,
+    reference: Vec<Point>,
+    predictions: Vec<Vec<Point>>,
+    horizon_ms: Option<i64>,
+    max_gap_ms: Option<i64>,
+}
+fn compare_predictions(args: Value) -> Result<Value> {
+    use spacesafety::accuracy::{Comparison, Unavailable};
+    let input: ComparisonRequest = serde_json::from_value(args)?;
+    if input.frame != "EME2000" || !(1..=64).contains(&input.predictions.len()) {
+        return Err("expected EME2000 and 1–64 predictions".into());
+    }
+    let defaults = Comparison::default();
+    let options = Comparison {
+        horizon_ms: input.horizon_ms.unwrap_or(defaults.horizon_ms),
+        max_gap_ms: input.max_gap_ms.unwrap_or(defaults.max_gap_ms),
+    };
+    let reference = track(input.reference)?;
+    let predictions = input
+        .predictions
+        .into_iter()
+        .map(track)
+        .collect::<Result<Vec<_>>>()?;
+    let result = options.evaluate(&reference, predictions.iter().map(Vec::as_slice))?;
+    let rows=result.evaluations.iter().map(|e|{
+        let mut row=json!({"prediction_index":e.prediction_index,"start_ms":e.start_ms,"target_ms":e.target_ms});
+        match e.difference{
+            Ok(d)=>row["difference"]=json!({"error_m":d.error_m,"sigma_m":d.sigma_m,"absolute_z":d.absolute_z,"prediction_interpolated":d.prediction_interpolated,"reference_interpolated":d.reference_interpolated}),
+            Err(reason)=>row["unavailable"]=json!(match reason{
+                Unavailable::PredictionWindow=>"prediction_window",Unavailable::ReferenceWindow=>"reference_window",
+                Unavailable::PredictionGap=>"prediction_gap",Unavailable::ReferenceGap=>"reference_gap"
+            })
+        }
+        row
+    }).collect::<Vec<_>>();
+    let summary=result.rtn.map(|axes|axes.map(|a|{
+        let cdf=|v:Vec<spacesafety::accuracy::QuantilePoint>|v.into_iter().map(|x|[x.value,x.cumulative_probability]).collect::<Vec<_>>();
+        json!({"mean_m":a.mean_m,"population_std_m":a.population_std_m,"rms_m":a.rms_m,"sigma_count":a.sigma_count,
+            "mean_absolute_z":a.mean_absolute_z,"fraction_outside_3_sigma":a.fraction_outside_3_sigma,
+            "error_cdf":cdf(a.error_cdf),"absolute_z_cdf":cdf(a.absolute_z_cdf)})
+    }));
+    Ok(
+        json!({"frame":"EME2000","axes":["R","T","N"],"model":"prediction minus supplied reference, linear interpolation, prediction covariance only",
+    "horizon_ms":options.horizon_ms,"max_gap_ms":options.max_gap_ms,"compared":result.compared,"evaluations":rows,"rtn":summary}),
+    )
+}
+
 pub fn call(name: &str, args: Value) -> Result<Value> {
+    if name == "compare_predictions" {
+        return compare_predictions(args);
+    }
     if name == "classify_pc" {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
@@ -141,6 +194,11 @@ pub fn list() -> Value {
  "annotations":{"readOnlyHint":true,"openWorldHint":false,"destructiveHint":false,"idempotentHint":true}})
     };
     json!({"tools":[
+    tool("compare_predictions","Compare forecasts for the same object with a supplied EME2000 reference in km and km/s. Sample each forecast from its first epoch plus horizon_ms. Report signed RTN differences in metres, not observational truth.",&json!({
+        "type":"object","additionalProperties":false,"required":["frame","reference","predictions"],
+        "properties":{"frame":{"type":"string","enum":["EME2000"]},"reference":track,
+        "predictions":{"type":"array","minItems":1,"maxItems":64,"items":track},
+        "horizon_ms":{"type":"integer","minimum":0,"default":10800000},"max_gap_ms":{"type":"integer","minimum":0,"default":60000}}})),
     tool("classify_pc","Label a reported fractional Pc. Missing or out-of-range Pc is unknown. Inclusive thresholds, 0 < medium < high <= 1. No maneuver guidance.",&json!({"type":"object","additionalProperties":false,"properties":{"pc":{"type":["number","null"]},"high":{"type":"number","default":0.0001},"medium":{"type":"number","default":0.00001}}})),
     tool("propagate","Propagate EME2000 km and km/s using J2 RK4. Optional 6x6 covariance ordered x,y,z,vx,vy,vz.",&state),
     tool("propagate_gp","Sample a TLE or GP within seven days of epoch with SGP4. Only EME2000 states may be passed to closest or screen. No covariance.",&crate::gp::schema()),

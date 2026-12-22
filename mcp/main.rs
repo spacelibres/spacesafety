@@ -54,7 +54,12 @@ impl Session {
             "tools/call" => {
                 let name = match params["name"].as_str() {
                     Some(
-                        n @ ("propagate_gp" | "propagate" | "closest" | "screen" | "classify_pc"),
+                        n @ ("propagate_gp"
+                        | "propagate"
+                        | "closest"
+                        | "screen"
+                        | "classify_pc"
+                        | "compare_predictions"),
                     ) => n,
                     _ => return Some(error(id, -32602, "Unknown tool")),
                 };
@@ -137,7 +142,7 @@ mod tests {
             assert_eq!(rows[index]["error"]["code"], code)
         }
         assert_eq!(rows[3]["result"]["protocolVersion"], "2025-11-25");
-        assert_eq!(rows[4]["result"]["tools"].as_array().unwrap().len(), 5);
+        assert_eq!(rows[4]["result"]["tools"].as_array().unwrap().len(), 6);
         assert!(
             (rows[5]["result"]["structuredContent"]["position_km"][0]
                 .as_f64()

@@ -524,3 +524,31 @@ fn observed_registered_objects() {
     );
     assert_eq!(p.workspace(&tx, "other-owner").unwrap_err().0, 404);
 }
+
+#[test]
+#[ignore = "requires local ITC observations"]
+fn observed_comparison_grid() {
+    use spacesafety::accuracy::Comparison;
+    let mut db = database(false).unwrap();
+    let tx = db.transaction().unwrap();
+    let (owner,id):(String,String)=tx.query_row("SELECT operator_id,id FROM trajectories WHERE id IN (SELECT trajectory_id FROM itc_origins) LIMIT 1",[],|r|Ok((r.get(0)?,r.get(1)?))).unwrap();
+    let points = crate::feeds::owned_samples(&tx, &id, &owner).unwrap();
+    assert!(points.len() > 4);
+    // One source, intentionally staggered grids. This checks interpolation, not forecast skill.
+    let horizon_ms = points[2].epoch_ms - points[0].epoch_ms;
+    let options = Comparison {
+        horizon_ms,
+        max_gap_ms: points[3].epoch_ms - points[1].epoch_ms,
+    };
+    let sparse = [points[0], points[1], points[3]];
+    let result = options.evaluate(&points, [&points[..4], &sparse]).unwrap();
+    let exact = result.evaluations[0].difference.unwrap();
+    assert_eq!(exact.error_m, [0.; 3]);
+    let interp = result.evaluations[1].difference.unwrap();
+    assert!(interp.prediction_interpolated && !interp.reference_interpolated);
+    let f = (points[2].epoch_ms - points[1].epoch_ms) as f64 / options.max_gap_ms as f64;
+    let expected = spacesafety::propagation::norm(std::array::from_fn(|i| {
+        points[1].state.r[i] * (1. - f) + points[3].state.r[i] * f - points[2].state.r[i]
+    })) * 1000.;
+    assert!((spacesafety::propagation::norm(interp.error_m) - expected).abs() < 1e-7);
+}

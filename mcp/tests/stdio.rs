@@ -22,7 +22,7 @@ fn stdio_process() {
     assert_eq!(receive()["result"]["serverInfo"]["name"], "spacesafety");
     send(json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
     send(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}));
-    assert_eq!(receive()["result"]["tools"].as_array().unwrap().len(), 5);
+    assert_eq!(receive()["result"]["tools"].as_array().unwrap().len(), 6);
     let point = |t, y| json!({"epoch_ms":t,"position_km":[6900,y,0],"velocity_km_s":[0,7.5,0]});
     let pair =
         json!({"primary":[point(0,0),point(60000,0)],"secondary":[point(0,-300),point(60000,300)]});
@@ -54,6 +54,29 @@ fn stdio_process() {
         );
         receive()["result"].clone()
     };
+    let mut comparison = json!({"frame":"EME2000","reference":[point(0,0),point(60000,0)],"predictions":[[point(0,0),point(60000,2)]],"horizon_ms":30000});
+    let report = invoke("compare_predictions", comparison.clone());
+    let data = &report["structuredContent"];
+    assert_eq!(data["compared"], 1);
+    assert_eq!(data["rtn"][1]["mean_m"], 1000.);
+    assert!(data["rtn"][1]["mean_absolute_z"].is_null());
+    comparison["max_gap_ms"] = json!(0);
+    let missing = invoke("compare_predictions", comparison.clone());
+    assert_eq!(
+        missing["structuredContent"]["evaluations"][0]["unavailable"],
+        "prediction_gap"
+    );
+    assert!(missing["structuredContent"]["rtn"].is_null());
+    for (key, v) in [
+        ("frame", json!("TEME")),
+        ("predictions", json!([])),
+        ("horizon_ms", json!(-1)),
+        ("file", json!("test.ocm")),
+    ] {
+        let mut invalid = comparison.clone();
+        invalid[key] = v;
+        assert_eq!(invoke("compare_predictions", invalid)["isError"], true);
+    }
     for (args, band) in [
         (json!({"pc":null}), "unknown"),
         (json!({"pc":0}), "low"),

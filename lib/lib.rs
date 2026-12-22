@@ -8,6 +8,7 @@
 //! # Ok::<(), spacesafety::Error>(())
 //! ```
 #![forbid(unsafe_code)]
+pub mod accuracy;
 pub mod covariance;
 pub mod encounter;
 pub mod propagation;

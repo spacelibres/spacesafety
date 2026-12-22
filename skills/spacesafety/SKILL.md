@@ -1,9 +1,14 @@
 ---
 name: spacesafety
-description: 使用 SpaceSafety Rust 库或同名 MCP 工具做低轨卫星 TLE 或 GP 根数的 SGP4 传播、状态向量短时传播、双目标最近接近和交会筛查。适用于 EME2000 状态、位置协方差、TCA 与 Pc 的计算和 CDM 碰撞概率分级。
+description: 使用 SpaceSafety Rust 库或同名 MCP 工具做低轨卫星 TLE 或 GP 根数的 SGP4 传播、状态向量短时传播、同目标多次预报的 RTN 误差比较、双目标最近接近和交会筛查。适用于 EME2000 状态、位置协方差、TCA 与 Pc 的计算和 CDM 碰撞概率分级。
 ---
 
 # SpaceSafety
+
+同一目标的多次预报比较使用 `compare_predictions` 或 Rust `spacesafety::accuracy::Comparison::evaluate`。先确认对象一致、参考来源和预报次序。传入 `frame: "EME2000"`、一条 `reference` 和 1 至 64 条 `predictions`，每条用下述轨迹点数组，各 2 至 2048 点。单行总计不超过 1 MiB。不要用两个不同目标做误差统计。
+
+- 每条预报从自身首点加 `horizon_ms`（默认三小时）取样。默认只在相邻点不超过 60000 毫秒时线性插值，`max_gap_ms=0` 要求双方均命中原始历元。稀疏网格的插值会引入额外误差，优先选择共同采样点。
+- 按参考轨迹的径向、沿轨、法向顺序报告预报减参考的米制差值、RMS、有效样本数及缺口。仅用预报位置协方差计算各轴标准差与绝对标准化偏差。缺失保留 null。跨窗或缺口查看 `unavailable`，没有样本时不能报告零误差。保留参考来源，不能把最新上传直接称作实测真值。
 
 已有 CDM 概率时，调用 `classify_pc` 并传入小数概率，如 `{"pc":0.0001}`。缺失用 null，禁止补零。可显式指定 `high` 和 `medium` 以对齐工作区，默认分别为 1e-4 与 1e-5。Rust 用 `spacesafety::risk::Thresholds::default().classify(pc)`。报告分级及采用的阈值，保留来源与时间。不要把 SOCRATES 最大概率代作 CDM Pc，也不要据此下达机动指令。
 
@@ -18,7 +23,7 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做低轨卫星 TLE 
 - `closest` 在两条轨迹的公共时间窗找三维最小距离。`screen` 找落入任一目标 RTN 筛查盒的局部最近点，20 分钟内保留较近者。双方 `primary` 和 `secondary` 各需 2 至 2048 个递增历元，点包含 `epoch_ms`、`position_km`、`velocity_km_s` 和可选 `position_covariance_km2`（EME2000 3×3）。
 - 双目标的可选 `combined_radius_m` 为两目标硬体半径之和，单位米。不要猜测半径或补零协方差。Pc 为空时给出 `pc_unavailable` 原因，区分无交集、无盒内事件和计算失败。
 
-多节点 ITC 回放需要独立的 Rust CLI 与只读数据库，参见仓库 docs/RUST-API.md。MCP 的四个计算工具不管理节点或持久化任务。嵌入式调度使用 spacesafety::queue::Queue，参见 examples/queue.rs。任务结束后检查每对的完成状态，失败或超时不能视作零事件。
+多节点 ITC 回放需要独立的 Rust CLI 与只读数据库，参见仓库 docs/RUST-API.md。MCP 计算工具不管理节点或持久化任务。嵌入式调度使用 spacesafety::queue::Queue，参见 examples/queue.rs。任务结束后检查每对的完成状态，失败或超时不能视作零事件。
 
 传播自检可用以下构造输入，600 秒后 x 坐标约为 5443.937 km。
 

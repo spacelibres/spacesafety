@@ -22,7 +22,7 @@ fn blend(a: Vector, b: Vector, f: f64) -> Vector {
 }
 
 impl Sample {
-    fn at(self, next: Self, t: f64) -> Self {
+    pub(crate) fn at(self, next: Self, t: f64) -> Self {
         if t == self.epoch_ms as f64 {
             return self;
         }
@@ -53,22 +53,26 @@ struct Minimum {
     boundary: bool,
 }
 
+pub(crate) fn validate_track(track: &[Sample]) -> Result<()> {
+    for p in track {
+        p.state.validate()?;
+        if !(-8_640_000_000_000_000..=8_640_000_000_000_000).contains(&p.epoch_ms) {
+            return Err("epoch outside millisecond range".into());
+        }
+    }
+    if track.len() < 2 || track.windows(2).any(|w| w[0].epoch_ms >= w[1].epoch_ms) {
+        return Err("invalid time grid".into());
+    }
+    Ok(())
+}
+
 fn scan(
     a: &[Sample],
     b: &[Sample],
     mut visit: impl FnMut(Minimum, f64, bool) -> Result<()>,
 ) -> Result<Option<Minimum>> {
-    for track in [a, b] {
-        for p in track {
-            p.state.validate()?;
-            if !(-8_640_000_000_000_000..=8_640_000_000_000_000).contains(&p.epoch_ms) {
-                return Err("epoch outside millisecond range".into());
-            }
-        }
-        if track.len() < 2 || track.windows(2).any(|w| w[0].epoch_ms >= w[1].epoch_ms) {
-            return Err("invalid time grid".into());
-        }
-    }
+    validate_track(a)?;
+    validate_track(b)?;
     let start = a[0].epoch_ms.max(b[0].epoch_ms);
     let end = a[a.len() - 1].epoch_ms.min(b[b.len() - 1].epoch_ms);
     if start >= end {
