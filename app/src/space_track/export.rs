@@ -107,7 +107,7 @@ fn render(db: &Connection, json_out: &mut impl Write, kvn: &mut impl Write) -> R
     Ok(count)
 }
 
-fn write_kvn(row: &Value, out: &mut impl Write) -> Result<()> {
+pub(super) fn write_kvn(row: &Value, out: &mut impl Write) -> Result<()> {
     let scalar = |key: &str| -> Result<Option<String>> {
         let value = text(&row[key])?;
         if value

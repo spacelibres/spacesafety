@@ -19,6 +19,7 @@ mod decay;
 mod events;
 pub(crate) mod export;
 mod fault;
+pub(crate) mod ingest;
 mod omm;
 pub(crate) use decay::safe_issues;
 pub(crate) use fault::safe_location;

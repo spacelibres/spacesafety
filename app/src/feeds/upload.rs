@@ -22,6 +22,11 @@ pub(crate) fn detect(file: &str) -> Result<&'static str> {
     if file.is_empty() || file.len() > MAX_FILE || file.contains('\0') {
         return Err("invalid file or above 4 MiB".into());
     }
+    reject_ocm(file)?;
+    classify(file)
+}
+
+pub(crate) fn reject_ocm(file: &str) -> Result<()> {
     let marker = |s: &str| {
         file.as_bytes()
             .windows(s.len())
@@ -34,6 +39,10 @@ pub(crate) fn detect(file: &str) -> Result<&'static str> {
     {
         return Err("OCM storage disabled".into());
     }
+    Ok(())
+}
+
+fn classify(file: &str) -> Result<&'static str> {
     if file.contains("CCSDS_OEM_VERS") {
         return Ok("oem");
     }

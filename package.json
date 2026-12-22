@@ -1,6 +1,6 @@
 {
   "name": "spacesafety",
-  "version": "0.1.183",
+  "version": "0.1.184",
   "private": true,
   "description": "Space Safety — satellite orbit safety & conjunction assessment dashboard",
   "scripts": {
@@ -42,7 +42,7 @@
     "migrate:trajectories": "node --conditions=react-server --import tsx scripts/migrate-trajectories.ts",
     "test:dual-feed": "node --conditions=react-server --import tsx tests/dual-feed.test.ts",
     "test:feed": "node --conditions=react-server --import tsx tests/feed-combination.test.ts",
-    "ingest:tle": "node --conditions=react-server --import tsx scripts/ingest-tle.ts",
+    "ingest:tle": "cargo run --locked --release --manifest-path app/Cargo.toml -- ingest-tle",
     "export:3le": "cargo run --locked --release --manifest-path app/Cargo.toml -- export-3le",
     "export:omm": "cargo run --locked --release --manifest-path app/Cargo.toml -- export-omm",
     "catalog:rebuild": "node --conditions=react-server --import tsx scripts/catalog-rebuild.ts",

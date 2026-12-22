@@ -97,6 +97,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("propagate-covariance", [path]) => adapter::run(&read(path)?)?,
         ("itc-closest", [a, b]) => itc::closest(a, b, None)?,
         ("itc-closest", [a, b, r]) => itc::closest(a, b, Some(number(r)?))?,
+        ("ingest-tle", options) => space_track::ingest::run(options)?,
         ("export-omm", options) => space_track::export::run(options)?,
         ("export-3le", options) => export_3le::run(options)?,
         ("itc-import", options) => itc::archive::run(options)?,

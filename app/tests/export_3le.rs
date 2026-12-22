@@ -52,8 +52,12 @@ fn setup(dir: &Path, split: bool) -> Connection {
 }
 
 fn invoke(dir: &Path, split: bool, args: &[&str], success: bool) -> Value {
+    invoke_command(dir, split, "export-3le", args, success)
+}
+
+fn invoke_command(dir: &Path, split: bool, command: &str, args: &[&str], success: bool) -> Value {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_spacesafety"));
-    cmd.current_dir(dir).arg("export-3le").args(args);
+    cmd.current_dir(dir).arg(command).args(args);
     for key in [
         "SPACE_SAFETY_DB",
         "SPACE_SAFETY_BASE_DB",
@@ -263,4 +267,48 @@ fn protected_snapshot_is_explicit_and_never_synthesizes_lines() {
         fs::read_to_string(out).unwrap(),
         format!("0 SIMULATED\n{body}")
     );
+}
+
+#[test]
+fn ingest_to_export_round_trip_in_both_db_layouts() {
+    for split in [true, false] {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let db = setup(dir, split);
+        db.execute_batch("DROP TABLE trajectories;
+            CREATE TABLE trajectories(id TEXT PRIMARY KEY,object_id TEXT,operator_id TEXT,upload_type TEXT,state_source TEXT,file_format TEXT,start_at TEXT,end_at TEXT,point_count INTEGER,uploaded_at TEXT,created_at TEXT,seq INTEGER,has_covariance INTEGER);
+            CREATE TABLE objects(id TEXT PRIMARY KEY,operator_id TEXT,norad_id INTEGER);
+            CREATE TABLE stream_seq(name TEXT PRIMARY KEY,value INTEGER);
+            INSERT INTO objects VALUES('first','op',10),('second','op',5);").unwrap();
+        let path = dir.join("data/archive/space-track-gp/day");
+        fs::create_dir_all(&path).unwrap();
+        fs::write(
+            path.join("input.tle"),
+            format!("0 TEST 10\n{}0 TEST 5\n{}", pair(10), pair(5)),
+        )
+        .unwrap();
+        let run = |args: &[&str]| invoke_command(dir, split, "ingest-tle", args, true);
+        assert_eq!(run(&["--check", "--limit", "1"])["created"], 1);
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM trajectories", [], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        assert_eq!(run(&[])["created"], 2);
+        assert_eq!(run(&[])["unchanged"], 2);
+        assert_eq!(invoke(dir, split, &["--out", "out.tle"], true)["count"], 2);
+        assert_eq!(
+            fs::read_to_string(dir.join("out.tle")).unwrap(),
+            format!("0 TEST 5\n{}0 TEST 10\n{}", pair(5), pair(10))
+        );
+        if split {
+            assert_eq!(
+                db.query_row("SELECT count(*) FROM main.trajectory_files", [], |r| r
+                    .get::<_, i64>(0))
+                    .unwrap(),
+                0
+            );
+        }
+    }
 }

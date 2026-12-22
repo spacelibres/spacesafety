@@ -26,12 +26,12 @@ pub(super) const PATH: &str = concat!(
 const COLUMNS:&str="(norad_id INTEGER PRIMARY KEY,epoch TEXT NOT NULL,motion REAL NOT NULL,eccentricity REAL NOT NULL,
  inclination REAL NOT NULL,raan REAL NOT NULL,argp REAL NOT NULL,anomaly REAL NOT NULL,ephemeris INTEGER NOT NULL,bstar REAL NOT NULL)";
 
-struct Record {
+pub(super) struct Record {
     name: String,
-    elements: MeanElements,
+    pub(super) elements: MeanElements,
 }
 impl Record {
-    fn parse(row: &Value) -> std::result::Result<Self, Field> {
+    pub(super) fn parse(row: &Value) -> std::result::Result<Self, Field> {
         let scalar = |key: &str| text(&row[key]).ok().flatten();
         let id = scalar("NORAD_CAT_ID")
             .and_then(|s| s.parse::<u32>().ok())
@@ -89,7 +89,7 @@ impl Record {
         }
         Ok(Self { name, elements: e })
     }
-    fn lines<'a>(&self, row: &'a Value) -> Option<(&'a str, &'a str)> {
+    pub(super) fn lines<'a>(&self, row: &'a Value) -> Option<(&'a str, &'a str)> {
         let (a, b) = (row["TLE_LINE1"].as_str()?, row["TLE_LINE2"].as_str()?);
         if !a.is_ascii() || !b.is_ascii() || a.len() != 69 || b.len() != 69 {
             return None;

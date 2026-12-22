@@ -80,7 +80,7 @@ fn location_identifies_invalid_record_without_content() -> Result<()> {
     assert!(!db.table_exists(None, "space_track_decay")?);
     Ok(())
 }
-fn server(replies: Vec<(u16, &'static str)>) -> (Session, thread::JoinHandle<()>) {
+pub(super) fn server(replies: Vec<(u16, &'static str)>) -> (Session, thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let handle = thread::spawn(move || {
@@ -873,6 +873,10 @@ fn decay_failed_scan_is_bounded_private_and_atomic() -> Result<()> {
 
 pub(super) fn export_fixture(id: u32) -> String {
     let mut row = omm::tests::row(id);
+    let lines = tle(id);
+    let mut lines = lines.lines().skip(1);
+    row["TLE_LINE1"] = json!(lines.next());
+    row["TLE_LINE2"] = json!(lines.next());
     for (key, v) in [
         ("ORIGINATOR", "TEST LAB"),
         ("CREATION_DATE", "2026-01-01 12:00:00"),

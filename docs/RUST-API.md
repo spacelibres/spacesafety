@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.183" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.184" }
 ```
 
 ```rust
@@ -424,6 +424,20 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- candidate-review
 ```
 
 从原始历元或相对偏移 `offset_ms` 开始。也可改传绝对 UTC Unix 毫秒 `start_epoch_ms`。所有点应在原始历元 ±7 天之内。默认 1 点、间隔 60000 毫秒，最多 1024 点，步长范围 1 至 604800000 毫秒。任一点失败则整批报错。返回 `element_epoch`、`start_utc`、`end_utc` 保留小数秒，`states[].epoch_ms` 向下取整到毫秒。双目标使用相同的绝对 UTC 起点，选择默认 EME2000 后将 `states` 分别传给 closest 或 screen。禁止把 TEME 输出直接当作 EME2000 使用。
+
+## TLE 和 OMM 编目轨迹导入
+
+使用 `spacesafety ingest-tle --check` 离线预检。仅在 SQLite 临时表暂存，主库和轨迹库以只读模式打开。可加 `--limit N` 按 objects 行号选择前 N 个有 NORAD 的对象。N 必须为正整数。
+
+`spacesafety ingest-tle` 会写入数据库，原 ingest:tle 命令转到同一 Rust 入口。按以下顺序选择数据。
+
+1. 从 data/archive/space-track-gp 各日期目录选修改时间最新的 .tle，支持带或不带名称的双行。可同时使用 data/archive/spacebook-omm-json 最新 .json，接受数组或 data、value 包装。每个归档上限 80 MiB，OMM 单对象上限 64 KiB。输入损坏时整批退出。
+2. 无 GP 归档时使用本机 space_track_gp 授权快照。仅导入有真实双行的目标。精简快照没有供应方完整 OMM 消息，不从数值字段推造 KVN。
+3. 两者均无时，或显式指定 `--online`，使用 Space-Track 登录和单次 GP 同步，与 export-omm 共用账本和两小时间隔。--online 与 --check 互斥。同步成功后即使编目写入失败也不会回退配额或 GP 快照。
+
+OMM 必须与双行的编号、历元及轨道参数一致。单独保存为 KVN，独立于 TLE。缺少匹配 OMM 时不删除旧 OMM。仅更新 catalog 记录，按对象和来源保留 ID，不覆盖较新历元。同一对象及来源有多个编目 ID 或所有权不一致时中止。正文、元数据和序列通过同一连接事务更新。分库使用 SPACE_SAFETY_DATA_DIR 或 SPACE_SAFETY_BASE_DB，轨迹库可用 SPACE_SAFETY_ORBIT_DB 指定。跨文件 WAL 模式下不保证断电原子性。授权轨迹仅供许可范围内使用。
+
+输出中 targets、missing_tle 按目标计数，tle、omm 只计本次拟写或已写的轨迹。created、updated、older、unchanged 分别表示新增、更新、跳过旧历元和内容相同的轨迹条数。
 
 ## Space-Track OMM 导出
 
