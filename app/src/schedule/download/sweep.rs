@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-fn lock(path: &Path) -> Result<File> {
+pub(crate) fn lock(path: &Path) -> Result<File> {
     let file = match File::create_new(path) {
         Ok(file) => file,
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && regular(path, false)? => {
@@ -21,7 +21,7 @@ fn lock(path: &Path) -> Result<File> {
     Ok(file)
 }
 
-fn acquire(db: &Path, root: &Path) -> Result<(File, File)> {
+pub(crate) fn acquire(db: &Path, root: &Path) -> Result<(File, File)> {
     let db = db.canonicalize()?;
     if !regular(&db, false)? {
         return Err("invalid archive ledger".into());
@@ -36,6 +36,22 @@ fn acquire(db: &Path, root: &Path) -> Result<(File, File)> {
     Ok((ledger, lock(&root.join(".sources-download.lock"))?))
 }
 
+pub(crate) fn scheduled(db: &Path, force: bool, preview: bool) -> Result<Value> {
+    let o = Options {
+        db: Some(db.into()),
+        root: Some("data/archive".into()),
+        force,
+        sweep: true,
+        prune: true,
+        ..Default::default()
+    };
+    let plan = inspect(&o)?;
+    if preview {
+        Ok(plan)
+    } else {
+        cycle(&o, plan, archive)
+    }
+}
 pub(super) fn run(mut o: Options) -> Result<Value> {
     let db = o.db.get_or_insert(Settings::load()?.database());
     let root = o.root.get_or_insert_with(|| PathBuf::from("data/archive"));

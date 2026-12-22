@@ -29,6 +29,7 @@ mod keeptrack;
 mod master;
 mod observations;
 mod public;
+mod refresh;
 mod scenario;
 mod schedule;
 #[cfg(any(feature = "http", feature = "worker"))]
@@ -177,6 +178,17 @@ fn main() -> Result<()> {
         )
     {
         return keeptrack::run(cmd, rest);
+    }
+    if let [cmd, rest @ ..] = args.as_slice() {
+        if cmd == "schedule-keepalive" {
+            return refresh::keepalive::run(rest);
+        }
+        if cmd == "daily-refresh" {
+            return refresh::run(true, rest);
+        }
+        if cmd == "data-schedule" && rest.first().is_some_and(|a| a == "--archive") {
+            return refresh::run(false, &rest[1..]);
+        }
     }
     if let [cmd, rest @ ..] = args.as_slice()
         && cmd == "data-schedule"

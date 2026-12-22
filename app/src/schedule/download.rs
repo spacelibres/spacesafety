@@ -3,7 +3,7 @@ use super::{
     Endpoint, Plan, Policy, Settings, Source, diagnostics, discos, epoch, space_track, store,
 };
 use crate::Result;
-mod sweep;
+pub(crate) mod sweep;
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

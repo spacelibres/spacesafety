@@ -54,7 +54,7 @@
 | G12 | 无法安装到桌面 | manifest + SW + VI 图标 | `Page.getInstallabilityErrors` 返回空 |
 | G13 | 两个测试套件没接进 `npm test` | 自动发现 `tests/*.test.ts` | 35 → 40 套件 |
 | G14 | 没有更新的数据也照下不误（"到期"就等于"重传整份"）| 四层判断：节奏 → 条件请求（304）→ gzip → 归档同哈希；无新字节不重建 | `tests/http-conditional.test.ts`（304 且 socket 主体 0 字节）；实测 omm/json 30.37 MB → 7.23 MB |
-| G15 | `data:daily` / `data:schedule` 跑过下载就重建 | 按台账判定：本轮有 `status='ok'` 的行才跑 load → wide → classify → events | 全 304 时打印"跳过重建"并返回 0 |
+| G15 | `data:daily` / `data:schedule` 跑过下载就重建 | 按归档摘要和未完成步骤调度 | 同摘要无待办跳过重建，失败后跨轮恢复 |
 | G16 | 测试 fixture 手抄表结构，加列后与真实库漂移 | 真实 DDL 抽成 `src/db/ddl.ts` 的 `SCHEMA_DDL`，fixture 直接用它 | `tests/sources.test.ts` 43 条全过 |
 | G17 | 只有 `download()` 要压缩，其余四个出口没有 | `src/lib/net/encoding.ts` 的 `ACCEPT_ENCODING` 接进全部五条传输路径（含 SOCKS5 分支，它原先既不要压缩也没有解码器）| `tests/http-encoding.test.ts` 9 条；实测每日 1.13 GB → 0.63 GB |
 | G18 | SOCKS5 分支会把压缩字节当正文 | 该分支 `decodeBody()` 解码并删除 `content-encoding` / `content-length` | 解码器单测覆盖；**代理链路本身未端到端实测**（本机无代理节点）|
@@ -123,7 +123,7 @@
 ```bash
 npm run test:wide              # 宽表/分类表的真实查询
 npm run check                  # 规则自检（含每 tag 自带版本、构建产物可解析、VI 一致）
-npm run data:schedule -- --status   # 各源频率 / 上次成功 / 是否到期
+spacesafety data-schedule --archive --status   # 各源频率 / 上次成功 / 是否到期
 npm run audit:viewport         # 14 页 × 7 视口无滚动条（需 dev 或 prod 服务在跑）
 npx tsx tools/catalogue-source-overlap.ts   # 五源覆盖与重叠
 npx tsx tools/hbr-gap-audit.ts              # 硬体半径缺口拆分

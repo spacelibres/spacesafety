@@ -54,6 +54,7 @@ fn archive_check_apply_repeat_and_repair() -> Result<()> {
                 limit: Some(1),
                 online: false,
                 snapshot: false,
+                offline: false,
             },
             false,
             root,

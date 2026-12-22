@@ -363,6 +363,11 @@ fn build(
     Ok(report)
 }
 
+pub(crate) fn path() -> PathBuf {
+    std::env::var_os("SPACE_SAFETY_WIDE_DB")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| "data/catalogue-wide.sqlite".into())
+}
 pub(crate) fn run(args: &[String]) -> Result<Value> {
     let (mut check, mut local) = (false, false);
     for arg in args {
@@ -374,9 +379,7 @@ pub(crate) fn run(args: &[String]) -> Result<Value> {
     }
     let settings = Settings::load()?;
     let db = settings.database();
-    let path = std::env::var_os("SPACE_SAFETY_WIDE_DB")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| "data/catalogue-wide.sqlite".into());
+    let path = path();
     let mut input = if db.try_exists()? {
         if path.try_exists()? && db.canonicalize()? == path.canonicalize()? {
             return Err("wide database must be separate".into());

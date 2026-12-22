@@ -180,7 +180,7 @@ impl Options {
         Ok(out)
     }
 }
-fn socrates(db: &mut Connection, archive: Option<&Path>) -> Result<Value> {
+pub(crate) fn socrates(db: &mut Connection, archive: Option<&Path>) -> Result<Value> {
     let plan = Endpoint::Public(Source::Socrates).plan(db, store::now_ms()?)?;
     let mut result = if plan.status == "due" {
         public::prepare(db)?;

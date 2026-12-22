@@ -7,10 +7,14 @@ pub(crate) mod sample;
 use std::{collections::BTreeMap, time::Duration};
 
 pub fn run(args: &[String]) -> Result<Value> {
+    let (wide, args) = match args {
+        [flag, rest @ ..] if flag == "--wide" => (true, rest),
+        _ => (false, args),
+    };
     let apply = match args {
         [] => false,
         [flag] if flag == "--apply" => true,
-        _ => return Err("expected catalogue-classify [--apply]".into()),
+        _ => return Err("expected catalogue-classify [--wide] [--apply]".into()),
     };
     let path = diagnostics::Settings::load()?.database();
     let mut db = if apply {
@@ -21,7 +25,19 @@ pub fn run(args: &[String]) -> Result<Value> {
     } else {
         diagnostics::open(&path)?
     };
-    classify(&mut db, apply)
+    if wide {
+        if !apply {
+            db.execute_batch("PRAGMA query_only=OFF")?;
+        }
+        let file = crate::wide_build::path();
+        if file.canonicalize()? == diagnostics::Settings::load()?.database().canonicalize()? {
+            return Err("wide database must be separate".into());
+        }
+        let wide = diagnostics::open(&file)?;
+        classify_inner(&mut db, apply, Some(&wide))
+    } else {
+        classify(&mut db, apply)
+    }
 }
 
 const SOURCES: [(&str, &str, &str); 9] = [
@@ -48,7 +64,7 @@ const SOURCES: [(&str, &str, &str); 9] = [
     ("sl_index", "m", "norad,name"),
 ];
 
-fn query(db: &Connection) -> Result<String> {
+fn query(db: &Connection, wide: bool) -> Result<String> {
     let mut ids = Vec::new();
     let mut joins = String::new();
     for (table, alias, cols) in SOURCES {
@@ -81,10 +97,18 @@ fn query(db: &Connection) -> Result<String> {
     if ids.is_empty() {
         return Err("no catalogue sources".into());
     }
-    Ok(format!("SELECT u.id,coalesce(s.sat_name,k.name,g.payload_name,a.name,d.name,c.name,p.name,t.name,m.name,''),
-        coalesce(s.country,a.owner,c.owner),k.purpose,coalesce(g.bus,k.bus),d.object_class,s.object_type,c.kind,
-        c.perigee,c.apogee,c.center,c.orbit_type,c.decay,s.perigee_km,s.apogee_km,a.perigee,a.apogee,g.orbit_type,s.decay,c.norad
-        FROM ({}) u{joins} ORDER BY u.id",ids.join(" UNION ")))
+    let universe = if wide {
+        "SELECT id,book_name,book_bus,book_orbit FROM temp.classification_scope".into()
+    } else {
+        format!(
+            "SELECT id,NULL book_name,NULL book_bus,NULL book_orbit FROM ({})",
+            ids.join(" UNION ")
+        )
+    };
+    Ok(format!("SELECT u.id,coalesce(s.sat_name,k.name,g.payload_name,u.book_name,a.name,d.name,c.name,p.name,t.name,m.name,''),
+        coalesce(s.country,a.owner,c.owner),k.purpose,coalesce(g.bus,u.book_bus,k.bus),d.object_class,s.object_type,c.kind,
+        c.perigee,c.apogee,c.center,c.orbit_type,c.decay,s.perigee_km,s.apogee_km,a.perigee,a.apogee,coalesce(g.orbit_type,u.book_orbit),s.decay,c.norad
+        FROM ({universe}) u{joins} ORDER BY u.id"))
 }
 type Counts = BTreeMap<String, usize>;
 fn count(map: &mut Counts, key: &str) {
@@ -100,12 +124,30 @@ const INSERT:&str="INSERT INTO object_classification(norad_id,country,constellat
 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)";
 
 pub(crate) fn classify(db: &mut Connection, apply: bool) -> Result<Value> {
+    classify_inner(db, apply, None)
+}
+
+fn classify_inner(db: &mut Connection, apply: bool, wide: Option<&Connection>) -> Result<Value> {
     let tx = db.transaction_with_behavior(if apply {
         TransactionBehavior::Immediate
     } else {
         TransactionBehavior::Deferred
     })?;
-    let sql = query(&tx)?;
+    if let Some(wide) = wide {
+        tx.execute_batch("CREATE TEMP TABLE classification_scope(id INTEGER PRIMARY KEY CHECK(id BETWEEN 1 AND 999999999),book_name TEXT,book_bus TEXT,book_orbit TEXT)")?;
+        let mut insert = tx.prepare("INSERT INTO classification_scope VALUES(?,?,?,?)")?;
+        let mut stmt=wide.prepare("SELECT norad_id,name__spacebook,bus__spacebook,orbit_type__spacebook FROM catalogue_wide")?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            insert.execute(params![
+                row.get::<_, i64>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, Option<String>>(2)?,
+                row.get::<_, Option<String>>(3)?
+            ])?;
+        }
+    }
+    let sql = query(&tx, wide.is_some())?;
     let stamp = store::utc(&tx, store::now_ms()?)?;
     if apply {
         tx.execute_batch(include_str!("classify.sql"))?;
@@ -230,6 +272,10 @@ pub(crate) fn classify(db: &mut Connection, apply: bool) -> Result<Value> {
             return Err("classification would lose existing identifiers".into())
         }
         tx.execute_batch("DROP TABLE temp.previous_ids")?;
+    }
+    if wide.is_some() {
+        if apply&&tx.query_row("SELECT EXISTS(SELECT id FROM classification_scope EXCEPT SELECT norad_id FROM object_classification) OR EXISTS(SELECT norad_id FROM object_classification EXCEPT SELECT id FROM classification_scope)",[],|r|r.get::<_,bool>(0))?{return Err("wide classification identifier mismatch".into())}
+        tx.execute_batch("DROP TABLE temp.classification_scope")?;
     }
     tx.commit()?;
     Ok(

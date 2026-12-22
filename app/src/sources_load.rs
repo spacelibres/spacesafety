@@ -52,6 +52,7 @@ struct Options {
     sources: Vec<Source>,
     path: Option<PathBuf>,
     check: bool,
+    scheduled: bool,
 }
 impl Options {
     fn parse(args: &[String]) -> Result<Self> {
@@ -224,6 +225,10 @@ fn execute(db: &mut Connection, o: &Options, root: &Path) -> Result<Value> {
             report["sources"][id] = json!({"status":"missing"});
             continue;
         };
+        if o.scheduled && current(db, source, &path)? {
+            report["sources"][id] = json!({"status":"already_projected"});
+            continue;
+        }
         let tx = db.transaction()?;
         let (ms, mut row) = stage(&tx, source, &path).map_err(|e| format!("{id}: {e}"))?;
         tx.commit()?;
@@ -244,6 +249,18 @@ fn execute(db: &mut Connection, o: &Options, root: &Path) -> Result<Value> {
         tx.commit()?;
     }
     Ok(report)
+}
+fn current(db: &Connection, source: Source, path: &Path) -> Result<bool> {
+    let ms = captured(path, &fs::metadata(path)?)?;
+    for table in source.tables() {
+        if !db.table_exists(Some("main"),table)? || !db.query_row(&format!("SELECT coalesce(max(julianday(updated_at))>=julianday(?1/1000.0,'unixepoch'),0) FROM main.{table}"),[ms],|r|r.get::<_,bool>(0))?{return Ok(false)}
+    }
+    Ok(true)
+}
+pub(crate) fn scheduled(db: &mut Connection) -> Result<Value> {
+    let mut opts = Options::parse(&[])?;
+    opts.scheduled = true;
+    execute(db, &opts, Path::new("data/archive"))
 }
 pub(crate) fn run(args: &[String]) -> Result<Value> {
     let o = Options::parse(args)?;

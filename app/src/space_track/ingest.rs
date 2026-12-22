@@ -31,6 +31,7 @@ struct Options {
     check: bool,
     online: bool,
     snapshot: bool,
+    offline: bool,
     limit: Option<u32>,
 }
 impl Options {
@@ -62,6 +63,15 @@ pub(crate) fn run(args: &[String]) -> Result<Value> {
     let opts = Options::parse(args)?;
     let settings = Settings::load()?;
     opened(&settings, opts)
+}
+pub(crate) fn scheduled(settings: &Settings) -> Result<Value> {
+    opened(
+        settings,
+        Options {
+            offline: true,
+            ..Default::default()
+        },
+    )
 }
 pub(crate) fn snapshot(settings: &Settings) -> Result<Value> {
     opened(
@@ -104,7 +114,7 @@ fn opened(settings: &Settings, opts: Options) -> Result<Value> {
         &opts,
         split,
         Path::new("data/archive"),
-        if opts.snapshot {
+        if opts.snapshot || opts.offline {
             None
         } else {
             Session::new(settings)
@@ -155,7 +165,7 @@ fn execute(
     let live =
         opts.online || (archive.is_none() && !db.table_exists(Some("main"), "space_track_gp")?);
     if live {
-        if opts.check {
+        if opts.check || opts.offline {
             return Err("no local GP input for offline check".into());
         }
         let report = session

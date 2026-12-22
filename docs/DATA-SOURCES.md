@@ -233,11 +233,11 @@ spacesafety archive-dedupe --db data/spacesafety.sqlite --apply
 
 用 `spacesafety sources-download --list` 查看 25 个下载入口，用 `spacesafety sources-download --status` 区分到期、冷却、执行中和仅有历史入口的来源。两条命令均为只读。Spacebook SATCAT 和 OMM JSON 另支持显式 --once 同步并归档，或 --replay 到隔离库。Spacebook 12 项、Space-Track 7 项和 DISCOS 6 组均支持显式归档和 --verify 离线核验。跨提供方使用 [Rust 统一归档调度](RUST-API.md#统一归档调度)，普通轮询不保存原件。按时间清理前先预览[分层保留清单](RUST-API.md#归档分层保留)。详见 [下载清单和刷新时间](RUST-API.md#下载清单和刷新时间)。
 
-公开观测、编目、环境与授权源使用 [Rust 统一调度](PUBLIC-SYNC.md)。运行 `cargo run --manifest-path app/Cargo.toml --release --locked -- data-schedule --status` 查看 8 个公开任务和按凭据启用的 KeepTrack、DISCOS 计划。以下 npm 调度与归档说明针对旧链路。
+公开观测、编目、环境与授权源使用 [Rust 统一调度](PUBLIC-SYNC.md)。运行 `cargo run --manifest-path app/Cargo.toml --release --locked -- data-schedule --status` 查看 8 个公开任务和按凭据启用的 KeepTrack、DISCOS 计划。下列[归档刷新](RUST-API.md#归档刷新与恢复)另有持久待办和失败恢复。
 
 ```bash
-npm run data:schedule -- --status         # 每个端点：频率 / 上次成功 / 是否到期
-npm run data:schedule -- --once           # 按节奏跑一轮（到期才抓，抓完才重建）
+spacesafety data-schedule --archive --status         # 每个端点：频率 / 上次成功 / 是否到期
+spacesafety data-schedule --archive --once           # 按节奏跑一轮（到期才抓，按摘要和待办重建）
 npm run data:inventory                    # 逐表：行数 / 重复 / 缺口 / 编目关联率 / 消费方
 sqlite3 data/catalogue.sqlite \
   "SELECT source_id, status, bytes, started_at FROM source_fetches ORDER BY started_at DESC LIMIT 10"
@@ -262,15 +262,15 @@ sqlite3 data/catalogue.sqlite \
 调度的两种用法：
 
 ```bash
-npm run data:schedule -- --status   # 看每个端点：频率 / 上次成功 / 是否到期
-npm run data:schedule -- --once     # 跑一轮（systemd timer 调的就是这个）
-npm run data:schedule -- --loop     # 常驻，每 10 分钟自检一次
+spacesafety data-schedule --archive --status   # 看每个端点：频率 / 上次成功 / 是否到期
+spacesafety data-schedule --archive --once     # 跑一轮（systemd timer 调的就是这个）
+spacesafety data-schedule --archive --loop     # 常驻，每 10 分钟自检一次
 ```
 
 **开发期不装自动调度**（2026-10-30 决定）：后台自动改数据会让本地测试状态不可控。
-需要时手动 `npm run data:schedule -- --once`。
+需要时手动 `spacesafety data-schedule --archive --once`。
 
-上线时再启用 systemd 用户级 timer（unit 文件已备好）：
+上线前运行 `cargo build --release --locked --manifest-path app/Cargo.toml`，按 service 文件说明替换部署目录，核对数据库选择后再启用 systemd 用户级 timer。
 
 ```bash
 systemctl --user link "$PWD/deploy/systemd/spacesafety-data.service"
@@ -280,7 +280,7 @@ journalctl --user -u spacesafety-data -f
 ```
 
 每 10 分钟自检不是数据频率——它是"什么时候去问频率"的节奏。没到期的端点连下载都不会
-发起，一轮没有变化就退出，不重建。
+发起，没有变化且无待办时跳过重建。
 
 ### 数据新鲜度不一致
 

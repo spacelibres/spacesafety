@@ -104,3 +104,29 @@ fn local_counts() -> Result<()> {
     eprintln!("{report}");
     Ok(())
 }
+
+#[test]
+fn wide_scope_matches_ids_and_rolls_back_equal_count_substitution() -> Result<()> {
+    let mut db = fixture()?;
+    let wide = Connection::open_in_memory()?;
+    wide.execute_batch("CREATE TABLE catalogue_wide(norad_id INTEGER PRIMARY KEY,name__spacebook,bus__spacebook,orbit_type__spacebook);INSERT INTO catalogue_wide VALUES(1,NULL,NULL,NULL),(999,'TEST','WIDE BUS','LEO')")?;
+    assert_eq!(classify_inner(&mut db, false, Some(&wide))?["rows"], 2);
+    assert!(!db.table_exists(None, "object_classification")?);
+    assert_eq!(classify_inner(&mut db, true, Some(&wide))?["rows"], 2);
+    assert_eq!(
+        db.query_row(
+            "SELECT bus FROM object_classification WHERE norad_id=999",
+            [],
+            |r| r.get::<_, String>(0)
+        )?,
+        "WIDE BUS"
+    );
+    db.execute_batch("CREATE TRIGGER wrong_id AFTER INSERT ON object_classification WHEN NEW.norad_id=999 BEGIN UPDATE object_classification SET norad_id=888 WHERE norad_id=999; END;")?;
+    assert!(classify_inner(&mut db, true, Some(&wide)).is_err());
+    assert_eq!(
+        db.query_row("SELECT max(norad_id) FROM object_classification", [], |r| r
+            .get::<_, i64>(0))?,
+        999
+    );
+    Ok(())
+}

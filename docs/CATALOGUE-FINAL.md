@@ -165,14 +165,14 @@ mass_kg__spacebook            = NULL
 ### 7.0 每日刷新（首选：一条命令）
 
 ```bash
-npm run data:daily            # 按各源节奏抓取 + 入库 + 宽表 + 分类 + 事件
-npm run data:daily -- --force # 忽略节奏，全部重抓
+spacesafety daily-refresh            # 按各源节奏抓取 + 入库 + 宽表 + 分类 + 事件
+spacesafety daily-refresh --force # 重建基础表，仍遵守冷却和配额
 ```
 
 顺序是**下载 → KeepTrack → 入库 → 宽表 → 分类 → 事件**，每一步都验证过；
 脚本会打印刷新前后逐表行数，行数变少会显式告警，宽表与分类表不一致直接失败。
 
-自动化形式：`npm run data:schedule -- --once`（systemd timer 每 10 分钟触发一次），
+自动化形式：`spacesafety data-schedule --archive --once`（systemd timer 每 10 分钟触发一次），
 它按**各源自己的更新频率**决定抓什么，见 `docs/DATA-SOURCES.md` 的频率表。
 
 **不要把 `npm run catalogue:build` 放进这条流程。** 它用工作库（`data/spacesafety.sqlite`）
@@ -186,13 +186,13 @@ npm run data:daily -- --force # 忽略节奏，全部重抓
 
 ```bash
 # 1. 各源原样表（从 data/archive 读入）
-npm run sources:load
+spacesafety sources-load
 
 # 2. 宽表（五源并列，157 列）
 spacesafety wide-build
 
 # 3. 分类表（必须在上一步之后）
-npm run catalogue:classify
+spacesafety catalogue-classify --wide --apply
 
 # 4. 三维模型
 npx tsx tools/models-sync.ts            # NASA 257
@@ -203,9 +203,9 @@ npm run test:wide
 npm run check
 ```
 
-**第 2 步与第 3 步的顺序不能颠倒**：分类脚本的 universe 依赖宽表的对象集合。
-**`catalogue:classify` 会先 `DELETE FROM object_classification` 再全量写入**，
-中途失败会导致分类表为空。
+**第 2 步与第 3 步的顺序不能颠倒**：带 --wide 的分类命令使用宽表的对象集合。
+**`catalogue-classify --wide --apply` 在事务中替换分类并验证标识集合**，
+中途失败会回滚，保留原分类。
 
 ---
 

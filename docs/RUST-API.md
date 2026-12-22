@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.197" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.198" }
 ```
 
 ```rust
@@ -442,6 +442,24 @@ spacesafety sources-download --status --only space-track-decay,discos-orbits
 - due 只描述到期情况。eligible 列出已到期、有直采入口、具备所需本地配置且当前预算未耗尽的候选项。它不验证远端授权，也不预留额度。实际同步前需再取得执行权，实际请求仍逐次扣减预算。Space-Track 配额沿用本机调度配置，--db 仅选择来源账本。
 - sync_block 为 archive_only 代表该项只有历史入口。credentials_missing 和 budget_exhausted 分别表示缺少配置和配额耗尽。只读报告不输出凭据或上游错误原文。
 
+### 归档刷新与恢复
+
+从项目根目录运行，先核对已有数据库路径和只读计划。SPACE_SAFETY_BASE_DB、SPACE_SAFETY_DATA_DIR、SPACE_SAFETY_DB 按顺序选择基础库。若均未指定，优先使用 data/spacesafety.sqlite。宽表默认位于 data/catalogue-wide.sqlite，可用进程环境变量 SPACE_SAFETY_WIDE_DB 指定。
+
+```sh
+spacesafety data-schedule --archive --status
+spacesafety data-schedule --archive --once --dry-run
+spacesafety daily-refresh --force --dry-run
+spacesafety data-schedule --archive --once
+spacesafety daily-refresh
+spacesafety catalogue-classify --wide
+```
+
+- --status 和 --dry-run 仅读取本地计划。其余刷新调用会写库、归档和执行保留策略。25 个归档入口与 KeepTrack 六项、SOCRATES 各自使用台账。缺少凭据时跳过相应服务。daily-refresh --force 请求刷新归档并重跑四个基础步骤，仍遵守禁用、冷却和配额，附加来源保留独立节奏。禁止保存 OCM。
+- 首轮核对已有归档摘要。refresh_seen 和 refresh_pending 在同一事务内记录最新成功摘要和待办步骤。按依赖执行装载、宽表、分类、事件。定时模式另处理轨迹和主库，每日模式留待下次定时运行。失败步骤保留，独立事件仍可继续。可修复输入后重跑。相同摘要不新增任务。
+- catalogue-classify --wide 默认预览，追加 --apply 才写入。按宽表 NORAD 集合分类，保留原九源证据。原分类中若有宽表缺失的编号，写入将回滚，需先核对覆盖范围。刷新输出 shrank，宽表存在时即使没有重建也会逐项检查分类编号。aligned 为 null 表示尚无宽表，false 表示校验失败。修复源数据后可用 daily-refresh --force 重建。
+- data-schedule --archive --loop 默认每 10 分钟轮询，可用 SPACE_SAFETY_SCHEDULE_INTERVAL_MINUTES 调整。独占库和归档锁。二进制替换后在下一轮开始前退出。schedule-keepalive --status 仅读取循环锁，未运行时返回非零。Linux 下 schedule-keepalive 按需启动，日志在 data/logs/data-schedule.log，--install 显式写入当前用户 cron。与 systemd timer 二选一。开发环境不启用。
+
 ### 统一归档调度
 
 ```sh
@@ -616,7 +634,7 @@ spacesafety data-schedule --pipeline --once
 spacesafety data-schedule --pipeline --loop
 ```
 
-前两条只读，后两条按各源的时间窗口、租约和配额执行，需要显式指定已有数据库。单库使用 SPACE_SAFETY_DB，分库使用 SPACE_SAFETY_DATA_DIR 或 SPACE_SAFETY_BASE_DB 与 SPACE_SAFETY_ORBIT_DB。避免与旧 data:schedule、data:daily 或其他刷新进程同时运行。去掉 --pipeline 可恢复原调度范围和输出结构。
+前两条只读，后两条按各源的时间窗口、租约和配额执行，需要显式指定已有数据库。单库使用 SPACE_SAFETY_DB，分库使用 SPACE_SAFETY_DATA_DIR 或 SPACE_SAFETY_BASE_DB 与 SPACE_SAFETY_ORBIT_DB。避免与 data-schedule --archive、daily-refresh 或其他刷新进程同时运行。去掉 --pipeline 可恢复原调度范围和输出结构。
 
 启用后增加公开 Spacebook SATCAT 和 OMM，最短刷新间隔分别为 24 小时和 4 小时。按本轮结果决定本地任务，每个任务最多一次。只有返回 ok 的来源触发，unchanged、未完成的 DISCOS 分页及失败的来源均不触发。循环模式的高频观测线程独立运行。
 
