@@ -140,6 +140,62 @@ fn catalogue_modes() {
     assert_eq!(get(&ro)["fields"]["name"]["value"], "B2");
     patch(&s, clear.clone(), 200);
     assert_eq!(get(&ro)["fields"]["name"]["value"], "A");
+    db.execute_batch(include_str!("../../src/space_track/satcat.sql"))
+        .unwrap();
+    db.execute_batch(include_str!("../../src/space_track/launch_site.sql"))
+        .unwrap();
+    db.execute_batch(include_str!("../merged.sql")).unwrap();
+    for path in [
+        "/globe",
+        "/viewer/bridge.js",
+        "catalogue/export?format=json",
+    ] {
+        request(&ro, &pki, false, path, None, 401);
+    }
+    let (headers, globe) = request(&ro, &pki, true, "/globe", None, 200);
+    assert!(headers.contains("no-store") && headers.contains("wasm-unsafe-eval"));
+    assert!(globe.contains("data-fleet='[[5,") && globe.contains("Space-Track GP 1"));
+    assert!(
+        request(&ro, &pki, true, "/viewer/bridge.js", None, 200)
+            .1
+            .contains("WebAssembly")
+    );
+    assert!(
+        request(&ro, &pki, true, "/catalogue/5", None, 200)
+            .1
+            .contains("AUTH-SITE")
+    );
+    assert!(
+        request(&ro, &pki, true, "/browse?q=AUTH-ONLY", None, 200)
+            .1
+            .contains("/catalogue/5")
+    );
+    assert_eq!(exported(&ro, "AUTH")["matched"], 0);
+    let merged = |q: &str| {
+        serde_json::from_str::<Value>(
+            &request(
+                &ro,
+                &pki,
+                true,
+                &format!("catalogue/export?format=json&q={q}"),
+                None,
+                200,
+            )
+            .1,
+        )
+        .unwrap()
+    };
+    assert_eq!(merged("")["matched"], 2);
+    assert_eq!(merged("AUTH")["result"][0]["noradId"], 5);
+    patch(
+        &s,
+        json!({"norad_id":42,"field":"name","source":"spacetrack"}),
+        200,
+    );
+    assert_eq!(get(&ro)["fields"]["name"]["value"], "AUTH-ALT");
+    assert_eq!(merged("AUTH")["matched"], 2);
+    assert_eq!(exported(&ro, "AUTH")["matched"], 0);
+    patch(&s, clear.clone(), 200);
     drop(s);
     let s = service(true, true);
     let legacy = json!({"norad_id":"42","field":"name","source":"discos"});
@@ -189,6 +245,8 @@ fn catalogue_modes() {
         .unwrap();
     patch(&s, legacy, 403);
     page(&s, 403);
+    request(&s, &pki, true, "/globe", None, 403);
+    request(&s, &pki, true, "catalogue/export", None, 403);
     request(&s, &pki, true, "/browse", None, 403);
     assert!(
         other

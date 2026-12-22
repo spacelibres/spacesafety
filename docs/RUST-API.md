@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.160" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.161" }
 ```
 
 ```rust
@@ -607,7 +607,10 @@ CSV 带 UTF-8 BOM、CRLF 和附件名。可能被表格软件解释为公式的�
 使用已登记的客户端证书访问 Rust HTTPS 服务。首次访问目录时选择数据后端，切换配置或新建宽表后需重启服务。
 
 - 配置 `SPACE_SAFETY_WIDE_DB` 或默认的 `data/catalogue-wide.sqlite` 存在时使用旧宽表。显式指定的文件缺失时返回 503，不会新建文件或改写主库偏好。兼容 spacetrack、spacebook、discos、keeptrack 和 sbsup。选择写入对应的 `__chosen` 列，旧版工具重建宽表会重置这些值。
-- 无宽表时使用主库 `ct_satcat`、`ct_gp` 和 `sl_index`。来源标识分别为 satcat、gp 和 manifest。名称和国际编号优先 SATCAT，倾角优先 GP。没有来源值的字段保留 null。首次显式指定有效来源才会创建 `catalogue_choice`，每个目标每个已选字段至多一行，清空时删除对应行。
+- 无宽表时，公开来源标识为 satcat、gp、manifest。证书工作区还可读取 spacetrack（Space-Track SATCAT）、stgp（Space-Track 3LE 名称与历元）、discos 和 keeptrack。按上述顺序回退，倾角优先 CelesTrak GP。缺失值保留 null。指定有效来源才会创建 catalogue_choice，每个目标每个已选字段至多一行，清空时删除对应行。展示偏好不影响轨道筛查。只有身份明确的正编号参与合并，同一供应方出现多个对应记录时跳过该供应方。不会将发射质量当作当前质量，也不把预计再入日期当作已确认再入。
+- 证书服务 `GET /api/v1/catalogue/export?format=json&q=ONEWEB` 支持 CSV 和 JSON，使用与详情相同的来源和名称偏好，最多 1000 条。可按 norad 精确过滤。该路径要求有效客户端证书，匿名 `/api/export` 不读取新增的供应方表。旧部署配置的独立宽表仍按原有下载授权边界处理，请核对该文件是否允许公开。
+- 在没有独立宽表的工作区，`/browse` 和 `/statistics` 按编号合并本机来源。名称按偏好显示，统计分类取源表，不受个人偏好影响。高度优先使用 CelesTrak SATCAT 同一行的近远地点，缺整条记录时才用 Space-Track SATCAT。只有 CelesTrak 明确标为地心 ORB 且两份编目均没有再入日期的目标才计入在轨。质量只取 DISCOS 有限正值。
+- 证书服务 `/globe` 使用本机 CelesTrak 和 Space-Track GP。比较同一编号的历元，同历元采用 Space-Track。分别列出两源成功绘制数量。地球视图不读取宽表偏好，独立宽表缺少对应编号时详情可能不可用。匿名地球只查询公开表。两种视图均为同一观测 EOP 时刻的推算，超过七天的根数不绘制。
 
 `GET /api/v1/catalogue/44714` 返回 `catalogue`、`norad_id`、`fields`、`gp_epoch` 和 `received_ms`。后两者分别表示 GP 历元和每个公开来源最近成功接收的 UTC Unix 毫秒，未知时不补当前时间。每个字段含 `values`、`chosen`、`effective_source`、`value` 与 `disagrees`。比较排除缺失值和空白，保留数值零。指定来源暂时缺失时保留选择，按字段优先级回退，来源恢复后再采用。
 

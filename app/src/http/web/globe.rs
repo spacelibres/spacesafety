@@ -17,6 +17,7 @@ struct Snapshot {
     dots: Vec<Dot>,
     stale: usize,
     failed: usize,
+    track: usize,
 }
 struct Dot {
     norad: u64,
@@ -81,10 +82,80 @@ fn project(
         height_km: (crate::propagation::norm(r) - 6371.).round() as i32,
     })
 }
+// Resolve optional tables before preparing the statement. The anonymous path
+// never inspects or binds an authenticated source.
+fn query(db: &Connection, protected: bool) -> Api<String> {
+    let ct = db.table_exists(None, "ct_gp")?;
+    let st = protected && db.table_exists(None, "space_track_gp")?;
+    let mut sets = Vec::new();
+    let mut joins = String::new();
+    let mut searches = vec!["?1=''", "CAST(p.norad AS TEXT)=?1"];
+    let cols = if ct {
+        sets.push("SELECT norad FROM ct_gp");
+        joins.push_str(" LEFT JOIN ct_gp g ON g.norad=p.norad");
+        searches.push("instr(upper(g.name),upper(?1))>0");
+        "g.epoch,g.motion,g.eccentricity,g.inclination,g.raan,g.argp,g.anomaly,g.ephemeris,g.bstar"
+    } else {
+        "NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL"
+    };
+    let tle = if st {
+        sets.push("SELECT norad_id AS norad FROM space_track_gp");
+        joins.push_str(" LEFT JOIN space_track_gp t ON t.norad_id=p.norad");
+        searches.push("instr(upper(t.name),upper(?1))>0");
+        "t.line1,t.line2"
+    } else {
+        "NULL,NULL"
+    };
+    if sets.is_empty() {
+        return Err(Failure::missing("no GP snapshots".into()));
+    }
+    let satcat = db.table_exists(None, "ct_satcat")?;
+    let extra = protected && db.table_exists(None, "space_track_satcat")?;
+    if satcat {
+        joins.push_str(" LEFT JOIN ct_satcat s ON s.norad=p.norad");
+        searches.push("instr(upper(s.name),upper(?1))>0");
+    }
+    if extra {
+        joins.push_str(" LEFT JOIN space_track_satcat a ON a.norad_id=p.norad");
+        searches.push("instr(upper(a.sat_name),upper(?1))>0");
+    }
+    let heights = match (satcat, extra) {
+        (true, true) => {
+            "CASE WHEN s.norad IS NULL THEN a.perigee_km ELSE s.perigee END,CASE WHEN s.norad IS NULL THEN a.apogee_km ELSE s.apogee END,CASE WHEN s.norad IS NULL AND a.norad_id IS NOT NULL THEN 'EA' ELSE s.center END"
+        }
+        (true, false) => "s.perigee,s.apogee,s.center",
+        (false, true) => "a.perigee_km,a.apogee_km,'EA'",
+        _ => "NULL,NULL,NULL",
+    };
+    Ok(format!(
+        "SELECT p.norad,{cols},{heights},{tle} FROM ({}) p{joins} WHERE {} ORDER BY p.norad",
+        sets.join(" UNION "),
+        searches.join(" OR ")
+    ))
+}
+fn selected(r: &Row<'_>) -> Option<(DateTime<Utc>, Option<MeanElements>)> {
+    let ct = r
+        .get::<_, String>(1)
+        .ok()
+        .and_then(|s| s.parse::<DateTime<Utc>>().ok());
+    let st = (|| {
+        let a = r.get::<_, String>(13).ok()?;
+        let b = r.get::<_, String>(14).ok()?;
+        let data = spacesafety_gp::Elements::from_tle(None, a.as_bytes(), b.as_bytes()).ok()?;
+        (data.norad_id == u64::from(r.get::<_, u32>(0).ok()?)).then(|| MeanElements::from(&data))
+    })();
+    match (ct, st) {
+        (Some(epoch), Some(t)) if epoch > t.epoch => Some((epoch, None)),
+        (_, Some(t)) => Some((t.epoch, Some(t))),
+        (Some(epoch), None) => Some((epoch, None)),
+        _ => None,
+    }
+}
 impl Snapshot {
     fn total(&self) -> usize {
         self.dots.len() + self.stale + self.failed
     }
+    #[cfg(test)]
     fn read(
         db: &Connection,
         q: &str,
@@ -92,8 +163,18 @@ impl Snapshot {
         instant: DateTime<Utc>,
         transform: &crate::frames::Transform,
     ) -> Api<Self> {
+        Self::collect(db, q, all, instant, transform, false)
+    }
+    fn collect(
+        db: &Connection,
+        q: &str,
+        all: bool,
+        instant: DateTime<Utc>,
+        transform: &crate::frames::Transform,
+        protected: bool,
+    ) -> Api<Self> {
         let mut snapshot = Self::default();
-        let mut stmt=db.prepare("SELECT g.norad,g.epoch,g.motion,g.eccentricity,g.inclination,g.raan,g.argp,g.anomaly,g.ephemeris,g.bstar,s.perigee,s.apogee,s.center FROM ct_gp g LEFT JOIN ct_satcat s USING(norad) WHERE ?1='' OR instr(upper(g.name),upper(?1))>0 OR CAST(g.norad AS TEXT)=?1 ORDER BY g.norad")?;
+        let mut stmt = db.prepare(&query(db, protected)?)?;
         let mut rows = stmt.query([q])?;
         while let Some(r) = rows.next()? {
             if !all && !leo(r) {
@@ -102,11 +183,7 @@ impl Snapshot {
             if snapshot.total() >= LIMIT {
                 return Err(Failure::bad("over 50000 targets, narrow the search"));
             }
-            let Some(epoch) = r
-                .get::<_, String>(1)
-                .ok()
-                .and_then(|v| v.parse::<DateTime<Utc>>().ok())
-            else {
+            let Some((epoch, track)) = selected(r) else {
                 snapshot.failed += 1;
                 continue;
             };
@@ -114,8 +191,12 @@ impl Snapshot {
                 snapshot.stale += 1;
                 continue;
             }
-            match elements(r, epoch).and_then(|e| project(&e, instant, transform)) {
-                Ok(dot) => snapshot.dots.push(dot),
+            let gp = track.map_or_else(|| elements(r, epoch), Ok);
+            match gp.and_then(|e| project(&e, instant, transform)) {
+                Ok(dot) => {
+                    snapshot.track += usize::from(track.is_some());
+                    snapshot.dots.push(dot)
+                }
                 Err(_) => snapshot.failed += 1,
             }
         }
@@ -145,6 +226,9 @@ impl Snapshot {
 }
 impl Page<'_> {
     pub(super) fn globe(&self, db: &Connection) -> Api<String> {
+        self.render_globe(db, false)
+    }
+    pub(super) fn render_globe(&self, db: &Connection, protected: bool) -> Api<String> {
         let t = |key| self.t(key);
         let title = t("globe.title");
         let q = utf8_percent_encode(self.q, NON_ALPHANUMERIC);
@@ -170,8 +254,17 @@ impl Page<'_> {
         }) else {
             return Ok(out + &format!("<p>EOP · {unavailable}</p></section>"));
         };
-        let snapshot = Snapshot::read(db, self.q, self.all_gp, instant, &transform)?;
-        write!(out,r#"<article class="sky-item sky-replay"><div class="sky-line"><bdi>{instant}</bdi><small>CelesTrak GP · SATCAT · EOP · SGP4 → ITRF</small></div>
+        let snapshot = Snapshot::collect(db, self.q, self.all_gp, instant, &transform, protected)?;
+        let feeds = if protected {
+            format!(
+                "CelesTrak GP {} · Space-Track GP {} · SATCAT · CelesTrak EOP",
+                snapshot.dots.len() - snapshot.track,
+                snapshot.track
+            )
+        } else {
+            "CelesTrak GP · SATCAT · EOP".into()
+        };
+        write!(out,r#"<article class="sky-item sky-replay"><div class="sky-line"><bdi>{instant}</bdi><small>{feeds} · SGP4 → ITRF</small></div>
 <p>{} <b>{}</b> / {} {} · <bdi>|Δt| &gt; 7 d</bdi> {} · {} {}</p>"#,t("globe.shown"),snapshot.dots.len(),t("launch.total"),snapshot.total(),snapshot.stale,t("ops.failed"),snapshot.failed).unwrap();
         let Some(first) = snapshot.dots.first() else {
             return Ok(out + &format!("<p>{}</p></article></section>", t("ops.empty")));

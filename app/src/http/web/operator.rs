@@ -93,11 +93,14 @@ enum Scope<'a> {
 
 impl Page<'_> {
     pub(super) fn workspace(&self, db: &Connection, owner: &str) -> Api<String> {
+        if self.path == "/globe" {
+            return self.render_globe(db, true);
+        }
         if self.path == "/models" {
             return self.gallery(db, true);
         }
         if matches!(self.path, "/statistics" | "/browse") {
-            return self.population_page(db, catalogue::authorized_wide()?.as_ref());
+            return self.population_page(db, catalogue::authorized_wide()?.as_ref(), true);
         }
         if let Some(id) = sources::id(self.path) {
             return self.sources(db, catalogue::authorized(db, id)?, true);

@@ -19,6 +19,7 @@ fn source(key: &str) -> &'static str {
         "gp" => "CelesTrak GP",
         "manifest" => "Starlink",
         "spacetrack" => "Space-Track",
+        "stgp" => "Space-Track GP",
         "discos" => "ESA DISCOS",
         "spacebook" => "Spacebook",
         "keeptrack" => "KeepTrack",
@@ -166,6 +167,15 @@ impl Page<'_> {
             .map(|(_, label, _)| self.source_label(label))
             .collect::<Vec<_>>();
         write!(out,r#"<div class="sky-toolbar"><h2>{} · {available} / {}</h2><strong>{} · {} <bdi>{}</bdi></strong></div>"#,self.t("cat.sources"),d.fields.len(),self.t("cat.diff"),diff.len(),diff.join(" / ")).unwrap();
+        if present(&d.site_name) {
+            write!(
+                out,
+                "<p>Space-Track · {} · <bdi>{}</bdi></p>",
+                self.t("cat.site"),
+                display(&d.site_name)
+            )
+            .unwrap();
+        }
         if !d.received_ms.is_empty() || present(&d.gp_epoch) {
             write!(
                 out,
@@ -176,11 +186,20 @@ impl Page<'_> {
             if present(&d.gp_epoch) {
                 write!(
                     out,
-                    "<span>GP · {}<bdi>{}</bdi></span>",
+                    "<span>CelesTrak GP · {}<bdi>{}</bdi></span>",
                     self.t("cat.epoch"),
                     display(&d.gp_epoch)
                 )
                 .unwrap()
+            }
+            if present(&d.space_track_epoch) {
+                write!(
+                    out,
+                    "<span>Space-Track GP · {}<bdi>{}</bdi></span>",
+                    self.t("cat.epoch"),
+                    display(&d.space_track_epoch)
+                )
+                .unwrap();
             }
             for (k, stamp) in &d.received_ms {
                 let at = stamp

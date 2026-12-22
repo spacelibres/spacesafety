@@ -1,5 +1,7 @@
 //! Catalogue display preferences. Never use a chosen field as a screening input.
 use super::*;
+mod joined;
+pub(super) use joined::Joined;
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use std::{collections::BTreeMap, path::PathBuf, sync::LazyLock};
 
@@ -116,7 +118,16 @@ pub(super) struct Comparison {
 }
 
 fn compare(row: &Value, field: &'static str, legacy: bool) -> Comparison {
-    let sources: &[&'static str] = if legacy { &WIDE } else { &PUBLIC };
+    let sources: &[&'static str] = if legacy {
+        &WIDE
+    } else if joined::SOURCES[3..]
+        .iter()
+        .any(|k| row.get(format!("name__{k}")).is_some())
+    {
+        &joined::SOURCES
+    } else {
+        &PUBLIC
+    };
     let values: BTreeMap<_, _> = sources
         .iter()
         .map(|&s| (s, row[format!("{field}__{s}")].clone()))
@@ -170,13 +181,20 @@ const PUBLIC_SQL: &str = "SELECT s.name AS name__satcat,s.intl AS cospar_id__sat
  LEFT JOIN ct_gp g ON g.norad=k.id LEFT JOIN sl_index m ON m.norad=k.id
  WHERE s.norad IS NOT NULL OR g.norad IS NOT NULL OR m.norad IS NOT NULL";
 fn public_row(db: &Connection, id: i64, choices: bool) -> Api<Value> {
-    for table in ["ct_satcat", "ct_gp", "sl_index"] {
-        if !db.table_exists(None, table)? {
-            return Err(unavailable());
+    if !choices {
+        for table in ["ct_satcat", "ct_gp", "sl_index"] {
+            if !db.table_exists(None, table)? {
+                return Err(unavailable());
+            }
         }
     }
+    let sql = if choices {
+        Joined::new(db)?.detail
+    } else {
+        PUBLIC_SQL.into()
+    };
     let mut row = db
-        .query_row(PUBLIC_SQL, [id], lists::project)
+        .query_row(&sql, [id], lists::project)
         .optional()?
         .ok_or_else(missing)?;
     if choices && db.table_exists(None, "catalogue_choice")? {
@@ -202,6 +220,10 @@ pub(super) struct Detail {
     pub(super) fields: BTreeMap<&'static str, Comparison>,
     pub(super) received_ms: BTreeMap<&'static str, Option<i64>>,
     pub(super) gp_epoch: Value,
+    #[serde(skip_serializing_if = "Value::is_null")]
+    pub(super) space_track_epoch: Value,
+    #[serde(skip_serializing_if = "Value::is_null")]
+    pub(super) site_name: Value,
 }
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
@@ -241,9 +263,26 @@ fn detail(db: &Connection, id: i64, mode: Mode) -> Api<Detail> {
             received.insert(key, ms);
         }
     }
+    let mixed = mode == Mode::Shared
+        && joined::SOURCES[3..]
+            .iter()
+            .any(|k| row.get(format!("name__{k}")).is_some());
+    if mixed {
+        for key in &joined::SOURCES[3..] {
+            received.insert(*key, row[format!("received__{key}")].as_i64());
+        }
+    }
     Ok(Detail {
+        space_track_epoch: row["stgp_epoch"].clone(),
+        site_name: row["site_name"].clone(),
         norad_id: id,
-        catalogue: if legacy { "wide" } else { "public" },
+        catalogue: if legacy {
+            "wide"
+        } else if mixed {
+            "merged"
+        } else {
+            "public"
+        },
         fields,
         received_ms: received,
         gp_epoch: row["gp_epoch"].clone(),
@@ -296,7 +335,7 @@ pub(super) fn patch(db: &Connection, v: &Value) -> Api<Reply> {
         }
         tx.commit()?;
     } else {
-        if source.is_some_and(|s| !PUBLIC.contains(&s)) {
+        if source.is_some_and(|s| !joined::SOURCES.contains(&s)) {
             return Err(lists::bad("source"));
         }
         let row = public_row(db, id, true)?;
@@ -331,15 +370,27 @@ pub(super) fn export_rows(
     out: &mut export::Download,
     norad: Option<i64>,
     name: Option<&str>,
+    protected: bool,
 ) -> Api<usize> {
     if let Some(path) = WIDE_PATH.as_ref() {
         let mut db = wide(path, false)?;
         let tx = db.transaction()?;
-        let n = export_from(main, &tx, out, norad, name, true)?;
+        let n = export_from(main, &tx, out, norad, name, Mode::Wide)?;
         tx.commit()?;
         Ok(n)
     } else {
-        export_from(main, main, out, norad, name, false)
+        export_from(
+            main,
+            main,
+            out,
+            norad,
+            name,
+            if protected {
+                Mode::Shared
+            } else {
+                Mode::Anonymous
+            },
+        )
     }
 }
 fn export_from(
@@ -348,23 +399,18 @@ fn export_from(
     out: &mut export::Download,
     norad: Option<i64>,
     name: Option<&str>,
-    legacy: bool,
+    mode: Mode,
 ) -> Api<usize> {
+    let legacy = mode == Mode::Wide;
     // Match the displayed name. Read the other fields only for the returned page.
     let chosen = db.table_exists(None, "catalogue_choice")?;
-    if !legacy
-        && !db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='public_index' AND type='view')",
-            [],
-            |r| r.get::<_, bool>(0),
-        )?
-    {
-        return Err(unavailable());
-    }
-    let (key, from) = if legacy {
-        ("norad_id", "catalogue_wide")
+    let joined = (!legacy)
+        .then(|| Joined::build(db, mode == Mode::Shared))
+        .transpose()?;
+    let (key, from) = if let Some(j) = &joined {
+        ("p.norad", j.index.as_str())
     } else {
-        ("p.norad", "public_index p")
+        ("norad_id", "catalogue_wide")
     };
     let mut filter = format!("FROM {from}");
     let mut args: Vec<rusqlite::types::Value> = Vec::new();
@@ -374,47 +420,21 @@ fn export_from(
         args.push(id.into());
     }
     if let Some(pattern) = name {
-        let (choice, columns): (&str, &[(&str, &str)]) = if legacy {
-            (
-                "name__chosen",
-                &[
-                    ("spacetrack", "name__spacetrack"),
-                    ("spacebook", "name__spacebook"),
-                    ("discos", "name__discos"),
-                    ("keeptrack", "name__keeptrack"),
-                    ("sbsup", "name__sbsup"),
-                ],
-            )
+        if let Some(j) = &joined {
+            filter.push_str(&j.joins);
+            predicates.push(format!("{} LIKE ?", j.name));
         } else {
-            filter.push_str(" LEFT JOIN ct_satcat s ON s.norad=p.norad LEFT JOIN ct_gp g ON g.norad=p.norad LEFT JOIN sl_index m ON m.norad=p.norad");
-            let choice = if chosen {
-                filter.push_str(
-                    " LEFT JOIN catalogue_choice c ON c.norad_id=p.norad AND c.field='name'",
-                );
-                "c.source"
-            } else {
-                "NULL"
-            };
-            (
-                choice,
-                &[
-                    ("satcat", "s.name"),
-                    ("gp", "g.name"),
-                    ("manifest", "m.name"),
-                ],
-            )
-        };
-        // Only constant identifiers enter the SQL. Keep the user filter bound.
-        let mut options = Vec::new();
-        for &(source, col) in columns {
-            options.push(format!(
-                "CASE WHEN {choice}='{source}' AND trim({col})<>'' THEN {col} END"
-            ));
+            let mut options = Vec::new();
+            for source in WIDE {
+                options.push(format!("CASE WHEN name__chosen='{source}' AND trim(name__{source})<>'' THEN name__{source} END"));
+            }
+            for source in WIDE {
+                options.push(format!(
+                    "CASE WHEN trim(name__{source})<>'' THEN name__{source} END"
+                ));
+            }
+            predicates.push(format!("coalesce({}) LIKE ?", options.join(",")));
         }
-        for &(_, col) in columns {
-            options.push(format!("CASE WHEN trim({col})<>'' THEN {col} END"));
-        }
-        predicates.push(format!("coalesce({}) LIKE ?", options.join(",")));
         args.push(pattern.to_owned().into());
     }
     if !predicates.is_empty() {
@@ -432,11 +452,13 @@ fn export_from(
     } else {
         None
     };
-    let mut data = db.prepare(if legacy {
-        "SELECT * FROM catalogue_wide WHERE norad_id=?1"
-    } else {
-        PUBLIC_SQL
-    })?;
+    let mut data = db.prepare(
+        joined
+            .as_ref()
+            .map_or("SELECT * FROM catalogue_wide WHERE norad_id=?1", |j| {
+                j.detail.as_str()
+            }),
+    )?;
     let mut choices = if !legacy && chosen {
         Some(db.prepare("SELECT field,source FROM catalogue_choice WHERE norad_id=?1")?)
     } else {

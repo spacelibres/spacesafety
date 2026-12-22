@@ -208,8 +208,9 @@ impl Page<'_> {
         &self,
         db: &Connection,
         wide: Option<&Connection>,
+        protected: bool,
     ) -> Api<String> {
-        let mut s = self.population_data(db, wide)?;
+        let mut s = self.collect_population(db, wide, protected)?;
         let stats = self.path == "/statistics";
         let live = self.t(if wide.is_some() {
             "pop.noDecay"

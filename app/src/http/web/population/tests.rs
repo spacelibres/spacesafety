@@ -1,11 +1,47 @@
 use super::*;
 #[test]
+fn joined_rows_are_distinct_and_private() {
+    let db = super::super::tests::fixture();
+    db.execute_batch(include_str!("../../../space_track/satcat.sql"))
+        .unwrap();
+    db.execute_batch(include_str!("../../../space_track/launch_site.sql"))
+        .unwrap();
+    db.execute_batch(include_str!("../../../../tests/merged.sql"))
+        .unwrap();
+    db.execute_batch(include_str!("../../../discos.sql"))
+        .unwrap();
+    db.execute_batch(include_str!("../../../keeptrack/catalogue.sql"))
+        .unwrap();
+    db.execute_batch("INSERT INTO ct_satcat(norad,name) VALUES(42,'OPEN');
+        INSERT INTO discos_objects(discos_id,norad_id,name,mass,updated_at) VALUES('a',5,'D',24,'2025-01-02'),('b',6,'B',42,'2025-01-02'),('c',6,'C',30,'2025-01-02');
+        INSERT INTO keeptrack_object(norad_id,cospar_id,name,manufacturer,fetched_at) VALUES(6,'X','KT','Factory','2025-01-02'),(0,'Y','PENDING',NULL,'2025-01-02');
+        PRAGMA query_only=ON").unwrap();
+    let args = Words::new();
+    let page = Page::parse("/browse", &args, "").unwrap();
+    let data = page.collect_population(&db, None, true).unwrap();
+    assert_eq!(data.total, 3);
+    assert_eq!(
+        data.rows.iter().map(|v| v.id).collect::<Vec<_>>(),
+        vec![5, 6, 42]
+    );
+    assert_eq!(data.rows[0].mass, Some(24.));
+    assert_eq!(data.rows[1].mass, None);
+    assert_eq!(data.rows[1].name, "KT");
+    let public = page.collect_population(&db, None, false).unwrap();
+    assert_eq!(public.total, 1);
+    assert!(!page.render(&db).unwrap().contains("AUTH"));
+    assert!(catalogue::anonymous(&db, 5).is_err());
+}
+#[test]
 fn authorized_intersection() {
     let db = super::super::tests::fixture();
     let wide = Connection::open_in_memory().unwrap();
     let args = Words::new();
     let p = Page::parse("/statistics", &args, "").unwrap();
-    assert_eq!(p.population_page(&db, Some(&wide)).unwrap_err().0, 503);
+    assert_eq!(
+        p.population_page(&db, Some(&wide), true).unwrap_err().0,
+        503
+    );
     db.execute_batch("CREATE TABLE object_classification(norad_id INTEGER PRIMARY KEY,regime,object_class,constellation,country,class_detail,purpose_group);
     INSERT INTO object_classification VALUES(1,'LEO','PAYLOAD','private','US','sat','science'),(3,'LEO','DEBRIS','private',NULL,NULL,NULL),(4,'LEO','PAYLOAD',NULL,NULL,NULL,NULL),(6,'LEO','UNKNOWN',NULL,NULL,NULL,NULL);
     PRAGMA query_only=ON").unwrap();

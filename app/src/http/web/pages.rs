@@ -38,7 +38,7 @@ impl Page<'_> {
             return self.gallery(db, false);
         }
         if matches!(self.path, "/statistics" | "/browse") {
-            return self.population_page(db, None);
+            return self.population_page(db, None, false);
         }
         if let Some(id) = sources::id(self.path) {
             return self.sources(db, catalogue::anonymous(db, id)?, false);

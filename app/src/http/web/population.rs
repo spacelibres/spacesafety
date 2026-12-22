@@ -176,7 +176,16 @@ impl Stats {
     }
 }
 impl Page<'_> {
+    #[cfg(test)]
     fn population_data(&self, db: &Connection, wide: Option<&Connection>) -> Api<Stats> {
+        self.collect_population(db, wide, false)
+    }
+    fn collect_population(
+        &self,
+        db: &Connection,
+        wide: Option<&Connection>,
+        protected: bool,
+    ) -> Api<Stats> {
         let mut result = Stats::default();
         if let Some(w) = wide {
             if !db.table_exists(None, "object_classification")? {
@@ -227,9 +236,14 @@ impl Page<'_> {
                 }
             }
         } else {
-            let mut stmt=db.prepare("SELECT p.norad,p.name,s.kind,s.owner,s.launch,s.perigee,s.apogee,s.center,s.orbit_type,s.decay
+            let sql = if protected {
+                catalogue::Joined::new(db)?.population(db)?
+            } else {
+                "SELECT p.norad,p.name,s.kind,s.owner,s.launch,s.perigee,s.apogee,s.center,s.orbit_type,s.decay,NULL
             FROM public_index p LEFT JOIN ct_satcat s USING(norad)
-            WHERE ?1='' OR instr(upper(p.name),upper(?1))>0 OR CAST(p.norad AS TEXT)=?1 ORDER BY p.norad")?;
+            WHERE ?1='' OR instr(upper(p.name),upper(?1))>0 OR CAST(p.norad AS TEXT)=?1 ORDER BY p.norad".into()
+            };
+            let mut stmt = db.prepare(&sql)?;
             let mut rows = stmt.query([self.q])?;
             while let Some(r) = rows.next()? {
                 let name = text(r, 1)?;
@@ -260,7 +274,9 @@ impl Page<'_> {
                             NA,
                         ],
                         orbit: earth && text(r, 8)? == "ORB" && text(r, 9)?.is_empty(),
-                        mass: None,
+                        mass: r
+                            .get::<_, Option<f64>>(10)?
+                            .filter(|v| v.is_finite() && *v > 0.),
                     },
                 );
             }

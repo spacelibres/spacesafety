@@ -1,6 +1,57 @@
 use super::*;
 
 #[test]
+fn workspace_viewer_assets() {
+    let db = super::super::tests::fixture();
+    for path in [
+        "/viewer/clock.wasm",
+        "/viewer/Cesium.js",
+        "/viewer/Assets/Textures/NaturalEarthII/1/0/0.jpg",
+        "/viewer/bridge.js",
+    ] {
+        if let Some((mime, bytes)) = replay::resource(path) {
+            assert!(!bytes.is_empty());
+            let response =
+                super::super::operator(&db, "sample", &path.parse().unwrap(), "", false).unwrap();
+            assert_eq!(response.headers()["content-type"], mime);
+            assert_eq!(response.headers()["cache-control"], "no-store");
+        } else {
+            assert!(std::env::var_os("SPACE_SAFETY_WEB_ASSETS").is_none());
+        }
+    }
+}
+
+#[test]
+fn mixed_scope_and_epoch_priority() {
+    let db = super::super::tests::fixture();
+    db.execute_batch(include_str!("../../../space_track/satcat.sql"))
+        .unwrap();
+    db.execute_batch(include_str!("../../../space_track/launch_site.sql"))
+        .unwrap();
+    db.execute_batch(include_str!("../../../../tests/merged.sql"))
+        .unwrap();
+    let dt = observed(&db).unwrap().unwrap();
+    let tr = crate::frames::Orientation::default()
+        .at(&db, dt.timestamp_millis())
+        .unwrap();
+    let read = |q, auth| Snapshot::collect(&db, q, false, dt, &tr, auth).unwrap();
+    assert_eq!(read("", false).total(), 0);
+    assert_eq!(read("AUTH", true).track, 1);
+    db.execute_batch("INSERT INTO ct_gp(norad,name,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar) VALUES(5,'OPEN','2025-01-01T00:00:00Z',15.5,0.001,51,1,2,3,0,0);
+    INSERT INTO ct_satcat(norad,name,center,perigee,apogee) VALUES(5,'OPEN','EA',400,430);").unwrap();
+    assert_eq!(read("AUTH", false).total(), 0);
+    assert_eq!(read("OPEN", true).track, 1);
+    assert_eq!(read("", true).total(), 1);
+    assert_ne!(read("", true).layers(), read("", false).layers());
+    db.execute("UPDATE ct_gp SET epoch='2025-01-01T23:00:00Z'", [])
+        .unwrap();
+    assert_eq!(read("", true).track, 0);
+    assert_eq!(read("", true).layers(), read("", false).layers());
+    db.execute("UPDATE ct_satcat SET center='SU'", []).unwrap();
+    assert_eq!(read("", true).total(), 0);
+}
+
+#[test]
 fn scope_age_gaps_and_limits() {
     let db = super::super::tests::fixture();
     let args = Words::new();

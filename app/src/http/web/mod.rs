@@ -178,6 +178,8 @@ impl<'a> Page<'a> {
         let links: &[(&str, &str)] = if protected {
             &[
                 ("/objects", "obj.title"),
+                ("/browse", "pop.browse"),
+                ("/globe", "globe.title"),
                 ("/keys", "identity.keys"),
                 ("/operators", "fleet.title"),
                 ("/screening", "sky.local"),
@@ -360,6 +362,11 @@ pub(super) fn operator(
     admin: bool,
 ) -> Api<Reply> {
     let path = uri.path();
+    if let Some((mime, bytes)) = replay::resource(path) {
+        let mut reply = asset(mime, Bytes::from_static(bytes));
+        protect(&mut reply);
+        return Ok(reply);
+    }
     if let Some(mut css) = stylesheet(path) {
         protect(&mut css);
         return Ok(css);
@@ -388,6 +395,9 @@ pub(super) fn operator(
     };
     let mut reply = document(&p, &args, p.layout(body, true), true);
     protect(&mut reply);
+    if path == "/globe" {
+        viewer_policy(&mut reply)
+    }
     Ok(reply)
 }
 async fn handle(req: Request<Incoming>) -> std::result::Result<WireReply, Infallible> {
@@ -415,10 +425,13 @@ async fn handle(req: Request<Incoming>) -> std::result::Result<WireReply, Infall
     .unwrap_or_else(|e| buffered(e.response("web")));
     protect(&mut reply);
     if playback && reply.status() == 200 {
-        reply.headers_mut().insert("content-security-policy",hyper::header::HeaderValue::from_static(
-            "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"));
+        viewer_policy(&mut reply);
     }
     Ok(reply)
+}
+fn viewer_policy<B>(reply: &mut Response<B>) {
+    reply.headers_mut().insert("content-security-policy",hyper::header::HeaderValue::from_static(
+            "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"));
 }
 fn protect<B>(reply: &mut Response<B>) {
     for (key, value) in [

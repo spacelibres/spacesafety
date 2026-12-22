@@ -175,6 +175,12 @@ pub(super) fn download(uri: &hyper::Uri) -> Api<Reply> {
     Ok(reply)
 }
 fn render(db: &Connection, uri: &hyper::Uri) -> Api<Reply> {
+    render_scope(db, uri, false)
+}
+pub(super) fn authenticated_catalogue(db: &Connection, uri: &hyper::Uri) -> Api<Reply> {
+    render_scope(db, uri, true)
+}
+fn render_scope(db: &Connection, uri: &hyper::Uri, protected: bool) -> Api<Reply> {
     let query = lists::Query::parse(uri.query().unwrap_or_default())?.0;
     let get = |k: &str| query.get(k).map(String::as_str);
     let json = match get("format").unwrap_or("csv") {
@@ -182,7 +188,10 @@ fn render(db: &Connection, uri: &hyper::Uri) -> Api<Reply> {
         "json" => true,
         _ => return Err(lists::bad("format")),
     };
-    let what = get("what").unwrap_or("objects");
+    let what = get("what").unwrap_or(if protected { "catalogue" } else { "objects" });
+    if protected && what != "catalogue" {
+        return Err(lists::bad("what"));
+    }
     let columns = match what {
         "objects" => OBJECTS,
         "catalogue" => CATALOGUE,
@@ -216,6 +225,7 @@ fn render(db: &Connection, uri: &hyper::Uri) -> Api<Reply> {
                 &mut out,
                 norad,
                 name.as_deref(),
+                protected,
             )?)
         } else {
             let alive = get("alive")
