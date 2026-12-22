@@ -1,5 +1,8 @@
 {
   "zh-CN": {
+    "globe.title": "星座分布",
+    "globe.note": "位置按同一时刻推算，不能用于实时定位或判断碰撞风险。",
+    "globe.shown": "已显示",
     "play.title": "轨迹回放",
     "play.start": "播放",
     "play.pause": "暂停",
@@ -251,6 +254,9 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "globe.title": "星座分布",
+    "globe.note": "位置以同一時刻推算，不能用於即時定位或判斷碰撞風險。",
+    "globe.shown": "已顯示",
     "play.title": "軌跡回放",
     "play.start": "播放",
     "play.pause": "暫停",
@@ -502,6 +508,9 @@
     "launch.status": "狀態"
   },
   "en": {
+    "globe.title": "Constellation map",
+    "globe.note": "Positions are estimated for one instant. Do not use for live tracking or collision risk assessment.",
+    "globe.shown": "Shown",
     "play.title": "Trajectory replay",
     "play.start": "Play",
     "play.pause": "Pause",
@@ -753,6 +762,9 @@
     "launch.status": "Status"
   },
   "ja": {
+    "globe.title": "衛星分布",
+    "globe.note": "同一時刻の推定位置です。リアルタイム追跡や衝突リスクの評価には使えません。",
+    "globe.shown": "表示",
     "play.title": "軌道の再生",
     "play.start": "再生",
     "play.pause": "一時停止",
@@ -1004,6 +1016,9 @@
     "launch.status": "状態"
   },
   "ko": {
+    "globe.title": "위성 분포",
+    "globe.note": "같은 시각의 추정 위치입니다. 실시간 추적이나 충돌 위험 평가에 사용하지 마세요.",
+    "globe.shown": "표시",
     "play.title": "궤적 재생",
     "play.start": "재생",
     "play.pause": "일시 정지",
@@ -1255,6 +1270,9 @@
     "launch.status": "상태"
   },
   "es": {
+    "globe.title": "Mapa de constelaciones",
+    "globe.note": "Posiciones estimadas para un mismo instante. No usar para seguimiento en vivo ni para evaluar riesgos de colisión.",
+    "globe.shown": "Visibles",
     "play.title": "Reproducción de trayectoria",
     "play.start": "Reproducir",
     "play.pause": "Pausar",
@@ -1506,6 +1524,9 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "globe.title": "Mapa de constelações",
+    "globe.note": "Posições estimadas para o mesmo instante. Não use para rastreamento em tempo real ou avaliação de colisões.",
+    "globe.shown": "Visíveis",
     "play.title": "Reprodução da trajetória",
     "play.start": "Reproduzir",
     "play.pause": "Pausar",
@@ -1757,6 +1778,9 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "globe.title": "Carte des constellations",
+    "globe.note": "Positions estimées au même instant. Ne pas utiliser pour le suivi en direct ou l’évaluation des risques de collision.",
+    "globe.shown": "Affichés",
     "play.title": "Relecture de la trajectoire",
     "play.start": "Lire",
     "play.pause": "Pause",
@@ -2008,6 +2032,9 @@
     "launch.status": "État"
   },
   "de": {
+    "globe.title": "Satellitenkarte",
+    "globe.note": "Geschätzte Positionen zum selben Zeitpunkt. Nicht für Echtzeitortung oder Kollisionsrisikobewertung verwenden.",
+    "globe.shown": "Angezeigt",
     "play.title": "Bahnwiedergabe",
     "play.start": "Abspielen",
     "play.pause": "Pause",
@@ -2259,6 +2286,9 @@
     "launch.status": "Status"
   },
   "it": {
+    "globe.title": "Mappa delle costellazioni",
+    "globe.note": "Posizioni stimate per lo stesso istante. Non usare per il monitoraggio in tempo reale o la valutazione del rischio di collisione.",
+    "globe.shown": "Visibili",
     "play.title": "Riproduzione traiettoria",
     "play.start": "Riproduci",
     "play.pause": "Pausa",
@@ -2510,6 +2540,9 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "globe.title": "Карта группировок",
+    "globe.note": "Положения рассчитаны на один момент. Не используйте для отслеживания в реальном времени или оценки риска столкновений.",
+    "globe.shown": "Показано",
     "play.title": "Воспроизведение траектории",
     "play.start": "Пуск",
     "play.pause": "Пауза",
@@ -2761,6 +2794,9 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "globe.title": "خريطة المجموعات المدارية",
+    "globe.note": "المواقع مقدرة للحظة واحدة. لا تستخدم للتتبع المباشر أو تقييم مخاطر التصادم.",
+    "globe.shown": "المعروض",
     "play.title": "إعادة عرض المسار",
     "play.start": "تشغيل",
     "play.pause": "إيقاف مؤقت",
@@ -3012,6 +3048,9 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "globe.title": "उपग्रह समूहों का नक्शा",
+    "globe.note": "सभी स्थान एक ही समय के लिए अनुमानित हैं। लाइव ट्रैकिंग या टक्कर का जोखिम आँकने के लिए उपयोग न करें।",
+    "globe.shown": "दिखाए गए",
     "play.title": "प्रक्षेप पथ का पुनर्प्रदर्शन",
     "play.start": "चलाएँ",
     "play.pause": "रोकें",
@@ -3263,6 +3302,9 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "globe.title": "Peta konstelasi",
+    "globe.note": "Posisi diperkirakan pada waktu yang sama. Jangan gunakan untuk pelacakan langsung atau penilaian risiko tabrakan.",
+    "globe.shown": "Ditampilkan",
     "play.title": "Pemutaran lintasan",
     "play.start": "Putar",
     "play.pause": "Jeda",
@@ -3514,6 +3556,9 @@
     "launch.status": "Status"
   },
   "vi": {
+    "globe.title": "Bản đồ chòm vệ tinh",
+    "globe.note": "Vị trí được ước tính tại cùng một thời điểm. Không dùng để theo dõi trực tiếp hoặc đánh giá nguy cơ va chạm.",
+    "globe.shown": "Đã hiện",
     "play.title": "Phát lại quỹ đạo",
     "play.start": "Phát",
     "play.pause": "Tạm dừng",
@@ -3765,6 +3810,9 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "globe.title": "แผนที่กลุ่มดาวเทียม",
+    "globe.note": "ตำแหน่งคำนวณ ณ เวลาเดียวกัน ห้ามใช้ติดตามแบบเรียลไทม์หรือประเมินความเสี่ยงการชน",
+    "globe.shown": "แสดง",
     "play.title": "เล่นเส้นทางย้อนหลัง",
     "play.start": "เล่น",
     "play.pause": "หยุดชั่วคราว",
@@ -4016,6 +4064,9 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "globe.title": "Uydu haritası",
+    "globe.note": "Konumlar aynı an için tahmin edilir. Canlı takip veya çarpışma riski değerlendirmesi için kullanmayın.",
+    "globe.shown": "Gösterilen",
     "play.title": "Yörünge oynatımı",
     "play.start": "Oynat",
     "play.pause": "Duraklat",
@@ -4267,6 +4318,9 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "globe.title": "Satellietkaart",
+    "globe.note": "Posities zijn geschat voor hetzelfde tijdstip. Niet gebruiken voor live volgen of het beoordelen van botsingsrisico’s.",
+    "globe.shown": "Getoond",
     "play.title": "Traject afspelen",
     "play.start": "Afspelen",
     "play.pause": "Pauzeren",
@@ -4518,6 +4572,9 @@
     "launch.status": "Status"
   },
   "pl": {
+    "globe.title": "Mapa konstelacji",
+    "globe.note": "Pozycje oszacowano dla tej samej chwili. Nie używaj do śledzenia na żywo ani oceny ryzyka kolizji.",
+    "globe.shown": "Widoczne",
     "play.title": "Odtwarzanie trajektorii",
     "play.start": "Odtwórz",
     "play.pause": "Pauza",
@@ -4769,6 +4826,9 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "globe.title": "نقشه منظومه‌ها",
+    "globe.note": "موقعیت‌ها برای یک لحظه تخمین زده شده‌اند. برای ردیابی زنده یا ارزیابی خطر برخورد استفاده نشود.",
+    "globe.shown": "نمایش داده شده",
     "play.title": "بازپخش مسیر",
     "play.start": "پخش",
     "play.pause": "مکث",
@@ -5020,6 +5080,9 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "globe.title": "Карта угруповань",
+    "globe.note": "Положення розраховані на одну мить. Не використовуйте для відстеження в реальному часі або оцінки ризику зіткнень.",
+    "globe.shown": "Показано",
     "play.title": "Відтворення траєкторії",
     "play.start": "Відтворити",
     "play.pause": "Пауза",
@@ -5271,6 +5334,9 @@
     "launch.status": "Стан"
   },
   "he": {
+    "globe.title": "מפת מערכי לוויינים",
+    "globe.note": "המיקומים משוערים לאותו רגע. אין להשתמש למעקב בזמן אמת או להערכת סיכוני התנגשות.",
+    "globe.shown": "מוצגים",
     "play.title": "הצגת מסלול",
     "play.start": "ניגון",
     "play.pause": "השהיה",

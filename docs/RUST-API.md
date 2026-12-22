@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.147" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.148" }
 ```
 
 ```rust
@@ -515,6 +515,12 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 - `/screening/socrates?page=1` 按预计接近时间升序展示未来公开记录，`?upcoming=0` 包含历史预测。保留相对速度至少 1 km/s 且存在预计距离的条目。来源标明 sample 时显示样本提示。该列表不能用于直接下达避碰指令。
 - 本地筛查仅展示汇总。已检查对数按完成任务的两个轨迹 ID 去重，交换顺序只计一次。事件数取本地 events 表总行数，两个指标均未限定到当前时段。零事件不代表所有空间物体均无风险。
 - 在顶部选择语言、明暗模式、配色并应用。偏好保存到带 ss_ 前缀的本机 Cookie。VI 资源来自项目现有图标、CSS 和六套预设，翻译摘自现有公共词表。升级 VI 时需同时核对 `app/src/http/web` 内的静态资源。
+
+## 多星座位置快照
+
+打开[星座分布](http://127.0.0.1:3001/globe)。默认 `scope=leo` 仅含 SATCAT 地心 LEO 目标，`scope=all` 包含本地全部 GP 候选。`q` 支持 GP 名称子串或完整 NORAD 编号。示例为 [/globe?scope=all&q=ONEWEB](http://127.0.0.1:3001/globe?scope=all&q=ONEWEB)。点选三维目标或使用滑块，再点击 NORAD 编号查看详情。
+
+以最后一个已观测 EOP 日期零点前一秒为共同 UTC 时刻。使用 SGP4 和观测地球定向参数转换为 ITRF。高度按地心距减 6371 km 估算。超过 ±7 天的根数与其他错误分别计数。缺少相邻观测时停止显示，超过 50,000 个候选或页面预算时请缩小搜索。二维静态图以地心经纬度每度一格显示有目标的区域。分布不代表实时观测，也不能用于判断交会风险。此页与回放共用下述可选浏览器资源。
 
 ## 公开 ITC 轨迹回放
 

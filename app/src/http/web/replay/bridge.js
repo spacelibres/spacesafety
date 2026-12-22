@@ -2,7 +2,8 @@
 "use strict";
 (async () => {
   const el = id => document.getElementById(id);
-  const points = JSON.parse(document.querySelector("[data-track]").dataset.track);
+  const fleet = document.querySelector("[data-fleet]");
+  const points = JSON.parse(fleet ? fleet.dataset.fleet : document.querySelector("[data-track]").dataset.track);
   const slider = el("transport").querySelector("input");
   const toggle = el("toggle");
   const last = points.length - 1;
@@ -14,6 +15,15 @@
   function select(i) {
     const p = points[i];
     slider.value = i;
+    if (fleet) {
+      const label = "NORAD " + p[0];
+      slider.setAttribute("aria-valuetext", label);
+      el("target").textContent = label + " →";
+      el("target").href = "/catalogue/" + p[0];
+      el("height").textContent = p[4] + " km";
+      if (draw) draw(i);
+      return;
+    }
     const label = new Date(p.ms).toISOString().replace("T"," ").replace(".000Z"," UTC");
     slider.setAttribute("aria-valuetext", label);
     el("instant").textContent = label;
@@ -33,7 +43,7 @@
     if (i === last) stop();
     else frame = requestAnimationFrame(update);
   }
-  toggle.onclick = () => {
+  if (!fleet) toggle.onclick = () => {
     if (frame !== undefined) return stop();
     if (slider.valueAsNumber === last) select(0);
     base = slider.valueAsNumber;
@@ -42,22 +52,23 @@
     frame = requestAnimationFrame(update);
   };
   function move(delta) {
-    stop();
-    select(step(slider.valueAsNumber, delta, last));
+    if (!fleet) stop();
+    select((fleet ? instance.exports.focus : step)(slider.valueAsNumber, delta, last));
   }
   el("back").onclick = () => move(-1);
   el("forward").onclick = () => move(1);
   slider.oninput = () => move(0);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
+  if (!fleet) document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
   select(0);
   el("fallback").hidden = true;
   el("transport").hidden = false;
 
   const canvas = el("earth");
-  let scene, observer;
+  let scene, observer, handler;
   function fallback() {
     draw = undefined;
     if (observer) observer.disconnect();
+    if (handler && !handler.isDestroyed()) handler.destroy();
     canvas.hidden = true;
     el("trace").removeAttribute("hidden");
     el("flat").hidden = false;
@@ -102,10 +113,20 @@
       asynchronous:false
     }));
     scene.screenSpaceCameraController.minimumZoomDistance = 500000;
-    const positions = points.map(p => new C.Cartesian3(...p.metres));
-    const lines = scene.primitives.add(new C.PolylineCollection());
-    lines.add({positions, width:3, material:C.Material.fromType("Color",{color:color("--primary")})});
+    const positions = points.map(p => fleet ? new C.Cartesian3(p[1],p[2],p[3]) : new C.Cartesian3(...p.metres));
     const dots = scene.primitives.add(new C.PointPrimitiveCollection());
+    if (fleet) {
+      const tint = color("--primary");
+      positions.forEach((position,id) => dots.add({position,id,pixelSize:3,color:tint}));
+      handler = new C.ScreenSpaceEventHandler(canvas);
+      handler.setInputAction(({position}) => {
+        const pick = scene.pick(position);
+        if (Number.isInteger(pick?.id)) select(instance.exports.focus(pick.id,0,last));
+      },C.ScreenSpaceEventType.LEFT_CLICK);
+    } else {
+      const lines = scene.primitives.add(new C.PolylineCollection());
+      lines.add({positions, width:3, material:C.Material.fromType("Color",{color:color("--primary")})});
+    }
     const dot = dots.add({position:positions[0],pixelSize:14,color:color("--text"),outlineColor:color("--primary"),outlineWidth:4});
     scene.camera.lookAt(positions[0],new C.HeadingPitchRange(0,-Math.PI/2,10500000));
     scene.camera.lookAtTransform(C.Matrix4.IDENTITY);

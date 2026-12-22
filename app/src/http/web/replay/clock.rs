@@ -7,6 +7,11 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 }
 
 #[cfg_attr(target_arch = "wasm32", unsafe(no_mangle))]
+pub extern "C" fn focus(index: i32, delta: i32, last: i32) -> i32 {
+    index.saturating_add(delta).clamp(0, last.clamp(0, 49999))
+}
+
+#[cfg_attr(target_arch = "wasm32", unsafe(no_mangle))]
 pub extern "C" fn step(index: i32, delta: i32, last: i32) -> i32 {
     index.saturating_add(delta).clamp(0, last.clamp(0, 120))
 }
@@ -40,6 +45,8 @@ pub extern "C" fn tick(last: i32, base: i32, elapsed_ms: f64) -> i32 {
 fn stops_at_observed_samples() {
     let t = |i: i32| [0., 60000., 180000.][i as usize];
     assert_eq!(step(0, -1, 2), 0);
+    assert_eq!(focus(49000, 1, 49999), 49001);
+    assert_eq!(focus(49999, 1, 49999), 49999);
     assert_eq!(step(2, 1, 2), 2);
     assert_eq!(choose(2, 0, 499., t), 0);
     assert_eq!(choose(2, 0, 500., t), 1);

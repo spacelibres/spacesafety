@@ -5,6 +5,7 @@ mod docs;
 mod environment;
 mod feedback;
 mod gallery;
+mod globe;
 mod history;
 mod launches;
 mod observations;
@@ -58,6 +59,7 @@ struct Page<'a> {
     comparison: operator::comparison::Options<'a>,
     population: population::Selection<'a>,
     model_source: &'a str,
+    all_gp: bool,
 }
 impl<'a> Page<'a> {
     fn parse(path: &'a str, args: &'a Words, cookies: &'a str) -> Api<Self> {
@@ -98,6 +100,13 @@ impl<'a> Page<'a> {
             return Err(Failure::bad("invalid query"));
         }
         Ok(Self {
+            all_gp: match (path, args.get("scope").map(String::as_str)) {
+                ("/globe", Some("all")) => true,
+                ("/globe", Some(v)) if v != "leo" => {
+                    return Err(Failure::bad("invalid snapshot scope"));
+                }
+                _ => false,
+            },
             tracked: match args.get("tracked").map(String::as_str) {
                 Some("gp") => "gp",
                 Some("1") => "1",
@@ -242,7 +251,12 @@ impl<'a> Page<'a> {
             self.filters.hidden()
                 + &self.comparison.hidden()
                 + &self.population.hidden()
-                + &self.gallery_hidden(),
+                + &self.gallery_hidden()
+                + if self.all_gp {
+                    r#"<input type="hidden" name="scope" value="all">"#
+                } else {
+                    ""
+                },
             t("palette.global"),
             t("theme.label"),
             t("palette.apply")
@@ -295,7 +309,7 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
         "/" | "/catalogue" | "/screening/socrates" | "/reentry" | "/environment" | "/launches" => {}
         _ if launches::code(path).is_some() => {}
         _ if sources::id(path).is_some() => {}
-        "/statistics" | "/browse" | "/models" | "/feedback" => {}
+        "/statistics" | "/browse" | "/models" | "/feedback" | "/globe" => {}
         _ if docs::handles(path) => {}
         _ if trajectories::id(path).is_some() => {}
         _ if replay::id(path).is_some() => {}
@@ -378,7 +392,7 @@ pub(super) fn operator(
 }
 async fn handle(req: Request<Incoming>) -> std::result::Result<WireReply, Infallible> {
     let (h, _) = req.into_parts();
-    let playback = replay::id(h.uri.path()).is_some();
+    let playback = replay::id(h.uri.path()).is_some() || h.uri.path() == "/globe";
     let mut reply = tokio::task::spawn_blocking(move || {
         let host = h.headers.get("host").and_then(|v| v.to_str().ok());
         if !matches!(host, Some("127.0.0.1:3001" | "localhost:3001")) {

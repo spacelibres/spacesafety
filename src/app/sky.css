@@ -362,6 +362,14 @@ a.sky-item:hover,.sky-summary>a:hover {outline:1px solid var(--blue);color:var(-
 .source-sync strong {min-width:192px;color:var(--navy)}
 .source-sync time {font:13px var(--mono)}
 .source-sync small {color:var(--warning)}
+.sky-hero-actions {display:flex;flex-wrap:wrap;gap:12px}
+.sky-hero-actions .sky-go {white-space:normal}
+.sky-hero-actions .sky-go+a {color:var(--navy);background:var(--card)}
+.sky-globe .sky-toolbar,.sky-globe .sky-switch {flex-wrap:wrap}
+.sky-globe .sky-replay .sky-stage {height:clamp(320px,57vh,720px)}
+.sky-globe .sky-search {margin-block:16px}
+.sky-globe #target {color:var(--blue);font-weight:700}
+.sky-globe .sky-line {justify-content:space-between}
 .sky-replay .sky-line,.sky-replay #transport:not([hidden]) {display:flex;align-items:center;flex-wrap:wrap;gap:12px}
 .sky-replay .sky-stage {position:relative;height:clamp(240px,52vh,640px);background:var(--bg-elev2);overflow:hidden;border-radius:var(--radius)}
 .sky-stage canvas,.sky-stage svg {width:100%;height:100%;display:block}

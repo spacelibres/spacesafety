@@ -31,6 +31,9 @@ impl Summary {
 }
 impl Page<'_> {
     pub(super) fn render(&self, db: &Connection) -> Api<String> {
+        if self.path == "/globe" {
+            return self.globe(db);
+        }
         if self.path == "/models" {
             return self.gallery(db, false);
         }
@@ -66,7 +69,7 @@ impl Page<'_> {
         let mut out = format!(
             r#"<section class="sky-hero sky-panorama"><div class="sky-eyebrow">{}</div><h1>{}</h1>
 <p><span>{} <b>{}</b></span><i></i><span>{} <b>{}</b></span><i></i><span>{} <b>{}</b></span></p>
-<a class="sky-go" href="/catalogue">{} →</a></section><div class="sky-wrap sky-home">"#,
+<div class="sky-hero-actions"><a class="sky-go" href="/catalogue">{} →</a><a class="sky-go" href="/globe">{} ↗</a></div></section><div class="sky-wrap sky-home">"#,
             t("sky.network"),
             t("sky.sky"),
             t("sky.all"),
@@ -75,7 +78,8 @@ impl Page<'_> {
             s.gp,
             t("sky.tracked"),
             s.tracked,
-            t("sky.browse")
+            t("sky.browse"),
+            t("globe.title")
         );
         out += &self.observations(db, store::now_ms().map_err(|_| Failure::internal())?)?;
         out += &self.forecast(db, true)?;
@@ -304,7 +308,8 @@ impl Page<'_> {
             out += &link(filter, self.view, key)
         }
         out += &format!(
-            r#"<a href="/statistics">{}</a><a href="/browse?q={q}">{}</a><a href="/models">{}</a></nav><nav class="sky-switch">"#,
+            r#"<a href="/globe?q={q}">{}</a><a href="/statistics">{}</a><a href="/browse?q={q}">{}</a><a href="/models">{}</a></nav><nav class="sky-switch">"#,
+            t("globe.title"),
             t("pop.stats"),
             t("pop.browse"),
             t("mesh.title")
