@@ -98,7 +98,7 @@ export function getDb(): DbHandle {
 /**
  * Attach the three-source wide catalogue, when it has been built.
  *
- * The wide table is produced by `npx tsx tools/build-wide-catalogue.ts` and is a
+ * The wide table is produced by `spacesafety wide-build` and is a
  * separate file because it is rebuilt from the provider downloads, not written by
  * the application. Attaching it read-only keeps that separation: the web process
  * cannot corrupt a table that took a rebuild to produce.

@@ -119,7 +119,7 @@ export async function GET(request: Request): Promise<Response> {
   if (what === "catalogue") {
     if (!wideCatalogueAvailable()) {
       return NextResponse.json(
-        { error: "wide catalogue not built; run `npx tsx tools/build-wide-catalogue.ts`" },
+        { error: "wide catalogue not built; run `spacesafety wide-build`" },
         { status: 503 },
       );
     }

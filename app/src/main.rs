@@ -9,6 +9,7 @@ mod comparison;
 mod debris;
 mod sources_load;
 mod spacebook;
+mod wide_build;
 use spacesafety::{covariance, encounter, propagation};
 mod diagnostics;
 mod discos;
@@ -100,6 +101,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("propagate-covariance", [path]) => adapter::run(&read(path)?)?,
         ("itc-closest", [a, b]) => itc::closest(a, b, None)?,
         ("itc-closest", [a, b, r]) => itc::closest(a, b, Some(number(r)?))?,
+        ("wide-build", options) => wide_build::run(options)?,
         ("sources-load", options) => sources_load::run(options)?,
         ("master-build", options) => master::run(options)?,
         ("catalog-rebuild", options) => catalog_rebuild::run(options)?,

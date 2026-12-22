@@ -5,35 +5,7 @@ pub(super) use joined::Joined;
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use std::{collections::BTreeMap, path::PathBuf, sync::LazyLock};
 
-const FIELDS: [&str; 26] = [
-    "name",
-    "cospar_id",
-    "object_class",
-    "country",
-    "launch_site",
-    "launch_date",
-    "decay_date",
-    "inclination_deg",
-    "period_min",
-    "apogee_km",
-    "perigee_km",
-    "rcs_size",
-    "mass_kg",
-    "hard_body_radius_m",
-    "cross_section_avg_m2",
-    "cross_section_max_m2",
-    "cross_section_min_m2",
-    "span_m",
-    "diameter_m",
-    "ballistic_coefficient",
-    "shape",
-    "manufacturer",
-    "bus",
-    "orbit_type",
-    "dry_mass_kg",
-    "length_m",
-];
-const WIDE: [&str; 5] = ["spacetrack", "spacebook", "discos", "keeptrack", "sbsup"];
+use crate::wide_build::schema::{FIELDS, WIDE};
 const PUBLIC: [&str; 3] = ["satcat", "gp", "manifest"];
 // Resolve once so a temporarily unavailable wide file never redirects writes to the public DB.
 static WIDE_PATH: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
@@ -89,22 +61,7 @@ fn preference(field: &str, legacy: bool) -> &'static [&'static str] {
             &PUBLIC
         };
     }
-    match field {
-        "cospar_id" | "object_class" => &["spacetrack", "discos", "spacebook"],
-        "mass_kg" => &["discos", "spacebook", "keeptrack"],
-        "diameter_m" => &["keeptrack", "spacebook", "discos"],
-        "shape" => &["discos", "keeptrack"],
-        "cross_section_max_m2" | "cross_section_min_m2" => &["discos"],
-        "hard_body_radius_m"
-        | "ballistic_coefficient"
-        | "manufacturer"
-        | "bus"
-        | "orbit_type"
-        | "dry_mass_kg"
-        | "length_m" => &["spacebook"],
-        "cross_section_avg_m2" | "span_m" => &["spacebook", "discos"],
-        _ => &WIDE,
-    }
+    crate::wide_build::schema::preference(field)
 }
 
 #[derive(serde::Serialize)]

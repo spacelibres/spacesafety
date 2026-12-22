@@ -222,7 +222,7 @@ export class DataScheduler {
     // KeepTrack tables that live only in the former.
     try {
       run("npm", ["run", "sources:load"]);
-      run("npx", ["tsx", "tools/build-wide-catalogue.ts"]);
+      run("npm", ["run", "wide:build"]);
       run("npm", ["run", "catalogue:classify"]);
       log("编目链路已重建：load → wide → classify");
       if (events) {

@@ -12,14 +12,14 @@ mod rows;
 mod tests;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Source {
+pub(crate) enum Source {
     Discos,
     Details,
     Satcat,
 }
 impl Source {
     const ALL: [Self; 3] = [Self::Discos, Self::Details, Self::Satcat];
-    fn id(self) -> &'static str {
+    pub(crate) fn id(self) -> &'static str {
         match self {
             Self::Discos => "discos-objects",
             Self::Details => "spacebook-satcat-details",
@@ -87,7 +87,7 @@ impl Options {
         Ok(o)
     }
 }
-fn latest(dir: &Path) -> Result<Option<PathBuf>> {
+pub(crate) fn latest(dir: &Path, ext: &str) -> Result<Option<PathBuf>> {
     let mut best = None;
     let days = match fs::read_dir(dir) {
         Ok(v) => v,
@@ -103,7 +103,7 @@ fn latest(dir: &Path) -> Result<Option<PathBuf>> {
             let entry = entry?;
             let path = entry.path();
             if entry.file_type()?.is_file()
-                && path.extension().is_some_and(|s| s == "json")
+                && path.extension().is_some_and(|s| s == ext)
                 && best.as_ref().is_none_or(|p| path > *p)
             {
                 best = Some(path)
@@ -146,7 +146,7 @@ fn captured(path: &Path, meta: &fs::Metadata) -> Result<i64> {
 }
 
 // Build the staging schema from the very same DDL as the live importers.
-fn stage(db: &Connection, source: Source, path: &Path) -> Result<(i64, Value)> {
+pub(crate) fn stage(db: &Connection, source: Source, path: &Path) -> Result<(i64, Value)> {
     if path.extension().is_none_or(|s| s != "json") || !fs::symlink_metadata(path)?.is_file() {
         return Err("expected a regular JSON capture".into());
     }
@@ -218,7 +218,7 @@ fn execute(db: &mut Connection, o: &Options, root: &Path) -> Result<Value> {
         let id = source.id();
         let file = match &o.path {
             Some(p) => Some(p.clone()),
-            None => latest(&root.join(id))?,
+            None => latest(&root.join(id), "json")?,
         };
         let Some(path) = file else {
             report["sources"][id] = json!({"status":"missing"});

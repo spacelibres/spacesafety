@@ -79,7 +79,7 @@ export class DailyRefresh {
       { label: "KeepTrack 五类 feeds", command: "npm", args: ["run", "keeptrack:feeds"] },
       { label: "SOCRATES 全量（CelesTrak）", command: "npm", args: ["run", "socrates:sync"] },
       { label: "归档 → 各源原样表", command: "npm", args: ["run", "sources:load"] },
-      { label: "宽表 157 列重建", command: "npx", args: ["tsx", "tools/build-wide-catalogue.ts"] },
+      { label: "宽表 157 列重建", command: "npm", args: ["run", "wide:build"] },
       { label: "分类表重建", command: "npm", args: ["run", "catalogue:classify"] },
       { label: "事件源（CDM/TIP/再入/EOP/天气）", command: "npm", args: ["run", "ingest:events"] },
     ];

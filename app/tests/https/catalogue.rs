@@ -241,6 +241,50 @@ fn catalogue_modes() {
     );
     patch(&s, clear, 200);
     assert_eq!(get(&s)["fields"]["name"]["value"], "one");
+    // Exercise the actual wide-build schema and preference triggers through HTTPS.
+    {
+        let generated = dir.join("generated.sqlite");
+        let snapshot = dir.join("snapshot.sqlite");
+        let db = Connection::open(&snapshot).unwrap();
+        db.execute_batch(include_str!("../../src/space_track/satcat.sql"))
+            .unwrap();
+        db.execute_batch(include_str!("../../src/discos.sql"))
+            .unwrap();
+        db.execute_batch("INSERT INTO space_track_satcat(norad_id,sat_name,updated_at) VALUES(42,'reference','');
+            INSERT INTO discos_objects(discos_id,norad_id,name,updated_at) VALUES('a',42,'alternative','')").unwrap();
+        let rebuild = || {
+            let r = Command::new(env!("CARGO_BIN_EXE_spacesafety"))
+                .current_dir(&dir)
+                .env_remove("SPACE_SAFETY_DATA_DIR")
+                .env("SPACE_SAFETY_BASE_DB", &snapshot)
+                .env("SPACE_SAFETY_WIDE_DB", &generated)
+                .args(["wide-build", "--local"])
+                .output()
+                .unwrap();
+            assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+        };
+        rebuild();
+        let active = launch_with(&path, &pki, true, 600, None, None, |cmd| {
+            cmd.current_dir(&dir)
+                .env("SPACE_SAFETY_WIDE_DB", &generated);
+        });
+        assert_eq!(get(&active)["fields"]["name"]["value"], "reference");
+        patch(
+            &active,
+            json!({"norad_id":42,"field":"name","source":"discos"}),
+            200,
+        );
+        rebuild();
+        assert_eq!(get(&active)["fields"]["name"]["value"], "alternative");
+        assert_eq!(
+            exported(&active, "alternative")["result"][0]["name"],
+            "alternative"
+        );
+        drop((active, db));
+        std::fs::remove_file(snapshot).unwrap();
+        std::fs::remove_file(generated).unwrap();
+        std::fs::remove_file(dir.join("generated-stats.json")).unwrap();
+    }
     db.execute("UPDATE credentials SET revoked_at='now'", [])
         .unwrap();
     patch(&s, legacy, 403);

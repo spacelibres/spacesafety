@@ -129,7 +129,7 @@ catalogue_wide (
 | 对象 | 71,201 |
 | 列 | 105 |
 | 文件 | `data/catalogue-wide.sqlite`，42.3 MB |
-| 构建 | `npx tsx tools/build-wide-catalogue.ts` |
+| 构建 | `spacesafety wide-build` |
 
 ---
 
@@ -179,7 +179,7 @@ catalogue_wide (
 
 两源在 38,426 个共有对象上**只有 27 条差异（0.07%）**，所以这个选择对绝大多数对象没有影响。
 
-如需切换，改 `tools/build-wide-catalogue.ts` 中 `mass_kg` 一行即可，无需重新下载。
+如需切换，通过字段选择接口调整单个对象。默认顺序由 `app/src/wide_build/schema.rs` 维护。
 
 ### 再入日期的三个值，含义都不同
 

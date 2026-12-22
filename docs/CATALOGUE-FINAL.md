@@ -189,7 +189,7 @@ npm run data:daily -- --force # 忽略节奏，全部重抓
 npm run sources:load
 
 # 2. 宽表（五源并列，157 列）
-npx tsx tools/build-wide-catalogue.ts
+spacesafety wide-build
 
 # 3. 分类表（必须在上一步之后）
 npm run catalogue:classify

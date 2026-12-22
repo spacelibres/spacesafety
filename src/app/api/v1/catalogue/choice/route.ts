@@ -22,15 +22,12 @@ interface Body {
 /**
  * Change which source a field of one object is displayed from.
  *
- * This writes to the attached wide catalogue, which starts as a build artefact.
- * That is deliberate: a user's choice is data they produced, and rebuilding the
- * wide table (`npx tsx tools/build-wide-catalogue.ts`) resets every choice — worth
- * knowing before running it.
+ * Rust wide-build tracks explicit choices in the attached wide catalogue.
  */
 export const PATCH = route(async ({ request }) => {
   if (!wideCatalogueAvailable()) {
     return NextResponse.json(
-      { error: "wide catalogue not built; run `npx tsx tools/build-wide-catalogue.ts`" },
+      { error: "wide catalogue not built; run `spacesafety wide-build`" },
       { status: 503 },
     );
   }

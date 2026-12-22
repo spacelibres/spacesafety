@@ -2897,8 +2897,8 @@
       ],
       "notes": [
         {
-          "en": "Choices are stored in the wide catalogue, which is a build artefact: rebuilding it (`tools/build-wide-catalogue.ts`) resets every choice.",
-          "zh-CN": "选择存在宽表里，而宽表是构建产物：重建它（`tools/build-wide-catalogue.ts`）会重置所有选择。"
+          "en": "Rust wide-build preserves explicit preferences. When a source lacks a value, the display falls back to an available source.",
+          "zh-CN": "Rust wide-build 保留显式来源偏好。所选来源缺值时，页面回退到有值的来源。"
         }
       ]
     },

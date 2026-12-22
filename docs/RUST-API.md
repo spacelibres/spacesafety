@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.188" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.189" }
 ```
 
 ```rust
@@ -424,6 +424,22 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- candidate-review
 ```
 
 从原始历元或相对偏移 `offset_ms` 开始。也可改传绝对 UTC Unix 毫秒 `start_epoch_ms`。所有点应在原始历元 ±7 天之内。默认 1 点、间隔 60000 毫秒，最多 1024 点，步长范围 1 至 604800000 毫秒。任一点失败则整批报错。返回 `element_epoch`、`start_utc`、`end_utc` 保留小数秒，`states[].epoch_ms` 向下取整到毫秒。双目标使用相同的绝对 UTC 起点，选择默认 EME2000 后将 `states` 分别传给 closest 或 screen。禁止把 TEME 输出直接当作 EME2000 使用。
+
+## 五源对照宽表
+
+```sh
+spacesafety wide-build --check
+spacesafety wide-build
+spacesafety wide-build --local --check
+```
+
+默认从 data/archive 下的 space-track-satcat、discos-objects 两份 JSON 和 spacebook-satcat-details-csv 明细读取最新归档。基础库有 keeptrack_object 或 satcat 时，补入 KeepTrack 和名称含 Analyst Sat 的分析目标。缺少必需归档、空输入或无效结构会停止。兼容命令 npm run wide:build。
+
+--local 从当前基础库读取 space_track_satcat、discos_objects 和 Spacebook 的 sb_catalogue、object_physics、object_launch_info，再加同样两路补充数据。只使用已有表，精简编目无法补出 CSV 全部字段。按 NORAD 并集生成，一行包含编号和 26 组字段，每组五个来源值及一个 __chosen。保留旧展示规则，非正数在宽表中为空，过滤 Spacebook 成对的 5 kg 和 5 m 占位模型以及 KeepTrack 部分碎片整数占位值。筛查计算继续使用原始业务输入。
+
+--check 只读预演，不生成结果文件。返回每源编号数、字段覆盖、重叠与差异计数及恢复偏好数。运行时使用 SQLite 临时空间。实际写入默认路径为 data/catalogue-wide.sqlite，可由进程环境变量 SPACE_SAFETY_WIDE_DB 指定。归档模式和本地模式应使用不同文件。拒绝覆盖其他模式、完全丢失旧来源或总行数减少超过 10% 的结果。已有表在一个事务内替换。统计摘要在提交后单独替换同目录下的同名 -stats.json 文件，摘要发布失败会明确报告已提交数据库。
+
+旧表首次迁移只能识别与当时默认来源不同的偏好。此后通过 __chosen 更新的显式选择单独保存，包括显式选中默认来源。选择为空会清除偏好。来源缺值时重建使用可用默认值，保留偏好直到原值重新可用。新建宽表后需重启已缓存路径的服务。
 
 ## 离线归档导入
 
