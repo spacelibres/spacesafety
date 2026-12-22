@@ -1,0 +1,305 @@
+//! Shared coverage accounting for the public CLI and scoped globe.
+use crate::{Result, diagnostics};
+use rusqlite::{Connection, OptionalExtension, Row};
+use serde_json::{Value, json};
+use spacesafety::catalogue::{Heights, LeoStatus, ObjectClass, SatcatEntry};
+use spacesafety_gp::{
+    Frame, MeanElements, Orbit,
+    chrono::{DateTime, Duration, Utc},
+};
+fn elements(r: &Row<'_>, epoch: DateTime<Utc>) -> crate::Result<MeanElements> {
+    Ok(MeanElements {
+        norad_id: u64::from(r.get::<_, u32>(0)?),
+        epoch,
+        mean_motion_rev_per_day: r.get(2)?,
+        eccentricity: r.get(3)?,
+        inclination_deg: r.get(4)?,
+        raan_deg: r.get(5)?,
+        arg_perigee_deg: r.get(6)?,
+        mean_anomaly_deg: r.get(7)?,
+        ephemeris_type: r.get(8)?,
+        bstar: r.get(9)?,
+    })
+}
+pub(crate) fn observed(db: &Connection) -> rusqlite::Result<Option<DateTime<Utc>>> {
+    if !db.table_exists(None, "environment_snapshot")? {
+        return Ok(None);
+    }
+    let ms:Option<i64>=db.query_row("SELECT unixepoch(last_observed)*1000-1000 FROM environment_snapshot WHERE source='CelesTrak EOP CSV'",[],|r|r.get(0)).optional()?.flatten();
+    Ok(ms.and_then(DateTime::from_timestamp_millis))
+}
+fn project(
+    e: &MeanElements,
+    instant: DateTime<Utc>,
+    transform: &crate::frames::Transform,
+) -> crate::Result<(u64, [i32; 3], i32)> {
+    let pv = Orbit::from_gp(e)
+        .and_then(|o| o.at_utc(instant, Frame::Eme2000))
+        .map_err(|_| "GP propagation failed")?;
+    let r = transform
+        .terrestrial(crate::propagation::State {
+            r: pv.position_km,
+            v: pv.velocity_km_s,
+        })?
+        .r;
+    if r.iter().any(|v| !v.is_finite() || v.abs() > 2_147_483.) {
+        return Err("outside snapshot range".into());
+    }
+    Ok((
+        e.norad_id,
+        r.map(|v| (v * 1000.).round() as i32),
+        (crate::propagation::norm(r) - 6371.).round() as i32,
+    ))
+}
+// Resolve optional tables before preparing the statement. The anonymous path
+// never inspects or binds an authenticated source.
+pub(crate) fn query(
+    db: &Connection,
+    protected: bool,
+    all: bool,
+) -> rusqlite::Result<Option<String>> {
+    let ct = db.table_exists(None, "ct_gp")?;
+    let st = protected && db.table_exists(None, "space_track_gp")?;
+    let mut sets = Vec::new();
+    let mut joins = String::new();
+    let mut searches = vec!["?1=''", "CAST(p.norad AS TEXT)=?1"];
+    let cols = if ct {
+        sets.push("SELECT norad FROM ct_gp");
+        joins.push_str(" LEFT JOIN ct_gp g ON g.norad=p.norad");
+        searches.push("instr(upper(g.name),upper(?1))>0");
+        "g.epoch,g.motion,g.eccentricity,g.inclination,g.raan,g.argp,g.anomaly,g.ephemeris,g.bstar"
+    } else {
+        "NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL"
+    };
+    let tle = if st {
+        sets.push("SELECT norad_id AS norad FROM space_track_gp");
+        joins.push_str(" LEFT JOIN space_track_gp t ON t.norad_id=p.norad");
+        searches.push("instr(upper(t.name),upper(?1))>0");
+        "t.line1,t.line2"
+    } else {
+        "NULL,NULL"
+    };
+
+    let satcat = db.table_exists(None, "ct_satcat")?;
+    let extra = protected && db.table_exists(None, "space_track_satcat")?;
+    if !all {
+        sets.clear();
+        if satcat {
+            sets.push("SELECT norad FROM ct_satcat WHERE norad>0")
+        }
+        if extra {
+            sets.push("SELECT norad_id AS norad FROM space_track_satcat WHERE norad_id>0")
+        }
+    }
+    if sets.is_empty() {
+        return Ok(None);
+    }
+    if satcat {
+        joins.push_str(" LEFT JOIN ct_satcat s ON s.norad=p.norad");
+        searches.push("instr(upper(s.name),upper(?1))>0");
+    }
+    if extra {
+        joins.push_str(" LEFT JOIN space_track_satcat a ON a.norad_id=p.norad");
+        searches.push("instr(upper(a.sat_name),upper(?1))>0");
+    }
+    let heights = match (satcat, extra) {
+        (true, true) => {
+            "CASE WHEN s.norad IS NULL THEN a.perigee_km ELSE s.perigee END,CASE WHEN s.norad IS NULL THEN a.apogee_km ELSE s.apogee END,CASE WHEN s.norad IS NULL AND a.norad_id IS NOT NULL THEN 'EA' ELSE s.center END"
+        }
+        (true, false) => "s.perigee,s.apogee,s.center",
+        (false, true) => "a.perigee_km,a.apogee_km,'EA'",
+        _ => "NULL,NULL,NULL",
+    };
+    let public = if satcat {
+        "s.norad,s.orbit_type,s.decay,s.kind"
+    } else {
+        "NULL,NULL,NULL,NULL"
+    };
+    let auth = if extra {
+        "a.norad_id,a.decay,a.object_type"
+    } else {
+        "NULL,NULL,NULL"
+    };
+    let has_gp = match (ct, st) {
+        (true, true) => "g.norad IS NOT NULL OR t.norad_id IS NOT NULL",
+        (true, false) => "g.norad IS NOT NULL",
+        (false, true) => "t.norad_id IS NOT NULL",
+        _ => "0",
+    };
+    Ok(Some(format!(
+        "SELECT p.norad,{cols},{heights},{tle},{public},{auth},({has_gp}) FROM ({}) p{joins} WHERE {} ORDER BY p.norad",
+        sets.join(" UNION "),
+        searches.join(" OR ")
+    )))
+}
+fn selected(r: &Row<'_>) -> Option<(DateTime<Utc>, Option<MeanElements>)> {
+    let ct = r
+        .get::<_, String>(1)
+        .ok()
+        .and_then(|s| s.parse::<DateTime<Utc>>().ok());
+    let st = (|| {
+        let a = r.get::<_, String>(13).ok()?;
+        let b = r.get::<_, String>(14).ok()?;
+        let data = spacesafety_gp::Elements::from_tle(None, a.as_bytes(), b.as_bytes()).ok()?;
+        (data.norad_id == u64::from(r.get::<_, u32>(0).ok()?)).then(|| MeanElements::from(&data))
+    })();
+    match (ct, st) {
+        (Some(epoch), Some(t)) if epoch > t.epoch => Some((epoch, None)),
+        (_, Some(t)) => Some((t.epoch, Some(t))),
+        (Some(epoch), None) => Some((epoch, None)),
+        _ => None,
+    }
+}
+
+#[derive(Default, Clone, Copy)]
+pub(crate) struct Counts {
+    pub shown: usize,
+    pub missing: usize,
+    pub stale: usize,
+    pub failed: usize,
+}
+impl Counts {
+    pub fn total(&self) -> usize {
+        self.shown + self.missing + self.stale + self.failed
+    }
+    fn report(self) -> Value {
+        json!({"total":self.total(),"projected":self.shown,"missing_gp":self.missing,"outside_window":self.stale,"failed":self.failed})
+    }
+}
+pub(crate) const CLASSES: [ObjectClass; 4] = [
+    ObjectClass::Payload,
+    ObjectClass::Debris,
+    ObjectClass::RocketBody,
+    ObjectClass::Unknown,
+];
+#[derive(Default)]
+pub(crate) struct Coverage {
+    pub counts: Counts,
+    pub classes: [Counts; 4],
+    pub track: usize,
+    pub supplement: usize,
+}
+enum Outcome {
+    Shown,
+    Missing,
+    Stale,
+    Failed,
+}
+impl Coverage {
+    pub fn scan(
+        &mut self,
+        rows: &mut rusqlite::Rows<'_>,
+        all: bool,
+        instant: DateTime<Utc>,
+        transform: &crate::frames::Transform,
+        limit: usize,
+        mut plot: impl FnMut(u64, [i32; 3], i32),
+    ) -> rusqlite::Result<bool> {
+        while let Some(r) = rows.next()? {
+            let text = |i: usize| {
+                r.get_ref(i)
+                    .ok()
+                    .and_then(|v| v.as_str().ok())
+                    .unwrap_or("")
+                    .trim()
+            };
+            let public = r.get::<_, Option<i64>>(15)?.is_some();
+            let extra = !public && r.get::<_, Option<i64>>(19)?.is_some();
+            if !all {
+                let heights = r.get::<_, f64>(10).ok().zip(r.get::<_, f64>(11).ok()).map(
+                    |(perigee_km, apogee_km)| Heights {
+                        perigee_km,
+                        apogee_km,
+                    },
+                );
+                if extra {
+                    // Space-Track alone does not supply the public ORB flag.
+                    if !text(20).is_empty()
+                        || !heights
+                            .is_some_and(|h| h.regime() == spacesafety::catalogue::Regime::Leo)
+                    {
+                        continue;
+                    }
+                    self.supplement += 1;
+                } else {
+                    let entry = SatcatEntry {
+                        center: text(12),
+                        orbit_type: text(16),
+                        decay_date: text(17),
+                        heights,
+                        ..Default::default()
+                    };
+                    if entry.leo_status() != LeoStatus::Included || !text(20).is_empty() {
+                        continue;
+                    }
+                }
+            }
+            if self.counts.total() >= limit {
+                return Ok(false);
+            }
+            let class = spacesafety::catalogue::Evidence {
+                celestrak: text(18),
+                space_track: text(21),
+                ..Default::default()
+            }
+            .classify()
+            .object_class;
+            let index = CLASSES.iter().position(|c| *c == class).unwrap();
+            let outcome = if !r.get::<_, bool>(22)? {
+                Outcome::Missing
+            } else if let Some((epoch, track)) = selected(r) {
+                if instant.signed_duration_since(epoch).abs() > Duration::days(7) {
+                    Outcome::Stale
+                } else {
+                    let gp = track.map_or_else(|| elements(r, epoch), Ok);
+                    match gp.and_then(|e| project(&e, instant, transform)) {
+                        Ok((id, pos, height)) => {
+                            self.track += usize::from(track.is_some());
+                            plot(id, pos, height);
+                            Outcome::Shown
+                        }
+                        Err(_) => Outcome::Failed,
+                    }
+                }
+            } else {
+                Outcome::Failed
+            };
+            for c in [&mut self.counts, &mut self.classes[index]] {
+                match outcome {
+                    Outcome::Shown => c.shown += 1,
+                    Outcome::Missing => c.missing += 1,
+                    Outcome::Stale => c.stale += 1,
+                    Outcome::Failed => c.failed += 1,
+                }
+            }
+        }
+        Ok(true)
+    }
+}
+#[cfg(test)]
+mod tests;
+
+pub fn run() -> Result<Value> {
+    let mut db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
+    let tx = db.transaction()?;
+    let instant = observed(&tx)?.ok_or("observed EOP unavailable")?;
+    let transform = crate::frames::Orientation::default().at(&tx, instant.timestamp_millis())?;
+    let sql = query(&tx, false, false)?.ok_or("public SATCAT unavailable")?;
+    let mut result = Coverage::default();
+    result.scan(
+        &mut tx.prepare(&sql)?.query([""])?,
+        false,
+        instant,
+        &transform,
+        usize::MAX,
+        |_, _, _| {},
+    )?;
+    let mut classes = json!({});
+    for (class, counts) in CLASSES.into_iter().zip(result.classes) {
+        classes[class.code()] = counts.report()
+    }
+    Ok(
+        json!({"scope":"public_satcat_leo","instant_utc":instant.to_rfc3339(),"window_days":7,"frame":"ITRF",
+        "counts":result.counts.report(),"classes":classes}),
+    )
+}

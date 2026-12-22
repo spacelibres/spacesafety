@@ -9,6 +9,7 @@ use spacesafety::{covariance, encounter, propagation};
 mod diagnostics;
 mod discos;
 mod feeds;
+mod fleet;
 mod frames;
 mod goes;
 #[cfg(feature = "http")]
@@ -60,6 +61,7 @@ fn run(args: &[String]) -> Result<Value> {
     };
     let output = match (cmd.as_str(), a) {
         ("satcat-sample", args) => classify::sample::run(args)?,
+        ("leo-coverage", []) => fleet::run()?,
         ("catalogue-compare", args) => comparison::run(args)?,
         ("catalogue-classify", args) => classify::run(args)?,
         #[cfg(feature = "http")]

@@ -149,7 +149,6 @@ impl Transform {
         }
         .validate()?)
     }
-    #[cfg(feature = "http")]
     pub(crate) fn terrestrial(&self, s: State) -> Result<State> {
         let inverse = transpose(self.rotation);
         let r = apply(inverse, s.r);

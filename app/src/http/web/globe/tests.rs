@@ -36,18 +36,23 @@ fn mixed_scope_and_epoch_priority() {
         .unwrap();
     let read = |q, auth| Snapshot::collect(&db, q, false, dt, &tr, auth).unwrap();
     assert_eq!(read("", false).total(), 0);
-    assert_eq!(read("AUTH", true).track, 1);
+    assert_eq!(read("AUTH", true).coverage.track, 1);
     db.execute_batch("INSERT INTO ct_gp(norad,name,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar) VALUES(5,'OPEN','2025-01-01T00:00:00Z',15.5,0.001,51,1,2,3,0,0);
-    INSERT INTO ct_satcat(norad,name,center,perigee,apogee) VALUES(5,'OPEN','EA',400,430);").unwrap();
+    INSERT INTO ct_satcat(norad,name,center,perigee,apogee,orbit_type) VALUES(5,'OPEN','EA',400,430,'ORB');").unwrap();
     assert_eq!(read("AUTH", false).total(), 0);
-    assert_eq!(read("OPEN", true).track, 1);
-    assert_eq!(read("", true).total(), 1);
+    assert_eq!(read("OPEN", true).coverage.track, 1);
+    assert_eq!(read("", true).total(), 2);
+    assert_eq!(read("", true).coverage.supplement, 1);
+    assert_eq!(read("", true).coverage.counts.missing, 1);
     assert_ne!(read("", true).layers(), read("", false).layers());
     db.execute("UPDATE ct_gp SET epoch='2025-01-01T23:00:00Z'", [])
         .unwrap();
-    assert_eq!(read("", true).track, 0);
+    assert_eq!(read("", true).coverage.track, 0);
     assert_eq!(read("", true).layers(), read("", false).layers());
     db.execute("UPDATE ct_satcat SET center='SU'", []).unwrap();
+    assert_eq!(read("OPEN", true).total(), 0);
+    db.execute("UPDATE space_track_satcat SET decay='2024-01-01'", [])
+        .unwrap();
     assert_eq!(read("", true).total(), 0);
 }
 
@@ -72,7 +77,7 @@ fn scope_age_gaps_and_limits() {
  INSERT INTO ct_gp(norad,name,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar)
  VALUES(25544,'ISS','2025-01-01T00:00:00Z',15.5,0.001,51.6,5,30,90,0,0);
  INSERT INTO ct_gp(norad,name,epoch) VALUES(1,'old','2024-12-25T23:59:58Z'),(2,'invalid','bad');
- INSERT INTO ct_satcat(norad,name,center,perigee,apogee) VALUES(25544,'ISS','EA',410,420),(2,'high','EA',2100,2400);").unwrap();
+ INSERT INTO ct_satcat(norad,name,center,perigee,apogee,orbit_type) VALUES(25544,'ISS','EA',410,420,'ORB'),(2,'high','EA',2100,2400,'ORB');").unwrap();
     let dt = observed(&db).unwrap().unwrap();
     assert_eq!(dt.to_rfc3339(), "2025-01-01T23:59:59+00:00");
     let tr = crate::frames::Orientation::default()
@@ -80,7 +85,14 @@ fn scope_age_gaps_and_limits() {
         .unwrap();
     let read = |q, all| Snapshot::read(&db, q, all, dt, &tr);
     let all = read("", true).unwrap();
-    assert_eq!((all.total(), all.stale, all.failed), (3, 1, 1));
+    assert_eq!(
+        (
+            all.total(),
+            all.coverage.counts.stale,
+            all.coverage.counts.failed
+        ),
+        (3, 1, 1)
+    );
     assert_eq!(read("", false).unwrap().total(), 1);
     assert_eq!(
         read("iss", true).unwrap().layers(),
@@ -89,6 +101,25 @@ fn scope_age_gaps_and_limits() {
     let html = page.globe(&db).unwrap();
     assert!(html.contains("data-fleet='[[25544,"));
     assert_eq!(html, page.globe(&db).unwrap());
+    db.execute_batch(
+        "INSERT INTO ct_satcat(norad,name,center,orbit_type,perigee,apogee,kind,decay) VALUES
+    (1,'old','EA','ORB',350,380,'PAY',NULL),(3,'missing-elements','EA','ORB',350,380,'DEB',NULL),
+    (4,'decayed','EA','ORB',350,380,'DEB','2023-01-01'),(5,'escape','EA','ESC',350,380,'PAY',NULL),
+    (6,'unknown','EA',NULL,350,380,'PAY',NULL);
+    UPDATE ct_satcat SET apogee=500,perigee=400,kind='R/B' WHERE norad=2;",
+    )
+    .unwrap();
+    let sample = read("", false).unwrap();
+    let c = sample.coverage.counts;
+    assert_eq!(
+        (c.total(), c.shown, c.missing, c.stale, c.failed),
+        (4, 1, 1, 1, 1)
+    );
+    assert_eq!(sample.coverage.classes[1].missing, 1);
+    assert_eq!(sample.coverage.classes[2].failed, 1);
+    assert_eq!(read("missing-elements", false).unwrap().total(), 1);
+    assert_eq!(read("", true).unwrap().total(), 3);
+    assert!(page.globe(&db).unwrap().contains("1 / 4 · 25.0%"));
     db.execute_batch("WITH RECURSIVE n(x) AS (VALUES(100000) UNION ALL SELECT x+1 FROM n WHERE x<150000) INSERT INTO ct_gp(norad,name,epoch) SELECT x,'missing','bad' FROM n").unwrap();
     assert!(read("missing", true).is_err());
     db.execute_batch("DELETE FROM earth_orientation WHERE mjd=60677")
@@ -100,6 +131,33 @@ fn scope_age_gaps_and_limits() {
 #[ignore = "requires local GP, SATCAT and observed EOP"]
 fn observed_multi_constellation() {
     let db = database(false).unwrap();
+    let dt = observed(&db).unwrap().unwrap();
+    let tr = crate::frames::Orientation::default()
+        .at(&db, dt.timestamp_millis())
+        .unwrap();
+    let snapshot = Snapshot::read(&db, "", false, dt, &tr).unwrap();
+    let (total,missing)=db.query_row("SELECT count(*),sum(g.norad IS NULL) FROM ct_satcat s LEFT JOIN ct_gp g USING(norad)
+        WHERE s.center='EA' AND s.orbit_type='ORB' AND coalesce(s.decay,'')='' AND s.perigee>=0 AND s.apogee>=s.perigee AND s.apogee>0 AND s.apogee<2000",[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?))).unwrap();
+    assert_eq!(snapshot.total() as i64, total);
+    assert_eq!(snapshot.coverage.counts.missing as i64, missing);
+    assert_eq!(
+        snapshot
+            .coverage
+            .classes
+            .iter()
+            .map(|c| c.total())
+            .sum::<usize>(),
+        snapshot.total()
+    );
+    assert_eq!(
+        snapshot
+            .coverage
+            .classes
+            .iter()
+            .map(|c| c.shown)
+            .sum::<usize>(),
+        snapshot.dots.len()
+    );
     for (q, all) in [("", false), ("", true), ("ONEWEB", false), ("25544", true)] {
         let args = Words::from([
             ("scope".into(), if all { "all" } else { "leo" }.into()),

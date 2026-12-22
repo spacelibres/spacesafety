@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.165" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.166" }
 ```
 
 ```rust
@@ -471,6 +471,14 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 ```
 
 访问 [本机预览](http://127.0.0.1:3001/)。只绑定 IPv4 回环，Host 限定 127.0.0.1 或 localhost 的 3001 端口。只提供 GET 页面与内置样式、图像，未挂载 API。网页进程只读既有数据库，不启动同步。缺少 public_index 时先按已有流程同步公共来源。
+
+#### 低轨地球覆盖
+
+`spacesafety leo-coverage` 只读公开数据库，汇总与匿名 `/globe?scope=leo` 同一查询范围的结果，可在不启用 http 的构建中运行。它不返回位置数组。instant_utc 取 EOP 最后实测日期零时前一秒，需要相邻实测记录。缺少 EOP 时命令报错，页面提示不可用。此时不能用零填充。
+
+- counts.total 统计公开 SATCAT 中地心 EA、类型 ORB、无衰减日期、有效高度对且远地点低于 2000 km 的编号。classes 按载荷、碎片、火箭体和未知分组。页面搜索按匹配后的编号统计。
+- 每个编号只归入一项。projected 表示在该时刻通过 SGP4 和地固转换，missing_gp 表示没有对应根数记录，outside_window 表示根数历元与展示时刻相差超过七日，failed 包括历元解析、根数校验和推算错误。四项合计等于 total。存在记录但格式错误不计为缺失。覆盖不能证明根数精度、目标工作状态或交会筛查完整性。
+- 证书区额外排除 Space-Track 报告衰减的编号。仅有 Space-Track 编目时，采用无衰减日期、有效低轨高度的补充候选，单列其数量。该来源没有公开 ORB 标记。全部 GP 模式仍按有根数的编号并集展示，与低轨编目分母不同。
 
 #### [轨道分布](http://127.0.0.1:3001/statistics) 与 [LEO 筛选](http://127.0.0.1:3001/browse?regime=LEO&orbits=1)
 

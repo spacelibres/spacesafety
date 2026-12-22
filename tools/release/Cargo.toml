@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-release"
-version = "0.1.165"
+version = "0.1.166"
 edition = "2024"
 publish = false
 
