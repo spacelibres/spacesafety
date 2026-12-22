@@ -39,7 +39,7 @@ impl Operator {
 pub(super) struct Object {
     id: String,
     name: String,
-    norad: Option<i64>,
+    pub(super) norad: Option<i64>,
     radius: Option<f64>,
     alive: Option<bool>,
     maneuverable: Option<bool>,

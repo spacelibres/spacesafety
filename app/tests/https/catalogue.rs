@@ -58,6 +58,11 @@ fn catalogue_modes() {
     let choice = json!({"norad_id":42,"field":"name","source":"gp"});
     let clear = json!({"norad_id":42,"field":"name","source":null});
     let ro = service(false, false);
+    let page = |s: &Server, code| request(s, &pki, true, "/catalogue/42?lang=en", None, code).1;
+    request(&ro, &pki, false, "/catalogue/42", None, 401);
+    request(&ro, &pki, true, "/catalogue/1", None, 404);
+    request(&ro, &pki, true, "/catalogue/42?export=json", None, 404);
+    assert!(page(&ro, 200).contains("Fields with differences · 2"));
     request(&ro, &pki, false, "catalogue/42", None, 401);
     request(&ro, &pki, true, "catalogue/1", None, 404);
     assert_eq!(get(&ro)["fields"]["inclination_deg"]["value"], 0.0);
@@ -100,6 +105,11 @@ fn catalogue_modes() {
     let name = &unavailable["fields"]["name"];
     assert_eq!(name["effective_source"], "satcat");
     assert_eq!(name["chosen"], "gp");
+    let html = page(&ro, 200);
+    assert!(
+        html.contains("Preferred source<bdi>CelesTrak GP")
+            && html.contains("Displayed · <bdi>CelesTrak SATCAT</bdi><br><bdi>A</bdi>")
+    );
     db.execute("UPDATE ct_gp SET name='B2'", []).unwrap();
     assert_eq!(get(&ro)["fields"]["name"]["value"], "B2");
     patch(&s, clear.clone(), 200);
@@ -108,18 +118,32 @@ fn catalogue_modes() {
     let s = service(true, true);
     let legacy = json!({"norad_id":"42","field":"name","source":"discos"});
     patch(&s, legacy.clone(), 503);
+    page(&s, 503);
     assert!(!wide.exists());
     let other = Connection::open(&wide).unwrap();
     other.execute_batch("CREATE TABLE catalogue_wide(norad_id INTEGER PRIMARY KEY,name__spacetrack TEXT,name__discos TEXT,name__chosen TEXT,name__spacebook TEXT,name__keeptrack TEXT,name__sbsup TEXT);
-        INSERT INTO catalogue_wide VALUES(42,'one','two',NULL,NULL,NULL,NULL);").unwrap();
+        INSERT INTO catalogue_wide VALUES(42,'one','two',NULL,'three','four','five');").unwrap();
     patch(&s, legacy.clone(), 200);
     assert_eq!(get(&s)["fields"]["name"]["value"], "two");
+    let html = page(&s, 200);
+    for label in [
+        "Space-Track",
+        "Spacebook",
+        "ESA DISCOS",
+        "KeepTrack",
+        "SB SUP",
+        "Displayed · <bdi>ESA DISCOS</bdi><br><bdi>two",
+    ] {
+        assert!(html.contains(label))
+    }
+    assert!(!html.contains("CelesTrak GP"));
     assert_eq!(exported(&s, "two")["result"][0]["name"], "two");
     patch(&s, clear, 200);
     assert_eq!(get(&s)["fields"]["name"]["value"], "one");
     db.execute("UPDATE credentials SET revoked_at='now'", [])
         .unwrap();
     patch(&s, legacy, 403);
+    page(&s, 403);
     assert!(
         other
             .query_row("SELECT name__chosen IS NULL FROM catalogue_wide", [], |r| r

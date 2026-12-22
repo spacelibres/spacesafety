@@ -93,6 +93,13 @@ a.sky-item:hover,.sky-summary>a:hover {outline:1px solid var(--blue);color:var(-
 .sky-metrics span {display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .sky-metrics b {color:var(--text);font-weight:570;font-variant-numeric:tabular-nums}
 .sky-item-link {color:var(--primary);border-top:1px solid var(--line);padding-top:16px;font-weight:560}
+.sky-sources {overflow-wrap:anywhere}
+.sky-sources details {margin-block:24px}
+.sky-sources summary {cursor:pointer}
+.sky-sources details[open]>summary {margin-bottom:16px}
+.sky-sources .sky-metrics {margin-top:0}
+.sky-sources .sky-item-link {margin-top:auto}
+.sky-sources .sky-item-title small {color:var(--primary)}
 .sky-item.untracked {flex-direction:row;align-items:center;flex-wrap:wrap;gap:16px}
 .sky-item.untracked>svg {color:var(--text-dim)}
 .sky-item.untracked>small {margin-left:auto}

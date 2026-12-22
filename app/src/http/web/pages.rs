@@ -31,6 +31,9 @@ impl Summary {
 }
 impl Page<'_> {
     pub(super) fn render(&self, db: &Connection) -> Api<String> {
+        if let Some(id) = sources::id(self.path) {
+            return self.sources(db, catalogue::anonymous(db, id)?, false);
+        }
         if self.path == "/launches" || launches::code(self.path).is_some() {
             return self.launches(db);
         }
@@ -317,7 +320,8 @@ impl Page<'_> {
         };
         let mut stmt=db.prepare(&format!("WITH arcs AS ({arcs}), pool AS ({source}),
         hits AS (SELECT norad,name FROM pool WHERE ?1='' OR instr(upper(name),upper(?1))>0 OR CAST(norad AS TEXT)=?1 ORDER BY CAST(norad AS TEXT)=?1 DESC,norad LIMIT ?2 OFFSET ?3)
-SELECT h.norad,h.name,c.launch,c.decay,c.perigee,c.apogee,coalesce(g.inclination,c.inclination),g.epoch,a.id,a.end_at,g.motion,g.eccentricity,g.raan,g.argp,g.anomaly
+SELECT h.norad,h.name,c.launch,c.decay,c.perigee,c.apogee,coalesce(g.inclination,c.inclination),g.epoch,a.id,a.end_at,g.motion,g.eccentricity,g.raan,g.argp,g.anomaly,
+ c.norad IS NOT NULL OR g.norad IS NOT NULL OR EXISTS(SELECT 1 FROM sl_index m WHERE m.norad=h.norad)
  FROM hits h LEFT JOIN ct_satcat c USING(norad) LEFT JOIN ct_gp g USING(norad) LEFT JOIN arcs a USING(norad)
  ORDER BY CAST(h.norad AS TEXT)=?1 DESC,h.norad"))?;
         let limit = if home { 4 } else { SIZE };
@@ -361,6 +365,13 @@ SELECT h.norad,h.name,c.launch,c.decay,c.perigee,c.apogee,coalesce(g.inclination
             }
             out += &metrics;
             out += "</div>";
+            if !home && row.get::<_, bool>(15)? {
+                out += &format!(
+                    r#"<a class="sky-item-link" href="/catalogue/{}">{} →</a>"#,
+                    row.get::<_, i64>(0)?,
+                    t("cat.sources")
+                );
+            }
             if let Some(id) = row
                 .get::<_, Option<String>>(8)?
                 .filter(|id| trajectories::valid(id))

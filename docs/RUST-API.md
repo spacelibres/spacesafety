@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.141" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.142" }
 ```
 
 ```rust
@@ -471,6 +471,12 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 ```
 
 访问 [本机预览](http://127.0.0.1:3001/)。只绑定 IPv4 回环，Host 限定 127.0.0.1 或 localhost 的 3001 端口。只提供 GET 页面与内置样式、图像，未挂载 API。网页进程只读既有数据库，不启动同步。缺少 public_index 时先按已有流程同步公共来源。
+
+#### [多源目录比对](http://127.0.0.1:3001/catalogue)
+
+在目录卡片选择来源比对，或打开 `/catalogue/{norad}`。只接受正整数编号。匿名页按编号读取主库 SATCAT、GP、Starlink 清单，忽略共享偏好，不打开五源宽表。证书服务同路径与 `GET /api/v1/catalogue/{norad}` 使用相同的来源和偏好，亦可从注册目标进入。已指定的宽表无法打开时返回 503，未找到目标返回 404。页面无写操作，修改偏好仍需授权 PATCH。
+
+三个分组统计有值字段数，分母合计 26。摘要列出差异字段，组内差异优先，完全缺失的组默认折叠。页面只列出至少为该目标提供一个值的来源，API 保留全部来源键。来源值不统一历元或精度，差异数量不能用于判断风险。GP 历元属于单条根数，接收时间是整份来源的最近成功接收时间。两者均以 UTC 显示。偏好来源缺值时仍显示偏好名称，以实际采用栏为准。
 
 #### [空间环境](http://127.0.0.1:3001/environment)
 

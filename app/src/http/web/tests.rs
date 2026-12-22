@@ -1,5 +1,5 @@
 use super::*;
-fn fixture() -> Connection {
+pub(super) fn fixture() -> Connection {
     let db = Connection::open_in_memory().unwrap();
     db.execute_batch(include_str!("../../public.sql")).unwrap();
     db

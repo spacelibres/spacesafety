@@ -73,7 +73,7 @@ fn wide(path: &std::path::Path, write: bool) -> Api<Connection> {
     }
     Ok(db)
 }
-fn present(v: &Value) -> bool {
+pub(super) fn present(v: &Value) -> bool {
     !v.is_null() && v.as_str().is_none_or(|s| !s.trim().is_empty())
 }
 fn preference(field: &str, legacy: bool) -> &'static [&'static str] {
@@ -103,13 +103,13 @@ fn preference(field: &str, legacy: bool) -> &'static [&'static str] {
 }
 
 #[derive(serde::Serialize)]
-struct Comparison {
-    field: &'static str,
-    values: BTreeMap<&'static str, Value>,
-    chosen: Option<String>,
-    effective_source: Option<&'static str>,
-    value: Value,
-    disagrees: bool,
+pub(super) struct Comparison {
+    pub(super) field: &'static str,
+    pub(super) values: BTreeMap<&'static str, Value>,
+    pub(super) chosen: Option<String>,
+    pub(super) effective_source: Option<&'static str>,
+    pub(super) value: Value,
+    pub(super) disagrees: bool,
 }
 
 fn compare(row: &Value, field: &'static str, legacy: bool) -> Comparison {
@@ -166,7 +166,7 @@ const PUBLIC_SQL: &str = "SELECT s.name AS name__satcat,s.intl AS cospar_id__sat
  FROM (SELECT ?1 AS id) k LEFT JOIN ct_satcat s ON s.norad=k.id
  LEFT JOIN ct_gp g ON g.norad=k.id LEFT JOIN sl_index m ON m.norad=k.id
  WHERE s.norad IS NOT NULL OR g.norad IS NOT NULL OR m.norad IS NOT NULL";
-fn public_row(db: &Connection, id: i64) -> Api<Value> {
+fn public_row(db: &Connection, id: i64, choices: bool) -> Api<Value> {
     for table in ["ct_satcat", "ct_gp", "sl_index"] {
         if !db.table_exists(None, table)? {
             return Err(unavailable());
@@ -176,7 +176,7 @@ fn public_row(db: &Connection, id: i64) -> Api<Value> {
         .query_row(PUBLIC_SQL, [id], lists::project)
         .optional()?
         .ok_or_else(missing)?;
-    if db.table_exists(None, "catalogue_choice")? {
+    if choices && db.table_exists(None, "catalogue_choice")? {
         let mut q = db.prepare("SELECT field,source FROM catalogue_choice WHERE norad_id=?1")?;
         load_choices(&mut row, &mut q, id)?;
     }
@@ -192,7 +192,23 @@ fn load_choices(row: &mut Value, q: &mut rusqlite::Statement<'_>, id: i64) -> Ap
     }
     Ok(())
 }
-fn detail(db: &Connection, id: i64, legacy: bool) -> Api<Reply> {
+#[derive(serde::Serialize)]
+pub(super) struct Detail {
+    pub(super) norad_id: i64,
+    pub(super) catalogue: &'static str,
+    pub(super) fields: BTreeMap<&'static str, Comparison>,
+    pub(super) received_ms: BTreeMap<&'static str, Option<i64>>,
+    pub(super) gp_epoch: Value,
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Anonymous,
+    Shared,
+    Wide,
+}
+
+fn detail(db: &Connection, id: i64, mode: Mode) -> Api<Detail> {
+    let legacy = mode == Mode::Wide;
     let row = if legacy {
         db.query_row(
             "SELECT * FROM catalogue_wide WHERE norad_id=?1",
@@ -202,7 +218,7 @@ fn detail(db: &Connection, id: i64, legacy: bool) -> Api<Reply> {
         .optional()?
         .ok_or_else(missing)?
     } else {
-        public_row(db, id)?
+        public_row(db, id, mode == Mode::Shared)?
     };
     let fields: BTreeMap<_, _> = FIELDS
         .iter()
@@ -222,11 +238,23 @@ fn detail(db: &Connection, id: i64, legacy: bool) -> Api<Reply> {
             received.insert(key, ms);
         }
     }
-    Ok(json_reply(
-        200,
-        json!({"norad_id":id,"catalogue":if legacy{"wide"}else{"public"},
-        "fields":fields,"received_ms":received,"gp_epoch":row["gp_epoch"]}),
-    ))
+    Ok(Detail {
+        norad_id: id,
+        catalogue: if legacy { "wide" } else { "public" },
+        fields,
+        received_ms: received,
+        gp_epoch: row["gp_epoch"].clone(),
+    })
+}
+pub(super) fn anonymous(db: &Connection, id: i64) -> Api<Detail> {
+    detail(db, id, Mode::Anonymous)
+}
+pub(super) fn authorized(db: &Connection, id: i64) -> Api<Detail> {
+    if let Some(path) = WIDE_PATH.as_ref() {
+        detail(&wide(path, false)?, id, Mode::Wide)
+    } else {
+        detail(db, id, Mode::Shared)
+    }
 }
 pub(super) fn get(db: &Connection, id: &str) -> Api<Reply> {
     let id = id
@@ -234,11 +262,7 @@ pub(super) fn get(db: &Connection, id: &str) -> Api<Reply> {
         .ok()
         .filter(|n| *n > 0)
         .ok_or_else(|| lists::bad("norad_id"))?;
-    if let Some(path) = WIDE_PATH.as_ref() {
-        detail(&wide(path, false)?, id, true)
-    } else {
-        detail(db, id, false)
-    }
+    Ok(json_reply(200, json!(authorized(db, id)?)))
 }
 
 pub(super) fn patch(db: &Connection, v: &Value) -> Api<Reply> {
@@ -272,7 +296,7 @@ pub(super) fn patch(db: &Connection, v: &Value) -> Api<Reply> {
         if source.is_some_and(|s| !PUBLIC.contains(&s)) {
             return Err(lists::bad("source"));
         }
-        let row = public_row(db, id)?;
+        let row = public_row(db, id, true)?;
         if let Some(source) = source {
             if !present(&row[format!("{field}__{source}")]) {
                 return Err(Failure::bad("source has no value for this field"));
@@ -452,12 +476,12 @@ fn observed_catalogue() {
     let mut db = database(false).unwrap();
     let tx = db.transaction().unwrap();
     let id=tx.query_row("SELECT g.norad FROM ct_gp g JOIN ct_satcat s USING(norad) JOIN sl_index m USING(norad) ORDER BY g.norad LIMIT 1",[],|r|r.get::<_,i64>(0)).unwrap();
-    let row = public_row(&tx, id).unwrap();
+    let row = public_row(&tx, id, true).unwrap();
     let name = compare(&row, "name", false);
     assert_eq!(name.values.values().filter(|v| present(v)).count(), 3);
     let inc = compare(&row, "inclination_deg", false);
     assert!(inc.value.is_number());
-    assert_eq!(detail(&tx, id, false).unwrap().status(), 200);
+    assert_eq!(detail(&tx, id, Mode::Shared).unwrap().fields.len(), 26);
     eprintln!(
         "NORAD {id}, three public sources, GP epoch {}",
         row["gp_epoch"]

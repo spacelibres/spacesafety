@@ -8,6 +8,7 @@ mod observations;
 mod operator;
 mod pages;
 mod reentry;
+mod sources;
 #[cfg(test)]
 mod tests;
 mod trajectories;
@@ -271,6 +272,7 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
 
         "/" | "/catalogue" | "/screening/socrates" | "/reentry" | "/environment" | "/launches" => {}
         _ if launches::code(path).is_some() => {}
+        _ if sources::id(path).is_some() => {}
         _ if trajectories::id(path).is_some() => {}
         _ => {
             return Ok(Response::builder()

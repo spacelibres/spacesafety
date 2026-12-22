@@ -150,6 +150,14 @@ impl Page<'_> {
             count(&visible)?
         )
         .unwrap();
+        if let Some(norad) = obj.object.norad.filter(|n| *n > 0) {
+            write!(
+                out,
+                r#"<a href="/catalogue/{norad}">{}</a>"#,
+                self.t("cat.sources")
+            )
+            .unwrap()
+        }
         if own {
             write!(
                 out,
