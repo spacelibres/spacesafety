@@ -53,6 +53,7 @@ fn archive_check_apply_repeat_and_repair() -> Result<()> {
                 check: true,
                 limit: Some(1),
                 online: false,
+                snapshot: false,
             },
             false,
             root,
@@ -145,6 +146,11 @@ fn one_online_refresh_then_local_snapshot() -> Result<()> {
             "gp/decay_date/null-val/epoch/%3Enow-10/format/json|8000",
         ),
     ]);
+    let snapshot = Options {
+        snapshot: true,
+        ..Default::default()
+    };
+    assert!(execute(&mut db, &snapshot, false, dir.path(), None).is_err());
     let opts = Options::parse(&["--online".into()])?;
     let run = |db: &mut Connection| execute(db, &opts, false, dir.path(), Some(&session));
     let r = run(&mut db)?;
@@ -152,6 +158,13 @@ fn one_online_refresh_then_local_snapshot() -> Result<()> {
     assert_eq!(r["tle"], 2);
     assert_eq!(r["omm"], 2);
     assert!(run(&mut db).is_err());
+    let archive = archive_file(dir.path(), "space-track-gp")?;
+    fs::write(&archive, "invalid")?;
+    assert_eq!(
+        execute(&mut db, &snapshot, false, dir.path(), None)?["source"],
+        "snapshot"
+    );
+    fs::remove_file(archive)?;
     let r = execute(&mut db, &Options::default(), false, dir.path(), None)?;
     assert_eq!(r["source"], "snapshot");
     assert_eq!(r["unchanged"], 2);

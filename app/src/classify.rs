@@ -99,7 +99,7 @@ fn top(map: Counts, n: usize) -> Vec<(String, usize)> {
 const INSERT:&str="INSERT INTO object_classification(norad_id,country,constellation,operator,purpose,purpose_group,regime,regime_basis,bus,object_class,class_detail,class_source,computed_at)
 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)";
 
-fn classify(db: &mut Connection, apply: bool) -> Result<Value> {
+pub(crate) fn classify(db: &mut Connection, apply: bool) -> Result<Value> {
     let tx = db.transaction_with_behavior(if apply {
         TransactionBehavior::Immediate
     } else {

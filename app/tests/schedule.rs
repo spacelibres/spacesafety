@@ -47,10 +47,31 @@ fn schedule_cli_preview_split_db_and_noop_cycles() {
     );
     assert_eq!(initial, fs::read(&file).unwrap());
     db.execute_batch(include_str!("../src/ledger.sql")).unwrap();
+    assert!(report.get("pipeline").is_none());
+    let preview = run(&["--pipeline", "--once", "--dry-run", "--rebuild-master"]);
+    assert!(preview.status.success());
+    let report: Value = serde_json::from_slice(&preview.stdout).unwrap();
+    let sources = report["sources"].as_array().unwrap();
+    assert_eq!(sources.len(), 10);
+    assert_eq!(sources[8]["id"], "public-spacebook-satcat");
+    assert_eq!(sources[9]["id"], "public-spacebook-omm");
+    assert_eq!(report["pipeline"]["master"], "if_updated");
+    assert!(!run(&["--rebuild-master", "--status"]).status.success());
+    assert!(
+        !run(&["--pipeline", "--pipeline", "--once"])
+            .status
+            .success()
+    );
     for row in sources {
         db.execute("INSERT INTO data_sources(id,label,kind,format,enabled,created_at,updated_at) VALUES(?,'','','',0,'','')",[row["id"].as_str().unwrap()]).unwrap();
     }
     let before = fs::read(&file).unwrap();
+    let idle = run(&["--once", "--pipeline"]);
+    assert!(idle.status.success());
+    let report: Value = serde_json::from_slice(&idle.stdout).unwrap();
+    assert_eq!(report["pipeline"]["classify"], "skipped");
+    assert_eq!(report["pipeline"]["master"], "opt_in_required");
+    assert_eq!(before, fs::read(&file).unwrap());
     for args in [&["--once"], &["--once"], &["--status"]] {
         let out = run(args);
         let data: Value = serde_json::from_slice(&out.stdout).unwrap();

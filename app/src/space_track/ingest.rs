@@ -13,6 +13,7 @@ mod tests;
 struct Options {
     check: bool,
     online: bool,
+    snapshot: bool,
     limit: Option<u32>,
 }
 impl Options {
@@ -43,6 +44,18 @@ impl Options {
 pub(crate) fn run(args: &[String]) -> Result<Value> {
     let opts = Options::parse(args)?;
     let settings = Settings::load()?;
+    opened(&settings, opts)
+}
+pub(crate) fn snapshot(settings: &Settings) -> Result<Value> {
+    opened(
+        settings,
+        Options {
+            snapshot: true,
+            ..Default::default()
+        },
+    )
+}
+fn opened(settings: &Settings, opts: Options) -> Result<Value> {
     let flags = if opts.check {
         OpenFlags::SQLITE_OPEN_READ_ONLY
     } else {
@@ -74,7 +87,12 @@ pub(crate) fn run(args: &[String]) -> Result<Value> {
         &opts,
         split,
         Path::new("data/archive"),
-        Session::new(&settings).as_ref(),
+        if opts.snapshot {
+            None
+        } else {
+            Session::new(settings)
+        }
+        .as_ref(),
     )
 }
 
@@ -109,7 +127,10 @@ fn execute(
         "INSERT INTO omm_targets(norad) SELECT DISTINCT norad FROM chosen",
         [],
     )?;
-    let archive = if opts.online {
+    if opts.snapshot && !db.table_exists(Some("main"), "space_track_gp")? {
+        return Err("missing local GP snapshot".into());
+    }
+    let archive = if opts.online || opts.snapshot {
         None
     } else {
         archive::latest(root, "space-track-gp", "tle")?

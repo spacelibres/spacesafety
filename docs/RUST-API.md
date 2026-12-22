@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.186" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.187" }
 ```
 
 ```rust
@@ -424,6 +424,30 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- candidate-review
 ```
 
 从原始历元或相对偏移 `offset_ms` 开始。也可改传绝对 UTC Unix 毫秒 `start_epoch_ms`。所有点应在原始历元 ±7 天之内。默认 1 点、间隔 60000 毫秒，最多 1024 点，步长范围 1 至 604800000 毫秒。任一点失败则整批报错。返回 `element_epoch`、`start_utc`、`end_utc` 保留小数秒，`states[].epoch_ms` 向下取整到毫秒。双目标使用相同的绝对 UTC 起点，选择默认 EME2000 后将 `states` 分别传给 closest 或 screen。禁止把 TEME 输出直接当作 EME2000 使用。
+
+## Rust 数据刷新链
+
+```sh
+spacesafety data-schedule --pipeline --status
+spacesafety data-schedule --pipeline --once --dry-run
+spacesafety data-schedule --pipeline --once
+spacesafety data-schedule --pipeline --loop
+```
+
+前两条只读，后两条按各源的时间窗口、租约和配额执行，需要显式指定已有数据库。单库使用 SPACE_SAFETY_DB，分库使用 SPACE_SAFETY_DATA_DIR 或 SPACE_SAFETY_BASE_DB 与 SPACE_SAFETY_ORBIT_DB。避免与旧 data:schedule、data:daily 或其他刷新进程同时运行。去掉 --pipeline 可恢复原调度范围和输出结构。
+
+启用后增加公开 Spacebook SATCAT 和 OMM，最短刷新间隔分别为 24 小时和 4 小时。按本轮结果决定本地任务，每个任务最多一次。只有返回 ok 的来源触发，unchanged、未完成的 DISCOS 分页及失败的来源均不触发。循环模式的高频观测线程独立运行。
+
+| 来源 | 本地任务 |
+| --- | --- |
+| Space-Track GP | 从本地 GP 快照导入 TLE，分类，可选主库 |
+| Space-Track SATCAT、CelesTrak SATCAT 或 GP、DISCOS Objects | 分类，可选主库 |
+| Starlink 清单、KeepTrack Catalogue | 分类 |
+| Spacebook、环境、交会等其他源 | 仅按源更新 |
+
+调度导入跳过归档，不再登录或下载，不从精简的 Spacebook 表重建原始 OMM。需已有业务对象和轨迹表。主库默认关闭，追加 --rebuild-master 会在有关源更新后执行 master-build --skip-orbits，会替换已有主库结果，先评估空间和轨道摘要需求。此开关须与 --pipeline 一同使用。
+
+返回的 pipeline 字段中，if_updated 表示预览中有到期的输入源，opt_in_required 表示未开启主库，skipped 表示未触发。各阶段独立提交，ok 表示成功，failed 表示失败。导入或分类失败时待执行的主库标为 blocked。单轮失败退出码非零，循环继续报告。已提交的来源不会回滚。当前没有持久重试队列，修复后需等下一次相关源更新或单独补跑失败阶段。旧归档加载和宽表构建尚未切换。
 
 ## 本地主库合并
 

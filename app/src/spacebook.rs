@@ -17,7 +17,7 @@ use std::{
     io::{BufReader, Read},
 };
 
-const SCHEMA: &str =
+pub(crate) const SCHEMA: &str =
     "CREATE TABLE IF NOT EXISTS sb_catalogue(norad INTEGER PRIMARY KEY,intl TEXT,decay TEXT);
 CREATE TABLE IF NOT EXISTS sb_omm(norad INTEGER PRIMARY KEY,intl TEXT NOT NULL,epoch TEXT NOT NULL,
  motion REAL NOT NULL,eccentricity REAL NOT NULL,inclination REAL NOT NULL,raan REAL NOT NULL,

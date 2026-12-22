@@ -47,6 +47,17 @@ pub(crate) fn run(args: &[String]) -> Result<Value> {
     Ok(result)
 }
 
+pub(crate) fn scheduled(db: &mut Connection) -> Result<Value> {
+    db.execute_batch("PRAGMA temp_store=FILE;PRAGMA cache_size=-4096;PRAGMA temp.cache_size=-2048;PRAGMA synchronous=FULL")?;
+    execute(
+        db,
+        &Options {
+            skip: true,
+            ..Default::default()
+        },
+        store::now_ms()?,
+    )
+}
 fn execute(db: &mut Connection, o: &Options, now: i64) -> Result<Value> {
     let write = !o.check && !o.report;
     let tx = db.transaction_with_behavior(if write {

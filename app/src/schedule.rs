@@ -1,5 +1,6 @@
 //! Refresh decisions shared by the read-only planner and the transactional claims.
 pub(crate) mod lease;
+mod pipeline;
 use crate::{
     Result,
     diagnostics::{self, Settings},
@@ -218,6 +219,9 @@ impl Endpoint {
         match self {
             Self::Public(s) => {
                 public::prepare(db)?;
+                if matches!(s, Source::BookCat | Source::BookOmm) {
+                    db.execute_batch(crate::spacebook::SCHEMA)?;
+                }
                 public::poll(db, s)
             }
             Self::Environment(f) => sync::poll_one(db, f),
@@ -258,6 +262,7 @@ impl Plan {
 
 #[derive(Default, Clone, Copy)]
 struct Authorization<'a> {
+    pipeline: Option<pipeline::Config<'a>>,
     track: Option<&'a space_track::Session>,
     keeptrack: Option<&'a str>,
     discos: Option<&'a str>,
@@ -276,6 +281,7 @@ impl Lane {
 }
 
 struct Cycle {
+    stages: Option<Value>,
     scope: String,
     plans: Vec<Plan>,
     rows: Vec<Value>,
@@ -287,6 +293,7 @@ impl Cycle {
         let tx = db.transaction()?;
         let now = store::now_ms()?;
         let mut cycle = Self {
+            stages: None,
             scope: match (auth.keeptrack.is_some(), auth.discos.is_some()) {
                 (false, false) => "public_environment",
                 (true, false) => "public_environment_keeptrack",
@@ -316,6 +323,12 @@ impl Cycle {
             cycle.scope.push_str("_space_track");
         }
         for endpoint in Endpoint::all()
+            .chain(
+                [Source::BookCat, Source::BookOmm]
+                    .into_iter()
+                    .filter(|_| auth.pipeline.is_some())
+                    .map(Endpoint::Public),
+            )
             .chain(groups)
             .chain(esa)
             .chain(track)
@@ -421,8 +434,12 @@ impl Cycle {
             .unwrap_or(cap)
     }
     fn report(&self, live: bool) -> Value {
-        json!({"scope":self.scope,"mode":if live{"once"}else{"preview"},"planned_at_utc":self.at,
-            "failed":self.failed,"sources":self.rows})
+        let mut result = json!({"scope":self.scope,"mode":if live{"once"}else{"preview"},"planned_at_utc":self.at,
+            "failed":self.failed,"sources":self.rows});
+        if let Some(stages) = &self.stages {
+            result["pipeline"] = stages.clone();
+        }
+        result
     }
 }
 
@@ -474,6 +491,9 @@ fn tick(path: &Path, live: bool, auth: Authorization, lane: Lane) -> Result<Cycl
             )
         });
     }
+    if let Some(config) = auth.pipeline {
+        config.finish(&mut cycle, live);
+    }
     Ok(cycle)
 }
 pub fn run(args: &[String]) -> Result<()> {
@@ -483,12 +503,14 @@ pub fn run(args: &[String]) -> Result<()> {
         .filter(|k| !k.trim().is_empty());
     let esa = settings.get(discos::KEY).filter(|k| !k.trim().is_empty());
     let session = space_track::Session::new(&settings);
+    let (pipeline, args) = pipeline::Config::parse(args, &settings)?;
     let auth = Authorization {
+        pipeline,
         track: session.as_ref(),
         keeptrack: token.as_deref(),
         discos: esa.as_deref(),
     };
-    let mode = Mode::parse(args, &settings)?;
+    let mode = Mode::parse(&args, &settings)?;
     let live = !matches!(mode, Mode::Preview);
     let path = settings.database();
     if live
