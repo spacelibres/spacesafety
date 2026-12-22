@@ -1,5 +1,7 @@
 //! EME2000 Cartesian states in km and km/s. Elapsed time in seconds.
+mod elements;
 use crate::Result;
+pub use elements::OrbitalElements;
 use std::array::from_fn;
 
 const MU: f64 = 398600.4418;

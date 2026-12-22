@@ -160,3 +160,36 @@ fn history_preserves_scope_and_time_filter() {
         assert!(html.contains(expected))
     }
 }
+#[test]
+fn public_tracks_only_and_catalogue_filters() {
+    let db = fixture();
+    db.execute_batch("CREATE TABLE trajectories(id,start_at,end_at,uploaded_at,file_format,upload_type,point_count);
+CREATE TABLE itc_origins(trajectory_id,norad_id,epoch,received_at);
+INSERT INTO trajectories VALUES('old','t','1','t','itc','definitive',7),('new','t','2','t','itc','definitive',7),('private','t','4','t','itc','definitive',7),('blocked','t','3','t','ocm','definitive',7),('plan','t','5','t','itc','proposed',7);
+INSERT INTO itc_origins VALUES('old',1,'t',1),('new',1,'t',2),('blocked',1,'t',3),('plan',1,'t',5);
+INSERT INTO sl_index VALUES(1,'A&B'),(2,'OTHER');
+INSERT INTO ct_gp(norad,name,epoch,motion) VALUES(3,'GP-X','t',15); PRAGMA query_only=ON;").unwrap();
+    let args = lists::Query::parse("tracked=1&view=list&q=A%26B")
+        .unwrap()
+        .0;
+    let p = Page::parse("/catalogue", &args, "").unwrap();
+    let html = p.render(&db).unwrap();
+    assert_eq!(html.matches("/trajectories/").count(), 1);
+    assert!(
+        html.contains("/trajectories/new")
+            && html.contains("sky-cards compact")
+            && html.contains("A&amp;B")
+    );
+    assert!(!html.contains("OTHER"));
+    for id in ["private", "blocked", "plan", "absent", "../new", "new%2F"] {
+        assert_eq!(p.trajectory(&db, id).unwrap_err().0, 404);
+    }
+    let detail = p.trajectory(&db, "new").unwrap();
+    assert!(detail.contains(&p.t("sky.unavailable")));
+    let args = lists::Query::parse("tracked=gp").unwrap().0;
+    let gp = Page::parse("/catalogue", &args, "")
+        .unwrap()
+        .render(&db)
+        .unwrap();
+    assert!(gp.contains("GP-X") && gp.contains("15 rev/d") && !gp.contains("A&amp;B"));
+}

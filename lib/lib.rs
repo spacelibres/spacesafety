@@ -14,7 +14,7 @@ pub mod propagation;
 pub mod queue;
 pub use covariance::{Matrix, Position, PositionFrame, transport};
 pub use encounter::{Approach, Sample, Screening, ScreeningEvent, closest, screen, screen_with};
-pub use propagation::{Residual, State, Vector};
+pub use propagation::{OrbitalElements, Residual, State, Vector};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {

@@ -32,6 +32,9 @@ impl Summary {
 impl Page<'_> {
     pub(super) fn render(&self, db: &Connection) -> Api<String> {
         let t = |k| self.t(k);
+        if let Some(id) = trajectories::id(self.path) {
+            return self.trajectory(db, id);
+        }
         if self.path == "/catalogue" {
             return self.catalogue(db);
         }
@@ -84,7 +87,17 @@ impl Page<'_> {
                 }
             );
         }
-        out += "</details></div>";
+        out += "</details>";
+        if s.tracked > 0 {
+            out += &format!(
+                r#"<div class="sky-toolbar"><h2>{}</h2><a href="/catalogue?tracked=1">{} ({}) →</a></div>"#,
+                t("sky.tracked"),
+                t("sky.track"),
+                s.tracked
+            );
+            out += &self.cards(db, true)?;
+        }
+        out += "</div>";
         Ok(out)
     }
     fn pagination(&self, more: bool) -> String {
@@ -92,7 +105,12 @@ impl Page<'_> {
         let filter = if self.path == "/screening/socrates" {
             format!("upcoming={}", u8::from(self.upcoming))
         } else {
-            format!("q={}", utf8_percent_encode(self.q, NON_ALPHANUMERIC))
+            format!(
+                "q={}&amp;tracked={}&amp;view={}",
+                utf8_percent_encode(self.q, NON_ALPHANUMERIC),
+                self.tracked,
+                self.view
+            )
         };
         for (show, page, label) in [
             (self.page > 1, self.page - 1, "catalogue.prev"),
@@ -237,20 +255,72 @@ impl Page<'_> {
     fn catalogue(&self, db: &Connection) -> Api<String> {
         let t = |k| self.t(k);
         let mut out = format!(
-            r#"<section class="sky-wrap"><div class="sky-hero"><h1>{}</h1><form class="sky-search"><input type="search" name="q" maxlength="80" aria-label="{1}" placeholder="{1}" value="{2}"><button>{3}</button></form></div><div class="sky-toolbar"><h2>{4}</h2></div><div class="sky-cards">"#,
+            r#"<section class="sky-wrap"><div class="sky-hero"><h1>{}</h1><form class="sky-search"><input type="hidden" name="tracked" value="{}"><input type="hidden" name="view" value="{}"><input type="search" name="q" maxlength="80" aria-label="{3}" placeholder="{3}" value="{4}"><button>{5}</button></form></div><div class="sky-toolbar"><nav class="sky-switch">"#,
             t("sky.explore"),
+            self.tracked,
+            self.view,
             t("sky.find"),
             esc(self.q),
-            t("nav.searchLabel"),
-            t("sky.all")
+            t("nav.searchLabel")
         );
-        let mut stmt=db.prepare("WITH hits AS (SELECT norad,name FROM public_index WHERE ?1='' OR instr(upper(name),upper(?1))>0 OR CAST(norad AS TEXT)=?1 ORDER BY CAST(norad AS TEXT)=?1 DESC,norad LIMIT ?2 OFFSET ?3)
-SELECT h.norad,h.name,c.launch,c.decay,c.perigee,c.apogee,coalesce(g.inclination,c.inclination),g.epoch FROM hits h LEFT JOIN ct_satcat c USING(norad) LEFT JOIN ct_gp g USING(norad) ORDER BY CAST(h.norad AS TEXT)=?1 DESC,h.norad")?;
-        let mut rows = stmt.query(rusqlite::params![self.q, SIZE + 1, (self.page - 1) * SIZE])?;
+        let q = utf8_percent_encode(self.q, NON_ALPHANUMERIC);
+        let link = |filter: &str, view: &str, key: &str| {
+            format!(
+                r#"<a href="?tracked={filter}&amp;view={view}&amp;q={q}" {}>{}</a>"#,
+                if filter == self.tracked && view == self.view {
+                    r#"aria-current="page""#
+                } else {
+                    ""
+                },
+                self.t(key)
+            )
+        };
+        for (filter, key) in [
+            ("", "sky.all"),
+            ("gp", "sky.elements"),
+            ("1", "sky.tracked"),
+        ] {
+            out += &link(filter, self.view, key)
+        }
+        out += r#"</nav><nav class="sky-switch">"#;
+        for (view, key) in [("grid", "sky.grid"), ("list", "sky.list")] {
+            out += &link(self.tracked, view, key)
+        }
+        out += "</nav></div>";
+        out += &self.cards(db, false)?;
+        Ok(out + "</section>")
+    }
+    fn cards(&self, db: &Connection, home: bool) -> Api<String> {
+        let t = |k| self.t(k);
+        let mut out = if !home && self.view == "list" {
+            String::from(r#"<div class="sky-cards compact">"#)
+        } else {
+            String::from(r#"<div class="sky-cards">"#)
+        };
+        // Only trusted SQL constants are composed. Search and page inputs remain bound.
+        let arcs = trajectories::arcs_sql(db)?;
+        let source = match (home, self.tracked) {
+            (true, _) | (_, "1") => {
+                "SELECT a.norad,coalesce(p.name,'NORAD '||a.norad) name FROM arcs a LEFT JOIN public_index p USING(norad)"
+            }
+            (_, "gp") => "SELECT norad,name FROM ct_gp",
+            _ => "SELECT norad,name FROM public_index",
+        };
+        let mut stmt=db.prepare(&format!("WITH arcs AS ({arcs}), pool AS ({source}),
+        hits AS (SELECT norad,name FROM pool WHERE ?1='' OR instr(upper(name),upper(?1))>0 OR CAST(norad AS TEXT)=?1 ORDER BY CAST(norad AS TEXT)=?1 DESC,norad LIMIT ?2 OFFSET ?3)
+SELECT h.norad,h.name,c.launch,c.decay,c.perigee,c.apogee,coalesce(g.inclination,c.inclination),g.epoch,a.id,a.end_at,g.motion,g.eccentricity,g.raan,g.argp,g.anomaly
+ FROM hits h LEFT JOIN ct_satcat c USING(norad) LEFT JOIN ct_gp g USING(norad) LEFT JOIN arcs a USING(norad)
+ ORDER BY CAST(h.norad AS TEXT)=?1 DESC,h.norad"))?;
+        let limit = if home { 4 } else { SIZE };
+        let mut rows = stmt.query(rusqlite::params![
+            if home { "" } else { self.q },
+            limit + 1,
+            if home { 0 } else { (self.page - 1) * SIZE }
+        ])?;
         let mut count = 0;
         while let Some(row) = rows.next()? {
             count += 1;
-            if count > SIZE {
+            if count > limit {
                 break;
             }
             out += &format!(
@@ -281,13 +351,45 @@ SELECT h.norad,h.name,c.launch,c.decay,c.perigee,c.apogee,coalesce(g.inclination
                 metrics = t("sky.index")
             }
             out += &metrics;
-            out += "</div></article>";
+            out += "</div>";
+            if let Some(id) = row
+                .get::<_, Option<String>>(8)?
+                .filter(|id| trajectories::valid(id))
+            {
+                let until = esc(&row.get::<_, String>(9)?);
+                out += &format!(
+                    r#"<small>{} <bdi>{until}</bdi></small><a class="sky-item-link" href="/trajectories/{id}">{} →</a>"#,
+                    t("sky.until"),
+                    t("sky.track")
+                );
+            }
+            if !home && row.get::<_, Option<String>>(7)?.is_some() {
+                out += &format!(
+                    "<details><summary>{}</summary><small dir=\"ltr\">",
+                    t("sky.elements")
+                );
+                for (i, key, unit) in [
+                    (10, "n", " rev/d"),
+                    (11, "e", ""),
+                    (12, "Ω", "°"),
+                    (13, "ω", "°"),
+                    (14, "M", "°"),
+                ] {
+                    if let Some(v) = row.get::<_, Option<f64>>(i)? {
+                        out += &format!("{key} = {v}{unit}<br>")
+                    }
+                }
+                out += "</small></details>";
+            }
+            out += "</article>";
         }
         if count == 0 {
             out += &t("catalogue.noMatch")
         }
         out += "</div>";
-        out += &self.pagination(count > SIZE);
-        Ok(out + "</section>")
+        if !home {
+            out += &self.pagination(count > limit)
+        }
+        Ok(out)
     }
 }

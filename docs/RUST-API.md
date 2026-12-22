@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.130" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.131" }
 ```
 
 ```rust
@@ -381,6 +381,18 @@ fn predict(elements: &Elements) -> Result<State, Error> {
 - 省略来源时，有凭据默认 Space-Track，否则 JSON 使用 CelesTrak。在线失败不会自动更换来源。`format=text` 或 `format=3le` 仅提供 Space-Track 原文，无传播结果。
 - `propagate` 为自根数历元起算的小时数，0 至 168。步长 1 至 3600 秒，精确到毫秒，默认 60 秒。含起点最多 10,081 个采样时刻，超限返回 400。JSON 只含成功点，检查 `failures` 和逐点时间。无协方差，不能据此推断碰撞概率，也不能把从旧历元起算的七天当作未来七天。
 
+## 瞬时轨道根数
+
+核心库的 `State::orbital_elements() -> Result<OrbitalElements>` 接收 EME2000 位置（km）与速度（km/s），按二体关系返回半长轴、半长轴高度、径向高度、偏心率、倾角、升交点赤经、近地点幅角、平近点角与周期（秒）。高度字段参考 6378.137 km。角度使用度，偏心率或倾角正弦不超过 1e-10 时对应未定义角度返回 None。拒绝超出传播域、径向、抛物线及双曲线状态。瞬时根数与 GP 平均根数的定义不同。
+
+```rust
+use spacesafety::State;
+let state = State { r: [6900., 0., 0.], v: [0., 5.3, 5.4] };
+let elements = state.orbital_elements()?;
+assert!(elements.period_s > 0.);
+# Ok::<(), spacesafety::Error>(())
+```
+
 ## 本地只读网页预览
 
 设置 `SPACE_SAFETY_DB` 指向已有公开同步表的 SQLite 库，然后运行
@@ -392,7 +404,8 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 访问 [本机预览](http://127.0.0.1:3001/)。只绑定 IPv4 回环，Host 限定 127.0.0.1 或 localhost 的 3001 端口。只提供 GET 页面与内置样式、图像，未挂载 API。网页进程只读既有数据库，不启动同步。缺少 public_index 时先按已有流程同步公共来源。
 
 - 首页显示 public_index 去重条数、ct_gp 条数、具有正式 ITC 轨迹的不同编号数。轨迹计数不判断时效。SatNOGS、NOAA GOES 最新样本以 UTC 标时，超过 30 分钟会提示。来源同步时间可展开。
-- `/catalogue?q=25544&page=1` 按完整编号或名称子串查询，每页 20 条。覆盖 public_index，未合并只在私有轨迹中出现的目标。
+- `/catalogue?q=25544&page=1` 按完整编号或名称子串查询，每页 20 条。默认覆盖 public_index，`tracked=gp` 仅列 GP，`tracked=1` 仅列有正式 ITC 的目标。每个编号优先显示覆盖截止最晚的轨迹。`view=list` 切换列表。GP 条目可展开根数。
+- `/trajectories/{id}` 仅展示 itc_origins 关联的正式 ITC。按 ID 读取单条，沿用 4 MiB 和 16,384 点上限，校验时间、步长和点数。默认 Alt 预报高度沿用公开站近似值，即地心距离减 6371 km。SMA 为半长轴减 6378.137 km。二者均不表示精确地表高度。另可选 `?metric=Inc`、Ecc、RAAN、AoP、MA。缺失角度或环绕处断线，横轴为预报覆盖时间。只读预览不提供原始文件、私有记录或 CDM 明细。
 - `/#observations` 展开最多 25 条 SatNOGS 接收记录，可按原始观测 ID 查看来源。GOES 0.1–0.8 nm 通量按 nW/m² 展示，24 小时窗口截止于最新有效样本。相邻测量间隔超过一分钟或卫星变化时曲线断开，最多 1,440 个样本。单来源快照超过 512 KiB、缺失或无法解析时显示暂无观测。检查时间晚于最后成功接收时间时标明沿用旧数据，检查可能还在执行。
 - `/screening/socrates?page=1` 按预计接近时间升序展示未来公开记录，`?upcoming=0` 包含历史预测。保留相对速度至少 1 km/s 且存在预计距离的条目。来源标明 sample 时显示样本提示。该列表不能用于直接下达避碰指令。
 - 本地筛查仅展示汇总。已检查对数按完成任务的两个轨迹 ID 去重，交换顺序只计一次。事件数取本地 events 表总行数，两个指标均未限定到当前时段。零事件不代表所有空间物体均无风险。

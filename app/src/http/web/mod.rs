@@ -5,6 +5,7 @@ mod observations;
 mod pages;
 #[cfg(test)]
 mod tests;
+mod trajectories;
 type Words = BTreeMap<String, String>;
 static LANGS: LazyLock<BTreeMap<String, Words>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("words.json")).expect("bundled translations")
@@ -38,6 +39,9 @@ struct Page<'a> {
     q: &'a str,
     page: u32,
     upcoming: bool,
+    tracked: &'static str,
+    view: &'static str,
+    metric: trajectories::Metric,
 }
 impl<'a> Page<'a> {
     fn parse(path: &'a str, args: &'a Words, cookies: &'a str) -> Api<Self> {
@@ -69,6 +73,17 @@ impl<'a> Page<'a> {
             return Err(Failure::bad("invalid query"));
         }
         Ok(Self {
+            tracked: match args.get("tracked").map(String::as_str) {
+                Some("gp") => "gp",
+                Some("1") => "1",
+                _ => "",
+            },
+            view: if args.get("view").is_some_and(|v| v == "list") {
+                "list"
+            } else {
+                "grid"
+            },
+            metric: trajectories::Metric::parse(args.get("metric")),
             upcoming: path != "/screening/socrates"
                 || args.get("upcoming").is_none_or(|v| v != "0"),
             path,
@@ -127,7 +142,7 @@ impl<'a> Page<'a> {
 <a class="sky-logo" href="/"><div class="sidebar-brand"><span aria-hidden="true">{}</span></div><bdi class="sky-wordmark" dir="ltr"><span>Space</span><span>Safety</span></bdi></a>
 <nav>{nav}</nav><div class="lang-picker"><select class="cs-trigger" form="prefs" name="lang" aria-label="{}">{languages}</select></div></div>
 <form id="prefs" class="global-themebar"><div><span class="theme-status-dot"></span><strong>{}</strong></div>
-<div class="themebar-controls"><input type="hidden" name="q" value="{}"><input type="hidden" name="page" value="{}"><input type="hidden" name="upcoming" value="{}">
+<div class="themebar-controls"><input type="hidden" name="q" value="{}"><input type="hidden" name="page" value="{}"><input type="hidden" name="upcoming" value="{}"><input type="hidden" name="tracked" value="{}"><input type="hidden" name="view" value="{}"><input type="hidden" name="metric" value="{}">
 <select class="cs-trigger" name="color" aria-label="{}">{colors}</select><select class="cs-trigger" name="theme" aria-label="{}">{themes}</select><button class="cs-trigger">{}</button></div></form></header>
 <main class="main"><div class="content sky-content sky-overview">{content}</div></main></div></body></html>"#,
             self.lang,
@@ -144,6 +159,9 @@ impl<'a> Page<'a> {
             esc(self.q),
             self.page,
             u8::from(self.upcoming),
+            self.tracked,
+            self.view,
+            self.metric.key(),
             t("palette.global"),
             t("theme.label"),
             t("palette.apply")
@@ -177,6 +195,7 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
         "/sky.css" => return css(include_str!("../../../../src/app/sky.css")),
         "/vi-tokens.css" => return css(COLORS[0].1),
         "/" | "/catalogue" | "/screening/socrates" => {}
+        _ if trajectories::id(path).is_some() => {}
         _ => {
             for (id, data) in COLORS {
                 if path == format!("/{id}.css") {
