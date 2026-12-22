@@ -1,6 +1,6 @@
 {
   "name": "spacesafety",
-  "version": "0.1.185",
+  "version": "0.1.186",
   "private": true,
   "description": "Space Safety — satellite orbit safety & conjunction assessment dashboard",
   "scripts": {
@@ -81,8 +81,8 @@
     "test:analysis": "node --conditions=react-server --import tsx tests/analysis.test.ts",
     "forecast:baseline": "node --conditions=react-server --import tsx scripts/forecast-baseline.ts",
     "test:forecast": "node --conditions=react-server --import tsx tests/forecast-baseline.test.ts",
-    "master:build": "node --conditions=react-server --import tsx scripts/master-build.ts",
-    "test:master": "node --conditions=react-server --import tsx tests/master-merge.test.ts",
+    "master:build": "cargo run --locked --release --manifest-path app/Cargo.toml -- master-build",
+    "test:master": "cargo test --locked --release --manifest-path app/Cargo.toml --bin spacesafety master::",
     "master:split": "node --conditions=react-server --import tsx scripts/master-split.ts",
     "test:physics": "node --conditions=react-server --import tsx tests/physics.test.ts",
     "test:catalogue": "node --conditions=react-server --import tsx tests/catalogue.test.ts",

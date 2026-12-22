@@ -1,5 +1,7 @@
 //! Descriptive catalogue groups. Never substitute these for a propagated orbit.
 mod classification;
+mod master;
+pub use master::{MasterClass, OrbitSummary};
 mod reference;
 mod satcat;
 pub use classification::{Classification, Evidence, RegimeBasis, Source};

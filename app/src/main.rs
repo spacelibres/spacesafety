@@ -20,6 +20,7 @@ mod goes;
 mod http;
 mod itc;
 mod keeptrack;
+mod master;
 mod observations;
 mod public;
 mod scenario;
@@ -98,6 +99,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("propagate-covariance", [path]) => adapter::run(&read(path)?)?,
         ("itc-closest", [a, b]) => itc::closest(a, b, None)?,
         ("itc-closest", [a, b, r]) => itc::closest(a, b, Some(number(r)?))?,
+        ("master-build", options) => master::run(options)?,
         ("catalog-rebuild", options) => catalog_rebuild::run(options)?,
         ("ingest-tle", options) => space_track::ingest::run(options)?,
         ("export-omm", options) => space_track::export::run(options)?,

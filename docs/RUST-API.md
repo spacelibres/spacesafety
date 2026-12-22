@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.185" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.186" }
 ```
 
 ```rust
@@ -424,6 +424,12 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- candidate-review
 ```
 
 从原始历元或相对偏移 `offset_ms` 开始。也可改传绝对 UTC Unix 毫秒 `start_epoch_ms`。所有点应在原始历元 ±7 天之内。默认 1 点、间隔 60000 毫秒，最多 1024 点，步长范围 1 至 604800000 毫秒。任一点失败则整批报错。返回 `element_epoch`、`start_utc`、`end_utc` 保留小数秒，`states[].epoch_ms` 向下取整到毫秒。双目标使用相同的绝对 UTC 起点，选择默认 EME2000 后将 `states` 分别传给 closest 或 screen。禁止把 TEME 输出直接当作 EME2000 使用。
+
+## 本地主库合并
+
+使用 `spacesafety master-build --report` 读取已发布结果，`spacesafety master-build --check` 从当前来源只读预演。执行 `spacesafety master-build` 会在一个事务中重建字段声明、身份、星历选择、冲突和派生量五张表。加 `--skip-orbits` 跳过轨道摘要。大库请先检查预计行数并预留磁盘空间。详见[主数据库](MASTER-DB.md)。
+
+纯 Rust 核心库提供 `spacesafety::catalogue::MasterClass::parse` 和 `spacesafety::catalogue::OrbitSummary::from_rev_per_day`。前者保留 11 类编目标记，后者返回周期（分钟）、半长轴及相对赤道半径的高度估计（千米）。输入无效返回 None。轨道摘要不能替代 SGP4 传播。
 
 ## 筛查参考轨迹重建
 
