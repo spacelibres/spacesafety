@@ -214,6 +214,9 @@ fn upload(tx: &rusqlite::Transaction<'_>, owner: &str, v: &Value) -> Api<Reply> 
             .ok_or_else(Failure::internal)?
             .into(),
     );
+    if let Some(n) = receipt["preliminary_only"].as_u64().filter(|n| *n > 0) {
+        h.insert("x-screening-preliminary-only", n.into());
+    }
     if receipt["without_usable_covariance"].as_i64().unwrap_or(0) > 0 {
         h.insert("x-validation-warnings", 1u64.into());
     }

@@ -2,6 +2,7 @@
 mod adapter;
 mod batch;
 mod candidates;
+mod catalog_rebuild;
 mod catalogue;
 mod classify;
 mod comparison;
@@ -97,6 +98,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("propagate-covariance", [path]) => adapter::run(&read(path)?)?,
         ("itc-closest", [a, b]) => itc::closest(a, b, None)?,
         ("itc-closest", [a, b, r]) => itc::closest(a, b, Some(number(r)?))?,
+        ("catalog-rebuild", options) => catalog_rebuild::run(options)?,
         ("ingest-tle", options) => space_track::ingest::run(options)?,
         ("export-omm", options) => space_track::export::run(options)?,
         ("export-3le", options) => export_3le::run(options)?,

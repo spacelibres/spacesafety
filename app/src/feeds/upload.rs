@@ -201,15 +201,10 @@ impl<'a> Upload<'a> {
             }
         }
         let write = apply.is_some();
-        let jobs = if write {
-            tx.query_row(
-                "SELECT count(DISTINCT object_id) FROM catalog WHERE object_id<>?1",
-                [self.object],
-                |r| r.get::<_, i64>(0),
-            )?
-        } else {
-            partners(tx, self.object, None, &at)?
-        };
+        let (jobs, preliminary) = partners(tx, self.object, None, &at)?;
+        if self.kind == "candidate" && self.threshold.is_some() && preliminary > 0 {
+            return Err("automatic promotion requires full partner coverage; preliminary-only references present".into());
+        }
         if write {
             let seq = reserve(tx, "trajectories", 1)?;
             tx.execute("INSERT INTO trajectories(id,object_id,operator_id,upload_type,state_source,file_format,start_at,end_at,point_count,
@@ -222,7 +217,7 @@ impl<'a> Upload<'a> {
             )?;
             if jobs > 0 {
                 let first = reserve(tx, "screening_jobs", jobs)?;
-                if partners(tx, self.object, Some((&id, first)), &at)? != jobs {
+                if partners(tx, self.object, Some((&id, first)), &at)? != (jobs, preliminary) {
                     return Err("catalog changed".into());
                 }
             }
@@ -233,7 +228,7 @@ impl<'a> Upload<'a> {
             }
         }
         Ok(
-            json!({"status":if write{"created"}else{"preview"},"id":id,"jobs":jobs,"queued":if write{jobs}else{0},
+            json!({"status":if write{"created"}else{"preview"},"id":id,"jobs":jobs,"preliminary_only":preliminary,"queued":if write{jobs}else{0},
             "format":format,"points":points,"without_usable_covariance":points-cov,"used_observed_eop":used_eop}),
         )
     }
@@ -264,8 +259,8 @@ fn partners(
     object: &str,
     write: Option<(&str, i64)>,
     at: &str,
-) -> Result<i64> {
-    let mut q=tx.prepare("SELECT c.object_id,t.id,t.upload_type,t.operator_id=o.operator_id
+) -> Result<(i64, i64)> {
+    let mut q=tx.prepare("SELECT c.object_id,t.id,t.upload_type,t.operator_id=o.operator_id,c.state_source,t.file_format,t.point_count
         FROM catalog c LEFT JOIN trajectories t ON t.id=c.trajectory_id AND t.object_id=c.object_id AND t.state_source=c.state_source
         LEFT JOIN objects o ON o.id=c.object_id
         WHERE c.object_id<>?1 ORDER BY c.object_id,
@@ -275,9 +270,23 @@ fn partners(
     let mut insert=tx.prepare("INSERT INTO screening_jobs(id,trajectory_id,against_trajectory_id,created_at,seq) VALUES(?1,?2,?3,?4,?5)")?;
     let mut uuid = tx.prepare(store::UUID_SQL)?;
     let mut prior = None;
+    let mut last = None;
+    let mut total = 0;
     let mut n = 0;
     while let Some(row) = rows.next()? {
         let peer: String = row.get(0)?;
+        if last.as_ref() != Some(&peer) {
+            last = Some(peer.clone());
+            total += 1;
+        }
+        if row.get::<_, Option<bool>>(3)? == Some(true)
+            && row.get_ref(2)?.as_str_or_null()? == Some("catalog")
+            && matches!(row.get_ref(4)?.as_str()?, "tle" | "omm")
+            && row.get_ref(5)?.as_str()? == row.get_ref(4)?.as_str()?
+            && row.get::<_, i64>(6)? == 1
+        {
+            continue;
+        }
         if !matches!(
             row.get::<_, Option<String>>(2)?.as_deref(),
             Some("candidate" | "definitive")
@@ -300,7 +309,7 @@ fn partners(
         }
         n += 1;
     }
-    Ok(n)
+    Ok((n, total - n))
 }
 
 pub(crate) fn run(operator: &str, apply: Option<&str>) -> Result<Value> {

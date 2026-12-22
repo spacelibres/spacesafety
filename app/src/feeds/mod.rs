@@ -16,7 +16,7 @@ use crate::{
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 
-const MAX_POINTS: usize = 16384;
+pub(crate) const MAX_POINTS: usize = 16384;
 pub(crate) struct Track {
     pub samples: Vec<Sample>,
     id: String,

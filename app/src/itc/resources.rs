@@ -315,3 +315,34 @@ fn rejected_deliveries_and_rollback() -> Result<()> {
     assert!(Delivery::read(dir, "../other").is_err());
     Ok(())
 }
+
+#[test]
+fn preliminary_catalog_can_be_replaced_by_real_itc() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path();
+    let mut db = database(dir)?;
+    fs::write(
+        dir.join("MANIFEST.txt"),
+        manifest(0, 0, timestamp(EPOCH)?.1),
+    )?;
+    fs::write(dir.join("STARLINK-12345.itc"), fixture(0, 0))?;
+    let delivery = Delivery::read(dir, "STARLINK-12345")?;
+    delivery.import(&mut db, true)?;
+    db.execute_batch("INSERT INTO trajectories(id,object_id,operator_id,upload_type,state_source,file_format,point_count,uploaded_at,created_at,seq)
+        SELECT 'gp',id,operator_id,'catalog','tle','tle',1,'2025-01-01T00:00:00Z','t',2 FROM objects;
+        UPDATE catalog SET state_source='tle',trajectory_id='gp';")?;
+    db.execute_batch("UPDATE trajectories SET operator_id='foreign' WHERE id='gp'")?;
+    assert!(delivery.import(&mut db, true).is_err());
+    db.execute_batch(
+        "UPDATE trajectories SET operator_id=(SELECT operator_id FROM objects) WHERE id='gp'",
+    )?;
+    assert_eq!(delivery.import(&mut db, false)?["status"], "preview");
+    assert_eq!(delivery.import(&mut db, true)?["status"], "created");
+    assert_eq!(
+        db.query_row("SELECT group_concat(state_source) FROM catalog", [], |r| {
+            r.get::<_, String>(0)
+        })?,
+        "operator_ephemeris"
+    );
+    Ok(())
+}

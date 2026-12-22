@@ -1,7 +1,9 @@
 //! Descriptive catalogue groups. Never substitute these for a propagated orbit.
 mod classification;
+mod reference;
 mod satcat;
 pub use classification::{Classification, Evidence, RegimeBasis, Source};
+pub use reference::{ReferenceCandidate, select_reference, source_rank};
 pub use satcat::{LeoStatus, SatcatEntry};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Regime {

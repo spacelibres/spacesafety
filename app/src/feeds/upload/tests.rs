@@ -211,3 +211,30 @@ fn stale_reference_and_failed_catalog_update_never_publish() {
         1
     );
 }
+
+#[test]
+fn preliminary_partners_do_not_block_or_spawn_screening_jobs() -> Result<()> {
+    let mut db = db();
+    db.execute_batch("INSERT INTO trajectories(id,object_id,operator_id,upload_type,state_source,file_format,point_count,uploaded_at,created_at,seq)
+        VALUES('gp','y','op','catalog','tle','tle',1,'2025-01-01T00:00:00Z','t',1);
+        INSERT INTO catalog VALUES('y','tle','gp','t')")?;
+    assert_eq!(submit(&mut db, &payload("x"), A)?["jobs"], 0);
+    let preview = Upload::parse("op", &payload("z"))?.submit(&mut db, None, NOW)?;
+    assert_eq!(preview["jobs"], 1);
+    assert_eq!(preview["preliminary_only"], 1);
+    let mut automatic = payload("z");
+    automatic["upload_type"] = json!("candidate");
+    automatic["auto_relinquish_pc_threshold"] = json!(0.01);
+    assert!(submit(&mut db, &automatic, B).is_err());
+    assert_eq!(submit(&mut db, &payload("z"), B)?["queued"], 1);
+    assert_eq!(
+        scalar(
+            &db,
+            "SELECT count(*) FROM screening_jobs WHERE against_trajectory_id='gp'"
+        ),
+        0
+    );
+    db.execute_batch("UPDATE trajectories SET operator_id='foreign' WHERE id='gp'")?;
+    assert!(submit(&mut db, &payload("z"), C).is_err());
+    Ok(())
+}

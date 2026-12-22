@@ -329,7 +329,20 @@ fn https_authorization_upload_and_visibility() {
     assert!(response.starts_with("HTTP/1.1 403"));
     db.execute_batch("UPDATE credentials SET revoked_at=NULL")
         .unwrap();
+    db.execute_batch("INSERT INTO objects(id,operator_id,object_name,hard_body_radius,maneuverability,created_at,updated_at)
+       VALUES('limited','other','Z',1,0,'t','t');
+       INSERT INTO trajectories(id,object_id,operator_id,upload_type,state_source,file_format,uploaded_at,created_at,seq,point_count)
+       VALUES('gp','limited','other','catalog','tle','tle','t','t',0,1);
+       INSERT INTO catalog VALUES('limited','tle','gp','t')").unwrap();
+    let automatic=json!({"object_id":"x","file":raw,"upload_type":"candidate","auto_relinquish_pc_threshold":0.001}).to_string();
+    assert!(
+        call("trajectory", Some(&automatic), 400)
+            .1
+            .contains("preliminary-only")
+    );
     let (headers, text) = call("trajectory", Some(&payload("x", &raw)), 201);
+    assert!(headers.contains("x-screening-preliminary-only: 1"));
+    db.execute_batch("DELETE FROM catalog WHERE object_id='limited';DELETE FROM trajectories WHERE id='gp';DELETE FROM objects WHERE id='limited'").unwrap();
     let receipt: Value = serde_json::from_str(&text).unwrap();
     let item = format!("trajectory/{}", receipt["id"].as_str().unwrap());
     assert!(

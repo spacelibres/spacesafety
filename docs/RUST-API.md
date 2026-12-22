@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.184" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.185" }
 ```
 
 ```rust
@@ -253,7 +253,7 @@ $body | cargo run --manifest-path app/Cargo.toml --release --locked -- trajector
 
 - 默认只读。jobs 为预计配对数，queued 为实际新增数。预览生成的 UUID v4 不预留目录或锁定输入。提交时按当前状态重新校验。第一次提交写入原文及元数据，同一 ID 重试同一内容返回 existing，queued 为 0。改变内容后复用已提交 ID 会报错。不同 ID 代表独立上传。
 - 支持 OEM KVN、Modified ITC、JSpOC、UTC、NASA。拒绝上传 OCM。当前 CLI 与 Rust 计算节点共用 4 MiB、6 至 16384 点的限制。时间跨度 42 秒至 21 天，结束时间不得早于提交前 24 小时，地心距至少 6478.137 km，速度不超过 70 km/s。without_usable_covariance 计入缺失和无法使用的位置协方差。OEM 协方差段尚未参与计算。
-- 对其余目录对象各选一次。来源优先级为 operator_ephemeris、同级的 tle 和 omm、spacex_optical、其他。相同优先级依次比较覆盖长度、结束时间、点数、上传时间，最后按轨迹 ID 升序确定。此处采用项目 catalog-policy 规则，旧上传入口逐行配对时可能多次选中同一对象。生成任务不代表节点支持该伙伴格式或已完成筛查。
+- 对其余目录对象至多各派发一次。单历元 catalog TLE 或 OMM 不派发多时刻任务。按运营商轨迹、光学轨迹的顺序选择，同级依次比较覆盖长度、结束时间、点数、上传时间和 ID。只有初筛根数的伙伴数量由本地回执 preliminary_only 和非零时的 HTTP 响应头 x-screening-preliminary-only 提供。存在此类伙伴时带自动转正阈值的候选上传返回 400，其他合法上传保留，派发数量由 x-screening-jobs-queued 给出。排队不代表已完成筛查。
 - 假设轨迹不进入目录。候选和正式轨迹只替换本对象同来源的目录项。无伙伴时允许零任务。提交在一个即时事务中完成，写入的 pending 任务对现有调度器可见。测试请使用隔离库。
 
 ## 常驻本地调度
@@ -424,6 +424,16 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- candidate-review
 ```
 
 从原始历元或相对偏移 `offset_ms` 开始。也可改传绝对 UTC Unix 毫秒 `start_epoch_ms`。所有点应在原始历元 ±7 天之内。默认 1 点、间隔 60000 毫秒，最多 1024 点，步长范围 1 至 604800000 毫秒。任一点失败则整批报错。返回 `element_epoch`、`start_utc`、`end_utc` 保留小数秒，`states[].epoch_ms` 向下取整到毫秒。双目标使用相同的绝对 UTC 起点，选择默认 EME2000 后将 `states` 分别传给 closest 或 screen。禁止把 TEME 输出直接当作 EME2000 使用。
+
+## 筛查参考轨迹重建
+
+`spacesafety catalog-rebuild --dry-run` 只读预览，`spacesafety catalog-rebuild` 执行写入。兼容原 catalog:rebuild 命令。使用基础数据库，无需打开独立轨迹正文库。以排序查询逐对象选取一条参考，SQLite 临时表保留获选 ID。写入使用即时事务，仅删除过期引用并插入变动的引用，保留未变化记录的 updated_at。无合格输入却已有记录时，预览标记 would_empty，写入拒绝清空。
+
+纯 Rust 库入口为 `spacesafety::catalogue::{ReferenceCandidate, select_reference, source_rank}`。调用方提供同一对象的一组候选。span_ms 为覆盖毫秒数，end_ms 和 uploaded_ms 使用 UTC Unix 毫秒。依次比较来源优先级、覆盖长度、结束时刻、点数、上传时刻，最后以轨迹 ID 升序确定。来源优先级依次为 operator_ephemeris、同级 tle 与 omm、spacex_optical、其他。
+
+重建时先检查应用支持的轨迹角色、归属、格式、点数和时间区间，排除 hypothetical。可供工作节点读取的 candidate 或 definitive 多时刻轨迹优先。仅当缺少这类轨迹时使用单历元 catalog TLE 或 OMM。历史 OCM 仅读元数据，不新增或改写正文。选取参考不会触发任务，也无法证明覆盖当前时间、正文有效或已完成碰撞筛查。
+
+结果中的 objects 是获选目标数，preliminary 是只有初筛根数的目标数，by_source 按来源统计，sample 最多列五个目标。insert 和 remove 按目录行计数，替换一条引用各计一次。指向同一对象的多条引用在重建后归为一条。
 
 ## TLE 和 OMM 编目轨迹导入
 

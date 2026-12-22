@@ -142,7 +142,10 @@ impl Delivery {
                 FROM catalog c LEFT JOIN trajectories t ON t.id=c.trajectory_id AND t.object_id=c.object_id
                   AND t.operator_id=?3 AND t.file_format='itc' AND t.upload_type='definitive' AND t.state_source=c.state_source AND c.state_source='operator_ephemeris'
                 LEFT JOIN trajectory_files f ON f.trajectory_id=t.id LEFT JOIN itc_origins i ON i.trajectory_id=t.id
-                WHERE c.object_id=?1")?;
+                WHERE c.object_id=?1 AND NOT EXISTS(
+                    SELECT 1 FROM trajectories g WHERE g.id=c.trajectory_id AND g.object_id=c.object_id
+                    AND g.operator_id=?3 AND g.upload_type='catalog' AND g.state_source=c.state_source
+                    AND g.state_source IN ('tle','omm') AND g.file_format=g.state_source AND g.point_count=1)")?;
             let mut rows = q.query(params![oid, self.body, owner])?;
             if let Some(r) = rows.next()? {
                 let prev = timestamp(r.get_ref(1)?.as_str()?)?.1;
@@ -199,6 +202,10 @@ impl Delivery {
             params![id, self.body],
         )?;
         tx.execute("INSERT INTO itc_origins(trajectory_id,norad_id,manifest_file,epoch,received_at) VALUES(?1,?2,?3,?4,?5)",params![id,self.norad,self.filename,start,now])?;
+        tx.execute(
+            "DELETE FROM catalog WHERE object_id=?1 AND state_source IN ('tle','omm')",
+            [&oid],
+        )?;
         tx.execute("INSERT INTO catalog(object_id,state_source,trajectory_id,updated_at) VALUES(?1,'operator_ephemeris',?2,?3)
            ON CONFLICT(object_id,state_source) DO UPDATE SET trajectory_id=excluded.trajectory_id,updated_at=excluded.updated_at",params![oid,id,now])?;
         tx.commit()?;

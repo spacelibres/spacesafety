@@ -1,6 +1,6 @@
 {
   "name": "spacesafety",
-  "version": "0.1.184",
+  "version": "0.1.185",
   "private": true,
   "description": "Space Safety — satellite orbit safety & conjunction assessment dashboard",
   "scripts": {
@@ -45,7 +45,7 @@
     "ingest:tle": "cargo run --locked --release --manifest-path app/Cargo.toml -- ingest-tle",
     "export:3le": "cargo run --locked --release --manifest-path app/Cargo.toml -- export-3le",
     "export:omm": "cargo run --locked --release --manifest-path app/Cargo.toml -- export-omm",
-    "catalog:rebuild": "node --conditions=react-server --import tsx scripts/catalog-rebuild.ts",
+    "catalog:rebuild": "cargo run --locked --release --manifest-path app/Cargo.toml -- catalog-rebuild",
     "screen:catalog": "node --conditions=react-server --import tsx scripts/screen-catalog.ts",
     "screen:parallel": "node --conditions=react-server --import tsx scripts/screen-parallel.ts",
     "screen:sharded": "node --conditions=react-server --import tsx scripts/screen-sharded.ts",
