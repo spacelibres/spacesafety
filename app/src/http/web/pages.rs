@@ -50,6 +50,9 @@ impl Page<'_> {
             return self.reentry(db, false);
         }
         let t = |k| self.t(k);
+        if let Some(id) = replay::id(self.path) {
+            return self.trajectory(db, id);
+        }
         if let Some(id) = trajectories::id(self.path) {
             return self.trajectory(db, id);
         }

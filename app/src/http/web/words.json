@@ -1,5 +1,8 @@
 {
   "zh-CN": {
+    "play.title": "轨迹回放",
+    "play.start": "播放",
+    "play.pause": "暂停",
     "identity.keys": "客户端证书",
     "identity.users": "按运营方查看成员",
     "identity.created": "创建时间",
@@ -248,6 +251,9 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "play.title": "軌跡回放",
+    "play.start": "播放",
+    "play.pause": "暫停",
     "identity.keys": "用戶端憑證",
     "identity.users": "依營運方檢視成員",
     "identity.created": "建立時間",
@@ -496,6 +502,9 @@
     "launch.status": "狀態"
   },
   "en": {
+    "play.title": "Trajectory replay",
+    "play.start": "Play",
+    "play.pause": "Pause",
     "identity.keys": "Client certificates",
     "identity.users": "Members by operator",
     "identity.created": "Created",
@@ -744,6 +753,9 @@
     "launch.status": "Status"
   },
   "ja": {
+    "play.title": "軌道の再生",
+    "play.start": "再生",
+    "play.pause": "一時停止",
     "identity.keys": "クライアント証明書",
     "identity.users": "運用者別メンバー",
     "identity.created": "作成日時",
@@ -992,6 +1004,9 @@
     "launch.status": "状態"
   },
   "ko": {
+    "play.title": "궤적 재생",
+    "play.start": "재생",
+    "play.pause": "일시 정지",
     "identity.keys": "클라이언트 인증서",
     "identity.users": "운영자별 구성원",
     "identity.created": "생성 시간",
@@ -1240,6 +1255,9 @@
     "launch.status": "상태"
   },
   "es": {
+    "play.title": "Reproducción de trayectoria",
+    "play.start": "Reproducir",
+    "play.pause": "Pausar",
     "identity.keys": "Certificados de cliente",
     "identity.users": "Miembros por operador",
     "identity.created": "Creación",
@@ -1488,6 +1506,9 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "play.title": "Reprodução da trajetória",
+    "play.start": "Reproduzir",
+    "play.pause": "Pausar",
     "identity.keys": "Certificados de cliente",
     "identity.users": "Membros por operador",
     "identity.created": "Criação",
@@ -1736,6 +1757,9 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "play.title": "Relecture de la trajectoire",
+    "play.start": "Lire",
+    "play.pause": "Pause",
     "identity.keys": "Certificats client",
     "identity.users": "Membres par opérateur",
     "identity.created": "Création",
@@ -1984,6 +2008,9 @@
     "launch.status": "État"
   },
   "de": {
+    "play.title": "Bahnwiedergabe",
+    "play.start": "Abspielen",
+    "play.pause": "Pause",
     "identity.keys": "Clientzertifikate",
     "identity.users": "Mitglieder je Betreiber",
     "identity.created": "Erstellt",
@@ -2232,6 +2259,9 @@
     "launch.status": "Status"
   },
   "it": {
+    "play.title": "Riproduzione traiettoria",
+    "play.start": "Riproduci",
+    "play.pause": "Pausa",
     "identity.keys": "Certificati client",
     "identity.users": "Membri per operatore",
     "identity.created": "Creazione",
@@ -2480,6 +2510,9 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "play.title": "Воспроизведение траектории",
+    "play.start": "Пуск",
+    "play.pause": "Пауза",
     "identity.keys": "Клиентские сертификаты",
     "identity.users": "Участники по операторам",
     "identity.created": "Создан",
@@ -2728,6 +2761,9 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "play.title": "إعادة عرض المسار",
+    "play.start": "تشغيل",
+    "play.pause": "إيقاف مؤقت",
     "identity.keys": "شهادات العميل",
     "identity.users": "الأعضاء حسب المشغّل",
     "identity.created": "تاريخ الإنشاء",
@@ -2976,6 +3012,9 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "play.title": "प्रक्षेप पथ का पुनर्प्रदर्शन",
+    "play.start": "चलाएँ",
+    "play.pause": "रोकें",
     "identity.keys": "क्लाइंट प्रमाणपत्र",
     "identity.users": "संचालक के अनुसार सदस्य",
     "identity.created": "बनाया गया",
@@ -3224,6 +3263,9 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "play.title": "Pemutaran lintasan",
+    "play.start": "Putar",
+    "play.pause": "Jeda",
     "identity.keys": "Sertifikat klien",
     "identity.users": "Anggota per operator",
     "identity.created": "Dibuat",
@@ -3472,6 +3514,9 @@
     "launch.status": "Status"
   },
   "vi": {
+    "play.title": "Phát lại quỹ đạo",
+    "play.start": "Phát",
+    "play.pause": "Tạm dừng",
     "identity.keys": "Chứng chỉ máy khách",
     "identity.users": "Thành viên theo nhà vận hành",
     "identity.created": "Ngày tạo",
@@ -3720,6 +3765,9 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "play.title": "เล่นเส้นทางย้อนหลัง",
+    "play.start": "เล่น",
+    "play.pause": "หยุดชั่วคราว",
     "identity.keys": "ใบรับรองไคลเอนต์",
     "identity.users": "สมาชิกตามผู้ดำเนินการ",
     "identity.created": "สร้างเมื่อ",
@@ -3968,6 +4016,9 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "play.title": "Yörünge oynatımı",
+    "play.start": "Oynat",
+    "play.pause": "Duraklat",
     "identity.keys": "İstemci sertifikaları",
     "identity.users": "İşletmeciye göre üyeler",
     "identity.created": "Oluşturulma",
@@ -4216,6 +4267,9 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "play.title": "Traject afspelen",
+    "play.start": "Afspelen",
+    "play.pause": "Pauzeren",
     "identity.keys": "Clientcertificaten",
     "identity.users": "Leden per beheerder",
     "identity.created": "Aangemaakt",
@@ -4464,6 +4518,9 @@
     "launch.status": "Status"
   },
   "pl": {
+    "play.title": "Odtwarzanie trajektorii",
+    "play.start": "Odtwórz",
+    "play.pause": "Pauza",
     "identity.keys": "Certyfikaty klientów",
     "identity.users": "Członkowie według operatora",
     "identity.created": "Utworzono",
@@ -4712,6 +4769,9 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "play.title": "بازپخش مسیر",
+    "play.start": "پخش",
+    "play.pause": "مکث",
     "identity.keys": "گواهی‌های کارخواه",
     "identity.users": "اعضا بر اساس اپراتور",
     "identity.created": "زمان ایجاد",
@@ -4960,6 +5020,9 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "play.title": "Відтворення траєкторії",
+    "play.start": "Відтворити",
+    "play.pause": "Пауза",
     "identity.keys": "Клієнтські сертифікати",
     "identity.users": "Учасники за операторами",
     "identity.created": "Створено",
@@ -5208,6 +5271,9 @@
     "launch.status": "Стан"
   },
   "he": {
+    "play.title": "הצגת מסלול",
+    "play.start": "ניגון",
+    "play.pause": "השהיה",
     "identity.keys": "אישורי לקוח",
     "identity.users": "חברים לפי מפעיל",
     "identity.created": "נוצר",

@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.146" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.147" }
 ```
 
 ```rust
@@ -515,6 +515,18 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 - `/screening/socrates?page=1` 按预计接近时间升序展示未来公开记录，`?upcoming=0` 包含历史预测。保留相对速度至少 1 km/s 且存在预计距离的条目。来源标明 sample 时显示样本提示。该列表不能用于直接下达避碰指令。
 - 本地筛查仅展示汇总。已检查对数按完成任务的两个轨迹 ID 去重，交换顺序只计一次。事件数取本地 events 表总行数，两个指标均未限定到当前时段。零事件不代表所有空间物体均无风险。
 - 在顶部选择语言、明暗模式、配色并应用。偏好保存到带 ss_ 前缀的本机 Cookie。VI 资源来自项目现有图标、CSS 和六套预设，翻译摘自现有公共词表。升级 VI 时需同时核对 `app/src/http/web` 内的静态资源。
+
+## 公开 ITC 轨迹回放
+
+在 [公开轨迹目录](http://127.0.0.1:3001/catalogue?tracked=1) 选择一条轨迹，从详情页进入 `/replay/{id}`。仅回环服务中的已登记 definitive ITC 可以回放。坐标使用相邻两日的已观测 EOP 从 EME2000 转换到 ITRF。若缺观测、时间倒序或相邻点超过 120 秒，不显示推测位置。回放从首点开始，最多 120 分钟、121 点。UTC、球形近似高度和地固位置仅作可视化，不能代替碰撞概率、实测跟踪或指令依据。
+
+默认 http 构建保留静态经度和地心纬度轨迹。要启用交互，先安装 Rust 的 `wasm32-unknown-unknown` 目标，准备可信的 CesiumJS 1.146.0 发行版。将 Build/Cesium 下的 Cesium.js、Assets/Images/ion-credit.png 和 Assets/Textures/NaturalEarthII 放在仓库 public/cesium 下的同名位置。构建进程设置 `SPACE_SAFETY_WEB_ASSETS=1` 后运行以下命令。
+
+```text
+cargo build --release --locked --manifest-path app/Cargo.toml --features http
+```
+
+构建时内嵌本地脚本、角标和 8 张一级底图。变更 Cesium 版本需重测脚本策略和资源路径。交互构建会增加二进制体积，根库不受影响。运行时不需要 Node、外部瓦片服务或令牌。Rust/Wasm 以 120 倍速选择不晚于目标时刻的已有样本，浏览器绑定负责控件、时钟事件和 Cesium 显示。支持滑块、键盘和逐点前进后退。WebGL 不可用时保留二维交互，Wasm 不可用时保留静态图。
 
 ## 证书、成员与反馈
 

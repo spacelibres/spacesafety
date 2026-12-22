@@ -198,7 +198,17 @@ impl Page<'_> {
         let altitude = crate::propagation::norm(samples[0].state.r) - 6371.;
         write!(out,r#"<div class="sky-metrics"><span>{} <bdi>{altitude:.1} km</bdi></span></div><small>{}</small></article>
         "#,t("sky.height"),t("sky.orbitData")).unwrap();
-        out += &self.trend(&samples, &info.start, &info.end);
+        if replay::id(self.path).is_some() {
+            out += &self.replay(db, id, &samples);
+        } else {
+            write!(
+                out,
+                r#"<nav class="sky-switch"><a href="/replay/{id}">{} →</a></nav>"#,
+                self.t("play.title")
+            )
+            .unwrap();
+            out += &self.trend(&samples, &info.start, &info.end);
+        }
         Ok(out + "</section>")
     }
     pub(super) fn trend(&self, samples: &[Sample], start: &str, end: &str) -> String {

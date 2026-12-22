@@ -12,6 +12,7 @@ mod operator;
 mod pages;
 mod population;
 mod reentry;
+mod replay;
 mod sources;
 #[cfg(test)]
 mod tests;
@@ -277,6 +278,9 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
             .unwrap());
     }
     let path = uri.path();
+    if let Some((mime, bytes)) = replay::resource(path) {
+        return Ok(asset(mime, Bytes::from_static(bytes)));
+    }
     if let Some(css) = stylesheet(path) {
         return Ok(css);
     }
@@ -294,6 +298,7 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
         "/statistics" | "/browse" | "/models" | "/feedback" => {}
         _ if docs::handles(path) => {}
         _ if trajectories::id(path).is_some() => {}
+        _ if replay::id(path).is_some() => {}
         _ => {
             return Ok(Response::builder()
                 .status(404)
@@ -373,6 +378,7 @@ pub(super) fn operator(
 }
 async fn handle(req: Request<Incoming>) -> std::result::Result<WireReply, Infallible> {
     let (h, _) = req.into_parts();
+    let playback = replay::id(h.uri.path()).is_some();
     let mut reply = tokio::task::spawn_blocking(move || {
         let host = h.headers.get("host").and_then(|v| v.to_str().ok());
         if !matches!(host, Some("127.0.0.1:3001" | "localhost:3001")) {
@@ -394,6 +400,10 @@ async fn handle(req: Request<Incoming>) -> std::result::Result<WireReply, Infall
     .unwrap_or_else(|_| Err(Failure::internal()))
     .unwrap_or_else(|e| buffered(e.response("web")));
     protect(&mut reply);
+    if playback && reply.status() == 200 {
+        reply.headers_mut().insert("content-security-policy",hyper::header::HeaderValue::from_static(
+            "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"));
+    }
     Ok(reply)
 }
 fn protect<B>(reply: &mut Response<B>) {

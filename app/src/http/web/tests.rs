@@ -193,6 +193,17 @@ INSERT INTO ct_gp(norad,name,epoch,motion) VALUES(3,'GP-X','t',15); PRAGMA query
     assert!(!html.contains("OTHER"));
     for id in ["private", "blocked", "plan", "absent", "../new", "new%2F"] {
         assert_eq!(p.trajectory(&db, id).unwrap_err().0, 404);
+        let path = format!("/replay/{id}");
+        if replay::id(&path).is_some() {
+            assert_eq!(
+                Page::parse(&path, &args, "")
+                    .unwrap()
+                    .render(&db)
+                    .unwrap_err()
+                    .0,
+                404
+            );
+        }
     }
     let detail = p.trajectory(&db, "new").unwrap();
     assert!(detail.contains(&p.t("sky.unavailable")));
