@@ -116,15 +116,23 @@ impl Page<'_> {
             return Ok(out + &format!("<p>EOP · {unavailable}</p></section>"));
         };
         let snapshot = Snapshot::collect(db, self.q, self.all_gp, instant, &transform, protected)?;
-        let feeds = if protected {
+        let mut feeds = if protected {
             format!(
                 "CelesTrak GP {} · Space-Track GP {} · SATCAT · CelesTrak EOP",
-                snapshot.dots.len() - snapshot.coverage.track,
+                snapshot.coverage.shown_ct(),
                 snapshot.coverage.track
+            )
+        } else if snapshot.coverage.book > 0 {
+            format!(
+                "CelesTrak GP {} · SATCAT · EOP",
+                snapshot.coverage.shown_ct()
             )
         } else {
             "CelesTrak GP · SATCAT · EOP".into()
         };
+        if snapshot.coverage.book > 0 {
+            write!(feeds, " · Spacebook OMM {}", snapshot.coverage.book).unwrap();
+        }
         write!(out,r#"<article class="sky-item sky-replay"><div class="sky-line"><bdi>{instant}</bdi><small>{feeds} · SGP4 → ITRF</small></div>"#).unwrap();
         let counts = snapshot.coverage.counts;
         let shown = t("globe.shown");

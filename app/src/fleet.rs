@@ -59,18 +59,26 @@ pub(crate) fn query(
     all: bool,
 ) -> rusqlite::Result<Option<String>> {
     let ct = db.table_exists(None, "ct_gp")?;
+    let mut prefix = String::new();
     let st = protected && db.table_exists(None, "space_track_gp")?;
     let mut sets = Vec::new();
     let mut joins = String::new();
     let mut searches = vec!["?1=''", "CAST(p.norad AS TEXT)=?1"];
     let cols = if ct {
         let gp = crate::debris::relation(db)?;
-        sets.push(if gp == "ct_gp" {
-            "SELECT norad FROM ct_gp"
-        } else {
-            "SELECT norad FROM ct_all_gp"
-        });
-        joins.push_str(&format!(" LEFT JOIN {gp} g ON g.norad=p.norad"));
+        prefix = format!(
+            "WITH fleet_gp AS (SELECT norad,name,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar,0 AS from_book FROM {gp}"
+        );
+        if crate::spacebook::available(db)? {
+            prefix.push_str(&format!(" UNION ALL SELECT b.norad,c.name,b.epoch,b.motion,b.eccentricity,b.inclination,b.raan,b.argp,b.anomaly,b.ephemeris,b.bstar,1
+                FROM sb_omm b JOIN sb_catalogue k USING(norad) JOIN ct_satcat c USING(norad)
+                WHERE b.intl<>'' AND k.intl=b.intl AND c.intl=b.intl AND k.decay IS NULL AND coalesce(c.decay,'')=''
+                AND c.center='EA' AND c.orbit_type='ORB' AND b.ephemeris=0
+                AND NOT EXISTS(SELECT 1 FROM {gp} existing WHERE existing.norad=b.norad)"));
+        }
+        prefix.push_str(") ");
+        sets.push("SELECT norad FROM fleet_gp");
+        joins.push_str(" LEFT JOIN fleet_gp g ON g.norad=p.norad");
         searches.push("instr(upper(g.name),upper(?1))>0");
         "g.epoch,g.motion,g.eccentricity,g.inclination,g.raan,g.argp,g.anomaly,g.ephemeris,g.bstar"
     } else {
@@ -131,8 +139,9 @@ pub(crate) fn query(
         (false, true) => "t.norad_id IS NOT NULL",
         _ => "0",
     };
+    let book_column = if ct { "coalesce(g.from_book,0)" } else { "0" };
     Ok(Some(format!(
-        "SELECT p.norad,{cols},{heights},{tle},{public},{auth},({has_gp}) FROM ({}) p{joins} WHERE {} ORDER BY p.norad",
+        "{prefix}SELECT p.norad,{cols},{heights},{tle},{public},{auth},({has_gp}),{book_column} FROM ({}) p{joins} WHERE {} ORDER BY p.norad",
         sets.join(" UNION "),
         searches.join(" OR ")
     )))
@@ -182,6 +191,7 @@ pub(crate) struct Coverage {
     pub counts: Counts,
     pub classes: [Counts; 4],
     pub track: usize,
+    pub book: usize,
     pub supplement: usize,
 }
 enum Outcome {
@@ -191,6 +201,9 @@ enum Outcome {
     Failed,
 }
 impl Coverage {
+    pub fn shown_ct(&self) -> usize {
+        self.counts.shown - self.book - self.track
+    }
     pub fn scan(
         &mut self,
         rows: &mut rusqlite::Rows<'_>,
@@ -260,6 +273,7 @@ impl Coverage {
                     match gp.and_then(|e| project(&e, instant, transform)) {
                         Ok((id, pos, height)) => {
                             self.track += usize::from(track.is_some());
+                            self.book += usize::from(track.is_none() && r.get::<_, bool>(23)?);
                             plot(id, pos, height);
                             Outcome::Shown
                         }
@@ -305,6 +319,7 @@ pub fn run() -> Result<Value> {
     }
     Ok(
         json!({"scope":"public_satcat_leo","instant_utc":instant.to_rfc3339(),"window_days":7,"frame":"ITRF",
+        "projected_by_source":{"celestrak":result.shown_ct(),"spacebook":result.book},
         "counts":result.counts.report(),"classes":classes}),
     )
 }

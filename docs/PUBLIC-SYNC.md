@@ -5,6 +5,19 @@
 3. 按源独立校验表头、记录数、完整性与时间。原子替换，失败继续保留上一次成功数据。不同来源的编号重合不能重复计数。保留上次成功时间、行数和失败原因。GP 请求间隔至少两小时。
 4. 验收使用非星链在轨目标、历史再入记录、本地 ITC 和无结果搜索。检查分页、单一编号、时间线与观测。对照 SQLite 实测数量和磁盘增量，确认无新增 OCM，并分别报告成功、暂不可用、未配置的来源。
 
+## v0.1.169 Spacebook 轨道补充
+
+[COMSPOC Spacebook](https://comspoc.com/spacebook) 的公开 [SATCAT](https://www.spacebook.com/api/entity/satcat) 与 [OMM JSON](https://www.spacebook.com/api/entity/omm/json) 供本地核对和推算。命令不读取 Spacebook 账号。先用 `spacesafety sync-spacebook --status` 检查到期时间，使用 `spacesafety sync-spacebook --once` 在已有数据库中更新。未加入常驻轮询。若网络需要代理，请使用部署环境已配置的 HTTPS_PROXY。请求禁止重定向。
+
+|来源|最短间隔|字节上限|最低记录数|保留字段|
+|---|---|---|---|---|
+|SATCAT|24 小时|32 MiB|60000|NORAD、国际编号和再入日期|
+|OMM|4 小时|48 MiB|28000|NORAD、国际编号、UTC 历元与 SGP4 所需数值|
+
+两组分别在完整解析后提交。比上次减少超过 10%、重复编号、无法解析、最大历元回退均保留旧表。缺少国际编号的 SATCAT 记录不用于匹配。不保留下载原文、TLE、OCM 或历史快照。只接受 CCSDS OMM 3.0、地心 TEME、UTC、公开分类、SGP4 和星历类型 0。不能把 XP 模型直接交给普通 SGP4。
+
+先同步 CelesTrak SATCAT、GP 和碎片组。Spacebook 只填补公开 GP 中完全没有的编号，要求两套编目与 OMM 的国际编号完全相同，双方均无再入日期。原有 GP 过期仍显示超窗。地球和 `spacesafety leo-coverage` 以相同的实测 EOP 参考时刻推算，按实际成功数量标注来源。分母仍为 CelesTrak 低轨编目。该补充不改变匿名 TLE、编目导出、跨源比对和交会筛查输入。
+
 ## v0.1.167 公开低轨碎片
 
 先同步 SATCAT。用 `spacesafety sync-debris --status` 只读检查，再用 `spacesafety sync-debris --once` 按顺序刷新到期分组。也可用 `--only` 指定 `fengyun-1c-debris`、`iridium-33-debris` 或 `cosmos-2251-debris`。不加入后台轮询。遵循 [CelesTrak 目录](https://celestrak.org/NORAD/elements/) 和[使用限制](https://celestrak.org/usage-policy.php)，每组至少间隔两小时，失败后暂停本轮并排查原因。

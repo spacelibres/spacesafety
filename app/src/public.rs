@@ -18,6 +18,8 @@ pub enum Source {
     Satcat,
     Gp,
     Debris(crate::debris::Group),
+    BookCat,
+    BookOmm,
     Manifest,
     Socrates,
 }
@@ -49,6 +51,8 @@ impl Source {
             Self::Satcat => "satcat",
             Self::Gp => "gp",
             Self::Debris(g) => g.key(),
+            Self::BookCat => "spacebook-satcat",
+            Self::BookOmm => "spacebook-omm",
             Self::Manifest => "manifest",
             Self::Socrates => "socrates",
         }
@@ -60,6 +64,8 @@ impl Source {
             Self::Satcat => "https://celestrak.org/pub/satcat.csv",
             Self::Gp => "https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=csv",
             Self::Debris(g) => g.url(),
+            Self::BookCat => "https://www.spacebook.com/api/entity/satcat",
+            Self::BookOmm => "https://www.spacebook.com/api/entity/omm/json",
             Self::Manifest => "https://api.starlink.com/public-files/ephemerides/MANIFEST.txt",
             Self::Socrates => "https://celestrak.org/SOCRATES/sort-minRange.csv",
         }
@@ -67,7 +73,8 @@ impl Source {
     pub(crate) fn minutes(self) -> i64 {
         match self {
             Self::Radio | Self::Solar => 5,
-            Self::Satcat => 1440,
+            Self::Satcat | Self::BookCat => 1440,
+            Self::BookOmm => 240,
             Self::Gp | Self::Manifest | Self::Debris(_) => 120,
             Self::Socrates => 480,
         }
@@ -75,6 +82,8 @@ impl Source {
     fn limit(self) -> u64 {
         (match self {
             Self::Satcat => 24,
+            Self::BookCat => 32,
+            Self::BookOmm => 48,
             Self::Socrates => 64,
             Self::Gp => 12,
             _ => 4,
@@ -85,7 +94,7 @@ impl Source {
         matches!(self, Self::Radio | Self::Solar)
     }
     fn format(self) -> &'static str {
-        if self.observation() {
+        if self.observation() || matches!(self, Self::BookCat | Self::BookOmm) {
             "json"
         } else if self == Self::Manifest {
             "txt"
@@ -335,7 +344,11 @@ fn complete(
     match result {
         Ok(report) => Ok(report),
         Err(err) => {
-            let message: String = err.to_string().chars().take(200).collect();
+            let message: String = if matches!(source, Source::BookCat | Source::BookOmm) {
+                crate::transport::failure(err.as_ref()).into()
+            } else {
+                err.to_string().chars().take(200).collect()
+            };
             let tx = db.transaction()?;
             if tx.execute("UPDATE source_fetches SET status='failed',error=?,finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='running'",params![message,lease.fetch])?==1{
                 tx.execute("UPDATE data_sources SET last_error=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?",params![message,source.id()])?;
@@ -433,6 +446,21 @@ mod tests {
         db.execute_batch(include_str!("public.sql"))?;
         db.execute_batch(include_str!("ledger.sql"))?;
         Ok(db)
+    }
+    #[test]
+    fn spacebook_cooldown_does_not_poll_or_short_circuit_other_feeds() -> Result<()> {
+        let mut db = db()?;
+        let at = now()?;
+        for (src, hours) in [(Source::BookCat, 24), (Source::BookOmm, 4)] {
+            let lease = claim(&mut db, src, at)?.unwrap();
+            let result = complete(&mut db, src, lease, Err("secret upstream text".into()))?;
+            assert_eq!(result["error"], "invalid_response");
+            let next = at + hours * 3600000;
+            assert!(claim(&mut db, src, next - 1)?.is_none());
+            assert!(claim(&mut db, src, next)?.is_some());
+            assert!(!Source::ALL.contains(&src));
+        }
+        Ok(())
     }
     #[test]
     fn debris_cooldown_is_two_hours_per_group() -> Result<()> {

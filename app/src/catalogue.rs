@@ -13,6 +13,8 @@ impl Source {
             Self::Satcat => Ok("ct_satcat"),
             Self::Gp => Ok("ct_gp"),
             Self::Debris(g) => Ok(g.table()),
+            Self::BookCat => Ok("sb_catalogue"),
+            Self::BookOmm => Ok("sb_omm"),
             Self::Manifest => Ok("sl_index"),
             Self::Socrates => Ok("socrates_event"),
             _ => Err("not a catalogue source".into()),
@@ -28,7 +30,8 @@ impl Source {
     }
     pub fn min_rows(self) -> usize {
         match self {
-            Self::Satcat => 60000,
+            Self::Satcat | Self::BookCat => 60000,
+            Self::BookOmm => 28000,
             Self::Gp | Self::Manifest => 8000,
             Self::Debris(_) => 50,
             Self::Socrates => 50000,
@@ -227,6 +230,9 @@ impl<R: Read> Read for Lines<R> {
 pub fn stage(db: &mut Connection, source: Source, reader: &mut dyn Read) -> Result<usize> {
     let table = source.table()?;
     db.execute_batch(&format!("DROP TABLE IF EXISTS temp.ss_incoming; CREATE TEMP TABLE ss_incoming AS SELECT * FROM main.{table} WHERE 0;"))?;
+    if matches!(source, Source::BookCat | Source::BookOmm) {
+        return crate::spacebook::stage(db, source, reader);
+    }
     let now: String = db.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')", [], |r| {
         r.get(0)
     })?;
@@ -284,7 +290,7 @@ pub fn publish(
     if count == 0 || i64::try_from(count)? * 100 < previous * threshold {
         return Err("sharply reduced public snapshot".into());
     }
-    if matches!(source, Source::Gp | Source::Debris(_)) {
+    if matches!(source, Source::Gp | Source::Debris(_) | Source::BookOmm) {
         let (old, new): (Option<String>, String) = tx.query_row(
             &format!(
                 "SELECT (SELECT max(epoch) FROM main.{table}),max(epoch) FROM temp.ss_incoming"
