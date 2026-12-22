@@ -26,6 +26,9 @@ impl Client {
         Self::with_timeout(Duration::from_secs(60))
     }
     pub fn with_timeout(timeout: Duration) -> Self {
+        Self::bounded(timeout, None)
+    }
+    pub fn bounded(timeout: Duration, per_read: Option<Duration>) -> Self {
         let tls = TlsConfig::builder()
             .provider(TlsProvider::NativeTls)
             .root_certs(RootCerts::PlatformVerifier)
@@ -33,6 +36,9 @@ impl Client {
         let config = Agent::config_builder()
             .tls_config(tls)
             .timeout_global(Some(timeout))
+            .timeout_per_read(per_read)
+            .timeout_connect(per_read)
+            .timeout_recv_response(per_read)
             .max_redirects(0)
             .user_agent(concat!("SpaceSafety/", env!("CARGO_PKG_VERSION")))
             .build();
@@ -231,6 +237,48 @@ mod tests {
         io::{BufRead, BufReader, Write},
         net::TcpListener,
     };
+    #[test]
+    fn distinguish_progress_stall_and_deadline() -> Result<()> {
+        for (total, idle, pause, expected) in [
+            (4000, 500, 150, "abcdef"),
+            (4000, 150, 600, "timeout: per read"),
+            (250, 1500, 600, "timeout: global"),
+        ] {
+            let server = TcpListener::bind("127.0.0.1:0")?;
+            let url = format!("http://{}/file", server.local_addr()?);
+            let sender = std::thread::spawn(move || {
+                let (mut socket, _) = server.accept().unwrap();
+                for line in BufReader::new(&socket).lines() {
+                    if line.unwrap().is_empty() {
+                        break;
+                    }
+                }
+                write!(
+                    socket,
+                    "HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\na"
+                )
+                .unwrap();
+                for byte in b"bcdef" {
+                    std::thread::sleep(Duration::from_millis(pause));
+                    if socket.write_all(&[*byte]).is_err() || pause == 600 {
+                        break;
+                    }
+                }
+            });
+            let response = Client::bounded(
+                Duration::from_millis(total),
+                Some(Duration::from_millis(idle)),
+            )
+            .fetch(&url, &Validators::default());
+            let actual = match response {
+                Ok(r) => r.body.unwrap(),
+                Err(e) => e.to_string(),
+            };
+            sender.join().unwrap();
+            assert_eq!(actual, expected);
+        }
+        Ok(())
+    }
     #[test]
     fn keeptrack_key_stays_in_header_and_redirect_is_rejected() -> Result<()> {
         let server = TcpListener::bind("127.0.0.1:0")?;

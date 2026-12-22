@@ -20,7 +20,19 @@ pub enum Source {
     Manifest,
     Socrates,
 }
+pub(crate) const SOCRATES_SECONDS: u64 = 900;
 impl Source {
+    fn client(self) -> Client {
+        use std::time::Duration;
+        match self {
+            Self::Socrates => Client::bounded(
+                Duration::from_secs(SOCRATES_SECONDS),
+                Some(Duration::from_secs(90)),
+            ),
+            s if s.observation() => Client::with_timeout(Duration::from_secs(20)),
+            _ => Client::with_timeout(Duration::from_secs(360)),
+        }
+    }
     pub(crate) const ALL: [Self; 6] = [
         Self::Radio,
         Self::Solar,
@@ -286,7 +298,7 @@ fn finish(
         &response.validators,
     )
 }
-pub(crate) fn poll(db: &mut Connection, source: Source, client: &Client) -> Result<Value> {
+pub(crate) fn poll(db: &mut Connection, source: Source) -> Result<Value> {
     let Some(lease) = claim(db, source, now()?)? else {
         let (enabled, error): (bool, Option<String>) = db.query_row(
             "SELECT enabled,last_error FROM data_sources WHERE id=?",
@@ -302,11 +314,20 @@ pub(crate) fn poll(db: &mut Connection, source: Source, client: &Client) -> Resu
         };
         return Ok(json!({"status":status,"last_error":error,"wire_bytes":0}));
     };
-    let result = client
+    let result = source
+        .client()
         .stream(source.url(), &lease.validators, source.limit(), |r| {
             stage(db, source, r)
         })
         .and_then(|response| finish(db, source, &lease, response));
+    complete(db, source, lease, result)
+}
+fn complete(
+    db: &mut Connection,
+    source: Source,
+    lease: Lease,
+    result: Result<Value>,
+) -> Result<Value> {
     db.execute_batch("DROP TABLE IF EXISTS temp.ss_incoming")?;
     match result {
         Ok(report) => Ok(report),
@@ -373,26 +394,22 @@ pub fn wait_gp() -> Result<Value> {
 pub fn run(only: Option<&str>) -> Result<Value> {
     let selected: Vec<_> = Source::ALL
         .into_iter()
-        .filter(|f| only.is_none_or(|k| f.key() == k || k == "observations" && f.observation()))
+        .filter(|f| {
+            only.is_none_or(|k| {
+                f.key() == k
+                    || k == "observations" && f.observation()
+                    || k == "bulk" && !f.observation()
+            })
+        })
         .collect();
     if selected.is_empty() {
         return Err("unknown public source".into());
     }
     let mut db = open()?;
     prepare(&db)?;
-    let client = Client::with_timeout(std::time::Duration::from_secs(360));
-    let short = Client::with_timeout(std::time::Duration::from_secs(20));
     let mut report = json!({});
     for source in selected {
-        report[source.key()] = poll(
-            &mut db,
-            source,
-            if source.observation() {
-                &short
-            } else {
-                &client
-            },
-        )?;
+        report[source.key()] = poll(&mut db, source)?;
     }
     Ok(report)
 }
@@ -413,6 +430,26 @@ mod tests {
         db.execute_batch(include_str!("public.sql"))?;
         db.execute_batch(include_str!("ledger.sql"))?;
         Ok(db)
+    }
+    #[test]
+    fn timeout_keeps_previous_events_and_cooldown() -> Result<()> {
+        let mut db = db()?;
+        let at = now()?;
+        db.execute_batch("INSERT INTO socrates_event(norad1,norad2,name1,name2,fetched_at) VALUES(1,2,'a','b','old')")?;
+        let source = Source::Socrates;
+        let lease = claim(&mut db, source, at)?.unwrap();
+        db.execute_batch("CREATE TEMP TABLE ss_incoming(dummy);")?;
+        let result = complete(&mut db, source, lease, Err("timeout: global".into()))?;
+        assert_eq!(result["status"], "failed");
+        assert_eq!(
+            db.query_row("SELECT fetched_at FROM socrates_event", [], |r| r
+                .get::<_, String>(0))?,
+            "old"
+        );
+        assert!(db.prepare("SELECT * FROM temp.ss_incoming").is_err());
+        assert!(claim(&mut db, source, at + 28_799_999)?.is_none());
+        assert!(claim(&mut db, source, at + 28_800_000)?.is_some());
+        Ok(())
     }
     #[test]
     fn respect_legacy_claims_and_no_small_snapshot() -> Result<()> {

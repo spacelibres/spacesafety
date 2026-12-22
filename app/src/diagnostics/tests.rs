@@ -9,6 +9,7 @@ fn confirmations_and_changes_have_different_clocks() -> Result<()> {
     db.execute_batch(include_str!("../public.sql"))?;
     db.execute_batch("INSERT INTO data_sources(id,label,kind,format,enabled,created_at,updated_at) VALUES('inactive','','','',0,'',''),('never','','','',1,'','');
         INSERT INTO source_fetches(id,source_id,started_at,finished_at,status,error,seq) VALUES
+        ('timeout','public-socrates','2026-12-22 11:00:00','2026-12-22 11:06:00','failed','timeout: global',8),
         ('a','public-gp','2026-12-20 09:00:00','2026-12-20 09:01:00','ok',NULL,1),
         ('b','public-gp','2026-12-22 11:00:00','2026-12-22 11:01:00','unchanged',NULL,2),
         ('c','public-gp','2026-12-22 11:00:00','2026-12-22 11:01:00','ok','do not expose',3),
@@ -26,6 +27,8 @@ fn confirmations_and_changes_have_different_clocks() -> Result<()> {
         "2026-12-22T11:01:00.000Z"
     );
     assert_eq!(get("public-gp")["issues"], json!(["error"]));
+    assert_eq!(get("public-socrates")["failureReason"], "timeout_global");
+    assert!(get("public-gp")["failureReason"].is_null());
     assert!(!report.to_string().contains("do not expose"));
     assert_eq!(get("inactive")["issues"], json!([]));
     assert_eq!(get("never")["issues"], json!(["no_attempt", "unconfirmed"]));

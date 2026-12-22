@@ -9,7 +9,7 @@ use crate::{
     space_track,
     store::{self, Feed},
     sync,
-    transport::{Client, Validators},
+    transport::Validators,
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde_json::{Value, json};
@@ -206,8 +206,7 @@ impl Endpoint {
         match self {
             Self::Public(s) => {
                 public::prepare(db)?;
-                let seconds = if s.observation() { 20 } else { 360 };
-                public::poll(db, s, &Client::with_timeout(Duration::from_secs(seconds)))
+                public::poll(db, s)
             }
             Self::Environment(f) => sync::poll_one(db, f),
             Self::KeepTrack(g) => {
@@ -237,7 +236,7 @@ impl Plan {
             self.status = reason;
         }
     }
-    fn row(&self, db: &Connection) -> Result<Value> {
+    pub(crate) fn row(&self, db: &Connection) -> Result<Value> {
         Ok(
             json!({"id":self.endpoint.id(),"state":self.status,"interval_minutes":self.minutes,
             "last_success_utc":self.success,"next_allowed_utc":self.next.map(|t|store::utc(db,t)).transpose()?}),
@@ -251,6 +250,19 @@ struct Authorization<'a> {
     keeptrack: Option<&'a str>,
     discos: Option<&'a str>,
 }
+#[derive(Clone, Copy, PartialEq)]
+enum Lane {
+    All,
+    Observations,
+    Remaining,
+}
+impl Lane {
+    fn accepts(self, e: Endpoint) -> bool {
+        self == Self::All
+            || (self == Self::Observations) == matches!(e,Endpoint::Public(s) if s.observation())
+    }
+}
+
 struct Cycle {
     scope: String,
     plans: Vec<Plan>,
@@ -259,7 +271,7 @@ struct Cycle {
     at: String,
 }
 impl Cycle {
-    fn read(db: &mut Connection, auth: Authorization) -> Result<Self> {
+    fn read(db: &mut Connection, auth: Authorization, lane: Lane) -> Result<Self> {
         let tx = db.transaction()?;
         let now = store::now_ms()?;
         let mut cycle = Self {
@@ -291,7 +303,12 @@ impl Cycle {
         if auth.track.is_some() {
             cycle.scope.push_str("_space_track");
         }
-        for endpoint in Endpoint::all().chain(groups).chain(esa).chain(track) {
+        for endpoint in Endpoint::all()
+            .chain(groups)
+            .chain(esa)
+            .chain(track)
+            .filter(|e| lane.accepts(*e))
+        {
             match endpoint.plan(&tx, now).and_then(|p| Ok((p.row(&tx)?, p))) {
                 Ok((row, plan)) => {
                     cycle.rows.push(row);
@@ -380,11 +397,11 @@ impl Mode {
         }
     }
 }
-fn read(path: &Path, auth: Authorization) -> Result<Cycle> {
-    Cycle::read(&mut diagnostics::open(path)?, auth)
+fn read(path: &Path, auth: Authorization, lane: Lane) -> Result<Cycle> {
+    Cycle::read(&mut diagnostics::open(path)?, auth, lane)
 }
-fn tick(path: &Path, live: bool, auth: Authorization, incremental: bool) -> Result<Cycle> {
-    let mut cycle = read(path, auth)?;
+fn tick(path: &Path, live: bool, auth: Authorization, lane: Lane) -> Result<Cycle> {
+    let mut cycle = read(path, auth, lane)?;
     if live {
         let mut writer = None;
         cycle.execute(|endpoint| {
@@ -394,7 +411,11 @@ fn tick(path: &Path, live: bool, auth: Authorization, incremental: bool) -> Resu
                 db.execute_batch("PRAGMA trusted_schema=OFF;")?;
                 writer = Some(db);
             }
-            endpoint.execute(writer.as_mut().expect("opened writer"), auth, incremental)
+            endpoint.execute(
+                writer.as_mut().expect("opened writer"),
+                auth,
+                lane != Lane::All,
+            )
         });
     }
     Ok(cycle)
@@ -427,29 +448,52 @@ pub fn run(args: &[String]) -> Result<()> {
     }
     if let Mode::Loop(cap) = mode {
         drop(diagnostics::open(&path)?);
-        loop {
-            let delay = match tick(&path, true, auth, true) {
-                Ok(cycle) => {
-                    println!("{}", cycle.report(true));
-                    // Re-read claims after HTTP, including changes from other workers.
-                    read(&path, auth)
-                        .and_then(|c| Ok(c.delay(store::now_ms()?, cap)))
-                        .unwrap_or(cap)
-                }
-                Err(_) => {
-                    eprintln!("schedule read failed");
-                    cap
-                }
-            };
-            std::thread::sleep(delay);
-        }
+        let obs_path = path.clone();
+        return watch(
+            move || refresh(&obs_path, Authorization::default(), Lane::Observations, cap),
+            || refresh(&path, auth, Lane::Remaining, cap),
+        );
     }
-    let cycle = tick(&path, live, auth, false)?;
+    let cycle = tick(&path, live, auth, Lane::All)?;
     println!("{}", serde_json::to_string_pretty(&cycle.report(live))?);
     if cycle.failed {
         return Err("one or more scheduled sources require attention".into());
     }
     Ok(())
+}
+fn refresh(path: &Path, auth: Authorization, lane: Lane, cap: Duration) -> Duration {
+    match tick(path, true, auth, lane) {
+        Ok(cycle) => {
+            println!("{}", cycle.report(true));
+            read(path, auth, lane)
+                .and_then(|c| Ok(c.delay(store::now_ms()?, cap)))
+                .unwrap_or(cap)
+        }
+        Err(_) => {
+            eprintln!("schedule read failed");
+            cap
+        }
+    }
+}
+
+pub(crate) fn watch(
+    mut observations: impl FnMut() -> Duration + Send + 'static,
+    mut remaining: impl FnMut() -> Duration,
+) -> Result<()> {
+    let worker = std::thread::Builder::new()
+        .name("observations".into())
+        .spawn(move || {
+            loop {
+                std::thread::sleep(observations());
+            }
+        })?;
+    loop {
+        let delay = remaining();
+        if worker.is_finished() {
+            return Err("observation worker exited".into());
+        }
+        std::thread::sleep(delay);
+    }
 }
 #[cfg(test)]
 mod tests;

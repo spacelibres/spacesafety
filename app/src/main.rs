@@ -187,20 +187,23 @@ fn main() -> Result<()> {
     if args == ["worker"] {
         return worker::run();
     }
-    if args == ["sync-environment", "--watch"] || args == ["sync-public", "--watch"] {
-        // Check the DB configuration before entering the retry loop.
-        if args[0] == "sync-public" {
-            drop(public::open()?)
-        } else {
-            drop(store::open()?)
-        }
+    if args == ["sync-public", "--watch"] {
+        drop(public::open()?);
+        let refresh = |group: &str| {
+            if let Err(err) = execute(&["sync-public".into(), "--only".into(), group.into()]) {
+                eprintln!("Refresh failed: {err}")
+            }
+            std::time::Duration::from_secs(300)
+        };
+        return schedule::watch(move || refresh("observations"), || refresh("bulk"));
+    }
+    if args == ["sync-environment", "--watch"] {
+        drop(store::open()?);
         loop {
             if let Err(err) = execute(&args[..1]) {
                 eprintln!("Refresh failed: {err}")
             }
-            std::thread::sleep(std::time::Duration::from_secs(
-                if args[0] == "sync-public" { 300 } else { 900 },
-            ));
+            std::thread::sleep(std::time::Duration::from_secs(900));
         }
     }
     execute(&args)

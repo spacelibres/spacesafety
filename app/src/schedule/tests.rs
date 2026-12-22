@@ -60,7 +60,7 @@ fn environment_uses_matching_digest_and_latest_deadline() -> Result<()> {
 fn separate_faults_and_hide_payloads() -> Result<()> {
     let mut db = db()?;
     db.execute_batch("INSERT INTO source_fetches(id,source_id,started_at,status,seq) VALUES('1','celestrak-eop-csv','bad','running',1);")?;
-    let mut c = Cycle::read(&mut db, Authorization::default())?;
+    let mut c = Cycle::read(&mut db, Authorization::default(), Lane::All)?;
     let mut calls = 0;
     c.execute(|e| {
         calls += 1;
@@ -81,7 +81,7 @@ fn separate_faults_and_hide_payloads() -> Result<()> {
 #[test]
 fn concurrent_claim_between_plan_and_execution_never_fetches() -> Result<()> {
     let mut db = db()?;
-    let mut c = Cycle::read(&mut db, Authorization::default())?;
+    let mut c = Cycle::read(&mut db, Authorization::default(), Lane::All)?;
     let now = store::now_ms()?;
     db.execute(
         "INSERT INTO public_sync(feed,checked) VALUES ('gp',?)",
@@ -102,7 +102,7 @@ fn concurrent_claim_between_plan_and_execution_never_fetches() -> Result<()> {
             .get::<_, i64>(0))?,
         1
     );
-    let mut next = Cycle::read(&mut db, Authorization::default())?;
+    let mut next = Cycle::read(&mut db, Authorization::default(), Lane::All)?;
     next.plans.retain(|p| p.status != "due");
     assert_eq!(
         next.delay(now, Duration::from_secs(600)),
@@ -111,6 +111,30 @@ fn concurrent_claim_between_plan_and_execution_never_fetches() -> Result<()> {
     assert_eq!(
         next.delay(now, Duration::from_secs(60)),
         Duration::from_secs(60)
+    );
+    Ok(())
+}
+#[test]
+fn independent_observation_deadline() -> Result<()> {
+    let mut db = db()?;
+    let now = store::now_ms()?;
+    db.execute(
+        "INSERT INTO public_sync(feed,checked,error) VALUES('socrates',?,'timeout: global')",
+        [now],
+    )?;
+    let fast = Cycle::read(&mut db, Authorization::default(), Lane::Observations)?;
+    let rest = Cycle::read(&mut db, Authorization::default(), Lane::Remaining)?;
+    assert_eq!(fast.plans.len(), 2);
+    assert_eq!(rest.plans.len(), 6);
+    assert!(
+        fast.plans
+            .iter()
+            .all(|p| p.status == "due" && !Lane::Remaining.accepts(p.endpoint))
+    );
+    assert!(
+        rest.plans
+            .iter()
+            .any(|p| p.endpoint.id() == "public-socrates" && p.next == Some(now + 28_800_000))
     );
     Ok(())
 }

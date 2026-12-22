@@ -183,25 +183,37 @@ fn socrates(db: &mut Connection, archive: Option<&Path>) -> Result<Value> {
     let plan = Endpoint::Public(Source::Socrates).plan(db, store::now_ms()?)?;
     let mut result = if plan.status == "due" {
         public::prepare(db)?;
-        public::poll(
-            db,
-            Source::Socrates,
-            &Client::with_timeout(Duration::from_secs(360)),
-        )?
+        public::poll(db, Source::Socrates)?
     } else {
         json!({"status":plan.status,"wire_bytes":0})
     };
-    if matches!(
+    let success = matches!(
         result["status"].as_str(),
         Some("ok" | "unchanged" | "not_due")
-    ) {
+    );
+    if !success {
+        let latest = Endpoint::Public(Source::Socrates)
+            .plan(db, store::now_ms()?)?
+            .row(db)?;
+        result["next_allowed_utc"] = latest["next_allowed_utc"].clone();
+        result["last_success_utc"] = latest["last_success_utc"].clone();
+        result["retained"] = json!(false);
+    }
+    if success || db.table_exists(None, "socrates_event")? {
         let summary=db.query_row("SELECT count(*),count(max_prob),min(min_range_km),count(CASE WHEN min_range_km<1 THEN 1 END),count(CASE WHEN julianday(tca)>julianday('now') THEN 1 END) FROM socrates_event",[],|r|Ok(json!({
             "rows":r.get::<_,i64>(0)?,"with_max_prob":r.get::<_,i64>(1)?,"closest_km":r.get::<_,Option<f64>>(2)?,"under_1km":r.get::<_,i64>(3)?,"future":r.get::<_,i64>(4)?
         })))?;
         if summary["rows"] == 0 {
+            if !success {
+                return Ok(result);
+            }
             return Err("no SOCRATES snapshot".into());
         }
         result["snapshot"] = summary;
+        if !success {
+            result["retained"] = json!(true);
+            return Ok(result);
+        }
         if let Some(dir) = archive {
             result["archive"] = json!(export::socrates(db, dir).is_ok());
         }

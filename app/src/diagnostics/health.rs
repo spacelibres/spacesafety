@@ -57,6 +57,7 @@ struct Endpoint {
     records: Option<i64>,
     bytes: Option<i64>,
     failed: bool,
+    reason: Option<String>,
     finished: Option<i64>,
 }
 impl Default for Endpoint {
@@ -72,6 +73,7 @@ impl Default for Endpoint {
             records: None,
             bytes: None,
             failed: false,
+            reason: None,
             finished: None,
         }
     }
@@ -107,8 +109,15 @@ impl Endpoint {
             {
                 issues.push("invalid_time")
             }
+            let running_limit = if id == "public-socrates" {
+                crate::public::SOCRATES_SECONDS as i64 * 1000
+            } else {
+                300000
+            };
             if self.status == "running"
-                && self.attempt.is_some_and(|v| now.saturating_sub(v) > 300000)
+                && self
+                    .attempt
+                    .is_some_and(|v| now.saturating_sub(v) > running_limit)
             {
                 issues.push("long_running")
             }
@@ -136,7 +145,7 @@ impl Endpoint {
         }
         let stamp = |v: Option<i64>| v.and_then(|ms| store::utc(db, ms).ok());
         Ok(
-            json!({"id":id,"enabled":self.enabled,"status":self.status,"lastAttempt":stamp(self.attempt),"lastFinished":stamp(self.finished),"lastConfirmed":stamp(self.confirmed),
+            json!({"id":id,"enabled":self.enabled,"status":self.status,"failureReason":self.reason,"lastAttempt":stamp(self.attempt),"lastFinished":stamp(self.finished),"lastConfirmed":stamp(self.confirmed),
           "lastUpdate":stamp(self.updated),"snapshotReceived":stamp(self.received),"records":self.records,"bytes":self.bytes,
           "ageMinutes":self.confirmed.map(|ms|now.saturating_sub(ms)/60000),"thresholdMinutes":limit,"issues":issues}),
         )
@@ -161,6 +170,7 @@ fn sources(db: &Connection) -> Result<BTreeMap<String, Endpoint>> {
         // must never advance either confirmation or content freshness.
         let mut q=db.prepare("WITH attempts AS (
           SELECT source_id,status,records,bytes,coalesce(error,'')<>'' AS bad,
+          CASE error WHEN 'timeout: global' THEN 'timeout_global' WHEN 'timeout: per read' THEN 'timeout_read' END AS reason,
           round((julianday(started_at)-2440587.5)*86400000) AS started,
           round((julianday(finished_at)-2440587.5)*86400000) AS finished,
           row_number() OVER(PARTITION BY source_id ORDER BY seq DESC,started_at DESC,id DESC) AS rn
@@ -170,6 +180,7 @@ fn sources(db: &Connection) -> Result<BTreeMap<String, Endpoint>> {
           cast(max(CASE WHEN rn=1 THEN started END) AS INTEGER),
           cast(max(CASE WHEN NOT bad AND status IN ('ok','unchanged') THEN finished END) AS INTEGER),
           cast(max(CASE WHEN NOT bad AND status='ok' THEN finished END) AS INTEGER),cast(max(CASE WHEN rn=1 THEN finished END) AS INTEGER)
+          ,max(CASE WHEN rn=1 THEN reason END)
           FROM attempts GROUP BY source_id")?;
         let mut rows = q.query([])?;
         while let Some(r) = rows.next()? {
@@ -182,6 +193,7 @@ fn sources(db: &Connection) -> Result<BTreeMap<String, Endpoint>> {
             e.confirmed = r.get(6)?;
             e.updated = r.get(7)?;
             e.finished = r.get(8)?;
+            e.reason = r.get(9)?;
         }
     }
     if db.table_exists(None, "discos_work")? && db.table_exists(None, "data_sources")? {
