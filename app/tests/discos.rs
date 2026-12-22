@@ -25,6 +25,7 @@ fn credential_boundaries_and_disabled_group() {
             .env_remove("SPACE_SAFETY_BASE_DB")
             .env_remove("SPACE_SAFETY_DATA_DIR")
             .env_remove("SPACE_SAFETY_KEEPTRACK_KEY")
+            .env_remove("SPACE_SAFETY_SPACETRACK_USER")
             .env_remove("SPACE_SAFETY_DISCOS_TOKEN");
         if esa {
             c.env("SPACE_SAFETY_DISCOS_TOKEN", "test-only-token");

@@ -5,6 +5,14 @@
 3. 按源独立校验表头、记录数、完整性与时间。原子替换，失败继续保留上一次成功数据。不同来源的编号重合不能重复计数。保留上次成功时间、行数和失败原因。GP 请求间隔至少两小时。
 4. 验收使用非星链在轨目标、历史再入记录、本地 ITC 和无结果搜索。检查分页、单一编号、时间线与观测。对照 SQLite 实测数量和磁盘增量，确认无新增 OCM，并分别报告成功、暂不可用、未配置的来源。
 
+## v0.1.158 Space-Track 公开交会消息
+
+设置 SPACE_SAFETY_SPACETRACK_USER 和 SPACE_SAFETY_SPACETRACK_PASS 后，`data-schedule --status` 会列出 space-track-cdm-public。仅预览计划，不登录或扣额。显式设置 SPACE_SAFETY_DB 后可用 `data-schedule --once` 刷新所有到期源，或用 `--loop` 复用内存会话。刷新最短间隔一小时，失败后等一小时。不要同时运行同一源的旧下载任务。
+
+新旧程序需在相同工作目录启动，或统一设置绝对目录 SPACE_SAFETY_ST_BUDGET_DIR。默认 data/space-track-budget.sqlite，兼容旧 JSON 初值。每次登录和查询前分别扣额，默认 UTC 每小时 60 次、每天 1500 次，沿用 SPACE_SAFETY_ST_HOURLY_LIMIT 与 SPACE_SAFETY_ST_DAILY_LIMIT。数据库不可用即停止请求。HTTP 429 和正文限流提示封锁本小时。401/403 最多重新登录一次。通过 `data-health --json` 检查实际用量。
+
+只接收完整非空数组，传输与解压各限 8 MiB，最多 50000 条。按 CDM_ID 原子更新公开消息表，未出现的历史记录保留。无本地响应文件、会话文件或 OCM。公开交会消息不参与自算 Pc 的输入。
+
 ## v0.1.157 ESA DISCOS 分页同步
 
 在本机环境或未提交的 `.env.local` 中配置 `SPACE_SAFETY_DISCOS_TOKEN`，并指定已有基础库。选库顺序与统一调度相同。令牌只进入固定 ESA 主机的请求头。未配置时，单独调用返回 1，统一调度跳过这六组。按凭据组合，预览显示 8 项公开任务、14 项单一授权源与公开任务，或 20 项全部可选任务。

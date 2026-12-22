@@ -6,7 +6,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
-mod budget;
+pub(crate) mod budget;
 mod health;
 mod inventory;
 #[cfg(test)]

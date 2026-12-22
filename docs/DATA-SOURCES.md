@@ -1,5 +1,9 @@
 # 数据源盘点
 
+## 2026-12-22 Rust Space-Track 公开消息
+
+固定查询 `https://www.space-track.org/basicspacedata/query/class/cdm_public/format/json`。映射到 `space_track_cdm_public`，TCA 统一为 UTC，MIN_RNG 按项目历史样本从米转换至公里。PC 为空时保留 NULL。独立于自算事件和 SOCRATES。仅以本地模拟服务验证，真实账户待验收。见[调度与预算](PUBLIC-SYNC.md)。
+
 ## 2026-12-21 Rust 环境同步
 
 |来源 ID|地址|首次联网响应正文|观测截止 UTC|

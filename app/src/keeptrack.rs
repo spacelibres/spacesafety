@@ -1,13 +1,15 @@
 //! Daily, independent KeepTrack snapshots. Never hold the SQLite writer during HTTP.
+#[cfg(test)]
+use crate::transport::Validators;
 use crate::{
     Result,
     diagnostics::Settings,
     public::{self, Source},
     schedule::Endpoint,
-    store, sync,
-    transport::{Client, Response, Validators},
+    store,
+    transport::{Client, Response},
 };
-use rusqlite::{Connection, TransactionBehavior, params};
+use rusqlite::Connection;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -62,37 +64,17 @@ impl Group {
     }
 }
 
-struct Lease {
-    source: String,
-    id: String,
-}
-enum Claim {
-    Skip(&'static str),
-    Start(Lease),
-}
+use crate::schedule::lease::{Claim, Lease};
 impl Lease {
     fn claim(db: &mut Connection, group: Group) -> Result<Claim> {
-        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let ms = store::now_ms()?;
-        let plan = Endpoint::KeepTrack(group).plan(&tx, ms)?;
-        if plan.status != "due" {
-            return Ok(Claim::Skip(plan.status));
-        }
-        let at = store::utc(&tx, ms)?;
-        let source = group.id();
-        tx.execute("INSERT INTO data_sources(id,label,kind,format,credential_env,refresh_minutes,created_at,updated_at)
-            VALUES(?1,?2,'keeptrack','json',?3,1440,?4,?4) ON CONFLICT(id) DO NOTHING",params![source,group.name(),KEY,at])?;
-        tx.execute("UPDATE source_fetches SET status='aborted',finished_at=?1,error='expired lease' WHERE source_id=?2 AND status='running'",params![at,source])?;
-        let id = store::uuid(&tx)?;
-        tx.execute("INSERT INTO source_fetches(id,source_id,started_at,seq) SELECT ?1,?2,?3,coalesce(max(seq),0)+1 FROM source_fetches",params![id,source,at])?;
-        tx.execute(
-            "UPDATE data_sources SET last_attempt_at=?1,updated_at=?1 WHERE id=?2",
-            params![at, source],
-        )?;
-        tx.commit()?;
-        Ok(Claim::Start(Self { source, id }))
+        Self::acquire(
+            db,
+            Endpoint::KeepTrack(group),
+            group.name(),
+            "keeptrack",
+            KEY,
+        )
     }
-
     fn finish(
         &self,
         db: &mut Connection,
@@ -104,39 +86,6 @@ impl Lease {
             tx.execute_batch(include_str!("keeptrack.sql"))?;
             batch.replace(tx, at)
         })
-    }
-    fn publish(
-        &self,
-        db: &mut Connection,
-        bytes: i64,
-        digest: &str,
-        replace: impl FnOnce(&rusqlite::Transaction, &str) -> Result<usize>,
-    ) -> Result<Value> {
-        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let at = store::utc(&tx, store::now_ms()?)?;
-        let valid:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM source_fetches WHERE id=? AND source_id=? AND status='running')",params![self.id,self.source],|r|r.get(0))?;
-        if !valid {
-            return Err("superseded".into());
-        }
-        let n = replace(&tx, &at)?;
-        sync::complete(
-            tx,
-            &self.source,
-            &self.id,
-            n,
-            digest,
-            bytes,
-            &Validators::default(),
-        )
-    }
-    fn fail(&self, db: &mut Connection, reason: &'static str) -> Result<Value> {
-        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let at = store::utc(&tx, store::now_ms()?)?;
-        if tx.execute("UPDATE source_fetches SET status='failed',finished_at=?,error=? WHERE id=? AND status='running'",params![at,reason,self.id])?==1{
-            tx.execute("UPDATE data_sources SET last_error=?,updated_at=? WHERE id=?",params![reason,at,self.source])?;
-        }
-        tx.commit()?;
-        Ok(json!({"status":"failed","reason":reason}))
     }
 }
 fn refresh(

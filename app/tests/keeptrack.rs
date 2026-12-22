@@ -22,6 +22,7 @@ fn auth_is_optional_for_public_schedule_and_required_before_writes() {
             .env("SPACE_SAFETY_DB", &file)
             .env_remove("SPACE_SAFETY_DATA_DIR")
             .env_remove("SPACE_SAFETY_KEEPTRACK_KEY")
+            .env_remove("SPACE_SAFETY_SPACETRACK_USER")
             .env_remove("SPACE_SAFETY_DISCOS_TOKEN")
             .args(args);
         if configured {

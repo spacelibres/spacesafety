@@ -1,10 +1,12 @@
 //! Refresh decisions shared by the read-only planner and the transactional claims.
+pub(crate) mod lease;
 use crate::{
     Result,
     diagnostics::{self, Settings},
     discos,
     keeptrack::{self, Group},
     public::{self, Source},
+    space_track,
     store::{self, Feed},
     sync,
     transport::{Client, Validators},
@@ -19,6 +21,7 @@ pub(crate) enum Endpoint {
     Environment(Feed),
     KeepTrack(Group),
     Discos(discos::Group),
+    PublicCdm,
 }
 
 pub(crate) struct Plan {
@@ -70,12 +73,14 @@ impl Endpoint {
             Self::Environment(f) => f.id().into(),
             Self::KeepTrack(group) => group.id(),
             Self::Discos(g) => g.id(),
+            Self::PublicCdm => "space-track-cdm-public".into(),
         }
     }
     pub(crate) fn plan(self, db: &Connection, now: i64) -> Result<Plan> {
         let id = self.id();
         let floor = match self {
             Self::Public(s) => s.minutes(),
+            Self::PublicCdm => 60,
             Self::Environment(_) | Self::KeepTrack(_) | Self::Discos(_) => 1440,
         };
         let mut p = Plan {
@@ -96,7 +101,9 @@ impl Endpoint {
                 return Ok(p);
             }
             p.minutes = match self {
-                Self::Public(_) | Self::KeepTrack(_) | Self::Discos(_) => policy.minutes.max(floor),
+                Self::PublicCdm | Self::Public(_) | Self::KeepTrack(_) | Self::Discos(_) => {
+                    policy.minutes.max(floor)
+                }
                 Self::Environment(_) if policy.minutes > 0 => policy.minutes,
                 _ => return Err("invalid refresh interval".into()),
             };
@@ -149,7 +156,7 @@ impl Endpoint {
                 p.wait(busy, "running");
                 p.wait(after, "retry_later");
             }
-            Self::KeepTrack(_) => {
+            Self::PublicCdm | Self::KeepTrack(_) => {
                 if let Some(at) = p.success.as_ref() {
                     p.wait(epoch(db, at)?.saturating_add(period), "not_due");
                 }
@@ -206,6 +213,7 @@ impl Endpoint {
             Self::KeepTrack(g) => {
                 keeptrack::poll(db, g, auth.keeptrack.ok_or("missing key")?, None)
             }
+            Self::PublicCdm => auth.track.ok_or("missing credentials")?.poll(db),
             Self::Discos(g) => discos::poll(
                 db,
                 g,
@@ -239,11 +247,12 @@ impl Plan {
 
 #[derive(Default, Clone, Copy)]
 struct Authorization<'a> {
+    track: Option<&'a space_track::Session>,
     keeptrack: Option<&'a str>,
     discos: Option<&'a str>,
 }
 struct Cycle {
-    scope: &'static str,
+    scope: String,
     plans: Vec<Plan>,
     rows: Vec<Value>,
     failed: bool,
@@ -259,7 +268,8 @@ impl Cycle {
                 (true, false) => "public_environment_keeptrack",
                 (false, true) => "public_environment_discos",
                 (true, true) => "public_environment_keeptrack_discos",
-            },
+            }
+            .to_string(),
             plans: vec![],
             rows: vec![],
             failed: false,
@@ -274,7 +284,11 @@ impl Cycle {
             .into_iter()
             .filter(|_| auth.discos.is_some())
             .map(Endpoint::Discos);
-        for endpoint in Endpoint::all().chain(groups).chain(esa) {
+        let track = auth.track.map(|_| Endpoint::PublicCdm);
+        if track.is_some() {
+            cycle.scope.push_str("_space_track");
+        }
+        for endpoint in Endpoint::all().chain(groups).chain(esa).chain(track) {
             match endpoint.plan(&tx, now).and_then(|p| Ok((p.row(&tx)?, p))) {
                 Ok((row, plan)) => {
                     cycle.rows.push(row);
@@ -388,7 +402,9 @@ pub fn run(args: &[String]) -> Result<()> {
         .get(keeptrack::KEY)
         .filter(|k| !k.trim().is_empty());
     let esa = settings.get(discos::KEY).filter(|k| !k.trim().is_empty());
+    let session = space_track::Session::new(&settings);
     let auth = Authorization {
+        track: session.as_ref(),
         keeptrack: token.as_deref(),
         discos: esa.as_deref(),
     };

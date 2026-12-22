@@ -39,7 +39,6 @@ impl Client {
         Self(Agent::new_with_config(config))
     }
 
-    #[cfg(feature = "http")]
     pub(crate) fn agent(&self) -> &Agent {
         &self.0
     }
@@ -156,7 +155,7 @@ impl Client {
             _ => Err("DISCOS request failed".into()),
         }
     }
-    fn consume<T>(
+    pub(crate) fn consume<T>(
         mut response: ureq::http::Response<ureq::Body>,
         previous: &Validators,
         limit: u64,
