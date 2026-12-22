@@ -105,7 +105,7 @@ impl Filters {
             section: choice(
                 "section",
                 if path.starts_with("/objects/") {
-                    &[("tracks", "fleet.uploads")]
+                    &[("tracks", "fleet.uploads"), ("compare", "cmp.title")]
                 } else {
                     &[]
                 },

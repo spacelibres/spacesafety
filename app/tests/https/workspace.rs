@@ -43,6 +43,22 @@ pub(super) fn verify(db: &Connection, s: &Server, pki: &Path) {
     }
     page("/objects/missing", 404);
     page("/objects/y?section=tracks", 404);
+    page("/objects/y?section=compare", 404);
+    page("/objects/x?section=compare&reference=private", 404);
+    page("/objects/x?section=compare&reference=optical", 404);
+    page("/objects/x?section=compare&minutes=2", 400);
+    page("/objects/x?section=compare&exact=2", 400);
+    page("/objects/x?section=compare&export=json", 404);
+    assert!(
+        page("/objects/x?section=compare&lang=en&reference=t0001", 200)
+            .contains("earlier definitive upload")
+    );
+    let comparison = page("/objects/x?section=compare&lang=en", 200);
+    assert!(
+        comparison.contains("late")
+            && comparison.contains("Reference · Unavailable")
+            && !comparison.contains("RMS")
+    );
     page("/objects/x?export=csv", 404);
     let filtered = page(
         "/objects?name=leo&norad=1&alive=true&sort=noradId&dir=desc",
@@ -95,6 +111,7 @@ pub(super) fn verify(db: &Connection, s: &Server, pki: &Path) {
     for path in [
         "/objects",
         "/objects/x",
+        "/objects/x?section=compare",
         "/objects?export=json",
         "/operators",
         "/operators/mine",

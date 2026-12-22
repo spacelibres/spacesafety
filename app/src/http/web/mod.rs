@@ -49,6 +49,7 @@ struct Page<'a> {
     view: &'static str,
     metric: trajectories::Metric,
     filters: operator::browse::Filters,
+    comparison: operator::comparison::Options<'a>,
 }
 impl<'a> Page<'a> {
     fn parse(path: &'a str, args: &'a Words, cookies: &'a str) -> Api<Self> {
@@ -101,6 +102,7 @@ impl<'a> Page<'a> {
             },
             metric: trajectories::Metric::parse(args.get("metric")),
             filters: operator::browse::Filters::parse(path, args)?,
+            comparison: operator::comparison::Options::parse(path, args)?,
             upcoming: match path {
                 "/published" => args.get("upcoming").is_some_and(|v| v == "1"),
                 "/screening/socrates" => args.get("upcoming").is_none_or(|v| v != "0"),
@@ -220,7 +222,7 @@ impl<'a> Page<'a> {
             self.view,
             self.metric.key(),
             self.year,
-            self.filters.hidden(),
+            self.filters.hidden() + &self.comparison.hidden(),
             t("palette.global"),
             t("theme.label"),
             t("palette.apply")

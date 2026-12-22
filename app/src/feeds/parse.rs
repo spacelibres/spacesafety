@@ -90,6 +90,17 @@ fn legacy(format: &str, raw: &str, upload: bool, capture: &mut Capture<'_>) -> R
         let Some(label) = parts.next() else { continue };
         if out.is_empty() && i < 40 {
             let upper = line.to_ascii_uppercase();
+            // A legacy UTC banner can name the Cartesian frame explicitly.
+            // Never silently interpret an unknown frame as EME2000.
+            if format == "utc"
+                && label.eq_ignore_ascii_case("UTC")
+                && parts
+                    .clone()
+                    .next()
+                    .is_some_and(|s| !s.eq_ignore_ascii_case("EME2000"))
+            {
+                return Err("unsupported UTC trajectory frame".into());
+            }
             if upper
                 .split(|c: char| !c.is_ascii_alphanumeric())
                 .any(|word| {

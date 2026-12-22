@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.140" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.141" }
 ```
 
 ```rust
@@ -107,6 +107,7 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 | `/conjunctions`、`/conjunctions/{id}` | 当前运营方参与的事件及正式 CDM 历史 |
 | `/objects` | 注册目标。名称子串 `q`（兼容 `name`），`norad` 为 1 至 9 位数字，`alive=true` 或 `false`。排序支持 objectName、noradId、operatorName、objectClass、country、alive、maneuverability，`dir=asc` 或 `desc`，空值排末尾。每页 20 项。加 `export=csv` 或 `export=json` 以同一顺序导出全部匹配记录，超过 5,000 行返回 413。两种格式均使用 hard_body_radius_m，单位米。独立的旧版 /api/export 仍按原协议换算 |
 | `/objects/{id}` | 注册资料及可见生效 CDM，按报文序号倒序。生效状态不代表 TCA 在未来，计数不做事件去重。仅目标所属运营方可查看 `section=tracks` 轨迹元数据历史，其他身份请求该分区返回 404。无 master_object 匹配时扩展资料留空 |
+| `/objects/{id}?section=compare` | 仅所属运营方可读。默认用最新正式 operator_ephemeris 作为基准，也可从历史选择 `reference` 轨迹 ID，越权或不符合条件返回 404。比较同目标此前最多 8 条正式预报，按每条首点加 `minutes`（1、60、180、360、720、1440，默认 180）取样。默认允许跨度最多 60 秒的插值，`exact=1` 仅用精确历元。无效选项返回 400。RTN 差值为预报减基准，缺样本不计入统计，基准未经独立真值认证。 |
 | `/operators` | 证书工作区运营方目录。按名称子串或准确 ID 搜索，`sort=name\|email\|maxObjects`，`dir=asc\|desc`。每页 20 条，缺失邮箱排末尾，排序相同时按 ID 排序。联系信息可见范围同认证目录 API |
 | `/operators/{id}` | 注册目标按名称、ID 或 NORAD 搜索。硬体半径用米，缺失值显示横线。仅本方可见自己的 operator_ephemeris 上传次数和按物体 ID 搜索轨迹的入口。不查询正文，不提供目录导出 |
 | `/published`、`/published/{cdm_id}` | 独立的 Space-Track 公开 CDM 列表与同组报文。仍需工作区认证，缺表时列表显示不可用，导出返回 503 |

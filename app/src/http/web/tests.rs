@@ -513,6 +513,13 @@ fn observed_registered_objects() {
                 .contains(&format!("{} · {count}", p.t("obj.tracks")))
         );
     }
+    let comparison = Words::from([("section".into(), "compare".into())]);
+    let cmp = Page::parse(&path, &comparison, "").unwrap();
+    let html = cmp.workspace(&tx, &owner).unwrap();
+    if count == 1 {
+        assert!(html.contains(&cmp.t("cmp.need")) && !html.contains("RMS"));
+    }
+    assert_eq!(cmp.workspace(&tx, "other-owner").unwrap_err().0, 404);
     let args = Words::from([("section".into(), "tracks".into())]);
     let p = Page::parse(&path, &args, "").unwrap();
     assert_eq!(

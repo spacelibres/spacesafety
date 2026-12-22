@@ -1,7 +1,8 @@
 //! Operator SSR is reached only after verification of a client certificate.
-//! Never dispatch from the anonymous preview or load trajectory bodies here.
+//! The anonymous preview never dispatches to this module.
 mod analysis;
 pub(super) mod browse;
+pub(super) mod comparison;
 mod fleet;
 mod objects;
 use super::*;

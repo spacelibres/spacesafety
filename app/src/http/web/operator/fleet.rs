@@ -45,6 +45,9 @@ pub(super) struct Object {
     maneuverable: Option<bool>,
 }
 impl Object {
+    pub(super) fn heading(&self) -> String {
+        title(&esc(&self.name), &self.id)
+    }
     pub(super) fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             id: row.get(0)?,
@@ -64,7 +67,7 @@ impl Object {
         write!(
             out,
             r#"<article class="sky-item">{}<div class="sky-metrics">{}{}{}{}</div>"#,
-            title(&esc(&self.name), &self.id),
+            self.heading(),
             field(
                 "NORAD",
                 &self.norad.map_or_else(|| "—".into(), |v| v.to_string())

@@ -71,6 +71,9 @@
 .sky-search button,.sky-go,.sky-go:hover {font:15px/1.65 var(--sans);padding:16px 24px;border:0;border-radius:var(--control-radius);color:var(--theme-on-primary);background:var(--blue);cursor:pointer;gap:16px;white-space:nowrap}
 .sky-toolbar {margin:32px 0 24px;gap:16px;flex-wrap:wrap}
 .sky-switch {gap:8px;flex-wrap:wrap}
+form.sky-switch:has([name="exact"]) {align-items:center;gap:16px;margin-block:16px}
+form.sky-switch:has([name="exact"]) label {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+form.sky-switch:has([name="exact"]) .cs-trigger {flex:none}
 .sky-switch a[aria-current] {color:var(--chip-ink);background:var(--chip)}
 .sky-switch b {font:14px var(--mono);margin-left:8px}
 .sky-mode {padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--card)}

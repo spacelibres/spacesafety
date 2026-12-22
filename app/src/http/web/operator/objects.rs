@@ -117,14 +117,19 @@ impl Page<'_> {
             .ok_or_else(missing)?;
         let tracks = self.filters.section == "tracks";
         let own = obj.operator == owner;
-        if tracks && !own {
+        let compare = self.filters.section == "compare";
+        if (tracks || compare) && !own {
             return Err(missing());
         }
         let mut out = format!(
             r#"<nav class="sky-switch"><a href="/objects">← {}</a></nav>"#,
             self.t("obj.title")
         );
-        obj.render(self, &mut out, true);
+        if compare {
+            out += &obj.object.heading();
+        } else {
+            obj.render(self, &mut out, true);
+        }
         let visible = format!(
             "FROM cdms WHERE {VISIBLE} AND is_active=1 AND (object1_id=?2 OR object2_id=?2)"
         );
@@ -148,10 +153,15 @@ impl Page<'_> {
         if own {
             write!(
                 out,
-                r#"<a href="{path}?section=tracks">{history} · {}</a>"#,
-                count(uploads)?
+                r#"<a href="{path}?section=tracks">{history} · {}</a><a href="{path}?section=compare">{}</a>"#,
+                count(uploads)?,self.t("cmp.title")
             )
             .unwrap()
+        }
+        if compare {
+            out += "</nav>";
+            self.compare_history(db, owner, id, &mut out)?;
+            return Ok(out);
         }
         write!(
             out,
@@ -187,10 +197,16 @@ impl Page<'_> {
                     _ => esc(&state),
                 };
                 let tid = row.get::<_, String>(0)?;
-                write!(out,r#"<a class="sky-item" href="/trajectories/{}">{}<small>{} · {} · {}</small><div class="sky-metrics">{}{}</div></a>"#,
+                write!(out,r#"<article class="sky-item"><a href="/trajectories/{}">{}<small>{} · {} · {}</small><div class="sky-metrics">{}{}</div></a>"#,
                     encode(&tid),title(&self.type_name(&row.get::<_,String>(1)?),&tid),text(2)?,text(6)?,text(4)?,
                     field(&self.t("obj.points"),&row.get::<_,Option<i64>>(5)?.map_or_else(||"—".into(),|n|n.to_string())),
-                    field(&self.t("sky.local"),&status)).unwrap()
+                    field(&self.t("sky.local"),&status)).unwrap();
+                if row.get::<_, String>(1)? == "definitive"
+                    && row.get::<_, String>(2)? == "operator_ephemeris"
+                {
+                    write!(out,r#"<a class="sky-item-link" href="{path}?section=compare&amp;reference={}">{} · {}</a>"#,encode(&tid),self.t("cmp.ref"),esc(&tid)).unwrap()
+                }
+                out += "</article>";
             } else {
                 self.message_card(row, &mut out)?
             }
