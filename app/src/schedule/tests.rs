@@ -57,6 +57,28 @@ fn environment_uses_matching_digest_and_latest_deadline() -> Result<()> {
     Ok(())
 }
 #[test]
+fn authorized_schedule_only_exposes_known_failure_labels() -> Result<()> {
+    let mut db = db()?;
+    let mut c = Cycle::read(
+        &mut db,
+        Authorization {
+            keeptrack: Some("private"),
+            ..Default::default()
+        },
+        Lane::All,
+    )?;
+    c.execute(|e| match e {
+        Endpoint::KeepTrack(Group::Metrics) => {
+            Ok(json!({"status":"failed","reason":"rate_limited","body":"private"}))
+        }
+        _ => Ok(json!({"status":"failed","reason":"private"})),
+    });
+    let report = c.report(true).to_string();
+    assert_eq!(report.matches("rate_limited").count(), 1);
+    assert!(!report.contains("private"));
+    Ok(())
+}
+#[test]
 fn separate_faults_and_hide_payloads() -> Result<()> {
     let mut db = db()?;
     db.execute_batch("INSERT INTO source_fetches(id,source_id,started_at,status,seq) VALUES('1','celestrak-eop-csv','bad','running',1);")?;

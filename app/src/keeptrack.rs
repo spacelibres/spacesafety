@@ -103,7 +103,8 @@ fn refresh(
     let mut hash = Sha256::new();
     let mut reason = "invalid_response";
     let batch = group.collect(|path| {
-        let response = request(path).inspect_err(|_| reason = "request_failed")?;
+        let response =
+            request(path).inspect_err(|e| reason = crate::transport::failure(e.as_ref()))?;
         let body = response.body.ok_or("missing body")?;
         bytes = bytes.checked_add(response.bytes).ok_or("length overflow")?;
         hash.update((body.len() as u64).to_be_bytes());

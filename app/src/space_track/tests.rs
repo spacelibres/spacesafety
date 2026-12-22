@@ -181,9 +181,15 @@ fn refresh_session_once_and_preserve_history() -> Result<()> {
 fn refused_responses_stop_new_calls() -> Result<()> {
     for reply in [(429, "limit"), (200, r#"[{"error":"Query rate limit"}]"#)] {
         let (s, t) = server(vec![(200, "{}"), reply]);
-        assert!(s.query().is_err());
+        assert_eq!(
+            crate::transport::failure(s.query().unwrap_err().as_ref()),
+            "rate_limited"
+        );
         t.join().unwrap();
-        assert!(s.budget.charge(false).is_err());
+        assert_eq!(
+            crate::transport::failure(s.budget.charge(false).unwrap_err().as_ref()),
+            "budget_exhausted"
+        );
         fs::remove_dir_all(s.budget.dir)?;
     }
     Ok(())
@@ -196,7 +202,7 @@ fn login_errors_are_private() -> Result<()> {
         let r = s.poll(&mut db, Feed::Cdm)?;
         assert_eq!(
             r,
-            json!({"status":"failed","reason":"request_or_budget_failed"})
+            json!({"status":"failed","reason":if code==302 {"redirect_rejected"} else {"authorization_failed"}})
         );
         assert!(s.cookie.borrow().is_none());
         assert!(s.request(Feed::Tip).is_err());

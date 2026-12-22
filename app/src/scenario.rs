@@ -5,8 +5,8 @@ use spaceenv::{
     eclipse::{ShadowModel, Sphere, visibility},
     ionosphere::ChapmanAlpha,
     irradiance::{QuadratureOptions, solar_irradiance, uniform_sphere_albedo, uniform_sphere_ir},
-    magnetic::{Geodetic, MagneticModel},
-    radiation::{Ae8Ap8Map, Ae8Ap8Model, IntegralFlux},
+    magnetic::{Geodetic, MagneticModel, T96, T96Input},
+    radiation::{Ae8Ap8Map, Ae8Ap8Model, DifferentialFlux, IntegralFlux},
 };
 
 fn values<const N: usize>(args: &[String]) -> Result<[f64; N]> {
@@ -92,7 +92,31 @@ pub fn evaluate(cmd: &str, a: &[String]) -> Result<Value> {
                 json!({"north_t":f.north_t,"east_t":f.east_t,"down_t":f.down_t,"total_t":f.total_t()}),
             )
         }
-        ("radiation", [kind, path, params @ ..]) => {
+        ("field-t96", _) => {
+            let [
+                dynamic_pressure_npa,
+                dst_nt,
+                imf_by_gsm_nt,
+                imf_bz_gsm_nt,
+                dipole_tilt_rad,
+                x,
+                y,
+                z,
+            ] = values(a)?;
+            let input = T96Input {
+                dynamic_pressure_npa,
+                dst_nt,
+                imf_by_gsm_nt,
+                imf_bz_gsm_nt,
+                dipole_tilt_rad,
+            };
+            let position = [x, y, z];
+            let field = T96::new(input)?.field_gsm_nt(position)?;
+            Ok(
+                json!({"model":"T96","position_gsm_re":position,"external_field_gsm_nt":field,"earth_radius_km":6371.2}),
+            )
+        }
+        ("radiation" | "radiation-differential", [kind, path, params @ ..]) => {
             let [l, b, energy] = values(params)?;
             use Ae8Ap8Model::*;
             let model = match kind.as_str() {
@@ -103,6 +127,16 @@ pub fn evaluate(cmd: &str, a: &[String]) -> Result<Value> {
                 _ => return Err("unknown particle map".into()),
             };
             let map = Ae8Ap8Map::parse_ascii(model, &read(path)?)?;
+            if cmd == "radiation-differential" {
+                let DifferentialFlux::Available { flux_m2_s_mev } =
+                    map.differential_flux(l, b, energy)?
+                else {
+                    return Err("unavailable or below resolution".into());
+                };
+                return Ok(
+                    json!({"historical_model":kind,"energy_mev":energy,"differential_flux_m2_s_mev":flux_m2_s_mev,"half_step_mev":0.001}),
+                );
+            }
             let IntegralFlux::Available { flux_m2_s, .. } = map.integral_flux(l, b, energy)? else {
                 return Err("unavailable or below resolution".into());
             };

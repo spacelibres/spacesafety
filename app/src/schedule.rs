@@ -347,6 +347,29 @@ impl Cycle {
                 self.failed = true;
             }
             row["result"] = json!({"status":status,"processed":result["processed"],"wire_bytes":result["wire_bytes"]});
+            if matches!(p.endpoint, Endpoint::Track(_) | Endpoint::KeepTrack(_))
+                && status == "failed"
+                && let Some(reason) = result["reason"].as_str()
+                && matches!(
+                    reason,
+                    "authorization_failed"
+                        | "rate_limited"
+                        | "redirect_rejected"
+                        | "endpoint_not_found"
+                        | "upstream_error"
+                        | "http_error"
+                        | "timeout"
+                        | "transport_failed"
+                        | "storage_failed"
+                        | "invalid_response"
+                        | "budget_exhausted"
+                        | "response_too_large"
+                        | "snapshot_rejected"
+                        | "invalid_cdm"
+                )
+            {
+                row["result"]["reason"] = json!(reason);
+            }
             if matches!(p.endpoint, Endpoint::Discos(_)) {
                 for k in ["staged", "next_resource", "next_page", "received", "reason"] {
                     if let Some(v) = result.get(k) {

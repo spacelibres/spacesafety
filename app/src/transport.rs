@@ -8,6 +8,40 @@ use ureq::{
 
 const LIMIT: u64 = 4 * 1024 * 1024;
 
+// Only fixed labels may reach the ledger. Never expose upstream text, URLs or cookies.
+pub(crate) fn failure(error: &(dyn std::error::Error + 'static)) -> &'static str {
+    if let Some(e) = error.downcast_ref::<ureq::Error>() {
+        return match e {
+            ureq::Error::StatusCode(401 | 403) => "authorization_failed",
+            ureq::Error::StatusCode(429) => "rate_limited",
+            ureq::Error::StatusCode(300..=399) => "redirect_rejected",
+            ureq::Error::StatusCode(404) => "endpoint_not_found",
+            ureq::Error::StatusCode(500..=599) => "upstream_error",
+            ureq::Error::StatusCode(_) => "http_error",
+            ureq::Error::Timeout(_) => "timeout",
+            _ => "transport_failed",
+        };
+    }
+    if error.is::<rusqlite::Error>() {
+        return "storage_failed";
+    }
+    if let Some(e) = error.downcast_ref::<std::io::Error>() {
+        return match e.kind() {
+            std::io::ErrorKind::TimedOut => "timeout",
+            std::io::ErrorKind::InvalidData => "invalid_response",
+            _ => "transport_failed",
+        };
+    }
+    match error.to_string().as_str() {
+        "budget exhausted" => "budget_exhausted",
+        "rate limited" => "rate_limited",
+        "login rejected" | "unauthorized" | "login cooldown" => "authorization_failed",
+        "response exceeds limit" => "response_too_large",
+        "snapshot rejected" => "snapshot_rejected",
+        _ => "invalid_response",
+    }
+}
+
 #[derive(Default, Clone, Debug)]
 pub struct Validators {
     pub etag: Option<String>,
@@ -199,7 +233,10 @@ impl Client {
                     "deflate" => decode(ZlibDecoder::new(&mut wire), limit, consume)?,
                     _ => return Err("unsupported content encoding".into()),
                 };
-                if wire.limit() == 0 || wire.read(&mut [0])? != 0 {
+                if wire.limit() == 0 {
+                    return Err("response exceeds limit".into());
+                }
+                if wire.read(&mut [0])? != 0 {
                     return Err("excess wire bytes".into());
                 }
                 let bytes = i64::try_from(limit + 1 - wire.limit())?;
@@ -209,7 +246,7 @@ impl Client {
                     validators,
                 })
             }
-            status => Err(format!("unexpected HTTP status {status}").into()),
+            status => Err(ureq::Error::StatusCode(status).into()),
         }
     }
 }
@@ -220,8 +257,12 @@ fn decode<T>(
     consume: impl FnOnce(&mut dyn Read) -> Result<T>,
 ) -> Result<T> {
     let mut reader = input.take(limit + 1);
-    let value = consume(&mut reader)?;
-    if reader.limit() == 0 || reader.read(&mut [0])? != 0 {
+    let value = consume(&mut reader);
+    if reader.limit() == 0 {
+        return Err("response exceeds limit".into());
+    }
+    let value = value?;
+    if reader.read(&mut [0])? != 0 {
         return Err("response truncated or over configured limit".into());
     }
     if reader.limit() == limit + 1 {
@@ -237,6 +278,31 @@ mod tests {
         io::{BufRead, BufReader, Write},
         net::TcpListener,
     };
+    #[test]
+    fn failure_labels_are_bounded_and_private() {
+        for (status, expected) in [
+            (301, "redirect_rejected"),
+            (403, "authorization_failed"),
+            (404, "endpoint_not_found"),
+            (429, "rate_limited"),
+            (503, "upstream_error"),
+            (418, "http_error"),
+        ] {
+            assert_eq!(failure(&ureq::Error::StatusCode(status)), expected);
+        }
+        let error: Box<dyn std::error::Error> = "private body with token and rate limited".into();
+        assert_eq!(failure(error.as_ref()), "invalid_response");
+        let e = decode(&b"abc"[..], 2, |r| {
+            r.read_to_end(&mut Vec::new())?;
+            Err::<(), _>("bad JSON".into())
+        })
+        .unwrap_err();
+        assert_eq!(failure(e.as_ref()), "response_too_large");
+        assert_eq!(
+            failure(&std::io::Error::from(std::io::ErrorKind::TimedOut)),
+            "timeout"
+        );
+    }
     #[test]
     fn distinguish_progress_stall_and_deadline() -> Result<()> {
         for (total, idle, pause, expected) in [

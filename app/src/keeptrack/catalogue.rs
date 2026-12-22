@@ -101,7 +101,8 @@ fn refresh(
                 Err(_) => lease.fail(db, "snapshot_rejected"),
             }
         }
-        _ => lease.fail(db, "request_or_parse_failed"),
+        Err(e) => lease.fail(db, crate::transport::failure(e.as_ref())),
+        Ok(_) => lease.fail(db, "invalid_response"),
     };
     db.execute_batch("DROP TABLE IF EXISTS temp.kt_stage")?;
     result

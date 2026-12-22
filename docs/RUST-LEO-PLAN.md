@@ -42,7 +42,9 @@ weather SW-Last5Years.csv EOP-Last5Years.csv
 atmosphere SW-Last5Years.csv 2026-10-01 43200 400000 0 0 12
 atmosphere SW-Last5Years.csv 2026-10-01 43200 400000 0 0 12 2.2 10 500 0 7200 0
 field WMM.COF 2025 89 -121 28
+field-t96 2 -20 3 -4 0.2 1.08 0 0
 radiation ae8min MAP_ASCII L B_over_B0 energy_MeV
+radiation-differential ae8min MAP_ASCII L B_over_B0 energy_MeV
 debris FILE.cpe min_diameter_m max_diameter_m
 chapman 1e12 300000 50000 300000 100000 1000000
 solar 7000000 0 0 149597870700 0 0 695700000 6371000 149597870700 1361
@@ -51,6 +53,8 @@ planet 6371000 6771000 237 1361 0.3 0 0.01
 
 - atmosphere 依次为 UTC 日期、日内秒、大地高（米）、纬度和东经（弧度）、独立输入的地方视太阳时（小时）。可追加阻力系数、投影面积（平方米）、质量（千克）和相对共转无风大气的 ECEF 速度三分量（米每秒），禁止直接传入惯性速度。算例的几何和航天器参数是假设值。
 - field 为 COF、十进制年、纬度和东经（度）、高（公里）。radiation 接受 ae8min、ae8max、ap8min、ap8max。debris 仅汇总左闭右开直径区间的 CPE 记录通量，超过 5 万条拒绝。需自备授权数据。
+- v0.1.168 的 field-t96 依次输入动压（nPa）、Dst（nT）、GSM 下 IMF By 和 Bz（nT）、偶极倾角（弧度）和 GSM 三维位置（地球半径，每单位 6371.2 km）。示例为合成输入。只输出 [T96 外场](https://github.com/spacelibres/STKCraft-SpaceEnv/blob/v0.1.65/docs/T96.md) 的 GSM 分量（nT），不含地球内场。位置半径必须大于 1 且小于 60。不能将经纬度或 ECEF 直接代入。
+- radiation-differential 使用同一历史磁坐标 L 和 B/B0，按能量两侧各 0.001 MeV 的积分通量之差除以 0.002 MeV，输出单位为 m⁻² s⁻¹ MeV⁻¹。任一端点越界或低于分辨率就拒绝计算。不代表实时剂量或器件失效概率。
 - chapman 为峰密度（每立方米）、峰高、标高、取样高与积分上下界（米）。solar 为同一地心坐标系观测者与太阳位置、太阳和地球半径、参考距离（米）和参考辐照度。planet 为球半径、地心距（米）、红外出射度、入射太阳辐照度、反射率、相位角（弧度）和绝对误差容限。辐照度及其容限均用 W/m²。
 - 2026-12-21 抓取样本中 F10.7 最新观测为 12 月 20 日的 82.1 sfu。10 月 1 日历史算例应得到前日 93.2 sfu、居中 110.7 sfu、Ap 数组 [3,3,3,0,2,1.75,2.375]、有效密度约 2.753647e-12 kg/m³。12 月 20 日的居中窗口因包含预报必须失败。自动测试用[公开参考输出](https://github.com/st-bender/pynrlmsise00/blob/master/tests/msis_testoutput.txt)检查标准日 Ap 算例，允许相对误差 1e-5，历史七项输入的独立轨道回测尚未完成。
 - [NOAA WMM2025 测试包](https://www.ncei.noaa.gov/sites/default/files/2024-12/WMM2025COF.zip)内 100 行按第 1、3、4、2 列输入 field，北东下及总场转为 nT，与第 8 至 11 列逐项比较。400 项最大偏差 0.000719 nT 以内，通过 0.01 nT 门槛。
@@ -1017,3 +1021,18 @@ MCP 两项单元测试和独立进程测试通过。Skill 校验、安装和发�
 
 1. 隔离验证 SpaceEnv v0.1.65 的依赖、许可、模型参考和既有积分通量回归。T96 需要明确的 GSM 输入，微分能谱需要历史磁坐标，禁止用地理位置直接替代。通过验收后更新锁文件。
 2. 为失败的授权源区分 HTTP、解析、限额和传输错误，仅输出脱敏分类。保持退避和断点。核实 Spacebook 官方 www 域名的 OMM 与公开编目，校验历元、轨道理论、编号及重复项，分开统计新增覆盖和交叉验证。不保存 OCM。
+
+#### R6.17a 模型与同步诊断验收（2026-12-22）
+
+- 在隔离导出目录中按 main 的 3598e1e0 更新 SpaceEnv，锁文件仅改变该项版本及提交。首轮隔离导出缺少编译期依赖的文档和清单，补齐同一提交的资源后原有 202 项应用测试通过。核对上游 PUBLICATION、Cargo、THIRD_PARTY 和模型说明，新增 T96 内核沿用上游的 MIT 声明，AE8/AP8 的 LGPL 条件不变。未把外部模型图谱放入仓库。发布前再查 main 和 v0.1.65 与构建一致。
+- 使用 [AE8MIN 参考图谱](https://github.com/jacobwilliams/radbelt/blob/50b5cb33fb00da3a86092ad191ff18e372fa9200/data/aep8/ae8min.asc)（SHA256 4cea68a560a98e3efab4ec3b02a78a026c077453f179606a9a598698cfa34734），L=4、B/B0=1，0.999、1、1.001 MeV 三个积分值对旧版相对偏差不超过 1e-12。1 MeV 微分值 26951040316.677094 与旧版两端点手动差分一致，0.04 MeV 越界拒绝。T96 合成样例与边界通过，尚未用实测磁场做精度评定。
+- 五包格式、Clippy 和 270 项 Rust 测试通过，含调度汇总白名单和敏感文本隔离。59 组兼容、类型、VI、词典和产物检查通过。原有退避、凭据生命周期和 OCM 禁写规则不变。
+
+#### R6.17b Spacebook 接入前比对
+
+- 官方 www 域名的 SATCAT 和 OMM 均返回 200。Rust 直连遇 404，本机配置的系统代理可访问。在隔离区逐条解析 OMM，33063 个唯一编号，逐条检查地心 TEME、SGP4、UTC、星历类型 0、公开分类及必要数值。与公开库同一低轨范围、2026-12-20T23:59:59Z 前后七日比对，18711 个已具备 GP，8999 个缺 GP 的候选中有 6343 个碎片，另有 219 个超窗或历元不可用。
+- 未写入 Spacebook 数据。下一步独立校验国际编号、根数范围、历元回退、传播和去重，验证授权范围后再决定可见性。不得把比对结果直接加入已传播数量。
+
+#### R6.17a 授权源复核
+
+- 本机调度于退避结束后正常刷新，公开 GP 16957 条，太阳观测 1437 条，Space-Track 公开 CDM 3480 条，清单未变化。公开无线电源本轮失败。Space-Track GP 和 decay 均为 invalid_response，尚无法定位具体字段，未发布不完整快照。下一步对批量解析增加固定的结构、行号、字段和数量分类，禁止输出原文。复测公开低轨可推算数仍为 18713。

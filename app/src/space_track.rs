@@ -228,9 +228,11 @@ impl Session {
             catalogue::Snapshot::read(db, feed, &mut prefix.as_slice().chain(reader))
         })?;
         let batch = result.body.ok_or("empty snapshot")?;
-        lease.publish(db, result.bytes, &batch.digest, |tx, at| {
-            batch.publish(tx, at)
-        })
+        lease
+            .publish(db, result.bytes, &batch.digest, |tx, at| {
+                batch.publish(tx, at)
+            })
+            .map_err(|_| "snapshot rejected".into())
     }
     pub(crate) fn poll(&self, db: &mut Connection, feed: Feed) -> Result<Value> {
         db.execute_batch(include_str!("ledger.sql"))?;
@@ -255,10 +257,11 @@ impl Session {
         if feed != Feed::Cdm {
             let result = self.bulk(db, feed, &lease);
             db.execute_batch("DROP TABLE IF EXISTS temp.st_stage")?;
-            return result.or_else(|_| lease.fail(db, "bulk_sync_failed"));
+            return result.or_else(|e| lease.fail(db, crate::transport::failure(e.as_ref())));
         }
-        let Ok((raw, bytes)) = self.query() else {
-            return lease.fail(db, "request_or_budget_failed");
+        let (raw, bytes) = match self.query() {
+            Ok(data) => data,
+            Err(e) => return lease.fail(db, crate::transport::failure(e.as_ref())),
         };
         let Ok(batch) = cdm::Batch::parse(&raw) else {
             return lease.fail(db, "invalid_cdm");

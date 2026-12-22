@@ -11,6 +11,29 @@ fn close(actual: f64, expected: f64, rtol: f64) {
 }
 
 #[test]
+fn t96_explicit_gsm_inputs_only() {
+    let cmd = args("field-t96 2 -20 3 -4 0.2 1.08 0 0");
+    let result = &run(&cmd).unwrap()["result"];
+    let v = result["external_field_gsm_nt"].as_array().unwrap();
+    assert_eq!(v.len(), 3);
+    assert!(v.iter().all(|x| x.as_f64().is_some_and(f64::is_finite)));
+    assert_eq!(result["position_gsm_re"], serde_json::json!([1.08, 0., 0.]));
+    for (i, bad) in [
+        (1, "0"),
+        (2, "-101"),
+        (3, "11"),
+        (4, "-11"),
+        (5, "2"),
+        (6, "1"),
+        (6, "60"),
+    ] {
+        let mut invalid = cmd.clone();
+        invalid[i] = bad.into();
+        assert!(run(&invalid).is_err());
+    }
+    assert!(run(&cmd[..8]).is_err());
+}
+#[test]
 fn nrl_reference_case() {
     // Brodowski 20041227 test case 0. Input in degrees/km, reference in cm and grams.
     // https://github.com/st-bender/pynrlmsise00/blob/master/tests/msis_testoutput.txt
