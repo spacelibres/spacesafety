@@ -1,0 +1,218 @@
+//! Keep revisions of re-entry messages. Reference lists are complete snapshots.
+use super::{
+    Feed,
+    cdm::{stamp, text},
+};
+use crate::Result;
+use rusqlite::{Connection, Statement, Transaction, params};
+use serde::{
+    Deserializer,
+    de::{Error, SeqAccess, Visitor},
+};
+use serde_json::Value;
+use std::fmt;
+
+#[derive(Clone, Copy)]
+pub(super) enum Dataset {
+    Tip,
+    Decay,
+    Boxscore,
+    LaunchSite,
+}
+impl Dataset {
+    pub fn for_feed(feed: Feed) -> Result<Self> {
+        Ok(match feed {
+            Feed::Tip => Self::Tip,
+            Feed::Decay => Self::Decay,
+            Feed::Boxscore => Self::Boxscore,
+            Feed::LaunchSite => Self::LaunchSite,
+            _ => return Err("not an event or reference feed".into()),
+        })
+    }
+    pub fn metadata(self) -> (&'static str, &'static str, usize) {
+        match self {
+            Self::Tip => (include_str!("tip.sql"), "space_track_tip", 1),
+            Self::Decay => (include_str!("decay.sql"), "space_track_decay", 1),
+            Self::Boxscore => (include_str!("boxscore.sql"), "space_track_boxscore", 50),
+            Self::LaunchSite => (include_str!("launch_site.sql"), "launch_site", 20),
+        }
+    }
+    pub fn read<'de, D: Deserializer<'de>>(self, db: &Connection, parser: D) -> Result<usize>
+    where
+        D::Error: 'static,
+    {
+        Ok(parser.deserialize_seq(Rows { db, kind: self })?)
+    }
+    pub fn publish(self, tx: &Transaction, count: usize) -> Result<usize> {
+        let (schema, table, _) = self.metadata();
+        tx.execute_batch(schema)?;
+        match self {
+            Self::Tip => {
+                tx.execute(
+                    "INSERT INTO space_track_tip
+                SELECT * FROM temp.st_stage WHERE true
+                ON CONFLICT(norad_id,msg_epoch,decay_epoch) DO UPDATE SET
+                window_min=excluded.window_min,rev=excluded.rev,direction=excluded.direction,
+                lat_deg=excluded.lat_deg,lon_deg=excluded.lon_deg,incl_deg=excluded.incl_deg,
+                high_interest=excluded.high_interest,tip_id=excluded.tip_id
+                WHERE (window_min,rev,direction,lat_deg,lon_deg,incl_deg,high_interest,tip_id)
+                IS NOT (excluded.window_min,excluded.rev,excluded.direction,excluded.lat_deg,
+                    excluded.lon_deg,excluded.incl_deg,excluded.high_interest,excluded.tip_id)",
+                    [],
+                )?;
+            }
+            Self::Decay => {
+                // The legacy key has no message type. A confirmed decay has priority.
+                tx.execute("INSERT INTO space_track_decay
+                SELECT * FROM temp.st_stage WHERE true
+                ON CONFLICT(norad_id,msg_epoch) DO UPDATE SET
+                decay_epoch=excluded.decay_epoch,name=excluded.name,intldes=excluded.intldes,
+                country=excluded.country,rcs_size=excluded.rcs_size,source=excluded.source,msg_type=excluded.msg_type
+                WHERE (space_track_decay.msg_type IS NOT 'Historical' OR excluded.msg_type='Historical')
+                AND (decay_epoch,name,intldes,country,rcs_size,source,msg_type) IS NOT
+                (excluded.decay_epoch,excluded.name,excluded.intldes,excluded.country,
+                excluded.rcs_size,excluded.source,excluded.msg_type)",[])?;
+            }
+            Self::Boxscore | Self::LaunchSite => {
+                let old: i64 =
+                    tx.query_row(&format!("SELECT count(*) FROM main.{table}"), [], |r| {
+                        r.get(0)
+                    })?;
+                if i64::try_from(count)? * 10 < old * 9 {
+                    return Err("incomplete reference list".into());
+                }
+                tx.execute(&format!("DELETE FROM main.{table}"), [])?;
+                if tx.execute(
+                    &format!("INSERT INTO main.{table} SELECT * FROM temp.st_stage"),
+                    [],
+                )? != count
+                {
+                    return Err("reference count mismatch".into());
+                }
+            }
+        }
+        Ok(count)
+    }
+}
+struct Rows<'a> {
+    db: &'a Connection,
+    kind: Dataset,
+}
+impl<'de> Visitor<'de> for Rows<'_> {
+    type Value = usize;
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("Space-Track array")
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> std::result::Result<usize, A::Error> {
+        let sql=match self.kind{
+            Dataset::Tip|Dataset::Boxscore=>"INSERT INTO temp.st_stage VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            Dataset::Decay=>"INSERT INTO temp.st_stage VALUES(?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(norad_id,msg_epoch) DO UPDATE SET
+                decay_epoch=excluded.decay_epoch,name=excluded.name,intldes=excluded.intldes,
+                country=excluded.country,rcs_size=excluded.rcs_size,source=excluded.source,msg_type=excluded.msg_type
+                WHERE st_stage.msg_type IS NOT 'Historical' OR excluded.msg_type='Historical'",
+            Dataset::LaunchSite=>"INSERT INTO temp.st_stage VALUES(?,?)",
+        };
+        let mut stmt = self.db.prepare(sql).map_err(Error::custom)?;
+        while let Some(row) = seq.next_element::<Value>()? {
+            Record(row)
+                .write(self.kind, &mut stmt)
+                .map_err(Error::custom)?;
+        }
+        let count: i64 = self
+            .db
+            .query_row("SELECT count(*) FROM temp.st_stage", [], |r| r.get(0))
+            .map_err(Error::custom)?;
+        usize::try_from(count).map_err(Error::custom)
+    }
+}
+struct Record(Value);
+impl Record {
+    fn field(&self, k: &str) -> Result<Option<String>> {
+        text(&self.0[k])
+    }
+    fn required(&self, k: &str) -> Result<String> {
+        self.field(k)?.ok_or_else(|| "missing field".into())
+    }
+    fn integer(&self, k: &str) -> Result<u32> {
+        Ok(self.required(k)?.parse()?)
+    }
+    fn measure(&self, key: &str, lo: f64, hi: f64) -> Result<Option<f64>> {
+        let v = self.field(key)?.map(|s| crate::number(&s)).transpose()?;
+        if v.is_some_and(|x| !(lo..=hi).contains(&x)) {
+            return Err("invalid measurement".into());
+        }
+        Ok(v)
+    }
+    fn write(&self, kind: Dataset, stmt: &mut Statement) -> Result<()> {
+        match kind {
+            Dataset::LaunchSite => {
+                stmt.execute(params![
+                    self.required("SITE_CODE")?,
+                    self.required("LAUNCH_SITE")?
+                ])?;
+            }
+            Dataset::Boxscore => {
+                let count = |k| self.integer(k);
+                stmt.execute(params![
+                    self.required("COUNTRY")?,
+                    self.field("SPADOC_CD")?,
+                    count("ORBITAL_PAYLOAD_COUNT")?,
+                    count("ORBITAL_ROCKET_BODY_COUNT")?,
+                    count("ORBITAL_DEBRIS_COUNT")?,
+                    count("ORBITAL_TOTAL_COUNT")?,
+                    count("DECAYED_PAYLOAD_COUNT")?,
+                    count("DECAYED_ROCKET_BODY_COUNT")?,
+                    count("DECAYED_DEBRIS_COUNT")?,
+                    count("DECAYED_TOTAL_COUNT")?,
+                    count("COUNTRY_TOTAL")?
+                ])?;
+            }
+            Dataset::Tip | Dataset::Decay => {
+                let id = self.integer("NORAD_CAT_ID")?;
+                if id == 0 {
+                    return Err("invalid NORAD".into());
+                }
+                let msg = stamp(&self.0["MSG_EPOCH"])?.ok_or("missing message time")?;
+                let decay = stamp(&self.0["DECAY_EPOCH"])?.ok_or("missing reentry time")?;
+                if matches!(kind, Dataset::Tip) {
+                    let high = match self.field("HIGH_INTEREST")?.as_deref() {
+                        Some("Y") => true,
+                        Some("N") | None => false,
+                        _ => return Err("invalid flag".into()),
+                    };
+                    let rev = self.field("REV")?.map(|s| s.parse::<u32>()).transpose()?;
+                    let lon = self
+                        .measure("LON", -180., 360.)?
+                        .map(|x| if x > 180. { x - 360. } else { x });
+                    stmt.execute(params![
+                        id,
+                        msg,
+                        decay,
+                        self.measure("WINDOW", 0., f64::MAX)?,
+                        rev,
+                        self.field("DIRECTION")?,
+                        self.measure("LAT", -90., 90.)?,
+                        lon,
+                        self.measure("INCL", 0., 180.)?,
+                        high,
+                        self.field("ID")?
+                    ])?;
+                } else {
+                    stmt.execute(params![
+                        id,
+                        msg,
+                        decay,
+                        self.field("OBJECT_NAME")?,
+                        self.field("INTLDES")?,
+                        self.field("COUNTRY")?,
+                        self.field("RCS_SIZE")?,
+                        self.field("SOURCE")?,
+                        self.required("MSG_TYPE")?
+                    ])?;
+                }
+            }
+        }
+        Ok(())
+    }
+}

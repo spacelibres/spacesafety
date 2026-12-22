@@ -42,7 +42,7 @@ fn number(v: &Value) -> Result<Option<f64>> {
     }
     Ok(n)
 }
-fn stamp(v: &Value) -> Result<Option<String>> {
+pub(super) fn stamp(v: &Value) -> Result<Option<String>> {
     text(v)?
         .map(|s| {
             let (iso, _) = utc::timestamp(&s)?;

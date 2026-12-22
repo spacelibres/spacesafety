@@ -15,27 +15,45 @@ use std::{cell::RefCell, time::Duration};
 use ureq::http::{HeaderValue, Response};
 mod catalogue;
 mod cdm;
-use std::io::Read;
+mod events;
+use std::{cell::Cell, io::Read, time::Instant};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Feed {
     Cdm,
     Gp,
     Satcat,
+    Tip,
+    Decay,
+    Boxscore,
+    LaunchSite,
 }
 impl Feed {
-    pub const ALL: [Self; 3] = [Self::Cdm, Self::Gp, Self::Satcat];
+    pub const ALL: [Self; 7] = [
+        Self::Cdm,
+        Self::Gp,
+        Self::Tip,
+        Self::Satcat,
+        Self::Decay,
+        Self::Boxscore,
+        Self::LaunchSite,
+    ];
     pub fn id(self) -> &'static str {
         match self {
             Self::Cdm => "space-track-cdm-public",
             Self::Gp => "space-track-gp",
             Self::Satcat => "space-track-satcat",
+            Self::Tip => "space-track-tip",
+            Self::Decay => "space-track-decay",
+            Self::Boxscore => "space-track-boxscore",
+            Self::LaunchSite => "space-track-launch-site",
         }
     }
     pub fn minutes(self) -> i64 {
         match self {
             Self::Cdm => 60,
             Self::Gp => 120,
-            Self::Satcat => 1440,
+            Self::Tip => 360,
+            Self::Satcat | Self::Decay | Self::Boxscore | Self::LaunchSite => 1440,
         }
     }
     fn path(self) -> &'static str {
@@ -43,6 +61,10 @@ impl Feed {
             Self::Cdm => "cdm_public/format/json",
             Self::Gp => "gp/format/3le",
             Self::Satcat => "satcat/format/json",
+            Self::Tip => "tip/format/json",
+            Self::Decay => "decay/format/json",
+            Self::Boxscore => "boxscore/format/json",
+            Self::LaunchSite => "launch_site/format/json",
         }
     }
 }
@@ -55,6 +77,7 @@ pub(crate) struct Session {
     budget: Budget,
     client: Client,
     cookie: RefCell<Option<HeaderValue>>,
+    login_failure: Cell<Option<Instant>>,
     #[cfg(test)]
     base: String,
 }
@@ -76,6 +99,7 @@ impl Session {
             budget: Budget::new(config),
             client: Client::with_timeout(Duration::from_millis(timeout)),
             cookie: RefCell::default(),
+            login_failure: Cell::default(),
             #[cfg(test)]
             base: "https://www.space-track.org".into(),
         })
@@ -141,7 +165,18 @@ impl Session {
     fn request(&self, feed: Feed) -> Result<Response<ureq::Body>> {
         for _ in 0..2 {
             if self.cookie.borrow().is_none() {
-                self.cookie.replace(Some(self.login()?));
+                if self
+                    .login_failure
+                    .get()
+                    .is_some_and(|when| when.elapsed() < Duration::from_secs(600))
+                {
+                    return Err("login cooldown".into());
+                }
+                let cookie = self
+                    .login()
+                    .inspect_err(|_| self.login_failure.set(Some(Instant::now())))?;
+                self.login_failure.set(None);
+                self.cookie.replace(Some(cookie));
             }
             let cookie = self.cookie.borrow().clone().ok_or("missing session")?;
             self.budget.charge(false)?;
@@ -165,6 +200,7 @@ impl Session {
             }
             return Ok(response);
         }
+        self.login_failure.set(Some(Instant::now()));
         Err("unauthorized".into())
     }
     fn query(&self) -> Result<(Vec<u8>, i64)> {
@@ -172,7 +208,13 @@ impl Session {
     }
     fn bulk(&self, db: &mut Connection, feed: Feed, lease: &Lease) -> Result<Value> {
         let response = self.request(feed)?;
-        let limit = if feed == Feed::Gp { 16 } else { 80 } * 1024 * 1024;
+        let limit = match feed {
+            Feed::Gp | Feed::Tip => 16,
+            Feed::Decay | Feed::Satcat => 80,
+            Feed::Boxscore | Feed::LaunchSite => 2,
+            Feed::Cdm => return Err("unexpected CDM".into()),
+        } * 1024
+            * 1024;
         let result = Client::consume(response, &Validators::default(), limit, |reader| {
             let mut prefix = vec![];
             reader.take(2048).read_to_end(&mut prefix)?;
@@ -199,6 +241,10 @@ impl Session {
                 Feed::Cdm => "Public CDM",
                 Feed::Gp => "Space-Track GP",
                 Feed::Satcat => "Space-Track SATCAT",
+                Feed::Tip => "Space-Track TIP",
+                Feed::Decay => "Space-Track Decay",
+                Feed::Boxscore => "Space-Track Boxscore",
+                Feed::LaunchSite => "Space-Track Launch Sites",
             },
             "space-track",
             USER,

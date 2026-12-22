@@ -46,6 +46,28 @@ fn server(replies: Vec<(u16, &'static str)>) -> (Session, thread::JoinHandle<()>
                 );
                 "Set-Cookie: sid=fake; Secure; HttpOnly\r\nSet-Cookie: other=x; Path=/\r\n"
             } else {
+                if let Some((path, n)) = body
+                    .split_once('|')
+                    .filter(|(path, _)| path.ends_with("/json"))
+                {
+                    assert_eq!(
+                        line,
+                        format!("GET /basicspacedata/query/class/{path} HTTP/1.1\r\n")
+                    );
+                    assert!(headers.contains(&"cookie: sid=fake; other=x".into()));
+                    write!(socket, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n").unwrap();
+                    let mut out = std::io::BufWriter::new(socket);
+                    write!(out, "[").unwrap();
+                    for id in 1..=n.parse::<u32>().unwrap() {
+                        if id > 1 {
+                            write!(out, ",").unwrap()
+                        }
+                        serde_json::to_writer(&mut out, &event(path, id)).unwrap();
+                    }
+                    write!(out, "]").unwrap();
+                    out.flush().unwrap();
+                    continue;
+                }
                 if body == "gp" || body == "satcat" {
                     let feed = if body == "gp" { Feed::Gp } else { Feed::Satcat };
                     assert_eq!(
@@ -97,6 +119,7 @@ fn server(replies: Vec<(u16, &'static str)>) -> (Session, thread::JoinHandle<()>
             password: "a&b".into(),
             budget: budget(),
             cookie: RefCell::default(),
+            login_failure: Cell::default(),
             client: Client::with_timeout(Duration::from_secs(3)),
         },
         handle,
@@ -176,6 +199,15 @@ fn login_errors_are_private() -> Result<()> {
             json!({"status":"failed","reason":"request_or_budget_failed"})
         );
         assert!(s.cookie.borrow().is_none());
+        assert!(s.request(Feed::Tip).is_err());
+        assert_eq!(
+            Connection::open(s.budget.dir.join("space-track-budget.sqlite"))?.query_row(
+                "SELECT dayCount FROM budget",
+                [],
+                |r| r.get::<_, i32>(0)
+            )?,
+            1
+        );
         t.join().unwrap();
         fs::remove_dir_all(s.budget.dir)?;
     }
@@ -354,5 +386,175 @@ fn reject_incomplete_or_damaged_catalogues() -> Result<()> {
         assert!(catalogue::Snapshot::read(&mut db, Feed::Satcat, &mut input.as_bytes()).is_err());
     }
     assert!(!db.table_exists(None, "space_track_gp")?);
+    Ok(())
+}
+fn event(path: &str, id: u32) -> Value {
+    match path {
+        "tip/format/json" => {
+            json!({"NORAD_CAT_ID":id,"MSG_EPOCH":"2026-12-22 01:00:00","DECAY_EPOCH":"2026-12-24 02:00:00","WINDOW":"15.5","LAT":"40","LON":"270","INCL":"98.5","DIRECTION":"ascending","HIGH_INTEREST":"Y","ID":id})
+        }
+        "decay/format/json" => {
+            json!({"NORAD_CAT_ID":id,"MSG_EPOCH":"2026-12-22 01:00:00","DECAY_EPOCH":"2026-12-21 02:00:00","OBJECT_NAME":"SIMULATED OBJECT","INTLDES":"2000-001A","COUNTRY":"EX","SOURCE":"TIP","RCS_SIZE":"SMALL","MSG_TYPE":"Historical"})
+        }
+        "boxscore/format/json" => {
+            json!({"COUNTRY":if id==1{"ALL".into()}else{format!("TEST{id}")},"SPADOC_CD":"EX","ORBITAL_PAYLOAD_COUNT":"2","ORBITAL_ROCKET_BODY_COUNT":"3","ORBITAL_DEBRIS_COUNT":"4","ORBITAL_TOTAL_COUNT":"9","DECAYED_PAYLOAD_COUNT":1,"DECAYED_ROCKET_BODY_COUNT":0,"DECAYED_DEBRIS_COUNT":0,"DECAYED_TOTAL_COUNT":1,"COUNTRY_TOTAL":10})
+        }
+        "launch_site/format/json" => {
+            json!({"SITE_CODE":format!("A{id}"),"LAUNCH_SITE":"Test launch site"})
+        }
+        _ => panic!(),
+    }
+}
+#[test]
+fn events_http_and_sqlite() -> Result<()> {
+    let (mut s, t) = server(vec![
+        (200, "{}"),
+        (200, "tip/format/json|26184"),
+        (200, "decay/format/json|143546"),
+        (200, "boxscore/format/json|122"),
+        (200, "launch_site/format/json|45"),
+    ]);
+    s.client = Client::with_timeout(Duration::from_secs(90));
+    fs::create_dir(&s.budget.dir)?;
+    let file = s.budget.dir.join("events.sqlite");
+    let mut db = Connection::open(&file)?;
+    for (feed, n) in [
+        (Feed::Tip, 26184),
+        (Feed::Decay, 143546),
+        (Feed::Boxscore, 122),
+        (Feed::LaunchSite, 45),
+    ] {
+        let report = s.poll(&mut db, feed)?;
+        eprintln!("{feed:?} {report}");
+        assert_eq!(report["processed"], n);
+        assert_eq!(s.poll(&mut db, feed)?["status"], "not_due");
+    }
+    t.join().unwrap();
+    assert_eq!(db.query_row("SELECT count(*) FROM space_track_tip WHERE window_min=15.5 AND lat_deg=40 AND lon_deg=-90 AND high_interest=1 AND msg_epoch='2026-12-22T01:00:00.000Z'",[],|r|r.get::<_,i64>(0))?,26184);
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM space_track_decay WHERE msg_type='Historical'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )?,
+        143546
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT country_total FROM space_track_boxscore WHERE country='ALL'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )?,
+        10
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT name FROM launch_site WHERE site_code='A45'",
+            [],
+            |r| r.get::<_, String>(0)
+        )?,
+        "Test launch site"
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM source_fetches WHERE status='ok'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )?,
+        4
+    );
+    assert_eq!(
+        Connection::open(s.budget.dir.join("space-track-budget.sqlite"))?.query_row(
+            "SELECT dayCount FROM budget",
+            [],
+            |r| r.get::<_, i64>(0)
+        )?,
+        5
+    );
+    drop(db);
+    eprintln!("isolated db bytes {}", file.metadata()?.len());
+    fs::remove_dir_all(s.budget.dir)?;
+    Ok(())
+}
+fn import(db: &mut Connection, feed: Feed, rows: Vec<Value>) -> Result<usize> {
+    let bytes = serde_json::to_vec(&rows)?;
+    let batch = catalogue::Snapshot::read(db, feed, &mut bytes.as_slice())?;
+    let tx = db.transaction()?;
+    let count = batch.publish(&tx, "now")?;
+    tx.commit()?;
+    Ok(count)
+}
+#[test]
+fn prediction_history_and_revisions() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    let mut row = event(Feed::Tip.path(), 1);
+    row["WINDOW"] = Value::Null;
+    import(&mut db, Feed::Tip, vec![row.clone()])?;
+    row["DECAY_EPOCH"] = json!("2026-12-25 01:00:00");
+    row["WINDOW"] = json!(0);
+    import(&mut db, Feed::Tip, vec![row.clone()])?;
+    for (k, v) in [
+        ("WINDOW", json!(-1)),
+        ("MSG_EPOCH", json!("2026-02-30 00:00:00")),
+        ("LAT", json!(91)),
+        ("NORAD_CAT_ID", json!(0)),
+    ] {
+        let mut broken = row.clone();
+        broken[k] = v;
+        assert!(import(&mut db, Feed::Tip, vec![row.clone(), broken]).is_err());
+    }
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*),count(window_min) FROM space_track_tip",
+            [],
+            |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+        )?,
+        (2, 1)
+    );
+    let confirmed = event(Feed::Decay.path(), 1);
+    db.execute_batch("CREATE TRIGGER no_rewrite BEFORE UPDATE ON space_track_tip BEGIN SELECT RAISE(ABORT,'unchanged'); END;")?;
+    import(&mut db, Feed::Tip, vec![row])?;
+    let mut forecast = confirmed.clone();
+    forecast["MSG_TYPE"] = json!("Prediction");
+    forecast["DECAY_EPOCH"] = json!("2026-12-26T00:00:00Z");
+    import(
+        &mut db,
+        Feed::Decay,
+        vec![confirmed.clone(), forecast.clone()],
+    )?;
+    db.execute_batch("CREATE TRIGGER no_rewrite_decay BEFORE UPDATE ON space_track_decay BEGIN SELECT RAISE(ABORT,'unchanged'); END;")?;
+    import(&mut db, Feed::Decay, vec![confirmed])?;
+    import(&mut db, Feed::Decay, vec![forecast.clone()])?;
+    forecast["MSG_EPOCH"] = json!("2026-12-23T00:00:00Z");
+    import(&mut db, Feed::Decay, vec![forecast])?;
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*),sum(msg_type='Historical') FROM space_track_decay",
+            [],
+            |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+        )?,
+        (2, 1)
+    );
+    Ok(())
+}
+#[test]
+fn incomplete_or_failed_reference_keeps_old_data() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    for feed in [Feed::LaunchSite, Feed::Boxscore] {
+        let rows = |n| (1..=n).map(|id| event(feed.path(), id)).collect::<Vec<_>>();
+        import(&mut db, feed, rows(100))?;
+        assert!(import(&mut db, feed, rows(80)).is_err());
+        let mut broken = rows(100);
+        broken[2] = Value::Null;
+        assert!(import(&mut db, feed, broken).is_err());
+        let (_, table, _) = events::Dataset::for_feed(feed)?.metadata();
+        db.execute_batch(&format!("CREATE TRIGGER reject_{table} BEFORE INSERT ON {table} BEGIN SELECT RAISE(ABORT,'test');END;"))?;
+        assert!(import(&mut db, feed, rows(99)).is_err());
+        assert_eq!(
+            db.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r
+                .get::<_, i64>(0))?,
+            100
+        );
+    }
     Ok(())
 }

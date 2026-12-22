@@ -53,12 +53,19 @@ fn inventory_counts_distinct_days_and_real_tuples() -> Result<()> {
         INSERT INTO keeptrack_launch_stat VALUES('a|b','c',NULL,'2026-12-22'),('a','b|c',NULL,'2026-12-22');
         CREATE TABLE ct_satcat(norad INTEGER PRIMARY KEY);INSERT INTO ct_satcat VALUES(5);
         CREATE TABLE space_track_tip(norad_id,msg_epoch,decay_epoch);
-        INSERT INTO space_track_tip VALUES(5,'1','2026-12-23'),(7,'2','2026-12-23');
+        INSERT INTO space_track_tip VALUES(5,'1','2026-12-23'),(5,'1','2026-12-22'),(7,'2','2026-12-23');
+        CREATE TABLE launch_site(site_code,name);
+        INSERT INTO launch_site VALUES('A1','Example');
         CREATE TABLE space_track_boxscore(country);")?;
     let v = inventory::report(&db, utc(), None)?;
     let rows = v["domains"].as_array().unwrap();
     assert_eq!(rows.len(), 11);
-    assert_eq!(v["emptyStates"].as_array().unwrap().len(), 10);
+    let aux = v["emptyStates"].as_array().unwrap();
+    assert_eq!(aux.len(), 11);
+    assert_eq!(
+        aux.iter().find(|r| r["table"] == "launch_site").unwrap()["rows"],
+        1
+    );
     let get = |id: &str| rows.iter().find(|e| e["id"] == id).unwrap();
     let sw = get("space-weather");
     assert_eq!(sw["gaps"], 2);
@@ -68,6 +75,8 @@ fn inventory_counts_distinct_days_and_real_tuples() -> Result<()> {
     assert_eq!(get("eop")["timeFirst"], "1970-01-01");
     assert_eq!(get("eop")["gaps"], 0);
     assert_eq!(get("keeptrack-launch-stat")["keys"], 2);
+    assert_eq!(get("tip")["duplicateKeys"], 0);
+    assert_eq!(get("tip")["keys"], 3);
     assert_eq!(get("tip")["joinCoverage"], "1/2");
     assert_eq!(get("tip")["freshnessDays"], -1);
     assert_eq!(get("boxscore")["rows"], 0);

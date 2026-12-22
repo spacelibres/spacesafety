@@ -23,7 +23,7 @@ const DOMAINS: &[Domain] = &[
         id: "tip",
         table: "space_track_tip",
         label: "再入预测（TIP）",
-        keys: "norad_id,msg_epoch",
+        keys: "norad_id,msg_epoch,decay_epoch",
         time: Some("decay_epoch"),
         join: Some("norad_id"),
         consumer: "app/reentry（页面）",
@@ -31,7 +31,7 @@ const DOMAINS: &[Domain] = &[
     Domain {
         id: "decay",
         table: "space_track_decay",
-        label: "再入记录（合并四源）",
+        label: "Space-Track 再入消息",
         keys: "norad_id,msg_epoch",
         time: Some("decay_epoch"),
         join: Some("norad_id"),
@@ -111,6 +111,7 @@ const DOMAINS: &[Domain] = &[
     },
 ];
 const AUX: &[(&str, &str)] = &[
+    ("launch_site", "Space-Track 发射场代码"),
     ("trajectories", "星历索引，可能含公开 ITC 与运营方上传"),
     (
         "trajectory_files",

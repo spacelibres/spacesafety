@@ -1,5 +1,5 @@
 //! Full Space-Track snapshots. Validate outside the main writer transaction.
-use super::Feed;
+use super::{Feed, events::Dataset};
 use crate::{Result, public::Hashed};
 use rusqlite::{Connection, Transaction, params};
 use serde::{
@@ -26,7 +26,7 @@ impl Snapshot {
         let (schema, table, min) = match feed {
             Feed::Gp => (GP, "space_track_gp", 8000),
             Feed::Satcat => (SATCAT, "space_track_satcat", 60000),
-            Feed::Cdm => return Err("not a catalogue".into()),
+            other => Dataset::for_feed(other)?.metadata(),
         };
         let create = schema
             .split(';')
@@ -48,7 +48,11 @@ impl Snapshot {
             read_gp(&tx, &mut input)?
         } else {
             let mut parser = serde_json::Deserializer::from_reader(input);
-            let n = (&mut parser).deserialize_seq(Satcat(&tx))?;
+            let n = if feed == Feed::Satcat {
+                (&mut parser).deserialize_seq(Satcat(&tx))?
+            } else {
+                Dataset::for_feed(feed)?.read(&tx, &mut parser)?
+            };
             parser.end()?;
             n
         };
@@ -73,7 +77,7 @@ impl Snapshot {
                 tx.execute_batch(SATCAT)?;
                 "space_track_satcat"
             }
-            Feed::Cdm => return Err("not a catalogue".into()),
+            other => return Dataset::for_feed(other)?.publish(tx, self.count),
         };
         let before: i64 = tx.query_row(&format!("SELECT count(*) FROM main.{table}"), [], |r| {
             r.get(0)

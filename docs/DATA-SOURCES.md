@@ -1,5 +1,9 @@
 # 数据源盘点
 
+## 2026-12-22 Space-Track 再入与参考数据
+
+相对 `https://www.space-track.org/basicspacedata/query/class/`，四个查询都以 `/format/json` 结尾。tip 写入 space_track_tip，decay 写入 space_track_decay，boxscore 写入 space_track_boxscore，launch_site 写入 launch_site。发射场以 site_code 关联 space_track_satcat.site。统计采用供应方给出的各项计数和合计，不与本地编目相加。来源与 KeepTrack、CelesTrak 分开。见[同步规则](PUBLIC-SYNC.md)。
+
 ## 2026-12-22 Space-Track 编目与轨道
 
 相对固定前缀 `https://www.space-track.org/basicspacedata/query/class/`，`gp/format/3le` 发布到 space_track_gp，`satcat/format/json` 发布到 space_track_satcat。按 NORAD 编号关联。独立于 ct_gp 和 ct_satcat。模拟验收不计入真实观测覆盖率。

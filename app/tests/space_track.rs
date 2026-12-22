@@ -40,7 +40,14 @@ fn credentials_gate_read_only_schedule() {
             .iter()
             .find(|r| r["id"] == "space-track-cdm-public");
         assert_eq!(row.is_some(), enabled);
-        for (id, minutes) in [("space-track-gp", 120), ("space-track-satcat", 1440)] {
+        for (id, minutes) in [
+            ("space-track-gp", 120),
+            ("space-track-satcat", 1440),
+            ("space-track-tip", 360),
+            ("space-track-decay", 1440),
+            ("space-track-boxscore", 1440),
+            ("space-track-launch-site", 1440),
+        ] {
             let feed = report["sources"]
                 .as_array()
                 .unwrap()

@@ -119,11 +119,11 @@ checksum = "d22c969bc4a6b2f5049b8dec2ead6e608b7edd62f0d8e709a1846680a294ae7a"
 
 [[package]]
 name = "spacesafety"
-version = "0.1.159"
+version = "0.1.160"
 
 [[package]]
 name = "spacesafety-gp"
-version = "0.1.159"
+version = "0.1.160"
 dependencies = [
  "chrono",
  "serde",
@@ -133,7 +133,7 @@ dependencies = [
 
 [[package]]
 name = "spacesafety-mcp"
-version = "0.1.159"
+version = "0.1.160"
 dependencies = [
  "serde",
  "serde_json",
