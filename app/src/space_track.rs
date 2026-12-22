@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{cell::RefCell, time::Duration};
 use ureq::http::{HeaderValue, Response};
+pub(crate) mod archive;
 mod catalogue;
 pub(crate) use catalogue::insert_satcat;
 mod cdm;
@@ -289,10 +290,18 @@ impl Session {
         Err("unauthorized".into())
     }
     fn query(&self) -> Result<(Vec<u8>, i64)> {
-        self.body(self.request(Feed::Cdm)?, 8 * 1024 * 1024)
+        self.body(self.request(Feed::Cdm)?, Feed::Cdm.limit())
     }
-    fn bulk(&self, db: &mut Connection, feed: Feed, lease: &Lease, export: bool) -> Result<Value> {
-        let delta = if feed == Feed::Decay {
+    fn bulk(
+        &self,
+        db: &mut Connection,
+        feed: Feed,
+        lease: &Lease,
+        export: bool,
+        root: Option<&std::path::Path>,
+    ) -> Result<Value> {
+        let mut capture = root.map(|p| archive::prepare(db, p, feed)).transpose()?;
+        let delta = if feed == Feed::Decay && root.is_none() {
             decay::incremental_path(db)?
         } else {
             None
@@ -304,15 +313,11 @@ impl Session {
         } else {
             self.request(feed)?
         };
-        let limit = match feed {
-            Feed::Gp if export => 80,
-            Feed::Gp => 64,
-            Feed::Tip => 16,
-            Feed::Decay | Feed::Satcat => 80,
-            Feed::Boxscore | Feed::LaunchSite => 2,
-            Feed::Cdm => return Err("unexpected CDM".into()),
-        } * 1024
-            * 1024;
+        let limit = if export {
+            80 * 1024 * 1024
+        } else {
+            feed.limit()
+        };
         let result = Client::consume(response, &Validators::default(), limit, |reader| {
             let mut prefix = vec![];
             reader.take(2048).read_to_end(&mut prefix)?;
@@ -324,7 +329,14 @@ impl Session {
                 return Err("rate limited".into());
             }
             let mut input = prefix.as_slice().chain(reader);
-            if export || delta.is_some() {
+            if let Some(out) = capture.as_mut() {
+                let parse = |r: &mut dyn Read| catalogue::Snapshot::read(db, feed, r);
+                if feed == Feed::Gp {
+                    archive::checked(&mut input, &mut std::io::sink(), parse)
+                } else {
+                    archive::checked(&mut input, out, parse)
+                }
+            } else if export || delta.is_some() {
                 catalogue::Snapshot::read_special(db, feed, &mut input, export, delta.is_some())
             } else {
                 catalogue::Snapshot::read(db, feed, &mut input)
@@ -335,19 +347,25 @@ impl Session {
             .then(|| decay::Precision::staged(db))
             .transpose()?;
         let mut missing = 0i64;
-        let mut report = lease
-            .publish(db, result.bytes, &batch.digest, |tx, at| {
-                let n = batch.publish(tx, at)?;
-                if feed == Feed::Gp {
-                    missing = tx.query_row(
-                        "SELECT count(*) FROM space_track_gp WHERE line1=''",
-                        [],
-                        |r| r.get(0),
-                    )?;
-                }
-                Ok(n)
-            })
-            .map_err(|_| "snapshot rejected")?;
+        let mut report = archive::Snapshot {
+            feed,
+            lease,
+            capture,
+            bytes: result.bytes,
+            digest: &batch.digest,
+        }
+        .publish(db, |tx, at| {
+            let n = batch.publish(tx, at)?;
+            if feed == Feed::Gp {
+                missing = tx.query_row(
+                    "SELECT count(*) FROM space_track_gp WHERE line1=''",
+                    [],
+                    |r| r.get(0),
+                )?;
+            }
+            Ok(n)
+        })
+        .map_err(|_| "snapshot rejected")?;
         if feed == Feed::Gp {
             report["tle_unavailable"] = json!(missing)
         }
@@ -360,6 +378,15 @@ impl Session {
         self.poll_with(db, feed, false)
     }
     fn poll_with(&self, db: &mut Connection, feed: Feed, export: bool) -> Result<Value> {
+        self.poll_mode(db, feed, export, None)
+    }
+    fn poll_mode(
+        &self,
+        db: &mut Connection,
+        feed: Feed,
+        export: bool,
+        root: Option<&std::path::Path>,
+    ) -> Result<Value> {
         if export && feed != Feed::Gp {
             return Err("OMM requires GP".into());
         }
@@ -383,7 +410,7 @@ impl Session {
             Claim::Start(l) => l,
         };
         if feed != Feed::Cdm {
-            let result = self.bulk(db, feed, &lease, export);
+            let result = self.bulk(db, feed, &lease, export, root);
             db.execute_batch(
                 "DROP TABLE IF EXISTS temp.st_stage; DROP TABLE IF EXISTS temp.st_omm",
             )?;
@@ -406,8 +433,26 @@ impl Session {
             return lease.fail(db, "invalid_cdm");
         };
         let digest = format!("{:x}", Sha256::digest(&raw));
-        lease
-            .publish(db, bytes, &digest, |tx, _| batch.write(tx))
+        let capture = root
+            .map(|p| -> Result<_> {
+                let mut out = archive::prepare(db, p, feed)?;
+                archive::checked(&mut raw.as_slice(), &mut out, |r| {
+                    Ok(std::io::copy(r, &mut std::io::sink())?)
+                })?;
+                Ok(out)
+            })
+            .transpose();
+        capture
+            .and_then(|capture| {
+                archive::Snapshot {
+                    feed,
+                    lease: &lease,
+                    capture,
+                    bytes,
+                    digest: &digest,
+                }
+                .publish(db, |tx, _| batch.write(tx))
+            })
             .or_else(|_| lease.fail(db, "snapshot_rejected"))
     }
 }

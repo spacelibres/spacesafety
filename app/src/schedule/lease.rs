@@ -4,7 +4,7 @@ use rusqlite::{Connection, TransactionBehavior, params};
 use serde_json::{Value, json};
 pub(crate) struct Lease {
     source: String,
-    id: String,
+    pub(crate) id: String,
 }
 pub(crate) enum Claim {
     Skip(&'static str),

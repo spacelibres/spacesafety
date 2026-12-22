@@ -12,6 +12,13 @@
 
 ---
 
+## [0.1.195] - 2026-12-23
+
+### Added
+
+- Rust sources-download 为七项 Space-Track 数据提供显式单次归档和离线校验。GP 从同一 JSON 响应提取匹配的三行根数，分列响应与文件摘要、覆盖和缺失数量。Decay 归档请求全量历史。
+- Spacebook 与 Space-Track 共用逐条 OCM 检查、同内容复用和事务失败清理。常规同步不写归档。
+
 ## [0.1.194] - 2026-12-23
 
 ### Rust 完成 Spacebook 归档入口与分层保留

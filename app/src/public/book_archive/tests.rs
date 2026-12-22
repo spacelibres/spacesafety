@@ -163,14 +163,8 @@ fn invalid_markers_across_reads_never_enter_writer() {
         r#"{"other":"missing id"}"#,
     ] {
         let mut out = vec![];
-        let mut guard = Checked {
-            input: &mut io::empty(),
-            output: &mut out,
-            source: Source::BookCat,
-            object: vec![],
-            quoted: false,
-            escaped: false,
-        };
+        let mut empty = io::empty();
+        let mut guard = Checked::new(Schema::BookCat, &mut empty, &mut out);
         assert!(
             record
                 .as_bytes()

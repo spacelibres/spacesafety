@@ -22,7 +22,7 @@ const GP: &str = "CREATE TABLE IF NOT EXISTS space_track_gp(norad_id INTEGER PRI
 const SATCAT: &str = include_str!("satcat.sql");
 pub(super) struct Snapshot {
     feed: Feed,
-    count: usize,
+    pub(super) count: usize,
     pub digest: String,
 }
 impl Snapshot {
@@ -153,6 +153,7 @@ fn read_gp(db: &Connection, reader: &mut impl BufRead) -> Result<usize> {
             .strip_prefix("0 ")
             .ok_or_else(|| fault(Field::Title))?
             .trim();
+        crate::feeds::upload::reject_ocm(name)?;
         if name.chars().any(char::is_control) {
             return Err(fault(Field::Title).into());
         }

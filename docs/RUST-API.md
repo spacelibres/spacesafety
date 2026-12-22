@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.194" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.195" }
 ```
 
 ```rust
@@ -441,6 +441,20 @@ spacesafety sources-download --status --only space-track-decay,discos-orbits
 - rows 中的 id 对应归档目录，sync_id 对应已有 Rust 同步入口。catalogue_minutes 是旧清单周期，interval_minutes 是生效周期。last_success_utc 与 next_allowed_utc 为 UTC 时间。旧 Spacebook OMM 的两个名称和当前公开同步来源共用刷新判断，最低间隔 240 分钟。旧 space-track 刷新记录也约束 GP。
 - due 只描述到期情况。eligible 列出已到期、有直采入口、具备所需本地配置且当前预算未耗尽的候选项。它不验证远端授权，也不预留额度。实际同步前需再取得执行权，实际请求仍逐次扣减预算。Space-Track 配额沿用本机调度配置，--db 仅选择来源账本。
 - sync_block 为 archive_only 代表该项只有历史入口。credentials_missing 和 budget_exhausted 分别表示缺少配置和配额耗尽。只读报告不输出凭据或上游错误原文。
+
+### Space-Track 单次归档与核验
+
+```sh
+spacesafety sources-download --status --only space-track-gp,space-track-satcat
+spacesafety sources-download --once --only space-track-gp,space-track-satcat --db data/spacesafety.sqlite
+spacesafety sources-download --verify --only space-track-gp,space-track-satcat --root data/archive
+```
+
+- 另支持 space-track-cdm-public、space-track-tip、space-track-decay、space-track-boxscore 和 space-track-launch-site。--once 和 --verify 每次只选一个提供方的来源，不支持 --force。旧下载器不能同时运行。日常轮询仍只更新数据库。
+- --once 使用已有数据库，显式指定 --db 或沿用已配置的数据库位置。多个来源顺序共用登录会话、本机预算和常规直采的租约。每项独立提交，失败或进入退避时停止后续下载。未到期的来源不会专门补请求。请保管好授权归档，不提交到版本库。
+- 每项只消费一次有效响应。GP 沿用直采的最近 10 天历元和未再入筛选，使用 JSON 更新计算表，从中提取与轨道要素匹配的原始 TLE，按编号生成带名称的三行文件（.tle），至少 8,000 组。processed 为响应目标数，archive_rows 为可归档组数，archive_missing 为本次响应未能导出的目标数。tle_unavailable 统计合并后本机表的缺失量。禁止从缺少原始双行根数的目标推造数据。
+- 其他六项保留经过校验的 JSON 原文。Decay 显式归档请求全量历史，普通轮询仍允许增量。所有归档请求只接受扁平 JSON 数组，每行对象上限 64 KiB，拒绝嵌套及 OCM 标记。解压上限分别为 GP 64 MiB、SATCAT 和 Decay 各 80 MiB、TIP 16 MiB、CDM 8 MiB、Boxscore 与 Launch Site 各 2 MiB。
+- response_sha256 对应解压响应，archive_sha256 和带文件路径的账本 sha256 对应归档内容。GP 两者不同。归档默认位于 data/archive，同内容复用已核验副本。--verify 可选 --day YYYY-MM-DD，离线检查目录中所选日期的最新文件、格式、数量及文件名中的摘要前 12 位，输出完整 SHA-256 供独立账本核对。同步到业务库沿用 ingest-tle、sources-load 和 ingest-events。
 
 ### Spacebook 单次下载与离线回放
 

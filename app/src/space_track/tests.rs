@@ -142,8 +142,12 @@ pub(super) fn server(replies: Vec<(u16, &'static str)>) -> (Session, thread::Joi
                     out.flush().unwrap();
                     continue;
                 }
-                if body == "gp" || body == "satcat" {
-                    let feed = if body == "gp" { Feed::Gp } else { Feed::Satcat };
+                if matches!(body, "gp" | "satcat" | "pairs") {
+                    let feed = if body == "satcat" {
+                        Feed::Satcat
+                    } else {
+                        Feed::Gp
+                    };
                     assert_eq!(
                         line,
                         format!(
@@ -156,11 +160,18 @@ pub(super) fn server(replies: Vec<(u16, &'static str)>) -> (Session, thread::Joi
                     let mut out = std::io::BufWriter::new(socket);
                     if feed == Feed::Gp {
                         write!(out, "[").unwrap();
-                        for id in 1..=42000 {
+                        for id in 1..=if body == "pairs" { 8001 } else { 42000 } {
                             if id > 1 {
                                 write!(out, ",").unwrap()
                             }
-                            serde_json::to_writer(&mut out, &omm::tests::row(id)).unwrap();
+                            let mut row = omm::tests::row(id);
+                            if body == "pairs" && id <= 8000 {
+                                let raw = tle(id);
+                                let mut lines = raw.lines().skip(1);
+                                row["TLE_LINE1"] = json!(lines.next());
+                                row["TLE_LINE2"] = json!(lines.next());
+                            }
+                            serde_json::to_writer(&mut out, &row).unwrap();
                         }
                         write!(out, "]").unwrap();
                     } else {
@@ -1046,5 +1057,164 @@ fn omm_export_rejects_escaped_ocm_and_nested_fields_before_capture() -> Result<(
             0
         );
     }
+    Ok(())
+}
+
+#[test]
+fn seven_archives_share_a_session_and_verify_offline() -> Result<()> {
+    let (mut s, t) = server(vec![
+        (200, "{}"),
+        (200, ROW),
+        (200, "pairs"),
+        (200, "tip/format/json|26184"),
+        (200, "satcat"),
+        (200, "decay/format/json|143546"),
+        (200, "boxscore/format/json|122"),
+        (200, "launch_site/format/json|45"),
+    ]);
+    s.client = Client::with_timeout(Duration::from_secs(90));
+    let root = tempfile::tempdir()?;
+    let mut db = Connection::open_in_memory()?;
+    // This prior successful fetch would select the incremental endpoint for ordinary polling.
+    db.execute_batch(include_str!("../ledger.sql"))?;
+    db.execute_batch("INSERT INTO source_fetches(id,source_id,started_at,finished_at,status,seq) VALUES('prior','space-track-decay','2024-01-01T00:00:00Z','2024-01-01T00:01:00Z','ok',1)")?;
+    let expected = Feed::ALL
+        .into_iter()
+        .zip([1, 8000, 26184, 72000, 143546, 122, 45]);
+    for (feed, count) in expected.clone() {
+        let report = s.poll_mode(&mut db, feed, false, Some(root.path()))?;
+        assert_eq!(report["archive_rows"], count, "{feed:?} {report}");
+        let file = std::path::Path::new(report["archive"].as_str().unwrap());
+        let hash = crate::archive_dedupe::digest(file)?.1;
+        assert_eq!(report["archive_sha256"], hash);
+        assert_eq!(report["archive_created"], true);
+        let stored:String=db.query_row("SELECT sha256 FROM source_fetches WHERE source_id=? AND status='ok' AND path IS NOT NULL",[feed.id()],|r|r.get(0))?;
+        assert_eq!(hash, stored);
+        if feed == Feed::Gp {
+            assert_eq!(report["processed"], 8001);
+            assert_eq!(report["archive_missing"], 1);
+            assert_ne!(report["response_sha256"], hash);
+        } else {
+            assert_eq!(report["response_sha256"], hash);
+        }
+        assert_eq!(
+            s.poll_mode(&mut db, feed, false, Some(root.path()))?["status"],
+            "not_due"
+        );
+    }
+    t.join().unwrap();
+    let checked = archive::verify(root.path(), &Feed::ALL, None)?;
+    for (feed, count) in expected {
+        assert_eq!(checked["rows"][feed.id()]["rows"], count);
+        let file = std::path::Path::new(checked["rows"][feed.id()]["path"].as_str().unwrap());
+        match feed {
+            Feed::Gp => ingest::test_archive(root.path())?,
+            Feed::Satcat => {
+                let (_, stats) = crate::sources_load::stage(
+                    &Connection::open_in_memory()?,
+                    crate::sources_load::Source::Satcat,
+                    file,
+                )?;
+                assert_eq!(stats["imported"], count);
+            }
+            other => {
+                let name = match other {
+                    Feed::Tip => "tip",
+                    Feed::Decay => "decay",
+                    Feed::Boxscore => "boxscore",
+                    Feed::LaunchSite => "site",
+                    Feed::Cdm => "cdm",
+                    _ => unreachable!(),
+                };
+                let report = crate::event_import::run(&[
+                    "--db".into(),
+                    root.path()
+                        .join("absent.sqlite")
+                        .to_string_lossy()
+                        .into_owned(),
+                    "--check".into(),
+                    "--archive-root".into(),
+                    root.path().to_string_lossy().into_owned(),
+                    "--only".into(),
+                    name.into(),
+                ])?;
+                assert_eq!(report["feeds"][name]["rows"], count);
+            }
+        }
+    }
+    fs::remove_dir_all(s.budget.dir)?;
+    Ok(())
+}
+
+#[test]
+fn archived_cdm_dedup_damage_and_rollback() -> Result<()> {
+    let (s, t) = server(vec![
+        (200, "{}"),
+        (200, ROW),
+        (200, ROW),
+        (200, r#"[{"CDM_ID":14,"TCA":"2026-12-23T00:00:00Z"}]"#),
+    ]);
+    let root = tempfile::tempdir()?;
+    let mut db = Connection::open_in_memory()?;
+    let poll = |db: &mut Connection| s.poll_mode(db, Feed::Cdm, false, Some(root.path()));
+    let first = poll(&mut db)?;
+    let file = std::path::Path::new(first["archive"].as_str().unwrap());
+    assert_eq!(fs::read(file)?, ROW.as_bytes());
+    // The archived fetch is an independent clock even when registry history is missing.
+    db.execute("UPDATE data_sources SET last_success_at=NULL", [])?;
+    assert_eq!(poll(&mut db)?["status"], "not_due");
+    db.execute(
+        "UPDATE source_fetches SET finished_at='2025-01-01T00:00:00Z'",
+        [],
+    )?;
+    assert_eq!(poll(&mut db)?["archive_created"], false);
+    fs::write(file, format!("{ROW} "))?;
+    assert!(archive::verify(root.path(), &[Feed::Cdm], None).is_err());
+    fs::write(file, ROW)?;
+    db.execute_batch("UPDATE data_sources SET last_success_at=NULL; UPDATE source_fetches SET finished_at='2025-01-01T00:00:00Z'; CREATE TRIGGER fail_publish BEFORE UPDATE OF sha256 ON source_fetches BEGIN SELECT RAISE(ABORT,'rollback'); END;")?;
+    let other = tempfile::tempdir()?;
+    assert_eq!(
+        s.poll_mode(&mut db, Feed::Cdm, false, Some(other.path()))?["status"],
+        "failed"
+    );
+    assert!(
+        crate::archive_capture::latest(&other.path().join(Feed::Cdm.id()), None, "json")?.is_none()
+    );
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM space_track_cdm_public", [], |r| r
+            .get::<_, u32>(0))?,
+        1
+    );
+    assert_eq!(fs::read(file)?, ROW.as_bytes());
+    t.join().unwrap();
+    fs::remove_dir_all(s.budget.dir)?;
+    Ok(())
+}
+
+#[test]
+fn archive_rejects_escaped_ocm_before_writing_and_backs_off() -> Result<()> {
+    let (s, t) = server(vec![
+        (200, "{}"),
+        (
+            200,
+            r#"[{"CDM_ID":12,"TCA":"2026-12-22 11:22:33","x":"CCSDS_\u004fCM_VERS","x":0}]"#,
+        ),
+    ]);
+    let root = tempfile::tempdir()?;
+    let mut db = Connection::open_in_memory()?;
+    for status in ["failed", "retry_later"] {
+        assert_eq!(
+            s.poll_mode(&mut db, Feed::Cdm, false, Some(root.path()))?["status"],
+            status
+        );
+    }
+    assert!(!db.table_exists(None, "space_track_cdm_public")?);
+    assert!(
+        fs::read_dir(root.path().join(Feed::Cdm.id()))?
+            .next()
+            .is_none()
+    );
+    t.join().unwrap();
+    fs::remove_dir_all(s.budget.dir)?;
     Ok(())
 }

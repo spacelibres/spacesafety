@@ -8,6 +8,23 @@ mod archive;
 mod publish;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(super) fn test_archive(root: &Path) -> Result<()> {
+    let mut db = tests::database(false)?;
+    let result = execute(
+        &mut db,
+        &Options {
+            check: true,
+            ..Default::default()
+        },
+        false,
+        root,
+        None,
+    )?;
+    assert_eq!(result["source"], "archive");
+    assert_eq!(result["tle"], 2);
+    Ok(())
+}
 
 #[derive(Default)]
 struct Options {

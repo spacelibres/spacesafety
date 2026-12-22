@@ -116,6 +116,9 @@ impl<'de> Visitor<'de> for Rows {
     }
 }
 impl Batch {
+    pub(super) fn len(&self) -> usize {
+        self.0.len()
+    }
     pub(super) fn parse(raw: &[u8]) -> Result<Self> {
         let mut de = serde_json::Deserializer::from_slice(raw);
         let batch = de.deserialize_seq(Rows)?;

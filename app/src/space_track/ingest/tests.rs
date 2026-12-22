@@ -2,7 +2,7 @@ use super::*;
 use crate::space_track::tests::{export_fixture, server, tle};
 use std::fs;
 
-fn database(split: bool) -> Result<Connection> {
+pub(super) fn database(split: bool) -> Result<Connection> {
     let db = Connection::open_in_memory()?;
     db.execute_batch("CREATE TABLE objects(id TEXT PRIMARY KEY,operator_id TEXT,norad_id INTEGER);
     INSERT INTO objects VALUES('a','op',5),('b','op',9),('missing','op',90000),('none','op',NULL);

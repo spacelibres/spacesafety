@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 mod adapter;
+mod archive_capture;
 mod archive_dedupe;
 mod batch;
 mod candidates;

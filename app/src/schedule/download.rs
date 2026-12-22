@@ -375,9 +375,11 @@ impl Options {
                     !((o.once || o.verify)
                         && matches!(
                             spec.endpoint(),
-                            Some(Endpoint::Public(
-                                Source::BookKvn | Source::BookXml | Source::BookExtra(_)
-                            ))
+                            Some(
+                                Endpoint::Public(
+                                    Source::BookKvn | Source::BookXml | Source::BookExtra(_)
+                                ) | Endpoint::Track(_)
+                            )
                         )
                         || matches!(
                             spec.endpoint(),
@@ -385,7 +387,13 @@ impl Options {
                         ))
                 }))
         {
-            return Err("select supported Spacebook sources explicitly".into());
+            return Err("select supported archive sources explicitly".into());
+        }
+        if (o.once || o.verify)
+            && o.specs().any(|s| s.upstream == Provider::SpaceTrack)
+            && o.specs().any(|s| s.upstream != Provider::SpaceTrack)
+        {
+            return Err("select one archive provider".into());
         }
         Ok(o)
     }
@@ -460,6 +468,23 @@ pub(crate) fn run(args: &[String]) -> Result<Value> {
     let o = Options::parse(args)?;
     if o.once || o.replay || o.verify {
         use crate::public::book_archive;
+        if o.specs().any(|s| s.upstream == Provider::SpaceTrack) {
+            let feeds: Vec<_> = o
+                .specs()
+                .filter_map(|s| match s.endpoint() {
+                    Some(Endpoint::Track(f)) => Some(f),
+                    _ => None,
+                })
+                .collect();
+            let root = o
+                .root
+                .as_deref()
+                .unwrap_or(std::path::Path::new("data/archive"));
+            if o.verify {
+                return space_track::archive::verify(root, &feeds, o.day.as_deref());
+            }
+            return space_track::archive::once(root, &feeds, o.db.as_deref());
+        }
         let sources: Vec<_> = o
             .specs()
             .map(|s| match s.endpoint() {
@@ -680,7 +705,7 @@ mod tests {
                 "--db",
                 "wrong.sqlite",
             ],
-            vec!["--once", "--only", "space-track-gp"],
+            vec!["--replay", "--only", "space-track-gp", "--db", "new.sqlite"],
             vec!["--once", "--only", "spacebook-eop,space-track-gp"],
             vec!["--once", "--only", "spacebook-satcat", "--force"],
             vec!["--replay", "--only", "spacebook-satcat"],
@@ -696,6 +721,11 @@ mod tests {
             vec!["--list", "--root", "data"],
         ] {
             assert!(options(&args).is_err())
+        }
+        for f in space_track::Feed::ALL {
+            for mode in ["--once", "--verify"] {
+                assert!(options(&[mode, "--only", f.id()]).is_ok());
+            }
         }
         assert!(options(&["--once", "--only", "spacebook-satcat,spacebook-omm-json"]).is_ok());
         assert!(

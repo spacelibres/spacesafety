@@ -336,7 +336,7 @@ fn finish(
         }
     }
     let published = capture
-        .map(|c| c.publish(&tx, source, lease, &digest))
+        .map(|c| c.publish(&tx, &source.id(), &lease.fetch, &digest))
         .transpose()?;
     let mut report = sync::complete(
         tx,
