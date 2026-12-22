@@ -108,7 +108,18 @@
     "risk.miss": "最近距离",
     "risk.messages": "消息数",
     "risk.hours": "距预计接近时间",
-    "risk.sequence": "报文顺序"
+    "risk.sequence": "报文顺序",
+    "entry.title": "再入监测",
+    "entry.dates": "编目再入日期",
+    "entry.years": "按年统计",
+    "entry.forecasts": "再入预报",
+    "entry.history": "历史记录",
+    "entry.window": "预报窗口",
+    "entry.direction": "方向",
+    "entry.location": "纬度 / 经度",
+    "entry.interest": "重点关注",
+    "entry.remaining": "距预计再入",
+    "entry.objects": "目标数"
   },
   "zh-TW": {
     "name": "繁體中文",
@@ -219,7 +230,18 @@
     "risk.miss": "最近距離",
     "risk.messages": "訊息數",
     "risk.hours": "距預計接近時間",
-    "risk.sequence": "報文順序"
+    "risk.sequence": "報文順序",
+    "entry.title": "再入監測",
+    "entry.dates": "編目再入日期",
+    "entry.years": "年度統計",
+    "entry.forecasts": "再入預報",
+    "entry.history": "歷史紀錄",
+    "entry.window": "預報窗口",
+    "entry.direction": "方向",
+    "entry.location": "緯度 / 經度",
+    "entry.interest": "重點關注",
+    "entry.remaining": "距預計再入",
+    "entry.objects": "目標數"
   },
   "en": {
     "name": "English",
@@ -330,7 +352,18 @@
     "risk.miss": "Miss distance",
     "risk.messages": "Messages",
     "risk.hours": "Time to closest approach",
-    "risk.sequence": "Message order"
+    "risk.sequence": "Message order",
+    "entry.title": "Reentries",
+    "entry.dates": "Catalogue decay dates",
+    "entry.years": "By year",
+    "entry.forecasts": "Reentry forecasts",
+    "entry.history": "Historical records",
+    "entry.window": "Forecast window",
+    "entry.direction": "Direction",
+    "entry.location": "Latitude / longitude",
+    "entry.interest": "High interest",
+    "entry.remaining": "Until predicted reentry",
+    "entry.objects": "Objects"
   },
   "ja": {
     "name": "日本語",
@@ -441,7 +474,18 @@
     "risk.miss": "最接近距離",
     "risk.messages": "メッセージ数",
     "risk.hours": "最接近までの時間",
-    "risk.sequence": "発行順"
+    "risk.sequence": "発行順",
+    "entry.title": "再突入の監視",
+    "entry.dates": "カタログ上の再突入日",
+    "entry.years": "年別集計",
+    "entry.forecasts": "再突入予報",
+    "entry.history": "過去の記録",
+    "entry.window": "予報時間幅",
+    "entry.direction": "方向",
+    "entry.location": "緯度 / 経度",
+    "entry.interest": "要注目",
+    "entry.remaining": "予測再突入まで",
+    "entry.objects": "物体数"
   },
   "ko": {
     "name": "한국어",
@@ -552,7 +596,18 @@
     "risk.miss": "최근접 거리",
     "risk.messages": "메시지 수",
     "risk.hours": "최근접까지 남은 시간",
-    "risk.sequence": "메시지 순서"
+    "risk.sequence": "메시지 순서",
+    "entry.title": "재진입 모니터링",
+    "entry.dates": "목록의 재진입 날짜",
+    "entry.years": "연도별 통계",
+    "entry.forecasts": "재진입 예측",
+    "entry.history": "과거 기록",
+    "entry.window": "예측 시간 범위",
+    "entry.direction": "방향",
+    "entry.location": "위도 / 경도",
+    "entry.interest": "주요 관심 대상",
+    "entry.remaining": "예상 재진입까지",
+    "entry.objects": "물체 수"
   },
   "es": {
     "name": "Español",
@@ -663,7 +718,18 @@
     "risk.miss": "Distancia mínima",
     "risk.messages": "Mensajes",
     "risk.hours": "Tiempo hasta la máxima aproximación",
-    "risk.sequence": "Orden de mensajes"
+    "risk.sequence": "Orden de mensajes",
+    "entry.title": "Reentradas",
+    "entry.dates": "Fechas de reentrada del catálogo",
+    "entry.years": "Por año",
+    "entry.forecasts": "Pronósticos de reentrada",
+    "entry.history": "Historial",
+    "entry.window": "Ventana prevista",
+    "entry.direction": "Dirección",
+    "entry.location": "Latitud / longitud",
+    "entry.interest": "Interés especial",
+    "entry.remaining": "Hasta la reentrada prevista",
+    "entry.objects": "Objetos"
   },
   "pt": {
     "name": "Português",
@@ -774,7 +840,18 @@
     "risk.miss": "Distância mínima",
     "risk.messages": "Mensagens",
     "risk.hours": "Tempo até a maior aproximação",
-    "risk.sequence": "Ordem das mensagens"
+    "risk.sequence": "Ordem das mensagens",
+    "entry.title": "Reentradas",
+    "entry.dates": "Datas de reentrada do catálogo",
+    "entry.years": "Por ano",
+    "entry.forecasts": "Previsões de reentrada",
+    "entry.history": "Histórico",
+    "entry.window": "Janela prevista",
+    "entry.direction": "Direção",
+    "entry.location": "Latitude / longitude",
+    "entry.interest": "Alto interesse",
+    "entry.remaining": "Até à reentrada prevista",
+    "entry.objects": "Objetos"
   },
   "fr": {
     "name": "Français",
@@ -885,7 +962,18 @@
     "risk.miss": "Distance minimale",
     "risk.messages": "Messages",
     "risk.hours": "Temps avant le passage au plus près",
-    "risk.sequence": "Ordre des messages"
+    "risk.sequence": "Ordre des messages",
+    "entry.title": "Rentrées",
+    "entry.dates": "Dates de rentrée du catalogue",
+    "entry.years": "Par année",
+    "entry.forecasts": "Prévisions de rentrée",
+    "entry.history": "Historique",
+    "entry.window": "Fenêtre prévue",
+    "entry.direction": "Direction",
+    "entry.location": "Latitude / longitude",
+    "entry.interest": "Intérêt élevé",
+    "entry.remaining": "Avant la rentrée prévue",
+    "entry.objects": "Objets"
   },
   "de": {
     "name": "Deutsch",
@@ -996,7 +1084,18 @@
     "risk.miss": "Mindestabstand",
     "risk.messages": "Meldungen",
     "risk.hours": "Zeit bis zur größten Annäherung",
-    "risk.sequence": "Meldungsfolge"
+    "risk.sequence": "Meldungsfolge",
+    "entry.title": "Wiedereintritte",
+    "entry.dates": "Wiedereintrittsdaten im Katalog",
+    "entry.years": "Nach Jahr",
+    "entry.forecasts": "Wiedereintrittsprognosen",
+    "entry.history": "Historische Daten",
+    "entry.window": "Prognosefenster",
+    "entry.direction": "Richtung",
+    "entry.location": "Breite / Länge",
+    "entry.interest": "Besonderes Interesse",
+    "entry.remaining": "Bis zum erwarteten Wiedereintritt",
+    "entry.objects": "Objekte"
   },
   "it": {
     "name": "Italiano",
@@ -1107,7 +1206,18 @@
     "risk.miss": "Distanza minima",
     "risk.messages": "Messaggi",
     "risk.hours": "Tempo al massimo avvicinamento",
-    "risk.sequence": "Ordine dei messaggi"
+    "risk.sequence": "Ordine dei messaggi",
+    "entry.title": "Rientri",
+    "entry.dates": "Date di rientro in catalogo",
+    "entry.years": "Per anno",
+    "entry.forecasts": "Previsioni di rientro",
+    "entry.history": "Dati storici",
+    "entry.window": "Finestra prevista",
+    "entry.direction": "Direzione",
+    "entry.location": "Latitudine / longitudine",
+    "entry.interest": "Alto interesse",
+    "entry.remaining": "Al rientro previsto",
+    "entry.objects": "Oggetti"
   },
   "ru": {
     "name": "Русский",
@@ -1218,7 +1328,18 @@
     "risk.miss": "Минимальная дистанция",
     "risk.messages": "Сообщения",
     "risk.hours": "Время до сближения",
-    "risk.sequence": "Порядок сообщений"
+    "risk.sequence": "Порядок сообщений",
+    "entry.title": "Вход в атмосферу",
+    "entry.dates": "Даты входа по каталогу",
+    "entry.years": "По годам",
+    "entry.forecasts": "Прогнозы входа",
+    "entry.history": "Архив",
+    "entry.window": "Окно прогноза",
+    "entry.direction": "Направление",
+    "entry.location": "Широта / долгота",
+    "entry.interest": "Особый интерес",
+    "entry.remaining": "До ожидаемого входа",
+    "entry.objects": "Объекты"
   },
   "ar": {
     "name": "العربية",
@@ -1329,7 +1450,18 @@
     "risk.miss": "أقل مسافة",
     "risk.messages": "الرسائل",
     "risk.hours": "الوقت حتى أقرب اقتراب",
-    "risk.sequence": "ترتيب الرسائل"
+    "risk.sequence": "ترتيب الرسائل",
+    "entry.title": "العودة للغلاف الجوي",
+    "entry.dates": "تواريخ العودة في الفهرس",
+    "entry.years": "حسب السنة",
+    "entry.forecasts": "توقعات العودة",
+    "entry.history": "السجل التاريخي",
+    "entry.window": "الفترة المتوقعة",
+    "entry.direction": "الاتجاه",
+    "entry.location": "خط العرض / خط الطول",
+    "entry.interest": "اهتمام خاص",
+    "entry.remaining": "حتى العودة المتوقعة",
+    "entry.objects": "الأجسام"
   },
   "hi": {
     "name": "हिन्दी",
@@ -1440,7 +1572,18 @@
     "risk.miss": "न्यूनतम दूरी",
     "risk.messages": "संदेश",
     "risk.hours": "निकटतम संपर्क तक समय",
-    "risk.sequence": "संदेश क्रम"
+    "risk.sequence": "संदेश क्रम",
+    "entry.title": "पुनः प्रवेश",
+    "entry.dates": "सूची में पुनः प्रवेश की तिथियाँ",
+    "entry.years": "वर्ष के अनुसार",
+    "entry.forecasts": "पुनः प्रवेश का पूर्वानुमान",
+    "entry.history": "पिछले रिकॉर्ड",
+    "entry.window": "अनुमानित समयावधि",
+    "entry.direction": "दिशा",
+    "entry.location": "अक्षांश / देशांतर",
+    "entry.interest": "विशेष रुचि",
+    "entry.remaining": "अनुमानित पुनः प्रवेश तक",
+    "entry.objects": "वस्तुएँ"
   },
   "id": {
     "name": "Bahasa Indonesia",
@@ -1551,7 +1694,18 @@
     "risk.miss": "Jarak minimum",
     "risk.messages": "Pesan",
     "risk.hours": "Waktu hingga jarak terdekat",
-    "risk.sequence": "Urutan pesan"
+    "risk.sequence": "Urutan pesan",
+    "entry.title": "Masuk kembali",
+    "entry.dates": "Tanggal masuk kembali di katalog",
+    "entry.years": "Per tahun",
+    "entry.forecasts": "Prakiraan masuk kembali",
+    "entry.history": "Riwayat",
+    "entry.window": "Rentang prakiraan",
+    "entry.direction": "Arah",
+    "entry.location": "Lintang / bujur",
+    "entry.interest": "Perhatian khusus",
+    "entry.remaining": "Hingga perkiraan masuk kembali",
+    "entry.objects": "Objek"
   },
   "vi": {
     "name": "Tiếng Việt",
@@ -1662,7 +1816,18 @@
     "risk.miss": "Khoảng cách tối thiểu",
     "risk.messages": "Thông báo",
     "risk.hours": "Thời gian đến lúc gần nhất",
-    "risk.sequence": "Thứ tự thông báo"
+    "risk.sequence": "Thứ tự thông báo",
+    "entry.title": "Tái nhập",
+    "entry.dates": "Ngày tái nhập trong danh mục",
+    "entry.years": "Theo năm",
+    "entry.forecasts": "Dự báo tái nhập",
+    "entry.history": "Lịch sử",
+    "entry.window": "Khoảng thời gian dự báo",
+    "entry.direction": "Hướng",
+    "entry.location": "Vĩ độ / kinh độ",
+    "entry.interest": "Đặc biệt quan tâm",
+    "entry.remaining": "Đến lúc dự kiến tái nhập",
+    "entry.objects": "Vật thể"
   },
   "th": {
     "name": "ไทย",
@@ -1773,7 +1938,18 @@
     "risk.miss": "ระยะใกล้สุด",
     "risk.messages": "ข้อความ",
     "risk.hours": "เวลาจนถึงจุดใกล้สุด",
-    "risk.sequence": "ลำดับข้อความ"
+    "risk.sequence": "ลำดับข้อความ",
+    "entry.title": "การกลับสู่บรรยากาศ",
+    "entry.dates": "วันที่กลับตามบัญชีรายชื่อ",
+    "entry.years": "รายปี",
+    "entry.forecasts": "การคาดการณ์การกลับสู่บรรยากาศ",
+    "entry.history": "ประวัติ",
+    "entry.window": "ช่วงเวลาคาดการณ์",
+    "entry.direction": "ทิศทาง",
+    "entry.location": "ละติจูด / ลองจิจูด",
+    "entry.interest": "สนใจเป็นพิเศษ",
+    "entry.remaining": "เวลาที่เหลือก่อนคาดว่าจะกลับ",
+    "entry.objects": "วัตถุ"
   },
   "tr": {
     "name": "Türkçe",
@@ -1884,7 +2060,18 @@
     "risk.miss": "En yakın mesafe",
     "risk.messages": "Mesajlar",
     "risk.hours": "En yakın geçişe kalan süre",
-    "risk.sequence": "Mesaj sırası"
+    "risk.sequence": "Mesaj sırası",
+    "entry.title": "Yeniden giriş",
+    "entry.dates": "Katalogdaki giriş tarihleri",
+    "entry.years": "Yıllara göre",
+    "entry.forecasts": "Giriş tahminleri",
+    "entry.history": "Geçmiş kayıtlar",
+    "entry.window": "Tahmin aralığı",
+    "entry.direction": "Yön",
+    "entry.location": "Enlem / boylam",
+    "entry.interest": "Özel ilgi",
+    "entry.remaining": "Tahmini girişe kalan süre",
+    "entry.objects": "Nesneler"
   },
   "nl": {
     "name": "Nederlands",
@@ -1995,7 +2182,18 @@
     "risk.miss": "Kleinste afstand",
     "risk.messages": "Berichten",
     "risk.hours": "Tijd tot dichtste nadering",
-    "risk.sequence": "Berichtvolgorde"
+    "risk.sequence": "Berichtvolgorde",
+    "entry.title": "Terugkeer",
+    "entry.dates": "Terugkeerdata uit de catalogus",
+    "entry.years": "Per jaar",
+    "entry.forecasts": "Verwachte terugkeer",
+    "entry.history": "Historische gegevens",
+    "entry.window": "Tijdsvenster",
+    "entry.direction": "Richting",
+    "entry.location": "Breedte / lengte",
+    "entry.interest": "Bijzondere aandacht",
+    "entry.remaining": "Tot verwachte terugkeer",
+    "entry.objects": "Objecten"
   },
   "pl": {
     "name": "Polski",
@@ -2106,7 +2304,18 @@
     "risk.miss": "Minimalna odległość",
     "risk.messages": "Wiadomości",
     "risk.hours": "Czas do zbliżenia",
-    "risk.sequence": "Kolejność wiadomości"
+    "risk.sequence": "Kolejność wiadomości",
+    "entry.title": "Powroty",
+    "entry.dates": "Daty powrotu z katalogu",
+    "entry.years": "Według roku",
+    "entry.forecasts": "Prognozy powrotu",
+    "entry.history": "Dane historyczne",
+    "entry.window": "Okno prognozy",
+    "entry.direction": "Kierunek",
+    "entry.location": "Szerokość / długość geogr.",
+    "entry.interest": "Szczególna uwaga",
+    "entry.remaining": "Do przewidywanego powrotu",
+    "entry.objects": "Obiekty"
   },
   "fa": {
     "name": "فارسی",
@@ -2217,7 +2426,18 @@
     "risk.miss": "کمترین فاصله",
     "risk.messages": "پیام‌ها",
     "risk.hours": "زمان تا نزدیک‌ترین عبور",
-    "risk.sequence": "ترتیب پیام‌ها"
+    "risk.sequence": "ترتیب پیام‌ها",
+    "entry.title": "بازگشت به جو",
+    "entry.dates": "تاریخ‌های بازگشت در فهرست",
+    "entry.years": "به تفکیک سال",
+    "entry.forecasts": "پیش‌بینی بازگشت",
+    "entry.history": "سوابق گذشته",
+    "entry.window": "بازه پیش‌بینی",
+    "entry.direction": "جهت",
+    "entry.location": "عرض / طول جغرافیایی",
+    "entry.interest": "توجه ویژه",
+    "entry.remaining": "تا بازگشت پیش‌بینی‌شده",
+    "entry.objects": "اجسام"
   },
   "uk": {
     "name": "Українська",
@@ -2328,7 +2548,18 @@
     "risk.miss": "Мінімальна відстань",
     "risk.messages": "Повідомлення",
     "risk.hours": "Час до зближення",
-    "risk.sequence": "Порядок повідомлень"
+    "risk.sequence": "Порядок повідомлень",
+    "entry.title": "Вхід в атмосферу",
+    "entry.dates": "Дати входу за каталогом",
+    "entry.years": "За роками",
+    "entry.forecasts": "Прогнози входу",
+    "entry.history": "Історичні записи",
+    "entry.window": "Вікно прогнозу",
+    "entry.direction": "Напрямок",
+    "entry.location": "Широта / довгота",
+    "entry.interest": "Особлива увага",
+    "entry.remaining": "До очікуваного входу",
+    "entry.objects": "Об’єкти"
   },
   "he": {
     "name": "עברית",
@@ -2439,6 +2670,17 @@
     "risk.miss": "מרחק מינימלי",
     "risk.messages": "הודעות",
     "risk.hours": "זמן עד לקרבה מרבית",
-    "risk.sequence": "סדר הודעות"
+    "risk.sequence": "סדר הודעות",
+    "entry.title": "כניסה חוזרת",
+    "entry.dates": "תאריכי כניסה חוזרת בקטלוג",
+    "entry.years": "לפי שנה",
+    "entry.forecasts": "תחזיות כניסה חוזרת",
+    "entry.history": "נתונים היסטוריים",
+    "entry.window": "חלון תחזית",
+    "entry.direction": "כיוון",
+    "entry.location": "קו רוחב / קו אורך",
+    "entry.interest": "עניין מיוחד",
+    "entry.remaining": "עד הכניסה החוזרת הצפויה",
+    "entry.objects": "עצמים"
   }
 }

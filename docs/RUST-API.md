@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.134" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.135" }
 ```
 
 ```rust
@@ -91,9 +91,16 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 | `/trajectories/{id}` | 所有者可查队列、处理、完成、失败数。完成后显示作为主轨迹的 CDM 总数、未知概率数量和对应记录。原文下载由既有接口再次授权，光学轨迹不提供下载入口 |
 | `/conjunctions`、`/conjunctions/{id}` | 当前运营方参与的事件及正式 CDM 历史 |
 | `/published`、`/published/{cdm_id}` | 独立的 Space-Track 公开 CDM 列表与同组报文。仍需工作区认证，缺表时列表显示不可用，导出返回 503 |
+| `/reentry` | 证书工作区单独读取 Space-Track TIP、KeepTrack 预报和 Space-Track 历史消息。支持按年、名称和 NORAD 查询历史，预报不受历史筛选影响 |
 | `/cdms`、`/cdms/{id}` | 双方可见相关正式消息，假设推演只对第一运营方可见。详情链接现有 JSON、KVN 接口 |
 
 所有列表支持 `?page=2` 等页码。概率缺失显示破折号，概率为零显示 0。TCA 保留原始 GPS 纳秒，详情仅从不超过 256 KiB 的有效 JSON 中补充带 Z 的可解析 UTC 时间。网页不创建任务、修改轨迹或存储 OCM。页面权限限定在工作区查询，原有版本化 API 的可见范围未调整。
+
+#### 再入数据的含义
+
+工作区以打开页面时的 UTC 为准，按预计再入时间筛选未来消息。TIP 对相同 NORAD、相同预计时刻只取最新发布的一条。KeepTrack 的小时窗口换算为分钟。来源分开计数，列表按时间排序，最多显示最早的 100 条。倒计时为页面生成时的快照，刷新可更新。预报位置不能当作撞击点。缺表显示不可用，表存在且无未来记录时显示 0。
+
+Space-Track 历史部分只取每个目标最新的 Historical 消息，并排除晚于当前时刻的日期。Prediction 只单列全时段消息数。再入页不导出数据，不触发同步，不需要上传轨迹。
 
 #### 运营方筛选与导出
 
@@ -437,6 +444,8 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 ```
 
 访问 [本机预览](http://127.0.0.1:3001/)。只绑定 IPv4 回环，Host 限定 127.0.0.1 或 localhost 的 3001 端口。只提供 GET 页面与内置样式、图像，未挂载 API。网页进程只读既有数据库，不启动同步。缺少 public_index 时先按已有流程同步公共来源。
+
+- [再入监测](http://127.0.0.1:3001/reentry) 仅读取 CelesTrak SATCAT 中中心代码 EA、日期有效且不晚于 UTC 当日的 DECAY_DATE。保留日期精度，不推断落点。两种再入页面均可通过 `?year=2025&q=STARLINK&page=2` 筛选历史，每页 20 个目标。年度图按全部历史统计，显示最近 5 个有记录的年份，可展开至 20 个，选择年份会重置名称和页码。
 
 - 首页显示 public_index 去重条数、ct_gp 条数、具有正式 ITC 轨迹的不同编号数。轨迹计数不判断时效。SatNOGS、NOAA GOES 最新样本以 UTC 标时，超过 30 分钟会提示。来源同步时间可展开。
 - `/catalogue?q=25544&page=1` 按完整编号或名称子串查询，每页 20 条。默认覆盖 public_index，`tracked=gp` 仅列 GP，`tracked=1` 仅列有正式 ITC 的目标。每个编号优先显示覆盖截止最晚的轨迹。`view=list` 切换列表。GP 条目可展开根数。

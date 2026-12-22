@@ -89,6 +89,9 @@ enum Scope<'a> {
 
 impl Page<'_> {
     pub(super) fn workspace(&self, db: &Connection, owner: &str) -> Api<String> {
+        if self.path == "/reentry" {
+            return self.reentry(db, true);
+        }
         let (heading, body) = match self.path {
             "/" | "/screening" | "/trajectories" => (self.t("sky.local"), self.browse(db, owner)?),
             "/conjunctions" => (self.t("ops.events"), self.browse(db, owner)?),

@@ -4,6 +4,7 @@ use std::{collections::BTreeMap, sync::LazyLock};
 mod observations;
 mod operator;
 mod pages;
+mod reentry;
 #[cfg(test)]
 mod tests;
 mod trajectories;
@@ -39,6 +40,7 @@ struct Page<'a> {
     color: &'a str,
     q: &'a str,
     page: u32,
+    year: &'a str,
     upcoming: bool,
     tracked: &'static str,
     view: &'static str,
@@ -93,6 +95,15 @@ impl<'a> Page<'a> {
                 _ => true,
             },
             path,
+            year: match args.get("year").map(String::as_str) {
+                Some(v) if path == "/reentry" && !v.is_empty() => {
+                    if v.len() != 4 || !v.bytes().all(|b| b.is_ascii_digit()) {
+                        return Err(Failure::bad("invalid year"));
+                    }
+                    v
+                }
+                _ => "",
+            },
             lang,
             theme,
             color,
@@ -132,12 +143,14 @@ impl<'a> Page<'a> {
                 ("/screening", "sky.local"),
                 ("/conjunctions", "ops.events"),
                 ("/cdms", "CDM"),
+                ("/reentry", "entry.title"),
             ]
         } else {
             [
                 ("/", "sky.overview"),
                 ("/catalogue", "sky.satellites"),
                 ("/screening/socrates", "sky.near"),
+                ("/reentry", "entry.title"),
             ]
         }
         .iter()
@@ -164,7 +177,7 @@ impl<'a> Page<'a> {
 <a class="sky-logo" href="{home}"><div class="sidebar-brand"><span aria-hidden="true">{}</span></div><bdi class="sky-wordmark" dir="ltr"><span>Space</span><span>Safety</span></bdi></a>
 <nav>{nav}</nav><div class="lang-picker"><select class="cs-trigger" form="prefs" name="lang" aria-label="{}">{languages}</select></div></div>
 <form id="prefs" class="global-themebar"><div><span class="theme-status-dot"></span><strong>{}</strong></div>
-<div class="themebar-controls"><input type="hidden" name="q" value="{}"><input type="hidden" name="page" value="{}"><input type="hidden" name="upcoming" value="{}"><input type="hidden" name="tracked" value="{}"><input type="hidden" name="view" value="{}"><input type="hidden" name="metric" value="{}">{}
+<div class="themebar-controls"><input type="hidden" name="q" value="{}"><input type="hidden" name="page" value="{}"><input type="hidden" name="upcoming" value="{}"><input type="hidden" name="tracked" value="{}"><input type="hidden" name="view" value="{}"><input type="hidden" name="metric" value="{}"><input type="hidden" name="year" value="{}">{}
 <select class="cs-trigger" name="color" aria-label="{}">{colors}</select><select class="cs-trigger" name="theme" aria-label="{}">{themes}</select><button class="cs-trigger">{}</button></div></form></header>
 <main class="main"><div class="content sky-content sky-overview">{content}</div></main></div></body></html>"#,
             self.lang,
@@ -184,6 +197,7 @@ impl<'a> Page<'a> {
             self.tracked,
             self.view,
             self.metric.key(),
+            self.year,
             self.filters.hidden(),
             t("palette.global"),
             t("theme.label"),
@@ -231,7 +245,7 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
             ));
         }
 
-        "/" | "/catalogue" | "/screening/socrates" => {}
+        "/" | "/catalogue" | "/screening/socrates" | "/reentry" => {}
         _ if trajectories::id(path).is_some() => {}
         _ => {
             return Ok(Response::builder()

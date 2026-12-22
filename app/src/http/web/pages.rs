@@ -31,6 +31,9 @@ impl Summary {
 }
 impl Page<'_> {
     pub(super) fn render(&self, db: &Connection) -> Api<String> {
+        if self.path == "/reentry" {
+            return self.reentry(db, false);
+        }
         let t = |k| self.t(k);
         if let Some(id) = trajectories::id(self.path) {
             return self.trajectory(db, id);
