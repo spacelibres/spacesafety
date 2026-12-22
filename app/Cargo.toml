@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-cli"
-version = "0.1.181"
+version = "0.1.182"
 edition = "2024"
 publish = false
 
@@ -9,6 +9,7 @@ name = "spacesafety"
 path = "src/main.rs"
 
 [dependencies]
+tempfile = "3"
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"], optional = true }
 spacesafety-gp = { path = "../gp", features = ["serde"] }
 sofars = "0.6.3"
@@ -69,5 +70,4 @@ protoc-bin-vendored-win32 = { version = "3", optional = true }
 notify = "8.2"
 proc-memstat = "0.1"
 sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
-tempfile = "3"
 rusqlite = { version = "0.38", default-features = false, features = ["backup"] }

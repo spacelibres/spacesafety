@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.181" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.182" }
 ```
 
 ```rust
@@ -424,6 +424,21 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- candidate-review
 ```
 
 从原始历元或相对偏移 `offset_ms` 开始。也可改传绝对 UTC Unix 毫秒 `start_epoch_ms`。所有点应在原始历元 ±7 天之内。默认 1 点、间隔 60000 毫秒，最多 1024 点，步长范围 1 至 604800000 毫秒。任一点失败则整批报错。返回 `element_epoch`、`start_utc`、`end_utc` 保留小数秒，`states[].epoch_ms` 向下取整到毫秒。双目标使用相同的绝对 UTC 起点，选择默认 EME2000 后将 `states` 分别传给 closest 或 screen。禁止把 TEME 输出直接当作 EME2000 使用。
+
+## 本地 3LE 文件
+
+在仓库根目录运行。命令只读数据库，不访问上游。可用 `cargo run --locked --release --manifest-path app/Cargo.toml --` 替换下面的 `spacesafety`。原 `npm run export:3le` 入口调用同一 Rust 命令。
+
+```text
+spacesafety export-3le --check
+spacesafety export-3le --out ./data/selected-3le.txt
+spacesafety export-3le --source space-track --check
+```
+
+- 默认读取 trajectories 中 state_source 为 tle 的原始 TLE，单库路径从 SPACE_SAFETY_DB 读取，默认 data/spacesafety.sqlite。设置 SPACE_SAFETY_BASE_DB 或 SPACE_SAFETY_DATA_DIR 时启用分库，文件名默认 spacesafety-base.sqlite 与 spacesafety-orbits.sqlite，可用 SPACE_SAFETY_ORBIT_DB 指定轨迹库。分库缺失时不会新建库。
+- `--check` 只核对原文、根数校验和、轨道参数及排序键，输出数量、首尾编号和来源，不写导出文件。默认来源不加参数时写 data/starlink-3le.txt。使用 `--out FILE` 指定已存在目录中的文件，成功时会替换同名普通文件。避免指向其他业务文件。
+- 授权用户可显式指定 `--source space-track` 并选择 `--check` 或 `--out FILE`，仅读取本地 space_track_gp 快照，核对 NORAD 与原始根数。请在受控位置使用导出结果。纯数值 GP 无原始双行时计入 tle_unavailable，不合成 TLE。单行缺失、损坏或无可导出记录时命令失败。两个来源不会自动混用。
+- 按 NORAD 数值升序，同号按库内行号排序并保留各条。默认来源的原文上限为每条 4096 字节。输出保留根数行，统一 LF 换行，无名称时使用 0 和行内编号作为名称行。使用同一只读事务进行两遍读取，内存排序键每条 16 字节，正文逐条写同目录临时文件，全部成功后替换。校验不代表轨道在当前时刻有效。
 
 ## 本地 ITC 缓存导入
 
