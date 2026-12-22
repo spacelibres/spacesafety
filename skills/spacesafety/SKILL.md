@@ -1,9 +1,11 @@
 ---
 name: spacesafety
-description: 使用 SpaceSafety Rust 库或同名 MCP 工具做低轨卫星 TLE 或 GP 根数的 SGP4 传播、状态向量短时传播、双目标最近接近和交会筛查。适用于 EME2000 状态、位置协方差、TCA 与 Pc 的计算及结果解释。
+description: 使用 SpaceSafety Rust 库或同名 MCP 工具做低轨卫星 TLE 或 GP 根数的 SGP4 传播、状态向量短时传播、双目标最近接近和交会筛查。适用于 EME2000 状态、位置协方差、TCA 与 Pc 的计算和 CDM 碰撞概率分级。
 ---
 
 # SpaceSafety
+
+已有 CDM 概率时，调用 `classify_pc` 并传入小数概率，如 `{"pc":0.0001}`。缺失用 null，禁止补零。可显式指定 `high` 和 `medium` 以对齐工作区，默认分别为 1e-4 与 1e-5。Rust 用 `spacesafety::risk::Thresholds::default().classify(pc)`。报告分级及采用的阈值，保留来源与时间。不要把 SOCRATES 最大概率代作 CDM Pc，也不要据此下达机动指令。
 
 优先使用已连接的 spacesafety MCP 服务。需要嵌入 Rust 时，直接依赖 `spacesafety` 库，使用 `State::propagate`、`transport`、`closest` 或 `screen`。在项目源码中可通过 `cargo run --locked --release --manifest-path mcp/Cargo.toml` 启动 stdio 服务。只传计算参数，不上传 OCM 或传文件路径。
 

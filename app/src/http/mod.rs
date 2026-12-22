@@ -43,6 +43,19 @@ use tokio_rustls::{
 };
 
 const MAX_BODY: usize = 34 * 1024 * 1024;
+fn thresholds() -> spacesafety::risk::Thresholds {
+    use spacesafety::risk::Thresholds;
+    let raw = env::var("SPACE_SAFETY_RISK_THRESHOLDS").unwrap_or_default();
+    let mut values = raw
+        .split(',')
+        .map(|s| s.trim().parse::<f64>().ok().filter(|v| v.is_finite()));
+    let defaults = Thresholds::default();
+    Thresholds::new(
+        values.next().flatten().unwrap_or(defaults.high()),
+        values.next().flatten().unwrap_or(defaults.medium()),
+    )
+    .unwrap_or_default()
+}
 type WireReply = Response<http_body_util::combinators::UnsyncBoxBody<Bytes, std::io::Error>>;
 fn buffered(reply: Reply) -> WireReply {
     reply.map(|body| body.map_err(|never| match never {}).boxed_unsync())

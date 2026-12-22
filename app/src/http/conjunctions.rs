@@ -84,10 +84,10 @@ pub(super) const PUBLIC_CLUSTERS:&str="WITH pairs AS (
     ), gaps AS (
         SELECT *,t_ms-lag(t_ms) OVER (PARTITION BY lo,hi ORDER BY t_ms,cdm_id) gap FROM pairs
     ), clusters AS (
-        SELECT *,sum(gap IS NULL OR gap>60000) OVER
+        SELECT *,sum(lo IS NULL OR hi IS NULL OR gap IS NULL OR gap>60000) OVER
         (PARTITION BY lo,hi ORDER BY t_ms,cdm_id ROWS UNBOUNDED PRECEDING) cluster FROM gaps
     ), ranked AS (
-        SELECT cdm_id,count(*) OVER (PARTITION BY lo,hi,cluster) message_count,
+        SELECT cdm_id,lo,hi,cluster,count(*) OVER (PARTITION BY lo,hi,cluster) message_count,
         row_number() OVER (PARTITION BY lo,hi,cluster ORDER BY created DESC,cdm_id DESC) rn FROM clusters
     )";
 fn published(db: &Connection, now: i64) -> Api<Reply> {

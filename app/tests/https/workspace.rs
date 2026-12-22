@@ -10,6 +10,8 @@ pub(super) fn verify(db: &Connection, s: &Server, pki: &Path) {
     .unwrap();
     assert!(page("/cdms/b", 200).contains("2026-01-01T01:02:03.123456789Z"));
     for path in [
+        "/published",
+        "/published/3",
         "/screening",
         "/trajectories/t0001",
         "/conjunctions",
@@ -29,6 +31,19 @@ pub(super) fn verify(db: &Connection, s: &Server, pki: &Path) {
         page(path, 404);
     }
     page("/cdms/b%2Fa", 400);
+    page("/published?sort=bad", 400);
+    page("/published?risk=bad", 400);
+    page("/published/b", 404);
+    let published = page("/published?upcoming=1&sort=miss&dir=asc", 200);
+    assert!(
+        published.find("href=\"/published/3\"").unwrap()
+            < published.find("href=\"/published/4\"").unwrap()
+    );
+    let group = page("/published/1", 200);
+    assert!(
+        group.contains("3 / 3") && !group.contains("/published/4") && group.contains("CDM × 3")
+    );
+    assert!(page("/conjunctions/e", 200).contains("2 / 2"));
     page("/screening?page=0", 400);
     page("/screening?status=bad", 400);
     page("/cdms?upload_type=definitive", 400);
@@ -54,6 +69,10 @@ pub(super) fn verify(db: &Connection, s: &Server, pki: &Path) {
         ("/conjunctions?q=X", "e"),
         ("/cdms?status=active&q=X", "b"),
         ("/cdms?status=history", "a"),
+        ("/cdms?risk=high&status=active", "b"),
+        ("/cdms?risk=unknown", "a"),
+        ("/published?risk=unknown&q=A", "3"),
+        ("/published?risk=low&upcoming=1", "4"),
     ] {
         let (h, body) = request(s, pki, true, &format!("{target}&export=json"), None, 200);
         assert!(h.contains("cache-control: no-store") && h.contains("x-matched-rows: 1"));
@@ -69,6 +88,7 @@ pub(super) fn verify(db: &Connection, s: &Server, pki: &Path) {
         "/screening?q=private",
         "/conjunctions?q=hidden",
         "/cdms?q=c",
+        "/published?risk=high",
     ] {
         let body = page(&format!("{target}&export=json"), 200);
         assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["matched"], 0);
@@ -140,6 +160,8 @@ pub(super) fn verify(db: &Connection, s: &Server, pki: &Path) {
         for (name, path) in [
             ("screening", "/screening"),
             ("cdm", "/cdms/b?lang=ar"),
+            ("published", "/published"),
+            ("cluster", "/published/3"),
             ("history", "/conjunctions/e"),
         ] {
             std::fs::write(

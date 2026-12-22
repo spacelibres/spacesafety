@@ -172,7 +172,7 @@ a.sky-item:hover,.sky-summary>a:hover {outline:1px solid var(--blue);color:var(-
 .obs-grid p {font-size:16px;margin:16px 0}
 .obs-plot {display:flex;gap:8px;align-items:stretch;margin:8px 0}
 .obs-plot div {display:flex;flex-direction:column;justify-content:space-between;text-align:right}
-.obs-plot small {font-size:11px}
+.obs-plot small {font-size:11px;white-space:nowrap}
 .obs-plot svg {width:100%;min-width:0;height:56px;color:var(--primary)}
 .obs-section details {padding:16px 24px;margin-top:8px}
 .obs-section summary {cursor:pointer;color:var(--primary);font-weight:560}

@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.133" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.134" }
 ```
 
 ```rust
@@ -42,7 +42,7 @@ fn main() -> spacesafety::Result<()> {
 
 使用 `cargo build --release --locked --manifest-path mcp/Cargo.toml` 构建。默认程序位置是 `mcp/target/release/spacesafety-mcp`，Windows 文件名带 .exe。将客户端 stdio command 指向其绝对路径，不传参数。Codex 使用 `codex mcp add spacesafety -- <绝对路径>` 注册，使用 `codex mcp get spacesafety` 核对。将 [skills/spacesafety](../skills/spacesafety/SKILL.md) 整个目录安装到用户的 Codex skills 目录。新会话可用 `$spacesafety` 调用。
 
-[stdio 协议](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 每行一条 JSON-RPC 消息。客户端完成 [初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) 后使用 [tools/list 和 tools/call](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。支持 propagate、propagate_gp、closest、screen。输入单行上限 1 MiB，双目标筛查的每条轨迹 2 至 2048 个点。服务器仅处理传入数据，无文件访问、数据库工具、网络请求或写入工具。示例使用人工状态。
+[stdio 协议](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 每行一条 JSON-RPC 消息。客户端完成 [初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) 后使用 [tools/list 和 tools/call](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。支持 propagate、propagate_gp、closest、screen、classify_pc。输入单行上限 1 MiB，双目标筛查的每条轨迹 2 至 2048 个点。服务器仅处理传入数据，无文件访问、数据库工具、网络请求或写入工具。示例使用人工状态。
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"example","version":"1"}}}
@@ -90,19 +90,25 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 | `/screening`、`/trajectories` | 当前运营方的轨迹与任务进度，每页 20 条 |
 | `/trajectories/{id}` | 所有者可查队列、处理、完成、失败数。完成后显示作为主轨迹的 CDM 总数、未知概率数量和对应记录。原文下载由既有接口再次授权，光学轨迹不提供下载入口 |
 | `/conjunctions`、`/conjunctions/{id}` | 当前运营方参与的事件及正式 CDM 历史 |
+| `/published`、`/published/{cdm_id}` | 独立的 Space-Track 公开 CDM 列表与同组报文。仍需工作区认证，缺表时列表显示不可用，导出返回 503 |
 | `/cdms`、`/cdms/{id}` | 双方可见相关正式消息，假设推演只对第一运营方可见。详情链接现有 JSON、KVN 接口 |
 
 所有列表支持 `?page=2` 等页码。概率缺失显示破折号，概率为零显示 0。TCA 保留原始 GPS 纳秒，详情仅从不超过 256 KiB 的有效 JSON 中补充带 Z 的可解析 UTC 时间。网页不创建任务、修改轨迹或存储 OCM。页面权限限定在工作区查询，原有版本化 API 的可见范围未调整。
 
 #### 运营方筛选与导出
 
-三个列表使用 `q` 查询名称子串或精确 ID。筛查列表也接受完整 NORAD 编号，CDM 也匹配关联事件、轨迹 ID。名称查询使用 SQLite 内置 upper，大小写折叠限于 ASCII。
+四个列表使用 `q` 查询名称子串或精确 ID。筛查与公开列表也接受完整 NORAD 编号，运营方 CDM 也匹配关联事件、轨迹 ID。名称查询使用 SQLite 内置 upper，大小写折叠限于 ASCII。
 
 | 列表 | 可选筛选 |
 | --- | --- |
 | `/screening`、`/trajectories` | `upload_type=definitive`、`candidate`、`hypothetical`。库中轨迹状态 `status=screened`、`not_screened`、`superseded` 与任务实时进度是不同字段 |
 | `/conjunctions` | `q` |
-| `/cdms` | `status=active`、`history` |
+| `/cdms` | `status=active`、`history`，以及 `risk=high`、`medium`、`low`、`unknown` |
+| `/published` | 同样的 `risk` 参数，`upcoming=1` 仅看未来，`sort=pc`、`miss`、`tca`、`messages`，`dir=asc` 或 `desc`。默认未来优先，再按概率降序 |
+
+公开消息按无序 NORAD 对和 TCA 排列，相邻间隔大于 60 秒时分组。每组先选最新发布的报文，再应用筛选。缺少 NORAD 编号的报文独立展示。用任一组内 ID 查询详情。公开和运营方事件曲线最多取最新 200 条，标题显示绘图条数与总条数。公开报文按距各自 TCA 的小时数绘制，时间缺失及运营方历史按报文顺序。曲线表示预报的变化，不可据此推断实测误差。
+
+Rust 调用方可直接使用 `spacesafety::risk::Thresholds::default().classify(Some(0.0001))`。服务读取 `SPACE_SAFETY_RISK_THRESHOLDS=0.0001,0.00001`（高、中下限，包含等值），需满足 0 < 中 < 高 ≤ 1。缺项使用对应默认值，组合无效使用整套默认值。缺失及超出 [0,1] 的概率归入未知，零归入低。MCP 工具 `classify_pc` 接收 `{"pc":0.0001}`，返回 band、high、medium。MCP 独立运行，可显式传 high 和 medium，无效阈值组合会报错。仅供分级展示，不代替机动决策。
 
 添加 `export=csv` 或 `export=json` 下载符合当前条件的所有元数据，忽略页码。查询仍需有效客户端证书，复用列表的运营方和假设消息权限。示例为 `/screening?upload_type=definitive&status=screened&export=csv`。超过 5,000 行或 34 MiB 返回 413，需缩小范围。CSV 对公式前缀做转义。不会导出轨迹原文、CDM 报文或任务日志。
 

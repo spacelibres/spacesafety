@@ -22,7 +22,7 @@ fn stdio_process() {
     assert_eq!(receive()["result"]["serverInfo"]["name"], "spacesafety");
     send(json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
     send(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}));
-    assert_eq!(receive()["result"]["tools"].as_array().unwrap().len(), 4);
+    assert_eq!(receive()["result"]["tools"].as_array().unwrap().len(), 5);
     let point = |t, y| json!({"epoch_ms":t,"position_km":[6900,y,0],"velocity_km_s":[0,7.5,0]});
     let pair =
         json!({"primary":[point(0,0),point(60000,0)],"secondary":[point(0,-300),point(60000,300)]});
@@ -54,6 +54,18 @@ fn stdio_process() {
         );
         receive()["result"].clone()
     };
+    for (args, band) in [
+        (json!({"pc":null}), "unknown"),
+        (json!({"pc":0}), "low"),
+        (json!({"pc":0.0001}), "high"),
+        (json!({"pc":0.001,"high":0.01}), "medium"),
+    ] {
+        assert_eq!(
+            invoke("classify_pc", args)["structuredContent"]["band"],
+            band
+        );
+    }
+    assert_eq!(invoke("classify_pc", json!({"high":0}))["isError"], true);
     for bad in [
         json!({"elements":tle,"count":1025}),
         json!({"elements":tle,"offset_ms":604800000,"count":2}),

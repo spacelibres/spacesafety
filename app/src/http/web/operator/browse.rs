@@ -1,5 +1,18 @@
 //! The HTML and attachment paths iterate exactly the same scoped projections.
 use super::*;
+const BANDS: &[(&str, &str)] = &[
+    ("high", "risk.high"),
+    ("medium", "risk.medium"),
+    ("low", "risk.low"),
+    ("unknown", "risk.unknown"),
+];
+const SORTS: &[(&str, &str)] = &[
+    ("pc", "ops.pc"),
+    ("miss", "risk.miss"),
+    ("tca", "TCA"),
+    ("messages", "risk.messages"),
+];
+const DIRECTIONS: &[(&str, &str)] = &[("asc", "↑"), ("desc", "↓")];
 const MAX_ROWS: u32 = 5000;
 const TYPES: &[(&str, &str)] = &[
     ("definitive", "ops.definitive"),
@@ -18,11 +31,15 @@ enum Kind {
     Tracks,
     Events,
     Messages,
+    Published,
     None,
 }
 #[derive(Clone, Copy)]
 pub(in crate::http::web) struct Filters {
     kind: Kind,
+    risk: &'static str,
+    sort: &'static str,
+    dir: &'static str,
     upload: &'static str,
     status: &'static str,
 }
@@ -31,6 +48,7 @@ impl Filters {
         let kind = match path {
             "/" | "/trajectories" | "/screening" => Kind::Tracks,
             "/conjunctions" => Kind::Events,
+            "/published" => Kind::Published,
             "/cdms" => Kind::Messages,
             _ => Kind::None,
         };
@@ -58,30 +76,66 @@ impl Filters {
         )?;
         Ok(Self {
             kind,
+            risk: choice(
+                "risk",
+                if matches!(kind, Kind::Published | Kind::Messages) {
+                    BANDS
+                } else {
+                    &[]
+                },
+            )?,
+            sort: choice("sort", if kind == Kind::Published { SORTS } else { &[] })?,
+            dir: choice(
+                "dir",
+                if kind == Kind::Published {
+                    DIRECTIONS
+                } else {
+                    &[]
+                },
+            )?,
             upload,
             status,
         })
     }
     pub(in crate::http::web) fn hidden(self) -> String {
         format!(
-            r#"<input type="hidden" name="upload_type" value="{}"><input type="hidden" name="status" value="{}">"#,
-            self.upload, self.status
+            r#"<input type="hidden" name="upload_type" value="{}"><input type="hidden" name="status" value="{}"><input type="hidden" name="risk" value="{}"><input type="hidden" name="sort" value="{}"><input type="hidden" name="dir" value="{}">"#,
+            self.upload, self.status, self.risk, self.sort, self.dir
         )
     }
-    fn sql(self) -> Api<(&'static str, String)> {
+    fn sql(self, upcoming: bool) -> Api<(&'static str, String)> {
+        let t = thresholds();
+        let band = |col: &str| {
+            format!(
+                "CASE WHEN {col} IS NULL OR {col} NOT BETWEEN 0 AND 1 THEN 'unknown' WHEN {col}>={:e} THEN 'high' WHEN {col}>={:e} THEN 'medium' ELSE 'low' END",
+                t.high(),
+                t.medium()
+            )
+        };
         Ok(match self.kind{
+Kind::Published=>{
+let order=match self.sort{"miss"=>"min_range_km","messages"=>"message_count","tca"=>"tca",_=>"CASE WHEN pc BETWEEN 0 AND 1 THEN pc END"};
+let dir=match self.dir{"asc"=>"ASC","desc"=>"DESC",_ if matches!(self.sort,"miss"|"tca")=>"ASC",_=>"DESC"};
+let priority=if self.sort.is_empty(){"is_active DESC,"}else{""};
+let future=if upcoming{"AND julianday(tca)>=julianday('now')"}else{""};
+let band=band("pc");
+("published",format!("{} SELECT cdm_id AS id,created,tca,pc,min_range_km,message_count,sat1_norad,sat1_name,sat2_norad,sat2_name,{band} AS band,julianday(tca)>=julianday('now') AS is_active
+FROM ranked JOIN space_track_cdm_public USING(cdm_id) WHERE rn=1 {future}
+AND (?2='' OR cdm_id=?2 OR instr(upper(sat1_name),upper(?2))>0 OR instr(upper(sat2_name),upper(?2))>0 OR CAST(sat1_norad AS TEXT)=?2 OR CAST(sat2_norad AS TEXT)=?2)
+AND (?5='' OR {band}=?5) ORDER BY {priority}{order} {dir} NULLS LAST,tca,cdm_id LIMIT ?6 OFFSET ?7",conjunctions::PUBLIC_CLUSTERS))
+},
             Kind::Tracks=>("trajectories","SELECT t.id,coalesce(o.object_name,t.object_id) AS object_name,t.upload_type,t.file_format,t.uploaded_at,t.start_at,t.end_at,t.screened_status,t.state_source,t.point_count,t.object_id,o.norad_id
                FROM trajectories t LEFT JOIN objects o ON o.id=t.object_id AND o.operator_id=t.operator_id
                WHERE t.operator_id=?1 AND (?2='' OR instr(upper(coalesce(o.object_name,'')),upper(?2))>0 OR t.id=?2 OR t.object_id=?2 OR CAST(o.norad_id AS TEXT)=?2)
                AND (?3='' OR t.upload_type=?3) AND (?4='' OR t.screened_status=?4)
-               ORDER BY t.seq DESC,t.id LIMIT ?5 OFFSET ?6".into()),
+               ORDER BY t.seq DESC,t.id LIMIT ?6 OFFSET ?7".into()),
             Kind::Events=>("events","SELECT id,object1_name,object2_name,updated_time,creation_time,first_cdm_tca_gps_nanos
                FROM events WHERE (operator1_id=?1 OR operator2_id=?1)
                AND (?2='' OR id=?2 OR instr(upper(object1_name),upper(?2))>0 OR instr(upper(object2_name),upper(?2))>0)
-               ORDER BY updated_time DESC,id LIMIT ?5 OFFSET ?6".into()),
-            Kind::Messages=>("cdms",format!("SELECT {} FROM cdms WHERE {VISIBLE}
+               ORDER BY updated_time DESC,id LIMIT ?6 OFFSET ?7".into()),
+            Kind::Messages=>("cdms",format!("SELECT {},{band} AS band FROM cdms WHERE {VISIBLE} AND (?5='' OR {band}=?5)
                 AND (?2='' OR id=?2 OR event_id=?2 OR trajectory1_id=?2 OR trajectory2_id=?2 OR instr(upper(object1_name),upper(?2))>0 OR instr(upper(object2_name),upper(?2))>0)
-                AND (?4='' OR is_active=(?4='active')) ORDER BY seq DESC,id LIMIT ?5 OFFSET ?6",Message::FIELDS)),
+                AND (?4='' OR is_active=(?4='active')) ORDER BY seq DESC,id LIMIT ?6 OFFSET ?7",Message::FIELDS,band=band("probability_of_collision"))),
             Kind::None=>return Err(missing()),
         })
     }
@@ -101,7 +155,10 @@ fn select(
             out,
             r#"<option value="{value}" {}>{}</option>"#,
             if *value == selected { "selected" } else { "" },
-            page.t(key)
+            match *key {
+                "TCA" | "↑" | "↓" => key.to_string(),
+                _ => page.t(key),
+            }
         )
         .unwrap()
     }
@@ -112,6 +169,17 @@ impl Page<'_> {
         let mut s = String::new();
         for (k, v) in [
             ("q", self.q),
+            ("risk", self.filters.risk),
+            ("sort", self.filters.sort),
+            ("dir", self.filters.dir),
+            (
+                "upcoming",
+                if self.filters.kind == Kind::Published && self.upcoming {
+                    "1"
+                } else {
+                    ""
+                },
+            ),
             ("upload_type", self.filters.upload),
             ("status", self.filters.status),
         ] {
@@ -152,6 +220,20 @@ impl Page<'_> {
                 self.filters.status,
             )
         }
+        if matches!(self.filters.kind, Kind::Messages | Kind::Published) {
+            out += &select(self, "risk", &self.t("risk.all"), BANDS, self.filters.risk)
+        }
+        if self.filters.kind == Kind::Published {
+            out += &select(
+                self,
+                "upcoming",
+                &self.t("risk.dates"),
+                &[("1", "risk.upcoming")],
+                if self.upcoming { "1" } else { "" },
+            );
+            out += &select(self, "sort", &self.t("risk.sort"), SORTS, self.filters.sort);
+            out += &select(self, "dir", "↕", DIRECTIONS, self.filters.dir);
+        }
         write!(out,r#"<button class="cs-trigger">{}</button></form><nav class="sky-switch"><a href="?export=csv{}">CSV ↓</a><a href="?export=json{}">JSON ↓</a></nav></div>"#,self.t("nav.searchLabel"),self.suffix(),self.suffix()).unwrap();
         out
     }
@@ -168,6 +250,7 @@ impl Page<'_> {
             self.q,
             self.filters.upload,
             self.filters.status,
+            self.filters.risk,
             limit + 1,
             offset
         ])?;
@@ -182,13 +265,19 @@ impl Page<'_> {
         Ok(n)
     }
     pub(super) fn browse(&self, db: &Connection, owner: &str) -> Api<String> {
-        let (_, sql) = self.filters.sql()?;
+        if self.filters.kind == Kind::Published
+            && !db.table_exists(None, "space_track_cdm_public")?
+        {
+            return Ok(self.t("sky.unavailable"));
+        }
+        let (_, sql) = self.filters.sql(self.upcoming)?;
         let mut stmt = db.prepare(&sql)?;
         let mut out = self.controls();
         out += r#"<div class="sky-cards">"#;
         let count = self.each(&mut stmt, owner, SIZE, (self.page - 1) * SIZE, |r| {
             match self.filters.kind {
                 Kind::Tracks => self.upload_card(db, owner, r, &mut out)?,
+                Kind::Published => self.public_card(r, &mut out)?,
                 Kind::Events => self.event_card(r, &mut out)?,
                 Kind::Messages => self.message_card(r, &mut out)?,
                 Kind::None => return Err(missing()),
@@ -206,7 +295,17 @@ impl Page<'_> {
         if !matches!(format, "csv" | "json") {
             return Err(Failure::bad("expected csv or json"));
         }
-        let (name, sql) = self.filters.sql()?;
+        if self.filters.kind == Kind::Published
+            && !db.table_exists(None, "space_track_cdm_public")?
+        {
+            return Err(Failure(
+                503,
+                "unavailable",
+                "public CDM feed unavailable".into(),
+                json!({}),
+            ));
+        }
+        let (name, sql) = self.filters.sql(self.upcoming)?;
         let mut stmt = db.prepare(&sql)?;
         let names = stmt
             .column_names()

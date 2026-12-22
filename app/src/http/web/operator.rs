@@ -1,5 +1,6 @@
 //! Operator SSR is reached only after verification of a client certificate.
 //! Never dispatch from the anonymous preview or load trajectory bodies here.
+mod analysis;
 pub(super) mod browse;
 use super::*;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
@@ -91,6 +92,7 @@ impl Page<'_> {
         let (heading, body) = match self.path {
             "/" | "/screening" | "/trajectories" => (self.t("sky.local"), self.browse(db, owner)?),
             "/conjunctions" => (self.t("ops.events"), self.browse(db, owner)?),
+            "/published" => (self.t("risk.public"), self.browse(db, owner)?),
             "/cdms" => ("CDM".into(), self.browse(db, owner)?),
             path => {
                 let (kind, raw) = path
@@ -101,13 +103,27 @@ impl Page<'_> {
                 match kind {
                     "trajectories" => (self.t("sky.local"), self.progress(db, owner, &id)?),
                     "conjunctions" => (self.t("ops.events"), self.event(db, owner, &id)?),
+                    "published" => (self.t("risk.public"), self.published_detail(db, &id)?),
                     "cdms" => ("CDM".into(), self.message(db, owner, &id)?),
                     _ => return Err(missing()),
                 }
             }
         };
+        let nav = if matches!(
+            self.path.split('/').nth(1),
+            Some("published" | "conjunctions" | "cdms")
+        ) {
+            format!(
+                r#"<nav class="sky-switch"><a href="/conjunctions">{}</a><a href="/cdms">CDM</a><a href="/published">{}</a></nav>{}"#,
+                self.t("ops.events"),
+                self.t("risk.public"),
+                self.legend()
+            )
+        } else {
+            String::new()
+        };
         Ok(format!(
-            r#"<section class="sky-wrap"><div class="sky-toolbar"><h1>{heading}</h1><small><bdi>{}</bdi></small></div>{body}</section>"#,
+            r#"<section class="sky-wrap"><div class="sky-toolbar"><h1>{heading}</h1><small><bdi>{}</bdi></small></div>{nav}{body}</section>"#,
             esc(owner)
         ))
     }
@@ -262,10 +278,11 @@ impl Page<'_> {
         let (a,b,updated):(String,String,String)=db.query_row("SELECT object1_name,object2_name,updated_time FROM events WHERE id=? AND (operator1_id=? OR operator2_id=?)",
         [id,owner,owner],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?.ok_or_else(missing)?;
         Ok(format!(
-            r#"<article class="sky-item">{}<small>{} · {}</small></article><h2>CDM</h2>{}"#,
+            r#"<article class="sky-item">{}<small>{} · {}</small></article>{}<h2>CDM</h2>{}"#,
             title(&pair(&a, &b), id),
             self.t("ops.updated"),
             esc(&updated),
+            self.operator_trend(db, owner, id)?,
             self.messages(db, owner, Scope::Event(id))?
         ))
     }
@@ -329,7 +346,7 @@ impl Page<'_> {
                     }
                 })
                 .unwrap_or_else(|| "—".into());
-        out += &field(&self.t("ops.pc"), &pc);
+        out += &field(&self.t("ops.pc"), &format!("{pc} · {}", self.band(m.pc)));
         out += &field(&self.t("sky.distance"), &quantity(m.distance, "km"));
         out += &field(&self.t("ops.speed"), &quantity(m.speed, "km/s"));
         out += &field("TCA · GPS ns", &esc(&m.gps));

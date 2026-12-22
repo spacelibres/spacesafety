@@ -1,6 +1,8 @@
 use spacesafety::{Sample, State, closest, screen, transport};
 
 fn main() -> spacesafety::Result<()> {
+    use spacesafety::risk::{Band, Thresholds};
+    assert_eq!(Thresholds::default().classify(Some(1e-4)), Band::High);
     let start = State {
         r: [6900., 0., 0.],
         v: [0., 5.3, 5.4],

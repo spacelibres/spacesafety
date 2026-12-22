@@ -274,12 +274,7 @@ fn conjunctions(db: &Connection, out: &mut Download, now: &str, upcoming: bool) 
             json!({}),
         ));
     }
-    let raw = env::var("SPACE_SAFETY_RISK_THRESHOLDS").unwrap_or_default();
-    let mut values = raw
-        .split(',')
-        .map(|s| s.trim().parse::<f64>().ok().filter(|v| v.is_finite()));
-    let high = values.next().flatten().unwrap_or(1e-4);
-    let medium = values.next().flatten().unwrap_or(1e-5);
+    let bands = super::thresholds();
     let mut stmt=db.prepare(&format!("{} SELECT cdm_id AS cdmId,created AS createdIso,tca AS tcaIso,
         min_range_km AS minRangeKm,pc,message_count AS messageCount,
         sat1_norad AS object1Norad,sat1_name AS object1Name,sat1_object_type AS object1Type,sat1_rcs AS object1Rcs,
@@ -300,12 +295,7 @@ fn conjunctions(db: &Connection, out: &mut Download, now: &str, upcoming: bool) 
         v["object1Uncatalogued"] = json!(unknown(&v["object1Name"]));
         v["object2Uncatalogued"] = json!(unknown(&v["object2Name"]));
         v["tcaInFuture"] = json!(v["tcaIso"].as_str().is_some_and(|s| s >= now));
-        v["band"] = json!(match v["pc"].as_f64() {
-            None => "unknown",
-            Some(p) if p >= high => "high",
-            Some(p) if p >= medium => "medium",
-            _ => "low",
-        });
+        v["band"] = json!(bands.classify(v["pc"].as_f64()).key());
         out.push(v)?;
     }
     Ok(())

@@ -57,6 +57,23 @@ fn geometry(a: Approach) -> Value {
 }
 
 pub fn call(name: &str, args: Value) -> Result<Value> {
+    if name == "classify_pc" {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Report {
+            pc: Option<f64>,
+            high: Option<f64>,
+            medium: Option<f64>,
+        }
+        use spacesafety::risk::Thresholds;
+        let r: Report = serde_json::from_value(args)?;
+        let defaults = Thresholds::default();
+        let t = Thresholds::new(
+            r.high.unwrap_or(defaults.high()),
+            r.medium.unwrap_or(defaults.medium()),
+        )?;
+        return Ok(json!({"band":t.classify(r.pc).key(),"high":t.high(),"medium":t.medium()}));
+    }
     if name == "propagate_gp" {
         return crate::gp::call(args);
     }
@@ -124,6 +141,7 @@ pub fn list() -> Value {
  "annotations":{"readOnlyHint":true,"openWorldHint":false,"destructiveHint":false,"idempotentHint":true}})
     };
     json!({"tools":[
+    tool("classify_pc","Label a reported fractional Pc. Missing or out-of-range Pc is unknown. Inclusive thresholds, 0 < medium < high <= 1. No maneuver guidance.",&json!({"type":"object","additionalProperties":false,"properties":{"pc":{"type":["number","null"]},"high":{"type":"number","default":0.0001},"medium":{"type":"number","default":0.00001}}})),
     tool("propagate","Propagate EME2000 km and km/s using J2 RK4. Optional 6x6 covariance ordered x,y,z,vx,vy,vz.",&state),
     tool("propagate_gp","Sample a TLE or GP within seven days of epoch with SGP4. Only EME2000 states may be passed to closest or screen. No covariance.",&crate::gp::schema()),
     tool("closest","Closest point over overlapping EME2000 tracks. Pc requires both position covariances and combined radius.",&pair),

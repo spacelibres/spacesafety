@@ -87,8 +87,11 @@ impl<'a> Page<'a> {
             },
             metric: trajectories::Metric::parse(args.get("metric")),
             filters: operator::browse::Filters::parse(path, args)?,
-            upcoming: path != "/screening/socrates"
-                || args.get("upcoming").is_none_or(|v| v != "0"),
+            upcoming: match path {
+                "/published" => args.get("upcoming").is_some_and(|v| v == "1"),
+                "/screening/socrates" => args.get("upcoming").is_none_or(|v| v != "0"),
+                _ => true,
+            },
             path,
             lang,
             theme,

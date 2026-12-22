@@ -308,3 +308,61 @@ fn oversized_workspace_export_is_not_truncated() {
     assert_eq!(p.attachment(&db, "mine", "csv").unwrap_err().0, 413);
     assert!(p.attachment(&db, "other", "json").is_ok());
 }
+#[test]
+fn published_boundaries_and_time_axis() {
+    let db = Connection::open_in_memory().unwrap();
+    let args = Words::new();
+    let p = Page::parse("/published", &args, "").unwrap();
+    assert!(
+        p.workspace(&db, "mine")
+            .unwrap()
+            .contains(&p.t("sky.unavailable"))
+    );
+    assert!(matches!(
+        p.attachment(&db, "mine", "csv"),
+        Err(Failure(503, ..))
+    ));
+    db.execute_batch("CREATE TABLE space_track_cdm_public(cdm_id TEXT PRIMARY KEY,created TEXT,tca TEXT,pc REAL,min_range_km REAL,sat1_norad INTEGER,sat1_name TEXT,sat2_norad INTEGER,sat2_name TEXT);
+INSERT INTO space_track_cdm_public VALUES
+('m1','2025-01-01T00:00:00Z','2025-01-01T03:00:00Z',0,0,1,'A',2,'B'),
+('m2','2025-01-01T01:00:00Z','2025-01-01T03:01:00Z',NULL,1,2,'B',1,'A'),
+('m3','2025-01-01T02:00:00Z','2025-01-01T03:02:00Z',0.01,2,1,'A',2,'B'),
+('m4','2025-01-01T02:10:00Z','2025-01-01T03:03:00.001Z',1.1,3,1,'A',2,'B')").unwrap();
+    let detail = Page::parse("/published/m2", &args, "")
+        .unwrap()
+        .workspace(&db, "mine")
+        .unwrap();
+    assert!(
+        detail.contains("3.00 → 1.03 h")
+            && detail.contains("3 / 3")
+            && !detail.contains("/published/m4")
+    );
+    assert_eq!(detail.matches("<circle ").count(), 5);
+    db.execute_batch(
+        "UPDATE space_track_cdm_public SET sat2_norad=NULL WHERE cdm_id IN ('m1','m2')",
+    )
+    .unwrap();
+    let unpaired = Page::parse("/published/m2", &args, "")
+        .unwrap()
+        .workspace(&db, "mine")
+        .unwrap();
+    assert!(unpaired.contains("1 / 1") && !unpaired.contains("/published/m1"));
+    db.execute_batch(
+        "UPDATE space_track_cdm_public SET sat2_norad=3-sat1_norad WHERE sat2_norad IS NULL",
+    )
+    .unwrap();
+    let list = p.workspace(&db, "mine").unwrap();
+    assert!(
+        list.contains("/published/m3")
+            && list.contains("/published/m4")
+            && !list.contains("/published/m2")
+    );
+    let future = Words::from([("upcoming".into(), "1".into())]);
+    assert!(
+        Page::parse("/published", &future, "")
+            .unwrap()
+            .workspace(&db, "mine")
+            .unwrap()
+            .contains(&p.t("ops.empty"))
+    );
+}
