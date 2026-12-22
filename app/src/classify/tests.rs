@@ -69,7 +69,21 @@ fn empty_is_not_a_snapshot() -> Result<()> {
 #[test]
 #[ignore = "requires live public snapshots"]
 fn local_counts() -> Result<()> {
-    let mut db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
+    // Compare a public-only classification against public_index even on a mixed installation.
+    let path = diagnostics::Settings::load()?.database();
+    let mut db = Connection::open_in_memory()?;
+    db.execute_batch(include_str!("../public.sql"))?;
+    db.execute(
+        "ATTACH DATABASE ?1 AS observed",
+        [format!("file:{}?mode=ro", path.display())],
+    )?;
+    db.execute_batch(
+        "BEGIN;
+        INSERT INTO ct_satcat SELECT * FROM observed.ct_satcat;
+        INSERT INTO ct_gp(norad,name,epoch) SELECT norad,name,epoch FROM observed.ct_gp;
+        INSERT INTO sl_index SELECT norad,name FROM observed.sl_index;
+        COMMIT; DETACH DATABASE observed;",
+    )?;
     let report = classify(&mut db, false)?;
     let (total,leo)=db.query_row("SELECT (SELECT count(*) FROM public_index),count(*) FROM ct_satcat WHERE center='EA' AND orbit_type='ORB' AND coalesce(decay,'')='' AND perigee>=0 AND apogee>=perigee AND apogee>0 AND apogee<2000",[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?)))?;
     assert_eq!(report["rows"], total);

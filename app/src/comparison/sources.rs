@@ -63,6 +63,11 @@ pub(super) fn query(db: &Connection, available: &mut [bool; S]) -> Result<String
         if !db.table_exists(None, *table)? {
             continue;
         }
+        let table = if *table == "ct_gp" {
+            crate::debris::relation(db)?
+        } else {
+            *table
+        };
         available[i] = true;
         let cols = columns
             .iter()

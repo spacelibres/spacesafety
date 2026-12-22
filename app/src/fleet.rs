@@ -64,8 +64,13 @@ pub(crate) fn query(
     let mut joins = String::new();
     let mut searches = vec!["?1=''", "CAST(p.norad AS TEXT)=?1"];
     let cols = if ct {
-        sets.push("SELECT norad FROM ct_gp");
-        joins.push_str(" LEFT JOIN ct_gp g ON g.norad=p.norad");
+        let gp = crate::debris::relation(db)?;
+        sets.push(if gp == "ct_gp" {
+            "SELECT norad FROM ct_gp"
+        } else {
+            "SELECT norad FROM ct_all_gp"
+        });
+        joins.push_str(&format!(" LEFT JOIN {gp} g ON g.norad=p.norad"));
         searches.push("instr(upper(g.name),upper(?1))>0");
         "g.epoch,g.motion,g.eccentricity,g.inclination,g.raan,g.argp,g.anomaly,g.ephemeris,g.bstar"
     } else {

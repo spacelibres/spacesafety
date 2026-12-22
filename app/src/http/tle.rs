@@ -27,8 +27,9 @@ fn snapshot(db: &Connection, id: u64) -> Api<Record> {
         return Err(unavailable("CelesTrak snapshot unavailable"));
     }
     let mut stmt = db.prepare(
-        "SELECT name,intl,epoch,motion,eccentricity,inclination,raan,argp,anomaly,
-    ephemeris,classification,element,revolution,bstar,dot,ddot FROM ct_gp WHERE norad=?1",
+        &"SELECT name,intl,epoch,motion,eccentricity,inclination,raan,argp,anomaly,
+    ephemeris,classification,element,revolution,bstar,dot,ddot FROM ct_gp WHERE norad=?1"
+            .replace("ct_gp", crate::debris::relation(db)?),
     )?;
     let mut rows = stmt.query([id as i64])?;
     let r = rows.next()?.ok_or_else(|| missing(id))?;

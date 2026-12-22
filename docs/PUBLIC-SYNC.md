@@ -5,6 +5,12 @@
 3. 按源独立校验表头、记录数、完整性与时间。原子替换，失败继续保留上一次成功数据。不同来源的编号重合不能重复计数。保留上次成功时间、行数和失败原因。GP 请求间隔至少两小时。
 4. 验收使用非星链在轨目标、历史再入记录、本地 ITC 和无结果搜索。检查分页、单一编号、时间线与观测。对照 SQLite 实测数量和磁盘增量，确认无新增 OCM，并分别报告成功、暂不可用、未配置的来源。
 
+## v0.1.167 公开低轨碎片
+
+先同步 SATCAT。用 `spacesafety sync-debris --status` 只读检查，再用 `spacesafety sync-debris --once` 按顺序刷新到期分组。也可用 `--only` 指定 `fengyun-1c-debris`、`iridium-33-debris` 或 `cosmos-2251-debris`。不加入后台轮询。遵循 [CelesTrak 目录](https://celestrak.org/NORAD/elements/) 和[使用限制](https://celestrak.org/usage-policy.php)，每组至少间隔两小时，失败后暂停本轮并排查原因。
+
+各组独立提交。ct_all_gp 优先保留 ct_gp，仅补充 SATCAT 中同号、国际编号一致且类型为 DEB 的记录。未同步的库沿用 ct_gp。执行 `spacesafety leo-coverage` 时核对参考时刻、缺根数及超窗数。三组数据只覆盖部分碎片，无法代表整体碰撞风险。授权源和 OCM 均不进入此视图。
+
 ## v0.1.165 跨源覆盖与一致率
 
 在本地基础库执行 `spacesafety catalogue-compare --leo`。这个命令只读已有表，既不联网也不持久化明细。使用单个读事务，按 NORAD 排序逐组比较。输出仅含汇总数据，但可能涉及授权来源，限有权限的工作区使用。需要了解时效时同时查看 `data-health --json`。

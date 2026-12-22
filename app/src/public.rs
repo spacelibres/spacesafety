@@ -17,6 +17,7 @@ pub enum Source {
     Solar,
     Satcat,
     Gp,
+    Debris(crate::debris::Group),
     Manifest,
     Socrates,
 }
@@ -47,6 +48,7 @@ impl Source {
             Self::Solar => "solar",
             Self::Satcat => "satcat",
             Self::Gp => "gp",
+            Self::Debris(g) => g.key(),
             Self::Manifest => "manifest",
             Self::Socrates => "socrates",
         }
@@ -57,6 +59,7 @@ impl Source {
             Self::Solar => "https://services.swpc.noaa.gov/json/goes/primary/xrays-1-day.json",
             Self::Satcat => "https://celestrak.org/pub/satcat.csv",
             Self::Gp => "https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=csv",
+            Self::Debris(g) => g.url(),
             Self::Manifest => "https://api.starlink.com/public-files/ephemerides/MANIFEST.txt",
             Self::Socrates => "https://celestrak.org/SOCRATES/sort-minRange.csv",
         }
@@ -65,7 +68,7 @@ impl Source {
         match self {
             Self::Radio | Self::Solar => 5,
             Self::Satcat => 1440,
-            Self::Gp | Self::Manifest => 120,
+            Self::Gp | Self::Manifest | Self::Debris(_) => 120,
             Self::Socrates => 480,
         }
     }
@@ -430,6 +433,17 @@ mod tests {
         db.execute_batch(include_str!("public.sql"))?;
         db.execute_batch(include_str!("ledger.sql"))?;
         Ok(db)
+    }
+    #[test]
+    fn debris_cooldown_is_two_hours_per_group() -> Result<()> {
+        let mut db = db()?;
+        let at = now()?;
+        let src = Source::Debris(crate::debris::Group::Cosmos);
+        let lease = claim(&mut db, src, at)?.unwrap();
+        complete(&mut db, src, lease, Err("timeout".into()))?;
+        assert!(claim(&mut db, src, at + 7_199_999)?.is_none());
+        assert!(claim(&mut db, src, at + 7_200_000)?.is_some());
+        Ok(())
     }
     #[test]
     fn timeout_keeps_previous_events_and_cooldown() -> Result<()> {

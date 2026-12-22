@@ -100,9 +100,14 @@ fn review_threshold_and_zero_overlap() -> Result<()> {
 fn real_overlap() -> Result<()> {
     let mut db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
     let d = compare(&mut db, true)?;
-    let (n,common,same)=db.query_row("SELECT count(*),count(g.inclination),sum(abs(s.inclination-g.inclination)<=0.5)
+    let track = if db.table_exists(None, "space_track_satcat")? {
+        " AND NOT EXISTS(SELECT 1 FROM space_track_satcat t WHERE t.norad_id=s.norad AND coalesce(trim(t.decay),'')<>'')"
+    } else {
+        ""
+    };
+    let (n,common,same)=db.query_row(&format!("SELECT count(*),count(g.inclination),sum(abs(s.inclination-g.inclination)<=0.5)
     FROM ct_satcat s LEFT JOIN ct_gp g ON s.norad=g.norad AND g.inclination BETWEEN 0 AND 180 AND s.inclination BETWEEN 0 AND 180
-    WHERE s.center='EA' AND s.orbit_type='ORB' AND coalesce(s.decay,'')='' AND s.perigee>=0 AND s.apogee>=s.perigee AND s.apogee>0 AND s.apogee<2000",[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get::<_,i64>(2)?)))?;
+    WHERE s.center='EA' AND s.orbit_type='ORB' AND coalesce(s.decay,'')='' AND s.perigee>=0 AND s.apogee>=s.perigee AND s.apogee>0 AND s.apogee<2000{track}").replace("ct_gp",crate::debris::relation(&db).unwrap()),[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get::<_,i64>(2)?)))?;
     let pair = d["fields"]["inclination_deg"]["pairs"]
         .as_array()
         .unwrap()

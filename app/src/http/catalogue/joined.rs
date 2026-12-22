@@ -148,6 +148,11 @@ impl Joined {
                 continue;
             }
 
+            let table = if *table == "ct_gp" {
+                crate::debris::relation(db)?
+            } else {
+                *table
+            };
             let unique_ids = if matches!(source, "discos" | "keeptrack") {
                 format!(" GROUP BY {key} HAVING count(*)=1")
             } else {
@@ -192,8 +197,14 @@ impl Joined {
         if ids.is_empty() {
             return Err(unavailable());
         }
+        // A UNION ALL view on the right of a LEFT JOIN can otherwise be materialized
+        // in full for each of the 1,000 individual lookups in an export.
+        let detail_joins = joins.replace(
+            "JOIN ct_all_gp gp ",
+            "JOIN (SELECT * FROM ct_all_gp WHERE norad=?1) gp ",
+        );
         let detail = format!(
-            "SELECT {} FROM (SELECT ?1 AS norad) p{joins} WHERE {}",
+            "SELECT {} FROM (SELECT ?1 AS norad) p{detail_joins} WHERE {}",
             fields.join(","),
             exists.join(" OR ")
         );

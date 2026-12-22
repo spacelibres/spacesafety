@@ -12,6 +12,7 @@ impl Source {
         match self {
             Self::Satcat => Ok("ct_satcat"),
             Self::Gp => Ok("ct_gp"),
+            Self::Debris(g) => Ok(g.table()),
             Self::Manifest => Ok("sl_index"),
             Self::Socrates => Ok("socrates_event"),
             _ => Err("not a catalogue source".into()),
@@ -20,7 +21,7 @@ impl Source {
     fn header(self) -> Result<&'static str> {
         match self {
             Self::Satcat => Ok(SATCAT),
-            Self::Gp => Ok(GP),
+            Self::Gp | Self::Debris(_) => Ok(GP),
             Self::Socrates => Ok(SOCRATES),
             _ => Err("not a CSV feed".into()),
         }
@@ -29,6 +30,7 @@ impl Source {
         match self {
             Self::Satcat => 60000,
             Self::Gp | Self::Manifest => 8000,
+            Self::Debris(_) => 50,
             Self::Socrates => 50000,
             _ => 1,
         }
@@ -131,7 +133,12 @@ fn put(
                 &row[16]
             ])?;
         }
-        Source::Gp => {
+        Source::Gp | Source::Debris(_) => {
+            if let Source::Debris(group) = source
+                && !row[1].starts_with(group.launch())
+            {
+                return Err("unexpected debris launch".into());
+            }
             let (epoch, _) = timestamp(&row[2])?;
             let (motion, ecc, inc) = (number(&row[3])?, number(&row[4])?, number(&row[5])?);
             if motion <= 0. || !(0.0..1.0).contains(&ecc) || !(0.0..=180.0).contains(&inc) {
@@ -277,9 +284,11 @@ pub fn publish(
     if count == 0 || i64::try_from(count)? * 100 < previous * threshold {
         return Err("sharply reduced public snapshot".into());
     }
-    if source == Source::Gp {
+    if matches!(source, Source::Gp | Source::Debris(_)) {
         let (old, new): (Option<String>, String) = tx.query_row(
-            "SELECT (SELECT max(epoch) FROM ct_gp),max(epoch) FROM temp.ss_incoming",
+            &format!(
+                "SELECT (SELECT max(epoch) FROM main.{table}),max(epoch) FROM temp.ss_incoming"
+            ),
             [],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
@@ -332,6 +341,40 @@ mod tests {
         publish(&tx, source, count, None)?;
         tx.commit()?;
         Ok(count)
+    }
+    #[test]
+    fn debris_requires_matching_catalogue_and_survives_active_refresh() -> Result<()> {
+        let mut db = db()?;
+        assert_eq!(crate::debris::relation(&db)?, "ct_gp");
+        crate::debris::prepare(&db)?;
+        assert_eq!(crate::debris::relation(&db)?, "ct_all_gp");
+        let group = Source::Debris(crate::debris::Group::Fengyun);
+        let row = ROW.replace("1964-063C", "1999-025AA");
+        let csv = format!("{GP}\n{row}\n");
+        load(&mut db, group, &csv)?;
+        let count = |db: &Connection| {
+            db.query_row("SELECT count(*) FROM ct_all_gp", [], |r| r.get::<_, i64>(0))
+        };
+        assert_eq!(count(&db)?, 0);
+        db.execute_batch(
+            "INSERT INTO ct_satcat(norad,name,intl,kind) VALUES(900,'test','1999-025AA','DEB')",
+        )?;
+        assert!(load(&mut db, group, &format!("{csv}{row}\n")).is_err());
+        assert!(load(&mut db, group, &format!("{GP}\n{ROW}\n")).is_err());
+        assert_eq!(count(&db)?, 1);
+        load(&mut db, Source::Gp, &format!("{GP}\n{ROW}\n"))?;
+        assert_eq!(count(&db)?, 1);
+        assert_eq!(
+            db.query_row("SELECT intl FROM ct_all_gp", [], |r| r.get::<_, String>(0))?,
+            "1964-063C"
+        );
+        db.execute_batch("DELETE FROM ct_gp")?;
+        assert_eq!(count(&db)?, 1);
+        db.execute_batch("UPDATE ct_satcat SET intl='1999-025AB'")?;
+        assert_eq!(count(&db)?, 0);
+        db.execute_batch("UPDATE ct_satcat SET intl='1999-025AA',kind='PL'")?;
+        assert_eq!(count(&db)?, 0);
+        Ok(())
     }
     #[test]
     fn malformed_or_older_gp_never_replaces_a_good_set() -> Result<()> {

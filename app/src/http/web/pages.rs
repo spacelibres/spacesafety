@@ -11,7 +11,8 @@ struct Summary {
 impl Summary {
     fn read(db: &Connection) -> Api<Self> {
         let (objects, gp) = db.query_row(
-            "SELECT count(*),(SELECT count(*) FROM ct_gp) FROM public_index",
+            &"SELECT count(*),(SELECT count(*) FROM ct_gp) FROM public_index"
+                .replace("ct_gp", crate::debris::relation(db)?),
             [],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
@@ -342,7 +343,7 @@ impl Page<'_> {
 SELECT h.norad,h.name,c.launch,c.decay,c.perigee,c.apogee,coalesce(g.inclination,c.inclination),g.epoch,a.id,a.end_at,g.motion,g.eccentricity,g.raan,g.argp,g.anomaly,
  c.norad IS NOT NULL OR g.norad IS NOT NULL OR EXISTS(SELECT 1 FROM sl_index m WHERE m.norad=h.norad)
  FROM hits h LEFT JOIN ct_satcat c USING(norad) LEFT JOIN ct_gp g USING(norad) LEFT JOIN arcs a USING(norad)
- ORDER BY CAST(h.norad AS TEXT)=?1 DESC,h.norad"))?;
+ ORDER BY CAST(h.norad AS TEXT)=?1 DESC,h.norad").replace("ct_gp",crate::debris::relation(db)?))?;
         let limit = if home { 4 } else { SIZE };
         let mut rows = stmt.query(rusqlite::params![
             if home { "" } else { self.q },

@@ -136,8 +136,8 @@ fn observed_multi_constellation() {
         .at(&db, dt.timestamp_millis())
         .unwrap();
     let snapshot = Snapshot::read(&db, "", false, dt, &tr).unwrap();
-    let (total,missing)=db.query_row("SELECT count(*),sum(g.norad IS NULL) FROM ct_satcat s LEFT JOIN ct_gp g USING(norad)
-        WHERE s.center='EA' AND s.orbit_type='ORB' AND coalesce(s.decay,'')='' AND s.perigee>=0 AND s.apogee>=s.perigee AND s.apogee>0 AND s.apogee<2000",[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?))).unwrap();
+    let (total,missing)=db.query_row(&"SELECT count(*),sum(g.norad IS NULL) FROM ct_satcat s LEFT JOIN ct_gp g USING(norad)
+        WHERE s.center='EA' AND s.orbit_type='ORB' AND coalesce(s.decay,'')='' AND s.perigee>=0 AND s.apogee>=s.perigee AND s.apogee>0 AND s.apogee<2000".replace("ct_gp",crate::debris::relation(&db).unwrap()),[],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?))).unwrap();
     assert_eq!(snapshot.total() as i64, total);
     assert_eq!(snapshot.coverage.counts.missing as i64, missing);
     assert_eq!(

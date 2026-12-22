@@ -21,6 +21,9 @@ const TABLES: &[(&str, &str)] = &[
     ("derived_state", "派生值"),
     ("ct_satcat", "CelesTrak SATCAT"),
     ("ct_gp", "CelesTrak GP"),
+    ("ct_fengyun", "FENGYUN 1C GP"),
+    ("ct_iridium", "IRIDIUM 33 GP"),
+    ("ct_cosmos", "COSMOS 2251 GP"),
     ("sl_index", "Starlink 编号"),
     ("itc_origins", "ITC 来源"),
     ("observation_feed", "观测来源"),
@@ -41,6 +44,7 @@ fn threshold(id: &str) -> i64 {
         match id {
             "public-radio" | "public-solar" => 10,
             "public-manifest" | "public-gp" => 240,
+            _ if id.ends_with("-debris") => 240,
             "public-socrates" => 960,
             _ => 1800,
         }

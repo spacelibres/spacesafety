@@ -5,6 +5,7 @@ mod candidates;
 mod catalogue;
 mod classify;
 mod comparison;
+mod debris;
 use spacesafety::{covariance, encounter, propagation};
 mod diagnostics;
 mod discos;
@@ -127,6 +128,11 @@ fn run(args: &[String]) -> Result<Value> {
 }
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [cmd, rest @ ..] = args.as_slice()
+        && cmd == "sync-debris"
+    {
+        return debris::run(rest);
+    }
     if let [cmd, rest @ ..] = args.as_slice()
         && cmd == "sync-discos"
     {

@@ -178,7 +178,7 @@ const PUBLIC_SQL: &str = "SELECT s.name AS name__satcat,s.intl AS cospar_id__sat
  g.name AS name__gp,g.intl AS cospar_id__gp,g.inclination AS inclination_deg__gp,
  g.epoch AS gp_epoch,m.name AS name__manifest
  FROM (SELECT ?1 AS id) k LEFT JOIN ct_satcat s ON s.norad=k.id
- LEFT JOIN ct_gp g ON g.norad=k.id LEFT JOIN sl_index m ON m.norad=k.id
+ LEFT JOIN (SELECT * FROM ct_gp WHERE norad=?1) g ON g.norad=k.id LEFT JOIN sl_index m ON m.norad=k.id
  WHERE s.norad IS NOT NULL OR g.norad IS NOT NULL OR m.norad IS NOT NULL";
 fn public_row(db: &Connection, id: i64, choices: bool) -> Api<Value> {
     if !choices {
@@ -191,7 +191,7 @@ fn public_row(db: &Connection, id: i64, choices: bool) -> Api<Value> {
     let sql = if choices {
         Joined::new(db)?.detail
     } else {
-        PUBLIC_SQL.into()
+        PUBLIC_SQL.replace("ct_gp", crate::debris::relation(db)?)
     };
     let mut row = db
         .query_row(&sql, [id], lists::project)
@@ -501,9 +501,11 @@ fn observed_catalogue() {
     let mut db = database(false).unwrap();
     let tx = db.transaction().unwrap();
     let id=tx.query_row("SELECT g.norad FROM ct_gp g JOIN ct_satcat s USING(norad) JOIN sl_index m USING(norad) ORDER BY g.norad LIMIT 1",[],|r|r.get::<_,i64>(0)).unwrap();
-    let row = public_row(&tx, id, true).unwrap();
+    let row = public_row(&tx, id, false).unwrap();
     let name = compare(&row, "name", false);
     assert_eq!(name.values.values().filter(|v| present(v)).count(), 3);
+    assert_eq!(name.values.len(), 3);
+    assert_eq!(detail(&tx, id, Mode::Anonymous).unwrap().fields.len(), 26);
     let inc = compare(&row, "inclination_deg", false);
     assert!(inc.value.is_number());
     assert_eq!(detail(&tx, id, Mode::Shared).unwrap().fields.len(), 26);
