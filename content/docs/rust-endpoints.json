@@ -1,0 +1,198 @@
+{
+  "endpoints": [
+    {
+      "slug": "screening-progress",
+      "path": "/api/v1/trajectory/:id/screening",
+      "title": {
+        "en": "Check screening progress",
+        "zh-CN": "查询筛查进度"
+      },
+      "summary": {
+        "en": "Only the owner may inspect this primary trajectory batch. A null cdms field means results are unavailable. It does not imply zero risk.",
+        "zh-CN": "仅轨迹所属运营方能查看以该轨迹为主的筛查批次。cdms 为空表示结果不可用，不能据此判断风险为零。"
+      },
+      "method": "GET",
+      "extension": true,
+      "section": "extension",
+      "auth": "client-certificate",
+      "params": [
+        {
+          "in": "path",
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "desc": {
+            "en": "Nonempty trajectory ID without slashes.",
+            "zh-CN": "非空轨迹 ID，不含斜杠。"
+          }
+        }
+      ],
+      "body": [],
+      "responses": [
+        {
+          "status": 200,
+          "meaning": {
+            "en": "Success",
+            "zh-CN": "成功"
+          },
+          "fields": [
+            [
+              "trajectory_id",
+              "string"
+            ],
+            [
+              "state",
+              "string"
+            ],
+            [
+              "screened_status",
+              "string"
+            ],
+            [
+              "jobs",
+              "object"
+            ],
+            [
+              "fault",
+              "object | null"
+            ],
+            [
+              "cdms",
+              "object | null"
+            ]
+          ],
+          "example": {
+            "trajectory_id": "demo",
+            "state": "processing",
+            "screened_status": "not_screened",
+            "jobs": {
+              "total": 2,
+              "queued": 0,
+              "processing": 1,
+              "completed": 1,
+              "failed": 0
+            },
+            "fault": null,
+            "cdms": null
+          }
+        },
+        {
+          "status": 400,
+          "meaning": {
+            "en": "Invalid identifier",
+            "zh-CN": "编号无效"
+          }
+        },
+        {
+          "status": 401,
+          "meaning": {
+            "en": "Client certificate required",
+            "zh-CN": "需要客户端证书"
+          }
+        },
+        {
+          "status": 404,
+          "meaning": {
+            "en": "Record unavailable to the caller",
+            "zh-CN": "找不到记录或调用方不可见"
+          }
+        }
+      ]
+    },
+    {
+      "slug": "catalogue-detail",
+      "path": "/api/v1/catalogue/:norad_id",
+      "title": {
+        "en": "Compare catalogue sources",
+        "zh-CN": "比较编目来源"
+      },
+      "summary": {
+        "en": "Compare fields across sources with shared preferences. The sample omits individual fields. Reception times are Unix milliseconds.",
+        "zh-CN": "按共享偏好比较各来源字段。示例省略具体字段。接收时间为 Unix 毫秒。"
+      },
+      "method": "GET",
+      "extension": true,
+      "section": "extension",
+      "auth": "client-certificate",
+      "params": [
+        {
+          "in": "path",
+          "name": "norad_id",
+          "type": "integer",
+          "required": true,
+          "desc": {
+            "en": "Positive NORAD catalogue number.",
+            "zh-CN": "正整数 NORAD 编号。"
+          }
+        }
+      ],
+      "body": [],
+      "responses": [
+        {
+          "status": 200,
+          "meaning": {
+            "en": "Success",
+            "zh-CN": "成功"
+          },
+          "fields": [
+            [
+              "norad_id",
+              "integer"
+            ],
+            [
+              "catalogue",
+              "public | wide"
+            ],
+            [
+              "fields",
+              "object"
+            ],
+            [
+              "received_ms",
+              "object"
+            ],
+            [
+              "gp_epoch",
+              "string | null"
+            ]
+          ],
+          "example": {
+            "norad_id": 25544,
+            "catalogue": "public",
+            "fields": {},
+            "received_ms": {},
+            "gp_epoch": null
+          }
+        },
+        {
+          "status": 400,
+          "meaning": {
+            "en": "Invalid identifier",
+            "zh-CN": "编号无效"
+          }
+        },
+        {
+          "status": 401,
+          "meaning": {
+            "en": "Client certificate required",
+            "zh-CN": "需要客户端证书"
+          }
+        },
+        {
+          "status": 404,
+          "meaning": {
+            "en": "Record unavailable to the caller",
+            "zh-CN": "找不到记录或调用方不可见"
+          }
+        },
+        {
+          "status": 503,
+          "meaning": {
+            "en": "Configured catalogue unavailable",
+            "zh-CN": "配置的目录不可用"
+          }
+        }
+      ]
+    }
+  ]
+}

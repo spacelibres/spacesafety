@@ -362,6 +362,21 @@ a.sky-item:hover,.sky-summary>a:hover {outline:1px solid var(--blue);color:var(-
 .source-sync strong {min-width:192px;color:var(--navy)}
 .source-sync time {font:13px var(--mono)}
 .source-sync small {color:var(--warning)}
+.sky-docs {max-width:960px;overflow-wrap:anywhere}
+.sky-docs nav {flex-wrap:wrap}
+.sky-docs article {margin-top:24px;line-height:1.75;color:var(--navy)}
+.sky-docs article a {color:var(--blue);text-decoration:underline;text-underline-offset:4px}
+.sky-docs article h1,.sky-docs article h2 {margin-block:24px 12px;line-height:1.3}
+.sky-docs article p,.sky-docs article ul,.sky-docs article ol {margin-block:12px}
+.sky-docs article ul,.sky-docs article ol {padding-inline-start:24px}
+.sky-docs aside,.sky-docs pre {background:var(--card);border-radius:var(--radius);padding:16px;margin-block:16px}
+.sky-docs small {border-radius:var(--radius);padding:4px 8px;font:14px var(--sans);background:var(--chip);color:var(--chip-ink)}
+.sky-docs pre,.sky-docs code {font:14px/1.65 var(--mono);white-space:pre-wrap}
+.sky-docs table {display:block;overflow-x:auto;border-collapse:collapse}
+.sky-docs td,.sky-docs th {text-align:start;padding:8px;border:1px solid var(--line)}
+.sky-docs section,.sky-docs .sky-doc-row {padding-block:16px;border-top:1px solid var(--line)}
+.sky-docs article a.sky-doc-row {display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;text-decoration:none}
+.sky-docs article a.sky-doc-row:hover {text-decoration:underline}
 .sky-item details {overflow-wrap:anywhere;font-size:14px}
 .sky-hero p {max-width:58%}
 @media(max-width:760px){.sky-hero p {max-width:100%}}

@@ -1,5 +1,13 @@
 {
   "zh-CN": {
+    "docs.title": "文档",
+    "docs.fallback": "正文为英文",
+    "docs.request": "请求",
+    "docs.responses": "响应",
+    "docs.required": "必填",
+    "docs.optional": "可选",
+    "docs.default": "默认值",
+    "docs.extension": "扩展",
     "mesh.title": "三维模型",
     "mesh.note": "仅供外观参考，不能据此确认目标身份、尺寸或碰撞半径。",
     "mesh.remote": "仅有清单",
@@ -230,6 +238,14 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "docs.title": "文件",
+    "docs.fallback": "內文為英文",
+    "docs.request": "請求",
+    "docs.responses": "回應",
+    "docs.required": "必填",
+    "docs.optional": "選填",
+    "docs.default": "預設值",
+    "docs.extension": "擴充",
     "mesh.title": "三維模型",
     "mesh.note": "僅供外觀參考，不能據此確認目標身分、尺寸或碰撞半徑。",
     "mesh.remote": "僅有清單",
@@ -460,6 +476,14 @@
     "launch.status": "狀態"
   },
   "en": {
+    "docs.title": "Documentation",
+    "docs.fallback": "Content in English",
+    "docs.request": "Request",
+    "docs.responses": "Responses",
+    "docs.required": "Required",
+    "docs.optional": "Optional",
+    "docs.default": "Default",
+    "docs.extension": "Extension",
     "mesh.title": "3D models",
     "mesh.note": "For visual reference only. Models do not establish identity, dimensions or collision radius.",
     "mesh.remote": "Catalogue only",
@@ -690,6 +714,14 @@
     "launch.status": "Status"
   },
   "ja": {
+    "docs.title": "ドキュメント",
+    "docs.fallback": "本文は英語です",
+    "docs.request": "リクエスト",
+    "docs.responses": "レスポンス",
+    "docs.required": "必須",
+    "docs.optional": "任意",
+    "docs.default": "既定値",
+    "docs.extension": "拡張",
     "mesh.title": "3D モデル",
     "mesh.note": "外観の参考用です。対象の識別や寸法、衝突半径の決定には使えません。",
     "mesh.remote": "目録のみ",
@@ -920,6 +952,14 @@
     "launch.status": "状態"
   },
   "ko": {
+    "docs.title": "문서",
+    "docs.fallback": "본문은 영어입니다",
+    "docs.request": "요청",
+    "docs.responses": "응답",
+    "docs.required": "필수",
+    "docs.optional": "선택",
+    "docs.default": "기본값",
+    "docs.extension": "확장",
     "mesh.title": "3D 모델",
     "mesh.note": "외형 참고용입니다. 물체 식별, 크기 또는 충돌 반경 결정에 사용할 수 없습니다.",
     "mesh.remote": "목록만 있음",
@@ -1150,6 +1190,14 @@
     "launch.status": "상태"
   },
   "es": {
+    "docs.title": "Documentación",
+    "docs.fallback": "Contenido en inglés",
+    "docs.request": "Solicitud",
+    "docs.responses": "Respuestas",
+    "docs.required": "Obligatorio",
+    "docs.optional": "Opcional",
+    "docs.default": "Predeterminado",
+    "docs.extension": "Extensión",
     "mesh.title": "Modelos 3D",
     "mesh.note": "Solo para referencia visual. No determinan la identidad, las dimensiones ni el radio de colisión.",
     "mesh.remote": "Solo catálogo",
@@ -1380,6 +1428,14 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "docs.title": "Documentação",
+    "docs.fallback": "Conteúdo em inglês",
+    "docs.request": "Solicitação",
+    "docs.responses": "Respostas",
+    "docs.required": "Obrigatório",
+    "docs.optional": "Opcional",
+    "docs.default": "Padrão",
+    "docs.extension": "Extensão",
     "mesh.title": "Modelos 3D",
     "mesh.note": "Apenas para referência visual. Não determinam identidade, dimensões ou raio de colisão.",
     "mesh.remote": "Somente catálogo",
@@ -1610,6 +1666,14 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "docs.title": "Documentation",
+    "docs.fallback": "Contenu en anglais",
+    "docs.request": "Requête",
+    "docs.responses": "Réponses",
+    "docs.required": "Obligatoire",
+    "docs.optional": "Facultatif",
+    "docs.default": "Par défaut",
+    "docs.extension": "Extension",
     "mesh.title": "Modèles 3D",
     "mesh.note": "Pour référence visuelle uniquement. Ces modèles ne déterminent ni identité, ni dimensions, ni rayon de collision.",
     "mesh.remote": "Catalogue seul",
@@ -1840,6 +1904,14 @@
     "launch.status": "État"
   },
   "de": {
+    "docs.title": "Dokumentation",
+    "docs.fallback": "Inhalt auf Englisch",
+    "docs.request": "Anfrage",
+    "docs.responses": "Antworten",
+    "docs.required": "Erforderlich",
+    "docs.optional": "Optional",
+    "docs.default": "Standard",
+    "docs.extension": "Erweiterung",
     "mesh.title": "3D-Modelle",
     "mesh.note": "Nur zur Veranschaulichung. Identität, Abmessungen und Kollisionsradius lassen sich daraus nicht ableiten.",
     "mesh.remote": "Nur Katalog",
@@ -2070,6 +2142,14 @@
     "launch.status": "Status"
   },
   "it": {
+    "docs.title": "Documentazione",
+    "docs.fallback": "Contenuto in inglese",
+    "docs.request": "Richiesta",
+    "docs.responses": "Risposte",
+    "docs.required": "Obbligatorio",
+    "docs.optional": "Facoltativo",
+    "docs.default": "Predefinito",
+    "docs.extension": "Estensione",
     "mesh.title": "Modelli 3D",
     "mesh.note": "Solo per riferimento visivo. Non determinano identità, dimensioni o raggio di collisione.",
     "mesh.remote": "Solo catalogo",
@@ -2300,6 +2380,14 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "docs.title": "Документация",
+    "docs.fallback": "Текст на английском",
+    "docs.request": "Запрос",
+    "docs.responses": "Ответы",
+    "docs.required": "Обязательно",
+    "docs.optional": "Необязательно",
+    "docs.default": "По умолчанию",
+    "docs.extension": "Расширение",
     "mesh.title": "3D-модели",
     "mesh.note": "Только для наглядности. Модели не определяют идентичность, размеры или радиус столкновения.",
     "mesh.remote": "Только каталог",
@@ -2530,6 +2618,14 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "docs.title": "الوثائق",
+    "docs.fallback": "المحتوى باللغة الإنجليزية",
+    "docs.request": "الطلب",
+    "docs.responses": "الردود",
+    "docs.required": "مطلوب",
+    "docs.optional": "اختياري",
+    "docs.default": "الافتراضي",
+    "docs.extension": "امتداد",
     "mesh.title": "نماذج ثلاثية الأبعاد",
     "mesh.note": "للعرض فقط. لا تحدد النماذج هوية الجسم أو أبعاده أو نصف قطر التصادم.",
     "mesh.remote": "فهرس فقط",
@@ -2760,6 +2856,14 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "docs.title": "दस्तावेज़",
+    "docs.fallback": "सामग्री अंग्रेज़ी में है",
+    "docs.request": "अनुरोध",
+    "docs.responses": "जवाब",
+    "docs.required": "आवश्यक",
+    "docs.optional": "वैकल्पिक",
+    "docs.default": "डिफ़ॉल्ट",
+    "docs.extension": "विस्तार",
     "mesh.title": "3D मॉडल",
     "mesh.note": "केवल दृश्य संदर्भ के लिए। इनसे पहचान, आयाम या टक्कर की त्रिज्या निर्धारित नहीं होती।",
     "mesh.remote": "केवल सूची",
@@ -2990,6 +3094,14 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "docs.title": "Dokumentasi",
+    "docs.fallback": "Konten dalam bahasa Inggris",
+    "docs.request": "Permintaan",
+    "docs.responses": "Respons",
+    "docs.required": "Wajib",
+    "docs.optional": "Opsional",
+    "docs.default": "Bawaan",
+    "docs.extension": "Ekstensi",
     "mesh.title": "Model 3D",
     "mesh.note": "Hanya untuk acuan visual. Model tidak menentukan identitas, dimensi, atau radius tabrakan.",
     "mesh.remote": "Katalog saja",
@@ -3220,6 +3332,14 @@
     "launch.status": "Status"
   },
   "vi": {
+    "docs.title": "Tài liệu",
+    "docs.fallback": "Nội dung bằng tiếng Anh",
+    "docs.request": "Yêu cầu",
+    "docs.responses": "Phản hồi",
+    "docs.required": "Bắt buộc",
+    "docs.optional": "Tùy chọn",
+    "docs.default": "Mặc định",
+    "docs.extension": "Phần mở rộng",
     "mesh.title": "Mô hình 3D",
     "mesh.note": "Chỉ để tham khảo hình dáng. Không dùng để xác định danh tính, kích thước hay bán kính va chạm.",
     "mesh.remote": "Chỉ có danh mục",
@@ -3450,6 +3570,14 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "docs.title": "เอกสาร",
+    "docs.fallback": "เนื้อหาเป็นภาษาอังกฤษ",
+    "docs.request": "คำขอ",
+    "docs.responses": "การตอบกลับ",
+    "docs.required": "จำเป็น",
+    "docs.optional": "ไม่บังคับ",
+    "docs.default": "ค่าเริ่มต้น",
+    "docs.extension": "ส่วนขยาย",
     "mesh.title": "แบบจำลอง 3 มิติ",
     "mesh.note": "ใช้ดูรูปลักษณ์เท่านั้น ไม่ใช้ยืนยันตัวตน ขนาด หรือรัศมีการชน",
     "mesh.remote": "เฉพาะรายการ",
@@ -3680,6 +3808,14 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "docs.title": "Belgeler",
+    "docs.fallback": "İçerik İngilizcedir",
+    "docs.request": "İstek",
+    "docs.responses": "Yanıtlar",
+    "docs.required": "Zorunlu",
+    "docs.optional": "İsteğe bağlı",
+    "docs.default": "Varsayılan",
+    "docs.extension": "Uzantı",
     "mesh.title": "3B modeller",
     "mesh.note": "Yalnızca görsel referans içindir. Kimliği, boyutları veya çarpışma yarıçapını belirlemez.",
     "mesh.remote": "Yalnızca katalog",
@@ -3910,6 +4046,14 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "docs.title": "Documentatie",
+    "docs.fallback": "Inhoud in het Engels",
+    "docs.request": "Verzoek",
+    "docs.responses": "Antwoorden",
+    "docs.required": "Verplicht",
+    "docs.optional": "Optioneel",
+    "docs.default": "Standaard",
+    "docs.extension": "Uitbreiding",
     "mesh.title": "3D-modellen",
     "mesh.note": "Alleen voor visuele referentie. Modellen bepalen geen identiteit, afmetingen of botsingsstraal.",
     "mesh.remote": "Alleen catalogus",
@@ -4140,6 +4284,14 @@
     "launch.status": "Status"
   },
   "pl": {
+    "docs.title": "Dokumentacja",
+    "docs.fallback": "Treść w języku angielskim",
+    "docs.request": "Żądanie",
+    "docs.responses": "Odpowiedzi",
+    "docs.required": "Wymagane",
+    "docs.optional": "Opcjonalne",
+    "docs.default": "Domyślnie",
+    "docs.extension": "Rozszerzenie",
     "mesh.title": "Modele 3D",
     "mesh.note": "Wyłącznie do wizualizacji. Modele nie określają tożsamości, wymiarów ani promienia kolizji.",
     "mesh.remote": "Tylko katalog",
@@ -4370,6 +4522,14 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "docs.title": "مستندات",
+    "docs.fallback": "محتوا به زبان انگلیسی است",
+    "docs.request": "درخواست",
+    "docs.responses": "پاسخ‌ها",
+    "docs.required": "الزامی",
+    "docs.optional": "اختیاری",
+    "docs.default": "پیش‌فرض",
+    "docs.extension": "افزونه",
     "mesh.title": "مدل‌های سه‌بعدی",
     "mesh.note": "فقط برای نمایش است. هویت، ابعاد و شعاع برخورد را تعیین نمی‌کند.",
     "mesh.remote": "فقط فهرست",
@@ -4600,6 +4760,14 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "docs.title": "Документація",
+    "docs.fallback": "Текст англійською",
+    "docs.request": "Запит",
+    "docs.responses": "Відповіді",
+    "docs.required": "Обов’язково",
+    "docs.optional": "Необов’язково",
+    "docs.default": "Типове значення",
+    "docs.extension": "Розширення",
     "mesh.title": "3D-моделі",
     "mesh.note": "Лише для наочності. Моделі не визначають ідентичність, розміри чи радіус зіткнення.",
     "mesh.remote": "Лише каталог",
@@ -4830,6 +4998,14 @@
     "launch.status": "Стан"
   },
   "he": {
+    "docs.title": "תיעוד",
+    "docs.fallback": "התוכן באנגלית",
+    "docs.request": "בקשה",
+    "docs.responses": "תגובות",
+    "docs.required": "חובה",
+    "docs.optional": "רשות",
+    "docs.default": "ברירת מחדל",
+    "docs.extension": "הרחבה",
     "mesh.title": "מודלים תלת־ממדיים",
     "mesh.note": "להמחשה בלבד. המודלים אינם קובעים זהות, ממדים או רדיוס התנגשות.",
     "mesh.remote": "קטלוג בלבד",

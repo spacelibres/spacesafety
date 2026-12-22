@@ -9,7 +9,8 @@ curl --key client.key --cert client.crt \
   'https://<host>/api/v1/operator'
 ```
 
-Until a certificate is presented, every endpoint answers `401 RBAC: access denied`.
+The protected endpoints in this guide require a client certificate. The Rust
+HTTPS service requires `serve-api --write` for the write examples below.
 See [API keys and identity](/docs/api-keys).
 
 ## 1 · Find the operator you write under
@@ -38,9 +39,9 @@ The response is `{ "id": "<uuid>" }`.
 
 ## 3 · Upload a trajectory
 
-The body is the ephemeris text. CCSDS **OEM**, CCSDS **OCM** and the Starlink
-modified **ITC** are accepted; the format is detected from the content, not
-declared. `upload_type` decides whether it screens.
+Put CCSDS **OEM** or Starlink modified **ITC** text in the JSON `file` field.
+The service detects the format and rejects **OCM** uploads (HTTP 400).
+Historical OCM records remain read-only. `upload_type` determines screening.
 
 ```bash
 curl --key client.key --cert client.crt -X POST 'https://<host>/api/v1/trajectory' \

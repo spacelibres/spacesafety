@@ -1,4 +1,8 @@
 {
+  "service": {
+    "en": "Use the HTTPS service for API requests. The loopback preview is read-only. Writes require serve-api --write.",
+    "zh-CN": "业务接口运行于 HTTPS 服务。回环预览仅供浏览，写入需要启用 serve-api --write。"
+  },
   "sections": [
     {
       "id": "start",

@@ -59,6 +59,17 @@ fn catalogue_modes() {
     let clear = json!({"norad_id":42,"field":"name","source":null});
     let ro = service(false, false);
     request(&ro, &pki, false, "/models", None, 401);
+    request(&ro, &pki, false, "/docs", None, 401);
+    let reference = request(
+        &ro,
+        &pki,
+        true,
+        "/docs/api/upload-a-trajectory?lang=en",
+        None,
+        200,
+    )
+    .1;
+    assert!(reference.contains("OCM uploads are rejected"));
     db.execute_batch(
         "CREATE TABLE model_asset(id,source,name,filename,size_bytes,local_path,local_preview);
     INSERT INTO model_asset VALUES('s','spacebook','restricted','s.glb',0,NULL,NULL);",

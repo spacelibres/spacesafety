@@ -34,10 +34,7 @@ are looking at.
 
 ## Using the catalogue for context
 
-```bash
-# Objects in one regime, from the catalogue
-curl -s 'http://127.0.0.1:3000/api/v1/catalogue/choice?regime=LEO' | head -c 400
-```
+See [LEO catalogue entries](/browse?regime=LEO) and [orbital distributions](/statistics). A shared orbital regime does not establish a close approach.
 
-The count per regime changes slowly; a sudden change in your own shell is worth
-investigating, since it usually means a break-up rather than a launch.
+When a count changes abruptly, check source coverage, refresh times, launches
+and fragmentation records before attributing a cause.

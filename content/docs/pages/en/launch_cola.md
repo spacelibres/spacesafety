@@ -18,14 +18,7 @@ say when the first elements arrive and what they imply.
 
 ## What this deployment offers
 
-The catalogue pages carry the tracked population, including the 60-day and decay
-feeds that show what is coming down. Upcoming launches and their statistics are on
-**Launches & break-ups**, sourced from KeepTrack rather than computed here.
-
-```bash
-# Objects that re-entered recently — the other end of the object life cycle
-curl -s 'http://127.0.0.1:3000/api/v1/catalogue/choice?regime=LEO' | head -c 200
-```
+Use [launch records](/launches) to inspect groups of catalogued objects and [reentry records](/reentry) for recorded decay dates. Catalogue dates are not live reentry predictions.
 
 ## Why early-mission avoidance is different
 

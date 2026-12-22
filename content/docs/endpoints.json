@@ -1196,8 +1196,8 @@
           "type": "string",
           "required": true,
           "desc": {
-            "en": "The ephemeris text. CCSDS OEM, OCM, and the Starlink modified ITC are accepted; the format is detected, not declared.",
-            "zh-CN": "星历正文。接受 CCSDS OEM、OCM 与 Starlink 修改版 ITC；格式靠内容识别，不需要声明。"
+            "en": "The service detects CCSDS OEM or Starlink modified ITC from the text. OCM uploads are rejected (HTTP 400). Historical OCM files remain read-only.",
+            "zh-CN": "系统按正文识别 CCSDS OEM 或 Starlink 修改版 ITC。拒绝 OCM 上传（HTTP 400），历史 OCM 文件仅供读取。"
           }
         },
         {

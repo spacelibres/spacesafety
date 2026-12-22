@@ -4,10 +4,11 @@
 
 ## 接受的格式
 
+系统拒绝 **OCM** 上传（HTTP 400），历史 OCM 文件仅供读取。
+
 | 格式 | 靠什么识别 | 说明 |
 |---|---|---|
 | CCSDS **OEM** | `CCSDS_OEM_VERS` 头 | 通用交换格式 |
-| CCSDS **OCM** | `CCSDS_OCM_VERS` 头 | 带协方差；这里的 OEM 不带 |
 | Starlink 修改版 **ITC** | `created:` / `ephemeris_start:` 头 | 紧凑格式，公开发布的 Starlink 星历用它 |
 
 格式**靠内容识别**。上传时没有 `format` 字段——一个声明的格式与文件内容不一致，

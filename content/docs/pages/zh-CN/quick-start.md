@@ -9,7 +9,7 @@ curl --key client.key --cert client.crt \
   'https://<host>/api/v1/operator'
 ```
 
-没带证书时，所有端点一律返回 `401 RBAC: access denied`。见[API 密钥与身份](/docs/api-keys)。
+本指南的受保护接口需要客户端证书。运行以下写入示例前，Rust HTTPS 服务须启用 `serve-api --write`。见[API 密钥与身份](/docs/api-keys)。
 
 ## 1 · 找到你要写入的运营方
 
@@ -35,8 +35,8 @@ curl --key client.key --cert client.crt -X POST 'https://<host>/api/v1/object' \
 
 ## 3 · 上传星历
 
-请求体就是星历正文。接受 CCSDS **OEM**、CCSDS **OCM** 与 Starlink 修改版 **ITC**；
-格式靠内容识别，不需要声明。`upload_type` 决定它是否参与筛查。
+将 CCSDS **OEM** 或 Starlink 修改版 **ITC** 正文放入 JSON 的 `file` 字段。
+系统按内容识别格式，拒绝 **OCM** 上传（HTTP 400），历史 OCM 仅供读取。`upload_type` 决定是否参与筛查。
 
 ```bash
 curl --key client.key --cert client.crt -X POST 'https://<host>/api/v1/trajectory' \

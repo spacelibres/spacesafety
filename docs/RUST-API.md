@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.144" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.145" }
 ```
 
 ```rust
@@ -515,6 +515,14 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 - `/screening/socrates?page=1` 按预计接近时间升序展示未来公开记录，`?upcoming=0` 包含历史预测。保留相对速度至少 1 km/s 且存在预计距离的条目。来源标明 sample 时显示样本提示。该列表不能用于直接下达避碰指令。
 - 本地筛查仅展示汇总。已检查对数按完成任务的两个轨迹 ID 去重，交换顺序只计一次。事件数取本地 events 表总行数，两个指标均未限定到当前时段。零事件不代表所有空间物体均无风险。
 - 在顶部选择语言、明暗模式、配色并应用。偏好保存到带 ss_ 前缀的本机 Cookie。VI 资源来自项目现有图标、CSS 和六套预设，翻译摘自现有公共词表。升级 VI 时需同时核对 `app/src/http/web` 内的静态资源。
+
+## 本地文档中心
+
+启用 http 后从 [回环文档首页](http://127.0.0.1:3001/docs) 进入，或在证书工作区使用相同路径。回环服务只展示说明，不代理业务请求。业务示例须指向 HTTPS 服务，写入要显式启用 `serve-api --write` 并满足对应权限。
+
+- `/docs/start/quick-start` 与 `/docs/quick-start` 展示同一篇文章。导航来自 content/docs/nav.json。正文随 Rust 构建打包，缺少对应语言时显示英文和回退提示。
+- `/docs/api` 按分组列出 25 条共享接口和 2 条 Rust 扩展。共享契约放在 content/docs/endpoints.json，Rust 独有条目放在 content/docs/rust-endpoints.json。新增接口时同步更新契约和遍历测试。
+- `/docs/api/screening-progress` 解释轨迹所属运营方可见的进度。结果尚不可用时 cdms 为 null，不能据此认定安全。`/docs/api/catalogue-detail` 解释编目字段的来源比较。
 
 ## 模型匹配与文件读取
 

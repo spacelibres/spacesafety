@@ -1,6 +1,7 @@
 //! Loopback preview. No shared API router, write switch or network fetches.
 use super::*;
 use std::{collections::BTreeMap, sync::LazyLock};
+mod docs;
 mod environment;
 mod gallery;
 mod history;
@@ -173,6 +174,7 @@ impl<'a> Page<'a> {
                 ("/environment", "env.title"),
                 ("/launches", "launch.title"),
                 ("/reentry", "entry.title"),
+                ("/docs", "docs.title"),
             ]
         } else {
             &[
@@ -182,6 +184,7 @@ impl<'a> Page<'a> {
                 ("/environment", "env.title"),
                 ("/launches", "launch.title"),
                 ("/reentry", "entry.title"),
+                ("/docs", "docs.title"),
             ]
         };
         let nav: String = links
@@ -287,6 +290,7 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
         _ if launches::code(path).is_some() => {}
         _ if sources::id(path).is_some() => {}
         "/statistics" | "/browse" | "/models" => {}
+        _ if docs::handles(path) => {}
         _ if trajectories::id(path).is_some() => {}
         _ => {
             return Ok(Response::builder()
@@ -297,6 +301,9 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
     }
     let args = lists::Query::parse(uri.query().unwrap_or_default())?.0;
     let p = Page::parse(path, &args, cookies)?;
+    if docs::handles(path) {
+        return Ok(document(&p, &args, p.documentation(false)?, false));
+    }
     let mut db = database(false)?;
     let tx = db.transaction()?;
     let html = p.shell(p.render(&tx)?);
@@ -339,6 +346,11 @@ pub(super) fn operator(
         .collect::<Vec<_>>()
         .join(";");
     let p = Page::parse(path, &args, &prefs)?;
+    if docs::handles(path) {
+        let mut reply = document(&p, &args, p.documentation(true)?, true);
+        protect(&mut reply);
+        return Ok(reply);
+    }
     if let Some(format) = args.get("export") {
         let mut reply = p.attachment(db, owner, format)?;
         protect(&mut reply);

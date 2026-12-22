@@ -4,10 +4,11 @@ A trajectory is an ephemeris: where an object will be, sampled in time.
 
 ## Accepted formats
 
+New **OCM** uploads are rejected (HTTP 400). Historical OCM files remain read-only.
+
 | Format | Detected by | Notes |
 |---|---|---|
 | CCSDS **OEM** | `CCSDS_OEM_VERS` header | The common interchange format |
-| CCSDS **OCM** | `CCSDS_OCM_VERS` header | Carries covariance, which OEM here does not |
 | Starlink modified **ITC** | `created:` / `ephemeris_start:` header | Compact; used by the published Starlink ephemerides |
 
 The format is **detected from the content**. There is no `format` field on upload,
