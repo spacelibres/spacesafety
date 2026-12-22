@@ -4,7 +4,7 @@
 
 **A pure Rust library for orbit propagation, covariance transport and conjunction screening.**
 
-[![Version](https://img.shields.io/badge/version-0.1.178-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.179-blue)](CHANGELOG.md)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](docs/RUST-API.md)
 
 [中文](README.zh-CN.md) · **English**
@@ -115,7 +115,7 @@ The home page summarises up to 25 completed good receptions with demodulated dat
 - The service reads historical OCM files and supports in-memory parsing. New OCM uploads to `POST /api/v1/trajectory` return HTTP 400. Use CCSDS OEM or Modified ITC for persistent uploads.
 - `npm run fetch:ephemeris -- --manifest` stores only the public manifest. Use `npm run ingest:starlink -- --objects STARLINK-38128` for selected ITC arcs. The old OCM download options and `--ocm-only` are disabled. `ingest:all` reads existing .itc files with a local MANIFEST.txt.
 - ITC coverage can be shorter. Missing covariance leaves Pc unknown. No historical OCM files are removed.
-- After `npm run build`, run `npm run accept:resources`, `npm run accept:contracts` and `cargo test --locked --offline --release --lib encounter::numerics -- --nocapture --test-threads=1` in order. The last command runs the core Rust tests without Node. The `npm run accept:numerics` alias remains available. These use isolated fixtures, loopback services and analytic cases. See the [plan](docs/LIGHTWEIGHT-PLAN.md) and [evidence](docs/LIGHTWEIGHT-ACCEPTANCE.md). Release checks also require `npm run check:release` and remote verification.
+- Set [SS_TEST_PKI](docs/RUST-API.md) to the test certificate directory for the Rust B2 checks. After `npm run build`, run `npm run accept:resources`, `npm run accept:contracts` and `cargo test --locked --offline --release --lib encounter::numerics -- --nocapture --test-threads=1` in order. The last command runs the core Rust tests without Node. The `npm run accept:numerics` alias remains available. These use isolated fixtures, loopback services and analytic cases. See the [plan](docs/LIGHTWEIGHT-PLAN.md) and [evidence](docs/LIGHTWEIGHT-ACCEPTANCE.md). Release checks also require `npm run check:release` and remote verification.
 - Space-Track clients sharing a quota must use the same writable directory (default `data`, override with `SPACE_SAFETY_ST_BUDGET_DIR`). Stop old processes before upgrading. The new SQLite counter imports the legacy JSON once.
 
 ---

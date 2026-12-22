@@ -472,3 +472,134 @@ fn failed_preflight_leaves_no_partial_batch() {
     assert!(resume_file(&path).is_err());
     std::fs::remove_file(path).unwrap();
 }
+
+#[path = "../../../../tests/https/oem.rs"]
+mod fixture;
+
+#[tokio::test]
+async fn contracts_retry_after_disconnect_and_timeout() {
+    tokio::time::timeout(Duration::from_secs(10), retry_sequence())
+        .await
+        .unwrap();
+}
+async fn retry_sequence() {
+    let db = mixed();
+    db.execute_batch(
+        "UPDATE trajectories SET file_format='oem',point_count=11,end_at='2025-01-01T00:10:00Z';",
+    )
+    .unwrap();
+    for id in ["a", "b"] {
+        db.execute(
+            "UPDATE trajectory_files SET file_text=?1 WHERE trajectory_id=?2",
+            params![fixture::oem("2025-01-01", id == "b"), id],
+        )
+        .unwrap();
+    }
+    // Replay snapshots intentionally discard unverified catalogue radii.
+    // Exercise dispatch from a queue with explicit operator measurements.
+    let mut batch = Batch::new(super::super::tests::db(), now_ms().unwrap());
+    batch
+        .db
+        .execute_batch("UPDATE objects SET hard_body_radius=CASE id WHEN 'o1' THEN 2 ELSE 1 END;")
+        .unwrap();
+    for (tid, oid) in [("a", "o1"), ("b", "o2")] {
+        batch
+            .inputs
+            .insert(tid.into(), Fingerprint::read(&db, tid, oid).unwrap().0);
+    }
+    let svc = Service(Arc::new(Mutex::new(batch)));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    let server = tokio::spawn(
+        Server::builder()
+            .add_service(WorkerControlServer::new(svc.clone()))
+            .serve_with_incoming(TcpListenerStream::new(listener)),
+    );
+
+    let mut stale = None;
+    for attempt in 1..=3 {
+        let (tx, mut stream) = connect(&addr).await;
+        let j = receive(&mut stream).await;
+        assert!(j.job_id.ends_with(&format!(":{attempt}")));
+        assert_eq!(j.primary.as_ref().unwrap().hard_body_radius_km, 0.002);
+        assert_eq!(j.secondary.as_ref().unwrap().hard_body_radius_km, 0.001);
+        let mut r = wire::ScreeningResult {
+            job_id: j.job_id.clone(),
+            status: wire::JobStatus::Completed as i32,
+            ..Default::default()
+        };
+        let events = job::evaluate(Some(&db), &mut r.input_sha256, &j, || Ok(())).unwrap();
+        match attempt {
+            1 => stale = Some(r),
+            2 => {
+                r.status = wire::JobStatus::Timeout as i32;
+                for msg in [
+                    Message::Draining(true),
+                    Message::Result(stale.take().unwrap()),
+                    Message::Result(r),
+                ] {
+                    tx.send(wire::WorkerMessage { payload: Some(msg) })
+                        .await
+                        .unwrap();
+                }
+            }
+            _ => {
+                r.approaches = events;
+                tx.send(wire::WorkerMessage {
+                    payload: Some(Message::Result(r)),
+                })
+                .await
+                .unwrap();
+            }
+        }
+        if attempt > 1 {
+            assert!(matches!(
+                stream.message().await.unwrap().unwrap().payload,
+                Some(Command::Shutdown(true))
+            ));
+        }
+        drop((tx, stream));
+        while !svc.0.lock().unwrap().workers.is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let b = svc.0.lock().unwrap();
+        if attempt < 3 {
+            assert_eq!(b.counts().unwrap(), (1, 0));
+            let reason: String =
+                b.db.query_row(
+                    "SELECT last_error FROM screening_jobs WHERE status='pending' AND attempts=?1",
+                    [attempt],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(
+                reason,
+                if attempt == 1 {
+                    "Worker disconnected"
+                } else {
+                    "worker timeout"
+                }
+            );
+        }
+    }
+    let report = svc.0.lock().unwrap().report().unwrap();
+    assert_eq!(report["input_mismatches"], 0);
+    assert_eq!(report["events"], 1);
+    assert_eq!(report["cdms"], 1);
+    assert_eq!(report["event_groups"], 1);
+    assert_eq!(report["pairs"][0]["attempts"], 3);
+    let event = &report["pairs"][0]["events"][0];
+    assert_eq!(event.get("pc"), Some(&Value::Null));
+    assert!(!event["pc_failure_reason"].as_str().unwrap().is_empty());
+    assert!((event["distance_m"].as_f64().unwrap() - 250.).abs() < 0.01);
+    assert_eq!(
+        db.query_row(
+            "SELECT attempts FROM screening_jobs WHERE id='j1' AND status='pending'",
+            [],
+            |r| r.get::<_, i32>(0)
+        )
+        .unwrap(),
+        0
+    );
+    server.abort();
+}

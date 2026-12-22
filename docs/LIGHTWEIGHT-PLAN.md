@@ -80,7 +80,8 @@ npm test
 npm run check
 npm run build
 npm run accept:resources
-npm run accept:contracts
+# 设置 SS_TEST_PKI，证书要求见 docs/RUST-API.md
+cargo test --manifest-path app/Cargo.toml --locked --release --all-features contracts -- --include-ignored --nocapture
 cargo test --locked --offline --release --lib encounter::numerics -- --nocapture --test-threads=1
 git diff --check
 ```

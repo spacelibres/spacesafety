@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.178" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.179" }
 ```
 
 ```rust
@@ -425,17 +425,17 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- candidate-review
 
 从原始历元或相对偏移 `offset_ms` 开始。也可改传绝对 UTC Unix 毫秒 `start_epoch_ms`。所有点应在原始历元 ±7 天之内。默认 1 点、间隔 60000 毫秒，最多 1024 点，步长范围 1 至 604800000 毫秒。任一点失败则整批报错。返回 `element_epoch`、`start_utc`、`end_utc` 保留小数秒，`states[].epoch_ms` 向下取整到毫秒。双目标使用相同的绝对 UTC 起点，选择默认 EME2000 后将 `states` 分别传给 closest 或 screen。禁止把 TEME 输出直接当作 EME2000 使用。
 
-## B2 回环 HTTPS 接口验收
+## B2 回环 HTTPS、gRPC 与限流验收
 
 在仓库根目录设置 `SS_TEST_PKI` 为隔离测试证书目录的绝对路径。使用 PEM 格式的 ca.crt、server.crt、server.key、client.crt 和 client.key。服务端证书须覆盖 localhost 和 127.0.0.1，客户端和服务端证书各自具备相应用途，签发方为测试 CA。无需提供 CA 私钥，禁止使用生产证书或把测试私钥提交到仓库。
 
 ```text
-cargo test --manifest-path app/Cargo.toml --locked --release --all-features --test https contracts:: -- --include-ignored --nocapture
+cargo test --manifest-path app/Cargo.toml --locked --release --all-features contracts -- --include-ignored --nocapture
 ```
 
-已缓存编译依赖时可在双横线之前加 `--offline`。使用本机临时库和随机回环端口，启动实际 HTTPS 服务和独立本地调度进程。运行结果须包含 method_inventory 和 method_replay 两项通过，23 行方法分别输出 200 或 201 与 401。省略 `--include-ignored` 只会检查清单。内置示例 TLE、地球定向和 OEM 仅供测试。测试重绑定模拟证书的运营商以核对跨用户权限。
+已缓存编译依赖时可在双横线之前加 `--offline`。使用本机临时库和随机回环端口，启动实际 HTTPS 服务和独立本地调度进程。运行结果须包含 method_inventory 和 method_replay 两项通过，23 行方法分别输出 200 或 201 与 401。省略 `--include-ignored` 会跳过 HTTPS 和双向 TLS 进程联测。内置示例 TLE、地球定向和 OEM 仅供测试。测试重绑定模拟证书的运营商以核对跨用户权限。
 
-此命令覆盖旧 B2 的 HTTP 流程。分布式 gRPC 租约及限流回放仍需另外执行。未移除旧版 `accept:contracts`。
+同一命令还须通过 contracts_retry_after_disconnect_and_timeout 和 contracts_rate_limit_blocks_second_query。前者在回环 gRPC 上逐次核对断线重派、迟到结果、超时和第三次完成。后者要求两种限流回应均阻止下一次查询。method_replay 把 HTTPS 上传的 OEM 交给独立的 coordinate-stored 与 worker 进程，通过双向 TLS 回放，再验证源队列保持待处理，由本地调度器完成写入。两条路径各自核对结果。兼容入口 `npm run accept:contracts` 调用相同的 Cargo 命令。
 
 ## 轨道根数与预测
 

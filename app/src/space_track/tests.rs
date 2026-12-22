@@ -270,7 +270,7 @@ fn refresh_session_once_and_preserve_history() -> Result<()> {
     Ok(())
 }
 #[test]
-fn refused_responses_stop_new_calls() -> Result<()> {
+fn contracts_rate_limit_blocks_second_query() -> Result<()> {
     for reply in [(429, "limit"), (200, r#"[{"error":"Query rate limit"}]"#)] {
         let (s, t) = server(vec![(200, "{}"), reply]);
         assert_eq!(
@@ -279,9 +279,16 @@ fn refused_responses_stop_new_calls() -> Result<()> {
         );
         t.join().unwrap();
         assert_eq!(
-            crate::transport::failure(s.budget.charge(false).unwrap_err().as_ref()),
+            crate::transport::failure(s.query().unwrap_err().as_ref()),
             "budget_exhausted"
         );
+
+        let db = Connection::open(s.budget.dir.join("space-track-budget.sqlite"))?;
+        assert_eq!(
+            db.query_row("SELECT dayCount FROM budget", [], |r| r.get::<_, i32>(0))?,
+            2
+        );
+        drop(db);
         fs::remove_dir_all(s.budget.dir)?;
     }
     Ok(())

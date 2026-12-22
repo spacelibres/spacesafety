@@ -2,6 +2,49 @@
 use super::*;
 use std::{collections::BTreeSet, fs};
 
+// The distributed CLI replays a snapshot. Only the local scheduler may commit to the HTTP queue.
+fn distributed_replay(path: &Path, pki: &Path, primary: &str, secondary: &str) {
+    let addr = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let launch = |args: &[&str], role: &str| {
+        let child = Command::new(env!("CARGO_BIN_EXE_spacesafety"))
+            .args(args)
+            .env("SPACE_SAFETY_DB", path)
+            .env_remove("SPACE_SAFETY_BASE_DB")
+            .env_remove("SPACE_SAFETY_GRPC_INSECURE")
+            .env_remove("SPACE_SAFETY_SPACETRACK_USER")
+            .env_remove("SPACE_SAFETY_SPACETRACK_PASS")
+            .env("SPACE_SAFETY_GRPC_CA", pki.join("ca.crt"))
+            .env("SPACE_SAFETY_GRPC_CERT", pki.join(format!("{role}.crt")))
+            .env("SPACE_SAFETY_GRPC_KEY", pki.join(format!("{role}.key")))
+            .env("SPACE_SAFETY_GRPC_BIND", addr.to_string())
+            .env("SPACE_SAFETY_GRPC_HOST", addr.to_string())
+            .env("SPACE_SAFETY_WORKER_ID", "b2-node")
+            .env("SPACE_SAFETY_WORKER_CONCURRENCY", "1")
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        Server(child, addr)
+    };
+    let mut coordinator = launch(&["coordinate-stored", primary, secondary], "server");
+    let mut worker = launch(&["worker"], "client");
+    for process in [&mut coordinator, &mut worker] {
+        pipeline::wait_for(|| process.0.try_wait().unwrap().is_some());
+        assert!(process.0.wait().unwrap().success());
+    }
+    let report: Value = serde_json::from_reader(coordinator.0.stdout.take().unwrap()).unwrap();
+    assert_eq!(report["completed_by"]["b2-node"], 1);
+    assert_eq!(report["cdms"], 1);
+    assert_eq!(report["event_groups"], 1);
+    assert_eq!(report["input_mismatches"], 0);
+    let pair = &report["pairs"][0];
+    assert_eq!(pair["primary_trajectory_id"], primary);
+    assert_eq!(pair["secondary_trajectory_id"], secondary);
+    assert_eq!(pair["events"][0].get("pc"), Some(&Value::Null));
+}
+
 const METHODS: &str = "GET /v1/operator
 POST /v1/operator
 GET /v1/operator/:id
@@ -132,22 +175,9 @@ impl Replay {
     }
 }
 
-fn oem(day: &str, peer: bool) -> String {
-    let name = if peer { "PEER" } else { "PRIMARY" };
-    let mut body = format!(
-        "CCSDS_OEM_VERS = 2.0\nCREATION_DATE = {day}T00:00:00Z\nORIGINATOR = FIXTURE\nMETA_START\nOBJECT_NAME = {name}\nOBJECT_ID = 2031-001A\nCENTER_NAME = EARTH\nREF_FRAME = EME2000\nTIME_SYSTEM = UTC\nSTART_TIME = {day}T00:00:00Z\nSTOP_TIME = {day}T00:10:00Z\nMETA_STOP"
-    );
-    for i in 0..=10 {
-        let t = f64::from(i * 60 - 300);
-        let (x, vz) = if peer { (6900.25, 0.1) } else { (6900., 0.) };
-        body.push_str(&format!(
-            "\n{day}T00:{i:02}:00.000Z {x} {} {} 0 7.6 {vz}",
-            7.6 * t,
-            vz * t
-        ));
-    }
-    body
-}
+#[path = "oem.rs"]
+mod fixture;
+use fixture::oem;
 
 #[test]
 #[ignore = "requires SS_TEST_PKI"]
@@ -285,7 +315,7 @@ fn method_replay() {
         0
     );
     switch(other.as_str().unwrap());
-    r.call(
+    let peer_upload = r.call(
         "POST",
         "/v1/trajectory",
         upload(&peer, &oem(&day, true)),
@@ -332,6 +362,16 @@ fn method_replay() {
     let data: Value = serde_json::from_str(&raw).unwrap();
     assert_eq!(data["trajectories"][0]["file"], oem(&day, false));
     assert_eq!(data["trajectories"][0]["hard_body_radius_km"], 0.002);
+    distributed_replay(&path, &r.pki, tid, peer_upload["id"].as_str().unwrap());
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM screening_jobs WHERE attempts=0 AND status='pending'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        1
+    );
     let worker = pipeline::scheduler(&path, &["start", "--apply"]);
     pipeline::wait_for(|| {
         db.query_row(
