@@ -7,6 +7,7 @@ use std::{
     process::{Command, ExitCode},
 };
 mod history;
+mod rules;
 #[cfg(test)]
 mod tests;
 
@@ -178,6 +179,7 @@ fn audit() -> Result<()> {
         .canonicalize()?;
     let repo = Repo(&root);
     let version = repo.manifests()?;
+    repo.rules()?;
     let count = repo.check(mode, &version)?;
     println!(
         "{} OK · v{version} · {count} historical tags{}",

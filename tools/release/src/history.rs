@@ -78,7 +78,10 @@ fn blob(input: &mut impl Write, output: &mut impl BufRead, path: &str) -> Result
     Ok(String::from_utf8(bytes)?)
 }
 impl Repo<'_> {
-    pub(super) fn history(&self, tags: &[&str]) -> Result<()> {
+    pub(super) fn blobs(
+        &self,
+        inspect: impl FnOnce(&mut dyn FnMut(&str) -> Result<String>) -> Result<()>,
+    ) -> Result<()> {
         let mut child = self
             .command()
             .args(["cat-file", "--batch"])
@@ -88,22 +91,7 @@ impl Repo<'_> {
         let result = (|| -> Result<()> {
             let mut input = child.stdin.take().ok_or("missing git stdin")?;
             let mut output = BufReader::new(child.stdout.take().ok_or("missing git stdout")?);
-            for v in tags {
-                let path = format!("refs/tags/v{v}");
-                let package: Value = serde_json::from_str(&blob(
-                    &mut input,
-                    &mut output,
-                    &format!("{path}:package.json"),
-                )?)?;
-                if package["version"] != *v {
-                    return Err(format!("{path}: package.json mismatch").into());
-                }
-                let log = blob(&mut input, &mut output, &format!("{path}:CHANGELOG.md"))?;
-                if versions(&log).next() != Some(*v) {
-                    return Err(format!("{path}: CHANGELOG mismatch").into());
-                }
-            }
-            Ok(())
+            inspect(&mut |path| blob(&mut input, &mut output, path))
         })();
         let status = child.wait()?;
         result?;
@@ -111,5 +99,21 @@ impl Repo<'_> {
             return Err("git cat-file failed".into());
         }
         Ok(())
+    }
+    pub(super) fn history(&self, tags: &[&str]) -> Result<()> {
+        self.blobs(|read| {
+            for v in tags {
+                let path = format!("refs/tags/v{v}");
+                let package: Value = serde_json::from_str(&read(&format!("{path}:package.json"))?)?;
+                if package["version"] != *v {
+                    return Err(format!("{path}: package.json mismatch").into());
+                }
+                let log = read(&format!("{path}:CHANGELOG.md"))?;
+                if versions(&log).next() != Some(*v) {
+                    return Err(format!("{path}: CHANGELOG mismatch").into());
+                }
+            }
+            Ok(())
+        })
     }
 }

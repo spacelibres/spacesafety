@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.149" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.150" }
 ```
 
 ```rust
