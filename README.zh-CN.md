@@ -4,7 +4,7 @@
 
 **纯 Rust 低轨传播、协方差与交会筛查库。**
 
-[![Version](https://img.shields.io/badge/version-0.1.152-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.153-blue)](CHANGELOG.md)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](docs/RUST-API.md)
 
 **中文** · [English](README.md)
@@ -57,7 +57,7 @@ graph TD
 
 四个数据源的原样表**全部保留**，另有一张 157 列的宽表把同一对象的多源取值并排陈列。
 
-> 以下数字为 **2026-11-05** 实测值，随时可跑 `npm run data:health` 复现。
+> 以下数字为 **2026-11-05** 实测值。使用 [Rust 只读诊断](docs/DATA-INVENTORY.md#当前只读诊断) 核对当前数据库与逐日缺口。
 > 源数据每日更新，数字会小幅变化。
 
 | 数据                              | 规模                   |

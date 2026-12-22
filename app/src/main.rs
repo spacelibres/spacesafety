@@ -4,6 +4,7 @@ mod batch;
 mod candidates;
 mod catalogue;
 use spacesafety::{covariance, encounter, propagation};
+mod diagnostics;
 mod feeds;
 mod frames;
 mod goes;
@@ -115,6 +116,11 @@ fn run(args: &[String]) -> Result<Value> {
 }
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [cmd, rest @ ..] = args.as_slice()
+        && matches!(cmd.as_str(), "data-health" | "data-inventory")
+    {
+        return diagnostics::run(cmd, rest);
+    }
     #[cfg(feature = "http")]
     if args == ["serve-web"] {
         return http::web::serve();

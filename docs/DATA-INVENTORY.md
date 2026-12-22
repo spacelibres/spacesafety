@@ -1,5 +1,27 @@
 # 数据清单 — 编目与轨道以外的全部数据
 
+## 当前只读诊断
+
+先用健康报告确认各端点最近一次尝试、成功确认和内容更新。再用清单检查表内数据。二者独立，成功抓取不保证时间序列连续。以下命令从仓库根目录执行，无需启动网站或安装 Node。
+
+```text
+cargo run --quiet --release --locked --manifest-path app/Cargo.toml -- data-health --verbose
+cargo run --quiet --release --locked --manifest-path app/Cargo.toml -- data-health --json
+cargo run --quiet --release --locked --manifest-path app/Cargo.toml -- data-inventory --domain eop --json
+cargo run --quiet --release --locked --manifest-path app/Cargo.toml -- data-inventory
+```
+
+两条命令只读已有数据库。每个配置键优先使用环境变量，然后读当前目录 .env.local。按 SPACE_SAFETY_BASE_DB、SPACE_SAFETY_DATA_DIR 下的 spacesafety-base.sqlite、SPACE_SAFETY_DB、data/spacesafety.sqlite 的顺序选择，默认文件不存在时兼容 data/catalogue.sqlite。分库仅检查基础库，不附加原文库。没有数据库时直接失败，不初始化。没有网络请求，也不读取 OCM 正文。
+
+- `data-health` 默认列出异常、运行中和停用端点，并显示表规模与 Space-Track 配额。加 `--verbose` 展开全部端点，`--json` 输出完整报告。退出码 0 表示读完报告，自动化应检查 problems、endpoints、tables 和 budget。problems 只统计有异常的启用端点。没有日志时仍检查六个公开源和两个环境源。snapshot_only 表示存在快照但未见抓取记录。
+- lastAttempt 取最高序号的开始时间，lastFinished 是该次完成时间。lastConfirmed 仅接受没有错误的 ok 和 unchanged。lastUpdate 只计没有错误的 ok。snapshotReceived 是公开同步表的接收时间，未变化的观测轮询也可能更新它。以上均不等同于样本观测时间。错误正文不进入报告。
+- 本地告警阈值沿用 Space-Track 的 CDM 3 小时、GP 5 小时、TIP 26 小时，以及 Spacebook OMM JSON、KVN 和 XP 的 5 小时。公开观测取 10 分钟、GP 和清单 4 小时、SOCRATES 16 小时，其余 30 小时。公开源采用该值与配置刷新间隔的较大值。持续超过 5 分钟的运行项单列提示。这些是诊断阈值，不修改调度。
+- 配额使用 SPACE_SAFETY_ST_BUDGET_DIR，默认 data。读取 space-track-budget.sqlite 的当前行，无记录时兼容 space-track-budget.json。按 UTC 小时和日期折算，不重置文件。recorded 为 false 表示无本地计数记录。SPACE_SAFETY_ST_HOURLY_LIMIT、SPACE_SAFETY_ST_DAILY_LIMIT 默认分别为 60 和 1500。
+- `data-inventory` 覆盖下列 11 个数据域。可按域 ID 或表名过滤。缺表返回 rows 为 null，空表返回 0。两者及重复键、空时间、逐日缺口均令退出码为 1。JSON 仍写至标准输出，读取 failed 和 findings 可区分具体原因。emptyStates 保留原字段名，报告辅助表的实际行数。关联优先用 object_classification，缺表时使用 ct_satcat。复合键按列分组，逐日缺口按不同有效日期计算，firstGapRanges 最多给出前 16 个缺失区间。
+- timeLast 表示表内最晚日期，可能是未来预报。环境快照提供的 lastObserved 表示最后观测日。CelesTrak 空间天气只导入 OBS，INT 插值日保留为缺口。诊断不会填补数据，也不会把插值当作观测。
+
+## 历史基准
+
 **基准：2026-10-30，`data/catalogue.sqlite`。** 随时可用 `npm run data:inventory` 重新核对，
 这份文档里的每个数字都是那条命令的输出，不是手抄的。
 

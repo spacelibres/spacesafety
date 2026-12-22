@@ -4,7 +4,7 @@
 
 **A pure Rust library for orbit propagation, covariance transport and conjunction screening.**
 
-[![Version](https://img.shields.io/badge/version-0.1.152-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.153-blue)](CHANGELOG.md)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](docs/RUST-API.md)
 
 [中文](README.zh-CN.md) · **English**
@@ -57,7 +57,7 @@ graph TD
 All four sources' raw tables are **kept in full**. A 157-column wide table puts every
 source's value for the same object side by side.
 
-> Figures measured **2026-11-05**. Reproduce with `npm run data:health`.
+> Figures measured **2026-11-05**. Use the [read-only Rust diagnostics](docs/DATA-INVENTORY.md#当前只读诊断) to inspect current data and gaps.
 > Sources update daily, so the numbers drift a little.
 
 | Data                                       | Size                          |

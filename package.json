@@ -1,6 +1,6 @@
 {
   "name": "spacesafety",
-  "version": "0.1.152",
+  "version": "0.1.153",
   "private": true,
   "description": "Space Safety — satellite orbit safety & conjunction assessment dashboard",
   "scripts": {
@@ -113,13 +113,13 @@
     "release:verify": "cargo run --locked --release --manifest-path tools/release/Cargo.toml -- verify",
     "data:daily": "node --conditions=react-server --import tsx tools/daily-refresh.ts",
     "data:schedule": "node --conditions=react-server --import tsx tools/data-schedule.ts",
-    "data:inventory": "node --conditions=react-server --import tsx tools/data-inventory.ts",
+    "data:inventory": "cargo run --quiet --locked --release --manifest-path app/Cargo.toml -- data-inventory",
     "archive:dedupe": "node --conditions=react-server --import tsx tools/archive-dedupe.ts",
     "perf:probe": "node --conditions=react-server --import tsx tools/perf-probe.ts",
     "schedule:keepalive": "node --conditions=react-server --import tsx tools/schedule-keepalive.ts",
     "test:distance": "node --conditions=react-server --import tsx tests/distance.test.ts",
     "socrates:sync": "node --conditions=react-server --import tsx tools/socrates-sync.ts",
-    "data:health": "node --conditions=react-server --import tsx tools/data-health.ts"
+    "data:health": "cargo run --quiet --locked --release --manifest-path app/Cargo.toml -- data-health"
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.6",
