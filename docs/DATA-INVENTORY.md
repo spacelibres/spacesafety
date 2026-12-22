@@ -49,7 +49,7 @@ cargo run --quiet --release --locked --manifest-path app/Cargo.toml -- data-inve
 | 地球定向参数（逐日）| `earth_orientation` | 23,678 | 2026-10-29 | `mjd` | `/environment` |
 | 解体事件 | `discos_fragmentation` | 673 | 2026-03-29 | `discos_id` | `/launches` |
 | 各国在轨/再入数量 | `space_track_boxscore` | 122 | 快照 | `country` | `/launches` |
-| KeepTrack 交会告警 | `keeptrack_conjunction` | 10 | 2026-11-03 | `id` | `/screening/socrates` |
+| KeepTrack 交会摘要 | `keeptrack_conjunction` | 10 | 2026-11-03 | `id` | 供应方摘要核对，全量筛查使用 socrates_event |
 | KeepTrack 发射统计 | `keeptrack_launch_stat` | 4,069 | 2026-10-30 | `kind`+`key1`+`key2` | `/launches` |
 | KeepTrack 再入预测 | `keeptrack_reentry` | 14 | 2026-10-30 | `norad_id` | `/reentry` |
 | KeepTrack 待发射 | `keeptrack_upcoming_launch` | 100 | 2026-12-31 | `id` | `/launches` |

@@ -2,6 +2,7 @@
 use crate::{
     Result,
     diagnostics::{self, Settings},
+    keeptrack::{self, Group},
     public::{self, Source},
     store::{self, Feed},
     sync,
@@ -15,6 +16,7 @@ use std::{path::Path, time::Duration};
 pub(crate) enum Endpoint {
     Public(Source),
     Environment(Feed),
+    KeepTrack(Group),
 }
 
 pub(crate) struct Plan {
@@ -64,13 +66,14 @@ impl Endpoint {
         match self {
             Self::Public(s) => s.id(),
             Self::Environment(f) => f.id().into(),
+            Self::KeepTrack(group) => group.id(),
         }
     }
     pub(crate) fn plan(self, db: &Connection, now: i64) -> Result<Plan> {
         let id = self.id();
         let floor = match self {
             Self::Public(s) => s.minutes(),
-            Self::Environment(_) => 1440,
+            Self::Environment(_) | Self::KeepTrack(_) => 1440,
         };
         let mut p = Plan {
             endpoint: self,
@@ -90,7 +93,7 @@ impl Endpoint {
                 return Ok(p);
             }
             p.minutes = match self {
-                Self::Public(_) => policy.minutes.max(floor),
+                Self::Public(_) | Self::KeepTrack(_) => policy.minutes.max(floor),
                 Self::Environment(_) if policy.minutes > 0 => policy.minutes,
                 _ => return Err("invalid refresh interval".into()),
             };
@@ -132,6 +135,23 @@ impl Endpoint {
                     );
                 }
             }
+            Self::KeepTrack(_) => {
+                if let Some(at) = p.success.as_ref() {
+                    p.wait(epoch(db, at)?.saturating_add(period), "not_due");
+                }
+                if let Some(at) = retry {
+                    p.wait(epoch(db, &at)?.saturating_add(3_600_000), "retry_later");
+                }
+                if db.table_exists(None, "source_fetches")? {
+                    let mut q=db.prepare("SELECT started_at FROM source_fetches WHERE source_id=? AND status='running'")?;
+                    for row in q.query_map([&id], |r| r.get::<_, String>(0))? {
+                        p.wait(
+                            epoch(db, &row?)?.saturating_add(keeptrack::LEASE_MS),
+                            "running",
+                        );
+                    }
+                }
+            }
             Self::Environment(f) => {
                 if let Some(at) = retry {
                     p.wait(epoch(db, &at)?.saturating_add(900_000), "retry_later");
@@ -161,7 +181,7 @@ impl Endpoint {
         }
         Ok(p)
     }
-    fn execute(self, db: &mut Connection) -> Result<Value> {
+    fn execute(self, db: &mut Connection, key: Option<&str>) -> Result<Value> {
         match self {
             Self::Public(s) => {
                 public::prepare(db)?;
@@ -169,6 +189,7 @@ impl Endpoint {
                 public::poll(db, s, &Client::with_timeout(Duration::from_secs(seconds)))
             }
             Self::Environment(f) => sync::poll_one(db, f),
+            Self::KeepTrack(g) => keeptrack::poll(db, g, key.ok_or("missing key")?, None),
         }
     }
 }
@@ -201,7 +222,7 @@ struct Cycle {
     at: String,
 }
 impl Cycle {
-    fn read(db: &mut Connection) -> Result<Self> {
+    fn read(db: &mut Connection, authorized: bool) -> Result<Self> {
         let tx = db.transaction()?;
         let now = store::now_ms()?;
         let mut cycle = Self {
@@ -210,7 +231,11 @@ impl Cycle {
             failed: false,
             at: store::utc(&tx, now)?,
         };
-        for endpoint in Endpoint::all() {
+        let groups = Group::ALL
+            .into_iter()
+            .filter(|_| authorized)
+            .map(Endpoint::KeepTrack);
+        for endpoint in Endpoint::all().chain(groups) {
             match endpoint.plan(&tx, now).and_then(|p| Ok((p.row(&tx)?, p))) {
                 Ok((row, plan)) => {
                     cycle.rows.push(row);
@@ -260,7 +285,7 @@ impl Cycle {
             .unwrap_or(cap)
     }
     fn report(&self, live: bool) -> Value {
-        json!({"scope":"public_environment","mode":if live{"once"}else{"preview"},"planned_at_utc":self.at,
+        json!({"scope":if self.rows.len()>8{"public_environment_keeptrack"}else{"public_environment"},"mode":if live{"once"}else{"preview"},"planned_at_utc":self.at,
             "failed":self.failed,"sources":self.rows})
     }
 }
@@ -292,11 +317,11 @@ impl Mode {
         }
     }
 }
-fn read(path: &Path) -> Result<Cycle> {
-    Cycle::read(&mut diagnostics::open(path)?)
+fn read(path: &Path, key: Option<&str>) -> Result<Cycle> {
+    Cycle::read(&mut diagnostics::open(path)?, key.is_some())
 }
-fn tick(path: &Path, live: bool) -> Result<Cycle> {
-    let mut cycle = read(path)?;
+fn tick(path: &Path, live: bool, key: Option<&str>) -> Result<Cycle> {
+    let mut cycle = read(path, key)?;
     if live {
         let mut writer = None;
         cycle.execute(|endpoint| {
@@ -306,13 +331,17 @@ fn tick(path: &Path, live: bool) -> Result<Cycle> {
                 db.execute_batch("PRAGMA trusted_schema=OFF;")?;
                 writer = Some(db);
             }
-            endpoint.execute(writer.as_mut().expect("opened writer"))
+            endpoint.execute(writer.as_mut().expect("opened writer"), key)
         });
     }
     Ok(cycle)
 }
 pub fn run(args: &[String]) -> Result<()> {
     let settings = Settings::load()?;
+    let token = settings
+        .get(keeptrack::KEY)
+        .filter(|k| !k.trim().is_empty());
+    let key = token.as_deref();
     let mode = Mode::parse(args, &settings)?;
     let live = !matches!(mode, Mode::Preview);
     let path = settings.database();
@@ -330,11 +359,11 @@ pub fn run(args: &[String]) -> Result<()> {
     if let Mode::Loop(cap) = mode {
         drop(diagnostics::open(&path)?);
         loop {
-            let delay = match tick(&path, true) {
+            let delay = match tick(&path, true, key) {
                 Ok(cycle) => {
                     println!("{}", cycle.report(true));
                     // Re-read claims after HTTP, including changes from other workers.
-                    read(&path)
+                    read(&path, key)
                         .and_then(|c| Ok(c.delay(store::now_ms()?, cap)))
                         .unwrap_or(cap)
                 }
@@ -346,7 +375,7 @@ pub fn run(args: &[String]) -> Result<()> {
             std::thread::sleep(delay);
         }
     }
-    let cycle = tick(&path, live)?;
+    let cycle = tick(&path, live, key)?;
     println!("{}", serde_json::to_string_pretty(&cycle.report(live))?);
     if cycle.failed {
         return Err("one or more scheduled sources require attention".into());

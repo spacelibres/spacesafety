@@ -5,6 +5,33 @@
 3. 按源独立校验表头、记录数、完整性与时间。原子替换，失败继续保留上一次成功数据。不同来源的编号重合不能重复计数。保留上次成功时间、行数和失败原因。GP 请求间隔至少两小时。
 4. 验收使用非星链在轨目标、历史再入记录、本地 ITC 和无结果搜索。检查分页、单一编号、时间线与观测。对照 SQLite 实测数量和磁盘增量，确认无新增 OCM，并分别报告成功、暂不可用、未配置的来源。
 
+## v0.1.155 授权事件源与全量 SOCRATES
+
+仅在本机环境或未提交的 `.env.local` 中设置 `SPACE_SAFETY_KEEPTRACK_KEY`。不要把密钥作为命令参数。统一调度启动时读取设置，未配置时安排原有 8 项，已配置时另加下表 5 组。单独运行授权命令而缺少密钥时退出 1，不访问数据库或网络。
+
+```bash
+cargo run --manifest-path app/Cargo.toml --locked --release -- data-schedule --status
+cargo run --manifest-path app/Cargo.toml --locked --release -- sync-keeptrack-feeds --only reentries
+cargo run --manifest-path app/Cargo.toml --locked --release -- sync-keeptrack-feeds
+cargo run --manifest-path app/Cargo.toml --locked --release -- sync-socrates
+```
+
+| --only | KeepTrack v4 路径 | 当前快照 |
+|---|---|---|
+| conjunctions | socrates/latest | keeptrack_conjunction，供应方交会摘要 |
+| reentries | reentries | keeptrack_reentry，再入时间窗为小时 |
+| launches | launch-history 下的 years、by-vehicle、by-site、months | keeptrack_launch_stat |
+| upcoming | launches | keeptrack_upcoming_launch |
+| metrics | metrics 下的 active、inactive、payload、debris 各自的 count 及 health | keeptrack_metrics |
+
+每组默认 24 小时，配置只能延长。单次 HTTP 超时 120 秒，传输和解压后各限 8 MiB，不跟随重定向。15 分钟租约过期后允许接管，失去租约的请求不能提交。失败后从上次尝试计时退避 1 小时。空数组、缺少必需字段、重复主键或多请求组任一请求失败时，保留该组旧数据并报告失败。若供应方确实暂无预报，也会保留旧快照，须检查其时间和抓取状态。成功表示已处理响应，不代表内容一定有变动。
+
+`sync-socrates` 复用公开 SOCRATES 的 8 小时请求限制，查询全量表 `socrates_event`，返回条数、有效最大概率数量、1 公里内事件数、最近距离和未来事件数。KeepTrack 交会摘要不会参与全量统计。两个来源的最大概率均不等同于 CDM 碰撞概率，值为 1 的占位符按缺失处理。
+
+兼容命令 `npm run keeptrack:feeds` 和 `npm run socrates:sync` 调用相同的 Rust 实现。两条命令可传 `--db PATH`，否则按下文基础库设置选库，完全未配置时沿用旧命令的 `data/catalogue.sqlite`。需要与统一调度共享租约时应显式配置同一基础库。
+
+默认不生成额外 JSON。显式 `--archive-dir DIR` 以 UTC 日期写入所选字段。为两条命令指定不同目录，二者均沿用旧文件名 socrates-日期.json。KeepTrack 仅在成功更新时导出，未到期时跳过。全量 SOCRATES 可导出现有快照。文件写入失败时退出 1，已提交的数据库快照仍然有效。
+
 ## v0.1.154 公开数据与环境统一调度
 
 在仓库根目录运行。使用已有 SQLite 基础库，优先读取进程环境，再取同名的 `.env.local` 设置。选库顺序为 `SPACE_SAFETY_BASE_DB`、`SPACE_SAFETY_DATA_DIR/spacesafety-base.sqlite`、`SPACE_SAFETY_DB`。写入模式要求至少设置其中一项，库不存在时退出。只读模式还可使用诊断命令的默认库。
@@ -30,7 +57,7 @@ cargo run --manifest-path app/Cargo.toml --locked --release -- data-schedule --l
 
 JSON 的 `state` 是计划时的状态。只有 `due` 会进入抓取事务，抢占后 `result.status` 可以为 `not_due`、`running` 等跳过状态。未到期时不打开写连接。单轮中抓取失败、仍在退避、账本损坏或本地执行异常会使退出码为 1，其他端点继续执行。预览遇到无效账本也会返回 1。输出不含请求正文或外部报错原文。
 
-此命令只调度上表八项。Starlink 仅取清单，不下载 OCM。旧 `npm run data:schedule` 仍负责授权源和重建。切换公开数据常驻进程前，先核对基础库与旧环境进程使用的 `SPACE_SAFETY_DB` 一致，待在途请求结束后停止两条旧 watch，再运行统一命令。回滚时停止统一进程，恢复 `sync-public --watch` 与 `sync-environment --watch`，保留原检查时间和租约。
+无 KeepTrack 密钥时只调度上表八项。Starlink 仅取清单，不下载 OCM。旧 `npm run data:schedule` 仍负责其他授权源、物体编目和重建。切换公开数据常驻进程前，先核对基础库与旧环境进程使用的 `SPACE_SAFETY_DB` 一致，待在途请求结束后停止两条旧 watch，再运行统一命令。回滚时停止统一进程，恢复 `sync-public --watch` 与 `sync-environment --watch`，保留原检查时间和租约。
 
 ## v0.1.101 Rust 入口
 

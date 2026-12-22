@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-cli"
-version = "0.1.154"
+version = "0.1.155"
 edition = "2024"
 publish = false
 
@@ -15,7 +15,7 @@ sofars = "0.6.3"
 spacesafety = { path = ".." }
 spaceenv = { git = "https://github.com/spacelibres/STKCraft-SpaceEnv.git", branch = "main" }
 stkcraft-time = "0.1.30"
-serde = { version = "1", optional = true, features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
 subtle = { version = "2", optional = true }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 rusqlite = { version = "0.38", default-features = false }
@@ -33,7 +33,7 @@ percent-encoding = { version = "2", optional = true }
 getrandom = { version = "0.4", optional = true }
 
 [features]
-http = ["dep:sha2", "dep:pulldown-cmark", "dep:tokio-util", "dep:tokio-stream", "tokio/fs", "dep:spacesafety-gp", "dep:serde", "dep:subtle", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio-rustls", "dep:percent-encoding", "dep:getrandom", "dep:tokio", "tokio/net", "tokio/io-util"]
+http = ["dep:sha2", "dep:pulldown-cmark", "dep:tokio-util", "dep:tokio-stream", "tokio/fs", "dep:spacesafety-gp", "dep:subtle", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio-rustls", "dep:percent-encoding", "dep:getrandom", "dep:tokio", "tokio/net", "tokio/io-util"]
 worker = ["dep:tonic", "dep:tonic-prost", "dep:prost", "dep:tokio", "dep:tokio-stream", "dep:tonic-prost-build", "dep:protoc-bin-vendored-win32"]
 
 [dependencies.tonic]

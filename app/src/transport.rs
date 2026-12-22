@@ -64,7 +64,39 @@ impl Client {
         if let Some(time) = &previous.modified {
             req = req.header("If-Modified-Since", time)
         }
-        let mut response = req.call()?;
+        Self::consume(req.call()?, previous, limit, consume)
+    }
+    pub(crate) fn keeptrack(&self, path: &'static str, key: &str) -> Result<Response<Vec<u8>>> {
+        let url = format!("https://api.keeptrack.space/v4/{path}");
+        self.authorized_json(&url, key)
+    }
+    fn authorized_json(&self, url: &str, key: &str) -> Result<Response<Vec<u8>>> {
+        let mut token = ureq::http::HeaderValue::from_str(key)?;
+        token.set_sensitive(true);
+        let response = self
+            .0
+            .get(url)
+            .header("X-API-Key", token)
+            .header("Accept", "application/json")
+            .header("Accept-Encoding", "gzip, deflate")
+            .call()?;
+        Self::consume(
+            response,
+            &Validators::default(),
+            8 * 1024 * 1024,
+            |reader| {
+                let mut bytes = vec![];
+                reader.read_to_end(&mut bytes)?;
+                Ok(bytes)
+            },
+        )
+    }
+    fn consume<T>(
+        mut response: ureq::http::Response<ureq::Body>,
+        previous: &Validators,
+        limit: u64,
+        consume: impl FnOnce(&mut dyn Read) -> Result<T>,
+    ) -> Result<Response<T>> {
         let header = |key: &str| {
             response
                 .headers()
@@ -135,6 +167,34 @@ mod tests {
         io::{BufRead, BufReader, Write},
         net::TcpListener,
     };
+    #[test]
+    fn keeptrack_key_stays_in_header_and_redirect_is_rejected() -> Result<()> {
+        let server = TcpListener::bind("127.0.0.1:0")?;
+        let url = format!("http://{}/v4/reentries", server.local_addr()?);
+        let target = url.clone();
+        let thread = std::thread::spawn(move || {
+            let (mut socket, _) = server.accept().unwrap();
+            let mut lines = BufReader::new(&socket).lines().map(|l| l.unwrap());
+            assert_eq!(lines.next().unwrap(), "GET /v4/reentries HTTP/1.1");
+            let headers = lines.take_while(|l| !l.is_empty()).collect::<Vec<_>>();
+            assert!(
+                headers
+                    .iter()
+                    .any(|h| h.eq_ignore_ascii_case("x-api-key: test-token"))
+            );
+            write!(socket,"HTTP/1.1 302 Found\r\nLocation: {target}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+            server.set_nonblocking(true).unwrap();
+            std::thread::sleep(Duration::from_millis(100));
+            assert!(server.accept().is_err());
+        });
+        assert!(
+            Client::with_timeout(Duration::from_secs(3))
+                .authorized_json(&url, "test-token")
+                .is_err()
+        );
+        thread.join().unwrap();
+        Ok(())
+    }
     #[test]
     fn gzip_and_conditional_request() -> Result<()> {
         let server = TcpListener::bind("127.0.0.1:0")?;

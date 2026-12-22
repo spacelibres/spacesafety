@@ -42,12 +42,14 @@ Space-Track 官方再入预测 26,184 条、公开 CDM 3,161 条、DISCOS 碎片
 
 ---
 
-## 二、KeepTrack 五类数据（已入库）
+## 二、KeepTrack 五类数据（历史盘点）
+
+当前接入见 [Rust 授权事件源](PUBLIC-SYNC.md)。以下数量仅代表盘点时的快照。v0.1.155 起另有 keeptrack_metrics 表，当前数量需从本地实查。
 
 | 表 | 行数 | 内容 |
 |---|---|---|
 | `keeptrack_object` | 35,175 | 编目 + 物理字段 |
-| `keeptrack_conjunction` | 10 | **SOCRATES 交会筛查** |
+| `keeptrack_conjunction` | 10 | KeepTrack 交会摘要，全量 SOCRATES 单独保存在 socrates_event |
 | `keeptrack_reentry` | 14 | 预测再入 |
 | `keeptrack_launch_stat` | 4,069 | 发射统计（年度/火箭/发射场/月度） |
 | `keeptrack_upcoming_launch` | 100 | 即将发射 |

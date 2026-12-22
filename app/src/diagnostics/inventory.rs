@@ -80,7 +80,7 @@ const DOMAINS: &[Domain] = &[
         keys: "id",
         time: Some("tca"),
         join: None,
-        consumer: "app/screening/socrates（页面）",
+        consumer: "KeepTrack 摘要核对（全量筛查读取 socrates_event）",
     },
     Domain {
         id: "keeptrack-launch-stat",

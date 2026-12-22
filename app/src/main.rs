@@ -11,6 +11,7 @@ mod goes;
 #[cfg(feature = "http")]
 mod http;
 mod itc;
+mod keeptrack;
 mod observations;
 mod public;
 mod scenario;
@@ -117,6 +118,11 @@ fn run(args: &[String]) -> Result<Value> {
 }
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [cmd, rest @ ..] = args.as_slice()
+        && matches!(cmd.as_str(), "sync-keeptrack-feeds" | "sync-socrates")
+    {
+        return keeptrack::run(cmd, rest);
+    }
     if let [cmd, rest @ ..] = args.as_slice()
         && cmd == "data-schedule"
     {

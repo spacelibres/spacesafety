@@ -1,6 +1,6 @@
 {
   "name": "spacesafety",
-  "version": "0.1.154",
+  "version": "0.1.155",
   "private": true,
   "description": "Space Safety — satellite orbit safety & conjunction assessment dashboard",
   "scripts": {
@@ -94,7 +94,7 @@
     "supplement:candidates": "node --conditions=react-server --import tsx tools/supplement-candidates.ts",
     "supplement:crawl": "node --conditions=react-server --import tsx tools/supplement-crawl.ts",
     "keeptrack:sync": "node --conditions=react-server --import tsx tools/keeptrack-sync.ts",
-    "keeptrack:feeds": "node --conditions=react-server --import tsx tools/keeptrack-feeds-sync.ts",
+    "keeptrack:feeds": "cargo run --manifest-path app/Cargo.toml --locked --release -- sync-keeptrack-feeds",
     "keeptrack:probe": "node --conditions=react-server --import tsx tools/keeptrack-probe.ts",
     "spacebook:probe": "node --conditions=react-server --import tsx tools/spacebook-auth-probe.ts",
     "spacebook:models": "node --conditions=react-server --import tsx tools/spacebook-models-sync.ts",
@@ -118,7 +118,7 @@
     "perf:probe": "node --conditions=react-server --import tsx tools/perf-probe.ts",
     "schedule:keepalive": "node --conditions=react-server --import tsx tools/schedule-keepalive.ts",
     "test:distance": "node --conditions=react-server --import tsx tests/distance.test.ts",
-    "socrates:sync": "node --conditions=react-server --import tsx tools/socrates-sync.ts",
+    "socrates:sync": "cargo run --manifest-path app/Cargo.toml --locked --release -- sync-socrates",
     "data:health": "cargo run --quiet --locked --release --manifest-path app/Cargo.toml -- data-health"
   },
   "dependencies": {
