@@ -5,6 +5,7 @@ fn fixture() -> Result<Connection> {
     for schema in [
         crate::screening_schema::SCHEMA,
         include_str!("fixtures.sql"),
+        include_str!("../sources_load/details.sql"),
         include_str!("../discos.sql"),
         include_str!("../space_track/satcat.sql"),
         include_str!("case.sql"),

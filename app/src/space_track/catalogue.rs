@@ -226,48 +226,44 @@ fn protect_newer_epochs_and_reject_large_losses() -> Result<()> {
     Ok(())
 }
 use super::cdm::text as scalar;
-struct Object<'a>(&'a Value);
-impl Object<'_> {
-    fn insert(&self, stmt: &mut rusqlite::Statement) -> Result<()> {
-        let text = |k: &str| scalar(&self.0[k]);
-        let number = |k: &str| text(k)?.map(|v| crate::number(&v)).transpose();
-        let integer =
-            |k: &str| -> Result<Option<u32>> { Ok(text(k)?.map(|v| v.parse()).transpose()?) };
-        let id = integer("NORAD_CAT_ID")?
-            .filter(|i| *i != 0)
-            .ok_or("invalid id")?;
-        let inc = number("INCLINATION")?;
-        if inc.is_some_and(|n| !(0.0..=180.).contains(&n)) {
-            return Err("invalid inclination".into());
-        }
-        if text("SATNAME")?.is_none() && text("INTLDES")?.is_none() {
-            return Err("missing identity".into());
-        }
-        stmt.execute(params![
-            id,
-            text("INTLDES")?,
-            text("OBJECT_TYPE")?,
-            text("SATNAME")?,
-            text("COUNTRY")?,
-            text("LAUNCH")?,
-            text("SITE")?,
-            text("DECAY")?,
-            number("PERIOD")?,
-            inc,
-            number("APOGEE")?,
-            number("PERIGEE")?,
-            number("RCSVALUE")?,
-            text("RCS_SIZE")?,
-            text("CURRENT")?,
-            text("COMMENT")?,
-            text("COMMENTCODE")?,
-            text("FILE")?,
-            integer("LAUNCH_YEAR")?,
-            integer("LAUNCH_NUM")?,
-            text("LAUNCH_PIECE")?
-        ])?;
-        Ok(())
+pub(crate) fn insert_satcat(row: &Value, stmt: &mut rusqlite::Statement) -> Result<()> {
+    let text = |k: &str| scalar(&row[k]);
+    let number = |k: &str| text(k)?.map(|v| crate::number(&v)).transpose();
+    let integer = |k: &str| -> Result<Option<u32>> { Ok(text(k)?.map(|v| v.parse()).transpose()?) };
+    let id = integer("NORAD_CAT_ID")?
+        .filter(|i| *i != 0)
+        .ok_or("invalid id")?;
+    let inc = number("INCLINATION")?;
+    if inc.is_some_and(|n| !(0.0..=180.).contains(&n)) {
+        return Err("invalid inclination".into());
     }
+    if text("SATNAME")?.is_none() && text("INTLDES")?.is_none() {
+        return Err("missing identity".into());
+    }
+    stmt.execute(params![
+        id,
+        text("INTLDES")?,
+        text("OBJECT_TYPE")?,
+        text("SATNAME")?,
+        text("COUNTRY")?,
+        text("LAUNCH")?,
+        text("SITE")?,
+        text("DECAY")?,
+        number("PERIOD")?,
+        inc,
+        number("APOGEE")?,
+        number("PERIGEE")?,
+        number("RCSVALUE")?,
+        text("RCS_SIZE")?,
+        text("CURRENT")?,
+        text("COMMENT")?,
+        text("COMMENTCODE")?,
+        text("FILE")?,
+        integer("LAUNCH_YEAR")?,
+        integer("LAUNCH_NUM")?,
+        text("LAUNCH_PIECE")?
+    ])?;
+    Ok(())
 }
 impl<'de> Visitor<'de> for Satcat<'_> {
     type Value = usize;
@@ -283,7 +279,7 @@ impl<'de> Visitor<'de> for Satcat<'_> {
             .map_err(Error::custom)?;
         let mut n = 0;
         while let Some(row) = seq.next_element::<Value>()? {
-            Object(&row).insert(&mut insert).map_err(Error::custom)?;
+            insert_satcat(&row, &mut insert).map_err(Error::custom)?;
             n += 1;
         }
         Ok(n)

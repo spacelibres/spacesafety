@@ -7,6 +7,7 @@ mod catalogue;
 mod classify;
 mod comparison;
 mod debris;
+mod sources_load;
 mod spacebook;
 use spacesafety::{covariance, encounter, propagation};
 mod diagnostics;
@@ -99,6 +100,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("propagate-covariance", [path]) => adapter::run(&read(path)?)?,
         ("itc-closest", [a, b]) => itc::closest(a, b, None)?,
         ("itc-closest", [a, b, r]) => itc::closest(a, b, Some(number(r)?))?,
+        ("sources-load", options) => sources_load::run(options)?,
         ("master-build", options) => master::run(options)?,
         ("catalog-rebuild", options) => catalog_rebuild::run(options)?,
         ("ingest-tle", options) => space_track::ingest::run(options)?,

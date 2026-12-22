@@ -14,6 +14,7 @@ use sha2::{Digest, Sha256};
 use std::{cell::RefCell, time::Duration};
 use ureq::http::{HeaderValue, Response};
 mod catalogue;
+pub(crate) use catalogue::insert_satcat;
 mod cdm;
 mod decay;
 mod events;

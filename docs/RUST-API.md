@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.187" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.188" }
 ```
 
 ```rust
@@ -424,6 +424,26 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- candidate-review
 ```
 
 从原始历元或相对偏移 `offset_ms` 开始。也可改传绝对 UTC Unix 毫秒 `start_epoch_ms`。所有点应在原始历元 ±7 天之内。默认 1 点、间隔 60000 毫秒，最多 1024 点，步长范围 1 至 604800000 毫秒。任一点失败则整批报错。返回 `element_epoch`、`start_utc`、`end_utc` 保留小数秒，`states[].epoch_ms` 向下取整到毫秒。双目标使用相同的绝对 UTC 起点，选择默认 EME2000 后将 `states` 分别传给 closest 或 screen。禁止把 TEME 输出直接当作 EME2000 使用。
+
+## 离线归档导入
+
+```sh
+spacesafety sources-load --check
+spacesafety sources-load --only space-track-satcat,discos-objects --check
+spacesafety sources-load --only spacebook-satcat-details --path /path/to/details.json --check
+```
+
+去掉 --check 会替换现有库中选定来源的全部对应表。兼容入口 npm run sources:load 调用同一 Rust 命令。工作目录下 data/archive/<来源>/<日期>/ 中按日期目录和 JSON 文件名顺序取最新文件。未找到时报告 missing，保留该源原表。--path 要求通过 --only 指定单个来源。分库时使用基础库，无需打开轨迹库。
+
+| 来源 | 输入 | 目标表 |
+| --- | --- | --- |
+| space-track-satcat | Space-Track 编目数组 | space_track_satcat |
+| discos-objects | 含完整 data 数组的 JSON:API 文档 | discos_objects |
+| spacebook-satcat-details | 含物理模型或发射信息的明细数组 | object_physics、object_launch_info |
+
+这些文件不同于公开的 Spacebook 精简 SATCAT 和 OMM。命令只处理本地 JSON，不联网，不写入 OCM、原始响应或取数账本。无有效编号的行跳过并计数，缺失的物理量保留为空值。标准路径 YYYY-MM-DD/HHMMSS-摘要.json 使用文件名中的 UTC 捕获时间作为 updated_at，其他文件回退到文件修改时间。复制归档可能改变修改时间，恢复历史版本请使用隔离库。
+
+单文件限 512 MiB，单条 JSON 限 1 MiB。逐行解析后写入 SQLite 临时表，临时空间随有效记录数增加。--check 以只读方式打开业务库，校验输入、表结构和替换条件，不执行实际写入触发器。空批次、重复主键、未来时间、带下一页的 DISCOS 文档、覆盖较新记录或任一目标表缩减超过 10% 时拒绝替换。所有已找到且选定的来源共同提交，任一失败均保留原表。需要重算分类时另行执行 catalogue-classify --apply。
 
 ## Rust 数据刷新链
 
