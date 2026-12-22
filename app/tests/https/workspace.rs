@@ -33,6 +33,69 @@ pub(super) fn verify(db: &Connection, s: &Server, pki: &Path) {
     page("/operators/mine%2Fx", 400);
     page("/operators?export=json", 404);
     for path in [
+        "/objects?alive=0",
+        "/objects?norad=-1",
+        "/objects?norad=1234567890",
+        "/objects?sort=bad",
+        "/objects/x?section=other",
+    ] {
+        page(path, 400);
+    }
+    page("/objects/missing", 404);
+    page("/objects/y?section=tracks", 404);
+    page("/objects/x?export=csv", 404);
+    let filtered = page(
+        "/objects?name=leo&norad=1&alive=true&sort=noradId&dir=desc",
+        200,
+    );
+    assert!(
+        filtered.contains("LEO A")
+            && !filtered.contains("LEO B")
+            && filtered.contains(
+                "?export=json&amp;q=leo&amp;alive=true&amp;sort=noradId&amp;dir=desc&amp;norad=1"
+            )
+    );
+    let body = page(
+        "/objects?export=json&q=leo&norad=1&alive=true&sort=noradId&dir=desc",
+        200,
+    );
+    let data = serde_json::from_str::<Value>(&body).unwrap();
+    assert_eq!(data["matched"], 1);
+    let row = &data["result"][0];
+    assert_eq!(row["id"], "x");
+    assert_eq!(row["hard_body_radius_m"], 1.0);
+    assert_eq!(row["alive"], true);
+    assert!(row["object_class"].is_null() && row.get("email").is_none());
+    let csv = page("/objects?export=csv&norad=1", 200);
+    assert!(csv.contains("hard_body_radius_m") && csv.contains("LEO A") && !csv.contains("LEO B"));
+    for id in ["x", "y"] {
+        let detail = page(&format!("/objects/{id}?lang=en"), 200);
+        assert!(detail.contains("Visible active CDMs · 1") && detail.contains("href=\"/cdms/b\""));
+        assert!(!detail.contains("href=\"/cdms/a\"") && !detail.contains("href=\"/cdms/c\""));
+        assert_eq!(detail.contains("Own trajectory history · 1002"), id == "x");
+        assert_eq!(detail.contains("?section=tracks"), id == "x");
+    }
+    let tracks = page("/objects/x?section=tracks", 200);
+    assert!(tracks.contains("/trajectories/late") && tracks.contains("?page=2&amp;section=tracks"));
+    assert!(!tracks.contains("/trajectories/private") && !tracks.contains("/trajectories/optical"));
+    assert!(page("/objects/x?section=tracks&page=51", 200).contains("/trajectories/t0001"));
+    if let Ok(dir) = std::env::var("SS_OBJECT_PREVIEW") {
+        for (path, file) in [
+            ("/objects", "objects"),
+            ("/objects/x", "x"),
+            ("/objects/x?lang=ar", "ar"),
+        ] {
+            std::fs::write(
+                Path::new(&dir).join(format!("{file}.html")),
+                page(path, 200),
+            )
+            .unwrap();
+        }
+    }
+    for path in [
+        "/objects",
+        "/objects/x",
+        "/objects?export=json",
         "/operators",
         "/operators/mine",
         "/launches",
@@ -124,6 +187,7 @@ pub(super) fn verify(db: &Connection, s: &Server, pki: &Path) {
     db.execute("UPDATE objects SET object_name='=1+2' WHERE id='x'", [])
         .unwrap();
     assert!(page("/trajectories?q=t0001&export=csv", 200).contains("'=1+2"));
+    assert!(page("/objects?export=csv", 200).contains("'=1+2"));
     db.execute("UPDATE objects SET object_name='LEO A' WHERE id='x'", [])
         .unwrap();
     request(s, pki, true, "/screening", Some(""), 405);

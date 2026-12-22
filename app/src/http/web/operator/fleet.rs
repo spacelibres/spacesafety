@@ -36,7 +36,7 @@ impl Operator {
     }
 }
 
-struct Object {
+pub(super) struct Object {
     id: String,
     name: String,
     norad: Option<i64>,
@@ -45,7 +45,7 @@ struct Object {
     maneuverable: Option<bool>,
 }
 impl Object {
-    fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+    pub(super) fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             id: row.get(0)?,
             name: row.get(1)?,
@@ -55,7 +55,7 @@ impl Object {
             maneuverable: row.get(5)?,
         })
     }
-    fn card(&self, p: &Page<'_>, own: bool, out: &mut String) {
+    pub(super) fn card(&self, p: &Page<'_>, own: bool, extra: &str, out: &mut String) {
         let flag = |v: Option<bool>| match v {
             Some(true) => p.t("fleet.yes"),
             Some(false) => p.t("fleet.no"),
@@ -74,6 +74,16 @@ impl Object {
             field(&p.t("fleet.maneuver"), &flag(self.maneuverable))
         )
         .unwrap();
+        *out += extra;
+        if !p.path.starts_with("/objects/") {
+            write!(
+                out,
+                r#"<a class="sky-item-link" href="/objects/{}">{}</a>"#,
+                encode(&self.id),
+                p.t("obj.details")
+            )
+            .unwrap()
+        }
         if own {
             write!(
                 out,
@@ -200,7 +210,7 @@ impl Page<'_> {
             if n > SIZE {
                 break;
             }
-            row?.card(self, own, &mut out)
+            row?.card(self, own, "", &mut out)
         }
         Ok(self.finish(out, n))
     }

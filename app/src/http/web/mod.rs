@@ -70,7 +70,16 @@ impl<'a> Page<'a> {
         let color = get("color")
             .filter(|v| COLORS.iter().any(|(id, _)| id == v))
             .unwrap_or(COLORS[0].0);
-        let q = args.get("q").map_or("", |v| v.trim());
+        let q = args
+            .get("q")
+            .or_else(|| {
+                if path == "/objects" {
+                    args.get("name")
+                } else {
+                    None
+                }
+            })
+            .map_or("", |v| v.trim());
         let page = args
             .get("page")
             .map_or(Some(1), |v| v.parse().ok())
@@ -143,6 +152,7 @@ impl<'a> Page<'a> {
         let home = if protected { "/screening" } else { "/" };
         let links: &[(&str, &str)] = if protected {
             &[
+                ("/objects", "obj.title"),
                 ("/operators", "fleet.title"),
                 ("/screening", "sky.local"),
                 ("/conjunctions", "ops.events"),
@@ -167,6 +177,7 @@ impl<'a> Page<'a> {
                 format!(
                     r#"<a href="{path}" {}>{}</a>"#,
                     if self.path == *path
+                        || (*path == "/objects" && self.path.starts_with("/objects/"))
                         || (*path == "/operators" && self.path.starts_with("/operators/"))
                     {
                         r#"aria-current="page""#

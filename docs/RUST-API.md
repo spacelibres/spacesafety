@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.138" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.139" }
 ```
 
 ```rust
@@ -90,6 +90,8 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 | `/screening`、`/trajectories` | 当前运营方的轨迹与任务进度，每页 20 条 |
 | `/trajectories/{id}` | 所有者可查队列、处理、完成、失败数。完成后显示作为主轨迹的 CDM 总数、未知概率数量和对应记录。原文下载由既有接口再次授权，光学轨迹不提供下载入口 |
 | `/conjunctions`、`/conjunctions/{id}` | 当前运营方参与的事件及正式 CDM 历史 |
+| `/objects` | 注册目标。名称子串 `q`（兼容 `name`），`norad` 为 1 至 9 位数字，`alive=true` 或 `false`。排序支持 objectName、noradId、operatorName、objectClass、country、alive、maneuverability，`dir=asc` 或 `desc`，空值排末尾。每页 20 项。加 `export=csv` 或 `export=json` 以同一顺序导出全部匹配记录，超过 5,000 行返回 413。两种格式均使用 hard_body_radius_m，单位米。独立的旧版 /api/export 仍按原协议换算 |
+| `/objects/{id}` | 注册资料及可见生效 CDM，按报文序号倒序。生效状态不代表 TCA 在未来，计数不做事件去重。仅目标所属运营方可查看 `section=tracks` 轨迹元数据历史，其他身份请求该分区返回 404。无 master_object 匹配时扩展资料留空 |
 | `/operators` | 证书工作区运营方目录。按名称子串或准确 ID 搜索，`sort=name\|email\|maxObjects`，`dir=asc\|desc`。每页 20 条，缺失邮箱排末尾，排序相同时按 ID 排序。联系信息可见范围同认证目录 API |
 | `/operators/{id}` | 注册目标按名称、ID 或 NORAD 搜索。硬体半径用米，缺失值显示横线。仅本方可见自己的 operator_ephemeris 上传次数和按物体 ID 搜索轨迹的入口。不查询正文，不提供目录导出 |
 | `/published`、`/published/{cdm_id}` | 独立的 Space-Track 公开 CDM 列表与同组报文。仍需工作区认证，缺表时列表显示不可用，导出返回 503 |

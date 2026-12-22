@@ -32,11 +32,15 @@ enum Kind {
     Events,
     Messages,
     Published,
+    Objects,
     None,
 }
 #[derive(Clone, Copy)]
 pub(in crate::http::web) struct Filters {
     kind: Kind,
+    alive: &'static str,
+    norad: Option<u32>,
+    pub(super) section: &'static str,
     risk: &'static str,
     pub(super) sort: &'static str,
     pub(super) dir: &'static str,
@@ -50,6 +54,7 @@ impl Filters {
             "/conjunctions" => Kind::Events,
             "/published" => Kind::Published,
             "/cdms" => Kind::Messages,
+            "/objects" => Kind::Objects,
             _ => Kind::None,
         };
         let choice = |name: &str, allowed: &[(&'static str, &str)]| -> Api<&'static str> {
@@ -76,6 +81,35 @@ impl Filters {
         )?;
         Ok(Self {
             kind,
+            alive: choice(
+                "alive",
+                if kind == Kind::Objects {
+                    super::objects::ALIVE
+                } else {
+                    &[]
+                },
+            )?,
+            norad: if kind == Kind::Objects {
+                args.get("norad")
+                    .filter(|s| !s.is_empty())
+                    .map(|v| {
+                        if v.len() > 9 || !v.bytes().all(|b| b.is_ascii_digit()) {
+                            return Err(Failure::bad("invalid NORAD"));
+                        }
+                        v.parse().map_err(|_| Failure::bad("invalid NORAD"))
+                    })
+                    .transpose()?
+            } else {
+                None
+            },
+            section: choice(
+                "section",
+                if path.starts_with("/objects/") {
+                    &[("tracks", "fleet.uploads")]
+                } else {
+                    &[]
+                },
+            )?,
             risk: choice(
                 "risk",
                 if matches!(kind, Kind::Published | Kind::Messages) {
@@ -89,12 +123,13 @@ impl Filters {
                 match path {
                     "/published" => SORTS,
                     "/operators" => super::fleet::SORTS,
+                    "/objects" => super::objects::SORTS,
                     _ => &[],
                 },
             )?,
             dir: choice(
                 "dir",
-                if matches!(path, "/published" | "/operators") {
+                if matches!(path, "/published" | "/operators" | "/objects") {
                     DIRECTIONS
                 } else {
                     &[]
@@ -106,11 +141,18 @@ impl Filters {
     }
     pub(in crate::http::web) fn hidden(self) -> String {
         format!(
-            r#"<input type="hidden" name="upload_type" value="{}"><input type="hidden" name="status" value="{}"><input type="hidden" name="risk" value="{}"><input type="hidden" name="sort" value="{}"><input type="hidden" name="dir" value="{}">"#,
-            self.upload, self.status, self.risk, self.sort, self.dir
+            r#"<input type="hidden" name="upload_type" value="{}"><input type="hidden" name="status" value="{}"><input type="hidden" name="risk" value="{}"><input type="hidden" name="sort" value="{}"><input type="hidden" name="dir" value="{}"><input type="hidden" name="alive" value="{}"><input type="hidden" name="norad" value="{}"><input type="hidden" name="section" value="{}">"#,
+            self.upload,
+            self.status,
+            self.risk,
+            self.sort,
+            self.dir,
+            self.alive,
+            self.norad.map_or_else(String::new, |v| v.to_string()),
+            self.section
         )
     }
-    fn sql(self, upcoming: bool) -> Api<(&'static str, String)> {
+    fn sql(self, db: &Connection, upcoming: bool) -> Api<(&'static str, String)> {
         let t = thresholds();
         let band = |col: &str| {
             format!(
@@ -120,6 +162,7 @@ impl Filters {
             )
         };
         Ok(match self.kind{
+Kind::Objects=>("objects",super::objects::query(db,self.sort,self.dir)?),
 Kind::Published=>{
 let order=match self.sort{"miss"=>"min_range_km","messages"=>"message_count","tca"=>"tca",_=>"CASE WHEN pc BETWEEN 0 AND 1 THEN pc END"};
 let dir=match self.dir{"asc"=>"ASC","desc"=>"DESC",_ if matches!(self.sort,"miss"|"tca")=>"ASC",_=>"DESC"};
@@ -163,7 +206,7 @@ pub(super) fn select(
             r#"<option value="{value}" {}>{}</option>"#,
             if *value == selected { "selected" } else { "" },
             match *key {
-                "TCA" | "↑" | "↓" => key.to_string(),
+                "NORAD" | "TCA" | "↑" | "↓" => key.to_string(),
                 _ => page.t(key),
             }
         )
@@ -176,6 +219,8 @@ impl Page<'_> {
         let mut s = String::new();
         for (k, v) in [
             ("q", self.q),
+            ("alive", self.filters.alive),
+            ("section", self.filters.section),
             ("risk", self.filters.risk),
             ("sort", self.filters.sort),
             ("dir", self.filters.dir),
@@ -194,6 +239,9 @@ impl Page<'_> {
                 write!(s, "&amp;{k}={}", encode(v)).unwrap()
             }
         }
+        if let Some(id) = self.filters.norad {
+            write!(s, "&amp;norad={id}").unwrap()
+        }
         if self.path.starts_with("/trajectories/") {
             write!(s, "&amp;metric={}", self.metric.key()).unwrap()
         }
@@ -205,6 +253,25 @@ impl Page<'_> {
             self.t("nav.searchLabel"),
             esc(self.q)
         );
+        if self.filters.kind == Kind::Objects {
+            write!(out,r#"<input class="cs-trigger" name="norad" inputmode="numeric" maxlength="9" aria-label="NORAD" placeholder="NORAD" value="{}">"#,self.filters.norad.map_or_else(String::new,|v|v.to_string())).unwrap();
+            out += &select(
+                self,
+                "alive",
+                &self.t("fleet.alive"),
+                super::objects::ALIVE,
+                self.filters.alive,
+            );
+            out += &select(
+                self,
+                "sort",
+                &self.t("risk.sort"),
+                super::objects::SORTS,
+                self.filters.sort,
+            );
+            out += &select(self, "dir", "↕", DIRECTIONS, self.filters.dir);
+            write!(out, r#"<a href="/objects">{}</a>"#, self.t("fleet.reset")).unwrap()
+        }
         if self.filters.kind == Kind::Tracks {
             out += &select(
                 self,
@@ -252,15 +319,25 @@ impl Page<'_> {
         offset: u32,
         mut visit: impl FnMut(&rusqlite::Row<'_>) -> Api<()>,
     ) -> Api<u32> {
-        let mut rows = stmt.query(params![
-            owner,
-            self.q,
-            self.filters.upload,
-            self.filters.status,
-            self.filters.risk,
-            limit + 1,
-            offset
-        ])?;
+        let mut rows = if self.filters.kind == Kind::Objects {
+            stmt.query(params![
+                self.q,
+                self.filters.alive,
+                self.filters.norad,
+                limit + 1,
+                offset
+            ])?
+        } else {
+            stmt.query(params![
+                owner,
+                self.q,
+                self.filters.upload,
+                self.filters.status,
+                self.filters.risk,
+                limit + 1,
+                offset
+            ])?
+        };
         let mut n = 0;
         while let Some(row) = rows.next()? {
             n += 1;
@@ -277,12 +354,22 @@ impl Page<'_> {
         {
             return Ok(self.t("sky.unavailable"));
         }
-        let (_, sql) = self.filters.sql(self.upcoming)?;
+        let (_, sql) = self.filters.sql(db, self.upcoming)?;
         let mut stmt = db.prepare(&sql)?;
         let mut out = self.controls();
+        if self.filters.kind == Kind::Objects {
+            write!(
+                out,
+                "<p>{} · {}</p>",
+                self.t("entry.objects"),
+                super::objects::total(db, self.q, self.filters.alive, self.filters.norad)?
+            )
+            .unwrap()
+        }
         out += r#"<div class="sky-cards">"#;
         let count = self.each(&mut stmt, owner, SIZE, (self.page - 1) * SIZE, |r| {
             match self.filters.kind {
+                Kind::Objects => self.registered_card(r, &mut out)?,
                 Kind::Tracks => self.upload_card(db, owner, r, &mut out)?,
                 Kind::Published => self.public_card(r, &mut out)?,
                 Kind::Events => self.event_card(r, &mut out)?,
@@ -312,7 +399,7 @@ impl Page<'_> {
                 json!({}),
             ));
         }
-        let (name, sql) = self.filters.sql(self.upcoming)?;
+        let (name, sql) = self.filters.sql(db, self.upcoming)?;
         let mut stmt = db.prepare(&sql)?;
         let names = stmt
             .column_names()

@@ -383,6 +383,8 @@ fn directory_and_fleet() {
     WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<21)
     INSERT INTO objects SELECT 'id&'||i,printf('LEO %02d',i),'own',nullif(i,1),0,1,0 FROM seq;
     CREATE TABLE trajectories(operator_id,state_source);
+    CREATE TABLE master_object(norad_id PRIMARY KEY,cospar_id,object_class,country,mass_kg,cross_section_avg_m2,manufacturer);
+    INSERT INTO master_object VALUES(2,'2026-001B','<payload>','EX',0,NULL,'test');
     INSERT INTO trajectories VALUES('own','operator_ephemeris'),('own','spacex_optical'); PRAGMA query_only=ON;").unwrap();
     let render = |path: &str, params: &[(&str, &str)]| {
         let a = params
@@ -405,11 +407,38 @@ fn directory_and_fleet() {
     assert_eq!(first.matches("/trajectories?q=id%26").count(), 20);
     let second = render("/operators/own", &[("page", "2")]);
     assert!(second.contains("LEO 21") && !second.contains("LEO 01"));
+    for sort in [
+        "country",
+        "objectClass",
+        "operatorName",
+        "objectName",
+        "noradId",
+        "maneuverability",
+        "alive",
+    ] {
+        let html = render(
+            "/objects",
+            &[
+                ("sort", sort),
+                ("dir", "asc"),
+                ("alive", "true"),
+                ("name", "LEO"),
+            ],
+        );
+        assert!(html.contains("&lt;payload&gt;") && html.contains("href=\"/objects/id%262\""));
+        assert_eq!(html.matches("href=\"/objects/id%26").count(), 20);
+        assert!(html.contains(&format!(
+            "?page=2&amp;q=LEO&amp;alive=true&amp;sort={sort}&amp;dir=asc"
+        )));
+    }
+    assert!(!render("/objects", &[("alive", "false")]).contains("LEO 01"));
     for lang in LANGS.keys() {
-        for path in ["/operators", "/operators/own"] {
+        for path in ["/operators", "/operators/own", "/objects"] {
             let html = render(path, &[("lang", lang)]);
             assert!(html.contains(&format!("lang=\"{lang}\"")) && !html.contains("<script"));
-            if let Ok(dir) = std::env::var("SS_FLEET_PREVIEW") {
+            if let Ok(dir) = std::env::var("SS_FLEET_PREVIEW")
+                && path != "/objects"
+            {
                 let file = format!(
                     "{}-{}.html",
                     lang,
@@ -456,4 +485,42 @@ fn observed_fleet() {
             .unwrap()
             .contains("/trajectories?q=")
     );
+}
+
+#[test]
+#[ignore = "requires local ITC observations"]
+fn observed_registered_objects() {
+    let mut db = database(false).unwrap();
+    let tx = db.transaction().unwrap();
+    let (owner,id):(String,String)=tx.query_row("SELECT operator_id,object_id FROM trajectories WHERE id IN (SELECT trajectory_id FROM itc_origins) LIMIT 1",[],|r|Ok((r.get(0)?,r.get(1)?))).unwrap();
+    let path = format!(
+        "/objects/{}",
+        percent_encoding::utf8_percent_encode(&id, percent_encoding::NON_ALPHANUMERIC)
+    );
+    let count: i64 = tx
+        .query_row(
+            "SELECT count(*) FROM trajectories WHERE operator_id=?1 AND object_id=?2",
+            rusqlite::params![owner, id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    for lang in LANGS.keys() {
+        let args = Words::from([("lang".into(), lang.clone())]);
+        let p = Page::parse(&path, &args, "").unwrap();
+        assert!(
+            p.workspace(&tx, &owner)
+                .unwrap()
+                .contains(&format!("{} · {count}", p.t("obj.tracks")))
+        );
+    }
+    let args = Words::from([("section".into(), "tracks".into())]);
+    let p = Page::parse(&path, &args, "").unwrap();
+    assert_eq!(
+        p.workspace(&tx, &owner)
+            .unwrap()
+            .matches("href=\"/trajectories/")
+            .count(),
+        count.min(20) as usize
+    );
+    assert_eq!(p.workspace(&tx, "other-owner").unwrap_err().0, 404);
 }

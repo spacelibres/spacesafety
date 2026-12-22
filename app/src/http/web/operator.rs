@@ -3,6 +3,7 @@
 mod analysis;
 pub(super) mod browse;
 mod fleet;
+mod objects;
 use super::*;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use rusqlite::{OptionalExtension, params};
@@ -100,6 +101,7 @@ impl Page<'_> {
             return self.reentry(db, true);
         }
         let (heading, body) = match self.path {
+            "/objects" => (self.t("obj.title"), self.browse(db, owner)?),
             "/operators" => (self.t("fleet.title"), self.operators(db)?),
             "/" | "/screening" | "/trajectories" => (self.t("sky.local"), self.browse(db, owner)?),
             "/conjunctions" => (self.t("ops.events"), self.browse(db, owner)?),
@@ -113,6 +115,7 @@ impl Page<'_> {
                     .ok_or_else(missing)?;
                 let id = routes::decode_id(raw)?;
                 match kind {
+                    "objects" => (self.t("obj.title"), self.object_detail(db, owner, &id)?),
                     "operators" => (self.t("fleet.title"), self.fleet(db, owner, &id)?),
                     "trajectories" => (self.t("sky.local"), self.progress(db, owner, &id)?),
                     "conjunctions" => (self.t("ops.events"), self.event(db, owner, &id)?),
