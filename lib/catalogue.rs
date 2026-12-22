@@ -1,4 +1,6 @@
 //! Descriptive catalogue groups. Never substitute these for a propagated orbit.
+mod classification;
+pub use classification::{Classification, Evidence, RegimeBasis, Source};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Regime {
     Leo,

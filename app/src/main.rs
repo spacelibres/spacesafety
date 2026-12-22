@@ -3,6 +3,7 @@ mod adapter;
 mod batch;
 mod candidates;
 mod catalogue;
+mod classify;
 use spacesafety::{covariance, encounter, propagation};
 mod diagnostics;
 mod discos;
@@ -57,6 +58,7 @@ fn run(args: &[String]) -> Result<Value> {
         return Err("expected command, see docs/RUST-LEO-PLAN.md".into());
     };
     let output = match (cmd.as_str(), a) {
+        ("catalogue-classify", args) => classify::run(args)?,
         #[cfg(feature = "http")]
         ("sync-models", args) => http::models::sync::run(args)?,
         #[cfg(feature = "worker")]

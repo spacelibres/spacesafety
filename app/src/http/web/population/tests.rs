@@ -15,6 +15,8 @@ fn joined_rows_are_distinct_and_private() {
     db.execute_batch("INSERT INTO ct_satcat(norad,name) VALUES(42,'OPEN');
         INSERT INTO discos_objects(discos_id,norad_id,name,mass,updated_at) VALUES('a',5,'D',24,'2025-01-02'),('b',6,'B',42,'2025-01-02'),('c',6,'C',30,'2025-01-02');
         INSERT INTO keeptrack_object(norad_id,cospar_id,name,manufacturer,fetched_at) VALUES(6,'X','KT','Factory','2025-01-02'),(0,'Y','PENDING',NULL,'2025-01-02');
+        UPDATE discos_objects SET object_class='Rocket Fragmentation Debris';
+        UPDATE keeptrack_object SET purpose='Radar imaging';
         PRAGMA query_only=ON").unwrap();
     let args = Words::new();
     let page = Page::parse("/browse", &args, "").unwrap();
@@ -25,6 +27,8 @@ fn joined_rows_are_distinct_and_private() {
         vec![5, 6, 42]
     );
     assert_eq!(data.rows[0].mass, Some(24.));
+    assert_eq!(data.rows[0].fields[5], "ROCKET FRAGMENT");
+    assert_eq!(data.rows[1].fields[6], "earth-observation");
     assert_eq!(data.rows[1].mass, None);
     assert_eq!(data.rows[1].name, "KT");
     let public = page.collect_population(&db, None, false).unwrap();

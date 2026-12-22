@@ -5,6 +5,17 @@
 3. 按源独立校验表头、记录数、完整性与时间。原子替换，失败继续保留上一次成功数据。不同来源的编号重合不能重复计数。保留上次成功时间、行数和失败原因。GP 请求间隔至少两小时。
 4. 验收使用非星链在轨目标、历史再入记录、本地 ITC 和无结果搜索。检查分页、单一编号、时间线与观测。对照 SQLite 实测数量和磁盘增量，确认无新增 OCM，并分别报告成功、暂不可用、未配置的来源。
 
+## v0.1.163 多源分类
+
+`spacesafety catalogue-classify` 对当前基础库执行只读统计，使用与 data-health 相同的路径设置。输出含全部历史编号的轨道分组、判定依据、目标类型、前十个国家与地区代码、前十二个名称家族和任务用途。读取本地已有数据，不请求供应方。授权数据应在受控环境内使用。
+
+- `rows` 按正 NORAD 编号去重。覆盖 CelesTrak SATCAT 与 GP、Starlink 清单、Space-Track SATCAT 与 GP、KeepTrack、DISCOS、GCAT 发射资料及旧 satcat 中的 Analyst Sat。KeepTrack 或 DISCOS 同号多行时跳过该来源的歧义记录。不会把来源行数相加。
+- `regimes.LEO` 包括历史数据。优先取地球中心 CelesTrak 高度对，再取 Space-Track 或 Analyst Sat 的完整高度对。远地点必须低于 2000 km，近地点非负且不超过远地点，远地点为零无效。没有有效高度时可采用 GCAT 声明，GTO 归入 HEO。明确非地球中心的记录保持未知。GEO 沿用高近地点分组，不能单独证明同步。
+- `in_orbit_leo` 和 `in_orbit_leo_classes` 仅统计 CelesTrak 标为 EA 和 ORB、有合格低轨高度、且 CelesTrak 与 Space-Track 均无衰减日期的目标。载荷、火箭体、碎片和未知分开计数。此数无法证明目标仍正常工作，也不能作为碰撞概率。
+- 细类优先采用 DISCOS，再看 Space-Track 与 CelesTrak。星座与运营方按名称规则关联，可能含碎片。用途只取 KeepTrack。缺失的统计项不一定表示实际数量为零。
+
+需要兼容旧宽表时，先核对预览与输入来源，再运行 `spacesafety catalogue-classify --apply`。该命令以单事务重建 object_classification，拒绝空输入和丢失原有编号的替换。相同编号的字段会按当前来源重算，缺失来源可能使旧字段变为未知。已有表须包含当前完整列。匿名统计直接读取公开表，证书工作区的实时统计可使用 DISCOS 细类和 KeepTrack 用途。
+
 ## v0.1.162 观测调度与传输超时
 
 运行 `data-schedule --loop` 时，公开射电和太阳观测共用独立线程，其他来源按原顺序执行。每个线程按各自来源的最早可请求时间唤醒，分别输出一份 JSON，按 sources 中的 id 识别来源。兼容入口 `sync-public --watch` 也分别输出两组结果，每组完成后等待五分钟。选一种常驻方式即可。单次执行与预览仍返回合并结果。

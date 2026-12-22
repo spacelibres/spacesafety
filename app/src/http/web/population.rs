@@ -1,7 +1,7 @@
 //! One pass over public snapshots or over the intersection of two authorized
 //! sorted cursors. No attachment, file writes or per-object queries.
 use super::*;
-use spacesafety::catalogue::{Heights, ObjectClass, family};
+use spacesafety::catalogue::{Evidence, Heights, ObjectClass};
 use std::fmt::Write;
 mod render;
 #[cfg(test)]
@@ -239,7 +239,7 @@ impl Page<'_> {
             let sql = if protected {
                 catalogue::Joined::new(db)?.population(db)?
             } else {
-                "SELECT p.norad,p.name,s.kind,s.owner,s.launch,s.perigee,s.apogee,s.center,s.orbit_type,s.decay,NULL
+                "SELECT p.norad,p.name,s.kind,s.owner,s.launch,s.perigee,s.apogee,s.center,s.orbit_type,s.decay,NULL,NULL,NULL,NULL
             FROM public_index p LEFT JOIN ct_satcat s USING(norad)
             WHERE ?1='' OR instr(upper(p.name),upper(?1))>0 OR CAST(p.norad AS TEXT)=?1 ORDER BY p.norad".into()
             };
@@ -248,30 +248,38 @@ impl Page<'_> {
             while let Some(r) = rows.next()? {
                 let name = text(r, 1)?;
                 let earth = text(r, 7)? == "EA";
-                let band =
+                let heights =
                     if earth && let (Some(perigee_km), Some(apogee_km)) = (r.get(5)?, r.get(6)?) {
-                        Heights {
+                        Some(Heights {
                             perigee_km,
                             apogee_km,
-                        }
-                        .regime()
-                        .code()
+                        })
                     } else {
-                        NA
+                        None
                     };
+                let c = Evidence {
+                    name,
+                    heights,
+                    celestrak: text(r, 2)?,
+                    space_track: text(r, 11)?,
+                    discos: text(r, 12)?,
+                    purpose: text(r, 13)?,
+                    ..Default::default()
+                }
+                .classify();
                 result.add(
                     self,
                     Entry {
                         id: r.get(0)?,
                         name,
                         fields: [
-                            band,
-                            ObjectClass::from_catalogue(text(r, 2)?).code(),
-                            family(name).unwrap_or(NA),
+                            c.regime.code(),
+                            c.object_class.code(),
+                            c.constellation.unwrap_or(NA),
                             text(r, 3)?,
                             year(text(r, 4)?),
-                            NA,
-                            NA,
+                            c.detail.unwrap_or(NA),
+                            c.purpose_group.unwrap_or(NA),
                         ],
                         orbit: earth && text(r, 8)? == "ORB" && text(r, 9)?.is_empty(),
                         mass: r

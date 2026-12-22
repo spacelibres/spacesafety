@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.162" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.163" }
 ```
 
 ```rust
@@ -624,3 +624,20 @@ CSV 带 UTF-8 BOM、CRLF 和附件名。可能被表格软件解释为公式的�
 - 请求体如 `{"ids":["a","b"]}`。只接受 ids，最多 64 项，每项 1 至 128 字节且不能全为空白。无效输入返回 400。请求体上限 16 KiB，响应 JSON 上限 34 MiB。超限返回 413，调用方应拆分批次，单文件仍超限时停止重试。每次计 10 个限流单位。
 - `trajectories` 按首次出现排列，跳过不存在或缺文件的 ID。调用方需核对返回 ID 后再计算。每项包含 id、object_id、object_name、hard_body_radius_km、state_source、format、has_covariance 和 file。半径由米换算至千米。
 - 非空请求还返回 `companions`，以主轨迹 ID 为键。仅返回同对象同运营商的直接伴随文件。缺失、错配、自引用或已列为主轨迹时值为 null。历史 OCM 可读，禁止上传。本接口不写缓存，不触发筛查。
+
+## 目录分类接口
+
+根库 `spacesafety::catalogue` 提供借用输入的 Evidence 和返回值 Classification。调用方先选择同一来源、同一目标的地球中心高度对。缺少高度时使用 None。stated_orbit 可传入 GCAT 声明。分类结果保留轨道依据和目标类型来源，未能识别时分别返回 Unknown 与 None。
+
+```rust
+use spacesafety::catalogue::{Evidence, Heights, Regime, RegimeBasis};
+
+let group = Evidence {
+    heights: Some(Heights { perigee_km: 420.0, apogee_km: 460.0 }),
+    celestrak: "DEB",
+    ..Evidence::default()
+}.classify();
+assert_eq!((group.regime, group.basis), (Regime::Leo, RegimeBasis::Computed));
+```
+
+多源数据库统计与兼容表写入见[公开同步计划](PUBLIC-SYNC.md)。根库不需要 SQLite。

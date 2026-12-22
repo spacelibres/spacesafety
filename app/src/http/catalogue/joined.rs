@@ -224,12 +224,10 @@ impl Joined {
         };
         let ct = |v: &str| expr("ct_satcat", v);
         let st = |v: &str| expr("space_track_satcat", v);
-        let class = format!(
-            "coalesce({},{},{})",
-            ct("satcat.kind")?,
-            st("spacetrack.object_type")?,
-            expr("discos_objects", "discos.object_class")?
-        );
+        let class = ct("satcat.kind")?;
+        let st_class = st("spacetrack.object_type")?;
+        let discos_class = expr("discos_objects", "discos.object_class")?;
+        let purpose = expr("keeptrack_object", "keeptrack.purpose")?;
         let owner = format!(
             "coalesce({},{},{})",
             ct("satcat.owner")?,
@@ -267,7 +265,7 @@ impl Joined {
             index, joins, name, ..
         } = self;
         Ok(format!(
-            "SELECT p.norad,{name},{class},{owner},{launch},{perigee},{apogee},{center},{kind},{decay},{mass} FROM {index}{joins} WHERE ?1='' OR instr(upper({name}),upper(?1))>0 OR CAST(p.norad AS TEXT)=?1 ORDER BY p.norad"
+            "SELECT p.norad,{name},{class},{owner},{launch},{perigee},{apogee},{center},{kind},{decay},{mass},{st_class},{discos_class},{purpose} FROM {index}{joins} WHERE ?1='' OR instr(upper({name}),upper(?1))>0 OR CAST(p.norad AS TEXT)=?1 ORDER BY p.norad"
         ))
     }
 }
