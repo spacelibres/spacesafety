@@ -4,7 +4,7 @@
 
 **A pure Rust library for orbit propagation, covariance transport and conjunction screening.**
 
-[![Version](https://img.shields.io/badge/version-0.1.151-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.152-blue)](CHANGELOG.md)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](docs/RUST-API.md)
 
 [中文](README.zh-CN.md) · **English**
@@ -243,6 +243,8 @@ semi-major axis drifts 23.6 km over 7 days, with covariance-trace conservation e
 ---
 
 ## Getting started
+
+The [Rust web build](docs/RUST-API.md#公开-itc-轨迹回放) runs without Node. Static pages need no Cesium assets. For the interactive viewer, the Rust tool extracts the required files from a local CesiumJS distribution. The legacy site commands below require Cargo for the Cesium postinstall step.
 
 ```bash
 npm install

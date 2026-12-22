@@ -4,7 +4,7 @@
 
 **纯 Rust 低轨传播、协方差与交会筛查库。**
 
-[![Version](https://img.shields.io/badge/version-0.1.151-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.152-blue)](CHANGELOG.md)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](docs/RUST-API.md)
 
 **中文** · [English](README.md)
@@ -227,6 +227,8 @@ npm run data:health    # 一屏回答「昨晚的数据到底好没好」
 证书私钥（`certs/*.key`）与 `.env.local` 中的凭据同样不入库。
 
 ## 快速开始
+
+Rust 网页可独立构建。参见[静态和三维构建说明](docs/RUST-API.md#公开-itc-轨迹回放)。静态版无需 Cesium，交互版可用 Rust 从本地官方发行包准备资源，两者均无需 Node。以下命令用于旧站，安装时需要 Cargo 运行 Cesium 资源复制工具。
 
 ```bash
 npm install

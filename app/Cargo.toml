@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-cli"
-version = "0.1.151"
+version = "0.1.152"
 edition = "2024"
 publish = false
 
@@ -33,7 +33,7 @@ percent-encoding = { version = "2", optional = true }
 getrandom = { version = "0.4", optional = true }
 
 [features]
-http = ["dep:pulldown-cmark", "dep:tokio-util", "dep:tokio-stream", "tokio/fs", "dep:spacesafety-gp", "dep:serde", "dep:subtle", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio-rustls", "dep:percent-encoding", "dep:getrandom", "dep:tokio", "tokio/net", "tokio/io-util"]
+http = ["dep:sha2", "dep:pulldown-cmark", "dep:tokio-util", "dep:tokio-stream", "tokio/fs", "dep:spacesafety-gp", "dep:serde", "dep:subtle", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio-rustls", "dep:percent-encoding", "dep:getrandom", "dep:tokio", "tokio/net", "tokio/io-util"]
 worker = ["dep:tonic", "dep:tonic-prost", "dep:prost", "dep:tokio", "dep:tokio-stream", "dep:tonic-prost-build", "dep:protoc-bin-vendored-win32"]
 
 [dependencies.tonic]
@@ -60,6 +60,7 @@ features = ["net"]
 optional = true
 
 [build-dependencies]
+sha2 = {version = "0.10", optional = true}
 tonic-prost-build = { version = "0.14", optional = true }
 
 [target.'cfg(windows)'.build-dependencies]

@@ -1,4 +1,6 @@
 //! Embed dependency provenance without network requests or hard-coded release numbers.
+#[cfg(feature = "http")]
+mod viewer;
 fn main() {
     #[cfg(feature = "http")]
     replay_assets();
@@ -38,9 +40,11 @@ fn main() {
 
 #[cfg(feature = "http")]
 fn replay_assets() {
-    use std::{env, fs, path::Path, process::Command};
+    use std::{env, fs, path::PathBuf, process::Command};
     println!("cargo:rerun-if-env-changed=SPACE_SAFETY_WEB_ASSETS");
-    let dir = std::path::PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    println!("cargo:rerun-if-env-changed=SPACE_SAFETY_CESIUM_DIR");
+    println!("cargo:rerun-if-changed=viewer.rs");
+    let dir = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let mut lookup = String::from("match path {\n");
     if env::var("SPACE_SAFETY_WEB_ASSETS").as_deref() == Ok("1") {
         let source = "src/http/web/replay/clock.rs";
@@ -68,36 +72,31 @@ fn replay_assets() {
         lookup += &format!(
             r#""/viewer/clock.wasm"=>Some(("application/wasm",include_bytes!({wasm:?}))),"#
         );
-        let base = Path::new("../public/cesium");
-        println!("cargo:rerun-if-changed=../public/cesium/Cesium.js");
-        let mut files = vec![
-            "Cesium.js".to_owned(),
-            "Assets/Images/ion-credit.png".to_owned(),
-        ];
-        for x in 0..4 {
-            for y in 0..2 {
-                files.push(format!("Assets/Textures/NaturalEarthII/1/{x}/{y}.jpg"));
-            }
-        }
-        files.sort();
-        for rel in files {
-            let file = base.join(&rel).canonicalize().unwrap();
-            assert!(file.starts_with(base.canonicalize().unwrap()));
-            // Cesium 1.146 bundles Knockout's legacy global lookup. Keep CSP strict.
-            let file = if rel == "Cesium.js" {
-                let code = fs::read_to_string(file).unwrap();
-                let output = dir.join("Cesium.js");
+        let base = env::var_os("SPACE_SAFETY_CESIUM_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("../public/cesium"));
+        for (rel, hash) in viewer::FILES {
+            println!("cargo:rerun-if-changed={}", base.join(rel).display());
+            let bytes = viewer::read(&base, rel, hash)
+                .unwrap_or_else(|err| panic!("{}: {err}", base.join(rel).display()));
+            let file = dir.join("viewer").join(rel);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            // Embed the validated bytes, even if the source changes during the build.
+            if rel == "Cesium.js" {
+                let code = String::from_utf8(bytes).unwrap();
                 let patched = code.replace(r#"this||(0,eval)("this")"#, "this||globalThis");
-                assert!(!patched.contains("(0,eval)"), "review Cesium global lookup");
+                assert!(
+                    patched != code && !patched.contains("(0,eval)"),
+                    "review Cesium global lookup"
+                );
                 fs::write(
-                    &output,
+                    &file,
                     format!("/* SpaceSafety: use globalThis for CSP compatibility. */\n{patched}"),
                 )
                 .unwrap();
-                output
             } else {
-                file
-            };
+                fs::write(&file, bytes).unwrap()
+            }
             let mime = if rel.ends_with(".jpg") {
                 "image/jpeg"
             } else if rel.ends_with(".png") {

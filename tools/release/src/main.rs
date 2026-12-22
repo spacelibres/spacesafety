@@ -6,11 +6,14 @@ use std::{
     path::Path,
     process::{Command, ExitCode},
 };
+mod assets;
 mod history;
 mod rules;
 #[cfg(test)]
 mod tests;
 mod vi;
+#[path = "../../../app/viewer.rs"]
+mod viewer;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 type Refs = BTreeMap<String, String>;
@@ -169,10 +172,21 @@ impl Repo<'_> {
 }
 fn audit() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [cmd, input, out] = args.as_slice()
+        && cmd == "viewer-assets"
+    {
+        return assets::prepare(Path::new(input), Path::new(out));
+    }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()?;
     let repo = Repo(&root);
+    if args == ["cesium-copy"] {
+        return assets::legacy(
+            &root.join("node_modules/cesium"),
+            &root.join("public/cesium"),
+        );
+    }
     if args == ["vi"] {
         return repo.vi();
     }
@@ -180,7 +194,7 @@ fn audit() -> Result<()> {
         Some("candidate") => Mode::Candidate,
         Some("release") => Mode::Release,
         Some("verify") => Mode::Verify,
-        _ => return Err("usage: spacesafety-release candidate|release|verify|vi".into()),
+        _ => return Err("usage: spacesafety-release candidate|release|verify|vi|viewer-assets <cesium.tgz> <new-dir>|cesium-copy".into()),
     };
     let version = repo.manifests()?;
     repo.rules()?;

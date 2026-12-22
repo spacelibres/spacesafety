@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.151" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.152" }
 ```
 
 ```rust
@@ -526,11 +526,29 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 
 在 [公开轨迹目录](http://127.0.0.1:3001/catalogue?tracked=1) 选择一条轨迹，从详情页进入 `/replay/{id}`。仅回环服务中的已登记 definitive ITC 可以回放。坐标使用相邻两日的已观测 EOP 从 EME2000 转换到 ITRF。若缺观测、时间倒序或相邻点超过 120 秒，不显示推测位置。回放从首点开始，最多 120 分钟、121 点。UTC、球形近似高度和地固位置仅作可视化，不能代替碰撞概率、实测跟踪或指令依据。
 
-默认 http 构建保留静态经度和地心纬度轨迹。要启用交互，先安装 Rust 的 `wasm32-unknown-unknown` 目标，准备可信的 CesiumJS 1.146.0 发行版。将 Build/Cesium 下的 Cesium.js、Assets/Images/ion-credit.png 和 Assets/Textures/NaturalEarthII 放在仓库 public/cesium 下的同名位置。构建进程设置 `SPACE_SAFETY_WEB_ASSETS=1` 后运行以下命令。
+默认 http 构建保留静态经度和地心纬度轨迹，无需 Cesium 或 Wasm 工具链。交互构建需要 Rust 的 `wasm32-unknown-unknown` 目标。将 [CesiumJS 1.146.0 官方发行包](https://registry.npmjs.org/cesium/-/cesium-1.146.0.tgz) 保存到本机，无需 npm 安装或运行包内脚本。以下命令在仓库根目录执行，示例目标目录须尚不存在，父目录须已存在。推荐在仓库外准备资源。
+
+```text
+rustup target add wasm32-unknown-unknown
+cargo run --release --locked --manifest-path tools/release/Cargo.toml -- viewer-assets ../cesium-1.146.0.tgz ../viewer-1.146.0
+```
+
+工具验证包大小与 SHA-512，只提取固定路径的 10 个文件和 LICENSE.md、ThirdParty.json、ThirdParty.extra.json。请随分发保留这些许可材料。为构建进程设置 `SPACE_SAFETY_CESIUM_DIR` 为输出目录的绝对路径，设置 `SPACE_SAFETY_WEB_ASSETS=1`。例如在 PowerShell 运行以下命令。
+
+```powershell
+$env:SPACE_SAFETY_CESIUM_DIR = (Resolve-Path ../viewer-1.146.0).Path
+$env:SPACE_SAFETY_WEB_ASSETS = '1'
+```
+
+构建过程逐项验证原始 SHA-256，嵌入已校验的内容。依赖与目标就绪后可为 Cargo 加上 `--offline`。构建不联网获取地图。恢复静态构建时取消上述两个环境变量。
 
 ```text
 cargo build --release --locked --manifest-path app/Cargo.toml --features http
 ```
+
+兼容旧站时，`npm run cesium:copy` 和 postinstall 调用 `cargo run --release --locked --manifest-path tools/release/Cargo.toml -- cesium-copy`，需要 Cargo 及已安装的 cesium 1.146.0。它将旧站需要的完整 Workers、Assets、ThirdParty、Widgets 和 Cesium.js 写入生成目录 public/cesium。该目录会整体替换，请勿放入自有文件。没有指定 SPACE_SAFETY_CESIUM_DIR 时，交互构建仍支持从这里读取同样的 10 个文件。
+
+验收两种来源时，将 `SS_TEST_CESIUM` 设为原始 tgz 文件的绝对路径，并确保旧站已安装依赖。运行 `cargo test --locked --release --manifest-path tools/release/Cargo.toml -- --include-ignored`。测试在临时目录内执行，不替换正在使用的旧站目录。
 
 构建时内嵌本地脚本、角标和 8 张一级底图。变更 Cesium 版本需重测脚本策略和资源路径。交互构建会增加二进制体积，根库不受影响。运行时不需要 Node、外部瓦片服务或令牌。Rust/Wasm 以 120 倍速选择不晚于目标时刻的已有样本，浏览器绑定负责控件、时钟事件和 Cesium 显示。支持滑块、键盘和逐点前进后退。WebGL 不可用时保留二维交互，Wasm 不可用时保留静态图。
 
