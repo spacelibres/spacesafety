@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.145" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.146" }
 ```
 
 ```rust
@@ -515,6 +515,14 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features http -- s
 - `/screening/socrates?page=1` 按预计接近时间升序展示未来公开记录，`?upcoming=0` 包含历史预测。保留相对速度至少 1 km/s 且存在预计距离的条目。来源标明 sample 时显示样本提示。该列表不能用于直接下达避碰指令。
 - 本地筛查仅展示汇总。已检查对数按完成任务的两个轨迹 ID 去重，交换顺序只计一次。事件数取本地 events 表总行数，两个指标均未限定到当前时段。零事件不代表所有空间物体均无风险。
 - 在顶部选择语言、明暗模式、配色并应用。偏好保存到带 ss_ 前缀的本机 Cookie。VI 资源来自项目现有图标、CSS 和六套预设，翻译摘自现有公共词表。升级 VI 时需同时核对 `app/src/http/web` 内的静态资源。
+
+## 证书、成员与反馈
+
+Rust HTTPS 工作区提供 `/keys` 和 `/users`。注册的客户端证书只能查看所属运营方的凭据。只有在已开启写入的服务中，启用 SPACE_SAFETY_ADMIN 并固定 SPACE_SAFETY_ADMIN_FINGERPRINT 的管理员证书才能跨运营方查看。只读服务不启用这个例外。页面本身没有签发、修改和撤销操作，写入模式仍沿用通用的上次访问时间更新逻辑。
+
+每页最多 20 条。成员按运营方 ID 分组，以证书条数计算人数，同一人多张证书会重复计数。状态只反映数据库撤销记录，不能代替有效期检查。证书页与成员页分别显示 SHA-256 的前 24 和 16 个字符，不能用截短值进行认证。3001 回环服务不挂载这两个页面。上述隔离只适用于新版 Rust 服务。
+
+从文档导航进入 `/feedback`。SPACE_SAFETY_CONTACT_EMAIL 应为可公开的服务邮箱，回环页也会显示。支持常规 ASCII 单邮箱和加号别名。缺省或不符合格式时显示未配置。页面不提交报告，点击邮件链接可打开本机邮件客户端。请勿提供密钥、证书、星历原文和个人资料。
 
 ## 本地文档中心
 

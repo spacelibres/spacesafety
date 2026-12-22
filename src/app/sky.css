@@ -362,6 +362,16 @@ a.sky-item:hover,.sky-summary>a:hover {outline:1px solid var(--blue);color:var(-
 .source-sync strong {min-width:192px;color:var(--navy)}
 .source-sync time {font:13px var(--mono)}
 .source-sync small {color:var(--warning)}
+.sky-account {max-width:960px;overflow-wrap:anywhere}
+.sky-account .sky-toolbar,.sky-account .sky-switch {flex-wrap:wrap}
+.sky-account .sky-item,.sky-account h2 {margin-block:16px}
+.sky-account .sky-item {line-height:1.6}
+.sky-account dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:16px}
+.sky-account dd {margin:0}
+.sky-account dt {color:var(--muted);font-size:14px}
+.sky-account code {font:14px var(--mono)}
+.sky-account ul {padding-inline-start:20px}
+.sky-account .sky-item a {color:var(--blue);text-decoration:underline}
 .sky-docs {max-width:960px;overflow-wrap:anywhere}
 .sky-docs nav {flex-wrap:wrap}
 .sky-docs article {margin-top:24px;line-height:1.75;color:var(--navy)}

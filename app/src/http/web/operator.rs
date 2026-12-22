@@ -4,6 +4,7 @@ mod analysis;
 pub(super) mod browse;
 pub(super) mod comparison;
 mod fleet;
+mod identities;
 mod objects;
 use super::*;
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};

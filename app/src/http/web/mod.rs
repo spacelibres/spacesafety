@@ -3,6 +3,7 @@ use super::*;
 use std::{collections::BTreeMap, sync::LazyLock};
 mod docs;
 mod environment;
+mod feedback;
 mod gallery;
 mod history;
 mod launches;
@@ -167,6 +168,7 @@ impl<'a> Page<'a> {
         let links: &[(&str, &str)] = if protected {
             &[
                 ("/objects", "obj.title"),
+                ("/keys", "identity.keys"),
                 ("/operators", "fleet.title"),
                 ("/screening", "sky.local"),
                 ("/conjunctions", "ops.events"),
@@ -289,7 +291,7 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
         "/" | "/catalogue" | "/screening/socrates" | "/reentry" | "/environment" | "/launches" => {}
         _ if launches::code(path).is_some() => {}
         _ if sources::id(path).is_some() => {}
-        "/statistics" | "/browse" | "/models" => {}
+        "/statistics" | "/browse" | "/models" | "/feedback" => {}
         _ if docs::handles(path) => {}
         _ if trajectories::id(path).is_some() => {}
         _ => {
@@ -301,6 +303,9 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
     }
     let args = lists::Query::parse(uri.query().unwrap_or_default())?.0;
     let p = Page::parse(path, &args, cookies)?;
+    if path == "/feedback" {
+        return Ok(document(&p, &args, p.shell(p.feedback()), false));
+    }
     if docs::handles(path) {
         return Ok(document(&p, &args, p.documentation(false)?, false));
     }
@@ -333,6 +338,7 @@ pub(super) fn operator(
     owner: &str,
     uri: &hyper::Uri,
     cookies: &str,
+    admin: bool,
 ) -> Api<Reply> {
     let path = uri.path();
     if let Some(mut css) = stylesheet(path) {
@@ -356,7 +362,11 @@ pub(super) fn operator(
         protect(&mut reply);
         return Ok(reply);
     }
-    let body = p.workspace(db, owner)?;
+    let body = match path {
+        "/keys" | "/users" => p.identities(db, owner, admin)?,
+        "/feedback" => p.feedback(),
+        _ => p.workspace(db, owner)?,
+    };
     let mut reply = document(&p, &args, p.layout(body, true), true);
     protect(&mut reply);
     Ok(reply)

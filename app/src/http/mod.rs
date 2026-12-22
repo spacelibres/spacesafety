@@ -227,7 +227,13 @@ impl State {
         }
         let action = match method {
             Method::GET | Method::HEAD if !uri.path().starts_with("/api/") => {
-                Action::Reply(web::operator(&tx, &operator, &uri, cookies)?)
+                Action::Reply(web::operator(
+                    &tx,
+                    &operator,
+                    &uri,
+                    cookies,
+                    self.admin_fingerprint.as_deref() == Some(fp),
+                )?)
             }
             Method::GET | Method::HEAD => {
                 Action::Reply(routes::get(&tx, &operator, &uri, &self.pages)?)

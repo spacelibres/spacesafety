@@ -49,10 +49,39 @@ fn directory_writes_and_concurrent_cap() {
     };
 
     let ro = configured(&path, &pki, false, 600, Some(&fp));
+    db.execute_batch("ALTER TABLE credentials ADD COLUMN common_name TEXT DEFAULT 'this-client';
+      ALTER TABLE credentials ADD COLUMN created_at TEXT DEFAULT 'created';
+      ALTER TABLE credentials ADD COLUMN pem TEXT DEFAULT 'PEM-SENTINEL';
+      INSERT INTO credentials(id,operator_id,common_name,fingerprint) VALUES('foreign','b','other-client',lower(hex(randomblob(32))));").unwrap();
+    for path in ["/keys", "/users", "/feedback"] {
+        request(&ro, &pki, false, path, None, 401);
+        let (headers, html) = request(&ro, &pki, true, path, None, 200);
+        assert!(headers.contains("no-store"));
+        assert!(
+            !html.contains("PEM-SENTINEL") && !html.contains(&fp) && !html.contains("other-client")
+        );
+        if path != "/feedback" {
+            assert!(html.contains("this-client"));
+        }
+    }
+    db.execute_batch("UPDATE credentials SET revoked_at='now' WHERE id='key'")
+        .unwrap();
+    request(&ro, &pki, true, "/keys", None, 403);
+    db.execute_batch("UPDATE credentials SET revoked_at=NULL WHERE id='key'")
+        .unwrap();
     call(&ro, "POST", "operator", operator.clone(), 405);
     call(&ro, "POST", "object", object("blocked"), 405);
     drop(ro);
     let admin = configured(&path, &pki, true, 600, Some(&fp));
+    for path in ["/keys", "/users"] {
+        let html = request(&admin, &pki, true, path, None, 200).1;
+        assert!(
+            html.contains("other-client")
+                && html.contains("this-client")
+                && !html.contains("PEM-SENTINEL")
+                && !html.contains(&fp)
+        );
+    }
     call(
         &admin,
         "POST",
@@ -76,6 +105,11 @@ fn directory_writes_and_concurrent_cap() {
     drop(admin);
 
     let s = configured(&path, &pki, true, 600, Some(&"0".repeat(64)));
+    assert!(
+        !request(&s, &pki, true, "/users", None, 200)
+            .1
+            .contains("other-client")
+    );
     call(&s, "POST", "operator", operator, 403);
     call(&s, "PATCH", &op, json!({"name":"other"}), 403);
     call(

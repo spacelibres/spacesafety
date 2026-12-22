@@ -296,6 +296,12 @@ impl Page<'_> {
         }
         write!(
             out,
+            r#"<a href="/feedback">{}</a>"#,
+            self.t("feedback.title")
+        )
+        .unwrap();
+        write!(
+            out,
             r#"</nav><article dir="ltr" lang="{}"><aside>{}</aside>"#,
             if zh { "zh-CN" } else { "en" },
             NAV.service.label(zh)
