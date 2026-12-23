@@ -1,0 +1,124 @@
+//! Snapshot audit. No values or individual identifiers in output.
+use super::{
+    Result,
+    report::{Fields, tables},
+};
+use crate::diagnostics;
+use rusqlite::{Connection, Rows};
+use serde_json::{Value, json};
+use spacesafety::catalogue::{
+    CATALOGUE_FIELDS, Heights, LeoStatus, SatcatEntry,
+    fusion::{self, Record},
+};
+use std::collections::BTreeMap;
+mod scan;
+mod stats;
+#[cfg(test)]
+mod tests;
+
+fn next_status(rows: &mut Rows<'_>) -> Result<Option<(u32, LeoStatus)>> {
+    let Some(r) = rows.next()? else {
+        return Ok(None);
+    };
+    let text = |i: usize| -> rusqlite::Result<&str> {
+        Ok(r.get_ref(i)?
+            .as_str_or_null()
+            .map_err(|_| rusqlite::Error::InvalidQuery)?
+            .unwrap_or_default())
+    };
+    let heights = r
+        .get::<_, Option<f64>>(4)?
+        .zip(r.get::<_, Option<f64>>(5)?)
+        .map(|(perigee_km, apogee_km)| Heights {
+            perigee_km,
+            apogee_km,
+        });
+    let entry = SatcatEntry {
+        center: text(1)?,
+        orbit_type: text(2)?,
+        decay_date: text(3)?,
+        heights,
+        ..Default::default()
+    };
+    Ok(Some((r.get(0)?, entry.leo_status())))
+}
+pub(crate) fn run() -> Result<Value> {
+    let mut db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
+    let tx = db.transaction()?;
+    let result = audit(&tx)?;
+    tx.commit()?;
+    Ok(result)
+}
+fn audit(db: &Connection) -> Result<Value> {
+    let mut inventory = json!({});
+    let mut plans = scan::plan(db, &mut inventory)?;
+    let mut columns = BTreeMap::<_, Vec<_>>::new();
+    for plan in &plans {
+        for f in &plan.fields {
+            columns
+                .entry(f.key)
+                .or_default()
+                .push((f.provider(), f.projection.unwrap().0));
+        }
+    }
+    let mut streams = plans
+        .iter_mut()
+        .map(scan::Plan::start)
+        .collect::<Result<Vec<_>>>()?;
+    let has_satcat = db.table_exists(None, "ct_satcat")?;
+    let mut sat=db.prepare(if has_satcat{
+        "SELECT norad,center,orbit_type,decay,perigee,apogee FROM main.ct_satcat WHERE typeof(norad)='integer' AND norad BETWEEN 1 AND 999999999 ORDER BY norad"
+    }else{"SELECT NULL WHERE 0"})?;
+    let mut sat_rows = sat.query([])?;
+    let mut head = next_status(&mut sat_rows)?;
+    let mut all = stats::Group::new();
+    let mut leo = stats::Group::new();
+    let mut membership = BTreeMap::new();
+    let mut outside = BTreeMap::new();
+    let preferences = BTreeMap::new();
+    let mut last = 0;
+    while let Some(id) = streams
+        .iter()
+        .filter_map(|s| s.head.as_ref().map(|x| x.0))
+        .chain(head.map(|x| x.0))
+        .min()
+    {
+        if id <= last {
+            return Err("duplicate SATCAT or unordered identifier".into());
+        }
+        last = id;
+        let status = if let Some((n, status)) = head
+            && n == id
+        {
+            head = next_status(&mut sat_rows)?;
+            status.code()
+        } else {
+            "no_satcat"
+        };
+        let mut records = Vec::new();
+        for stream in &mut streams {
+            stream.collect_id(id, &mut records)?;
+        }
+        if records.is_empty() {
+            *outside.entry(status).or_insert(0_u64) += 1;
+            continue;
+        }
+        *membership.entry(status).or_insert(0_u64) += 1;
+        let object = fusion::fuse(id, records, &preferences)?;
+        all.add(&object, &columns);
+        if status == LeoStatus::Included.code() {
+            leo.add(&object, &columns);
+        }
+    }
+    all.finish();
+    leo.finish();
+    let unprojected = CATALOGUE_FIELDS
+        .iter()
+        .filter(|f| f.projection.is_none())
+        .map(|f| json!({"feed":f.feed,"path":f.path,"key":f.key}))
+        .collect::<Vec<_>>();
+    Ok(
+        json!({"all":all,"leo":leo,"satcat_present":has_satcat,"membership":membership,
+        "satcat_only":outside,"tables":inventory,"unprojected":unprojected}),
+    )
+}

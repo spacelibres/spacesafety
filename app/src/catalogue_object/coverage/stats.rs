@@ -1,0 +1,123 @@
+use super::*;
+use serde::Serialize;
+use spacesafety::catalogue::fusion::Object;
+type Map<T> = BTreeMap<&'static str, T>;
+const PROVIDERS: [&str; 4] = ["space-track", "spacebook", "discos", "keeptrack"];
+
+#[derive(Default, Serialize)]
+struct Counts {
+    available: u64,
+    exclusive: u64,
+    filled_by_others: u64,
+    missing_after_merge: u64,
+    cross_source_difference: u64,
+    excluded: u64,
+    unverified: u64,
+}
+#[derive(Default, Serialize)]
+struct Site {
+    objects: u64,
+    absent: u64,
+    quarantined: u64,
+    field_counts: Counts,
+}
+#[derive(Default, Serialize)]
+struct Field {
+    available: u64,
+    missing: u64,
+    differing: u64,
+    cross_source_difference: u64,
+    sites: Map<Counts>,
+}
+
+#[derive(Default, Serialize)]
+pub(super) struct Group {
+    pub(super) objects: u64,
+    quarantined_objects: u64,
+    providers: Map<Site>,
+    fields: Map<Field>,
+}
+
+impl Group {
+    pub(super) fn new() -> Self {
+        let mut group = Self::default();
+        for p in PROVIDERS {
+            group.providers.insert(p, Site::default());
+        }
+        for f in CATALOGUE_FIELDS.iter().filter(|f| f.projection.is_some()) {
+            group
+                .fields
+                .entry(f.key)
+                .or_default()
+                .sites
+                .entry(f.provider())
+                .or_default();
+        }
+        group
+    }
+    pub(super) fn add(&mut self, o: &Object, columns: &Map<Vec<(&'static str, &'static str)>>) {
+        self.objects += 1;
+        self.quarantined_objects += u64::from(!o.quarantine.is_empty());
+        let sources = o.records.iter().map(Record::provider).collect::<Vec<_>>();
+        for (&site, t) in &mut self.providers {
+            t.objects += u64::from(sources.contains(&site));
+            t.quarantined += u64::from(o.quarantine.contains_key(site));
+        }
+        for (&key, field) in &mut self.fields {
+            let result = o.fields.get(key);
+            let mut eligible = [false; 4];
+            let mut rejected = [false; 4];
+            if let Some(r) = result {
+                for c in &r.candidates {
+                    let pos = PROVIDERS
+                        .iter()
+                        .position(|&p| p == sources[c.record])
+                        .unwrap();
+                    if c.excluded.is_none() {
+                        eligible[pos] = true;
+                    } else {
+                        rejected[pos] = true;
+                    }
+                }
+            }
+            let n = eligible.iter().filter(|e| **e).count();
+            let differs = result.is_some_and(|r| r.differs);
+            field.available += u64::from(n > 0);
+            field.differing += u64::from(differs);
+            field.cross_source_difference += u64::from(n > 1 && differs);
+            for (&site, counts) in &mut field.sites {
+                let pos = PROVIDERS.iter().position(|&p| p == site).unwrap();
+                let verified = !o.quarantine.contains_key(site)
+                    && columns.get(key).is_some_and(|defs| {
+                        defs.iter()
+                            .any(|&(p, t)| p == site && o.records.iter().any(|r| r.table == t))
+                    });
+                for c in [
+                    counts,
+                    &mut self.providers.get_mut(site).unwrap().field_counts,
+                ] {
+                    c.excluded += u64::from(rejected[pos]);
+                    if eligible[pos] {
+                        c.available += 1;
+                        c.exclusive += u64::from(n == 1);
+                        c.cross_source_difference += u64::from(n > 1 && differs);
+                    } else if !verified {
+                        c.unverified += 1;
+                    } else if n > 0 {
+                        c.filled_by_others += 1;
+                    } else {
+                        c.missing_after_merge += 1;
+                    }
+                }
+            }
+        }
+    }
+    pub(super) fn finish(&mut self) {
+        for s in self.providers.values_mut() {
+            s.absent = self.objects - s.objects;
+        }
+        for f in self.fields.values_mut() {
+            f.missing = self.objects - f.available;
+        }
+    }
+}

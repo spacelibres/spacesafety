@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.204" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.205" }
 ```
 
 ```rust
@@ -451,6 +451,16 @@ spacesafety sources-download --status --only space-track-decay,discos-orbits
 - rows 中的 id 对应归档目录，sync_id 对应已有 Rust 同步入口。catalogue_minutes 是旧清单周期，interval_minutes 是生效周期。last_success_utc 与 next_allowed_utc 为 UTC 时间。旧 Spacebook OMM 的两个名称和当前公开同步来源共用刷新判断，最低间隔 240 分钟。旧 space-track 刷新记录也约束 GP。
 - due 只描述到期情况。eligible 列出已到期、有直采入口、具备所需本地配置且当前预算未耗尽的候选项。它不验证远端授权，也不预留额度。实际同步前需再取得执行权，实际请求仍逐次扣减预算。Space-Track 配额沿用本机调度配置，--db 仅选择来源账本。
 - sync_block 为 archive_only 代表该项只有历史入口。credentials_missing 和 budget_exhausted 分别表示缺少配置和配额耗尽。只读报告不输出凭据或上游错误原文。
+
+### 四站编目覆盖与查缺
+
+在项目根目录执行 `spacesafety catalogue-coverage`。本机只读事务扫描已有投影，按 NORAD 归并，不联网，不写回来源表。输出聚合计数，不返回目标编号或原始值。未配置真实数据的部署可先运行 `catalogue-fields` 核对表和原件。
+
+- `all.objects` 是四站来源表中有效整数编号的并集，取值为 1 至 999999999。Spacebook 状态经参考表关联，未关联行按表计入 `tables.*.unlinked_rows`。同站多表不重复计算对象。隔离的对象保留在分母中。
+- `leo.objects` 采用 `SatcatEntry::leo_status` 的 included 判定。仅计入公开 SATCAT 中地心 ORB、无再入日期、近远地点高度有效且远地点低于 2,000 km 的目标。此口径不能证明目标仍在运行。`membership` 给出全部分类和缺失依据，`satcat_only` 单列公开表独有的目标。缺 SATCAT 时 `satcat_present=false`，LEO 数量不可用于判断实际规模。
+- 每个分组的 `fields.<key>.available` 除以该组对象总数即覆盖率，空组无比例。字段仅限已有投影的语义键。`missing` 包含没有有效候选的全部对象。`differing` 按去除首尾空白后的文本比较，`cross_source_difference` 要求至少两站有可用值。时间、单位格式或分类体系可能导致差异。人工偏好不影响这些数量。
+- `fields.<key>.sites` 只列出登记该语义键的站点。各站的 available、filled_by_others、missing_after_merge、unverified 互斥且合计为该组对象数。前者包含仅此站有值的 exclusive。仅当该站对应表有目标行、列存在、身份通过但无有效值时，才区分其他站能否补齐。无对应行、缺列或身份隔离均为不可验证。excluded 表示有候选被排除，可与其他计数重叠。
+- `providers` 中 objects、absent、quarantined 按目标计数，field_counts 按该站的目标与字段组合计数。不可将这些数量相加当作卫星数。unprojected 列出无直接表列的来源路径，不代表等价语义一定缺失。空表和缺表不能证明上游无记录。
 
 ### 四站按对象查询
 

@@ -78,6 +78,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("leo-coverage", []) => fleet::run()?,
         ("catalogue-spacebook", args) => sources_load::book::run(args)?,
         ("catalogue-object", args) => catalogue_object::run(args)?,
+        ("catalogue-coverage", []) => catalogue_object::coverage::run()?,
         ("catalogue-fields", []) => field_audit::run()?,
         ("catalogue-compare", args) => comparison::run(args)?,
         ("catalogue-classify", args) => classify::run(args)?,

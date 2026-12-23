@@ -2,6 +2,7 @@ use crate::{Result, diagnostics, wide_build};
 use serde_json::Value;
 #[cfg(test)]
 use {rusqlite::Connection, serde_json::json};
+pub(crate) mod coverage;
 mod query;
 mod report;
 #[cfg(feature = "http")]

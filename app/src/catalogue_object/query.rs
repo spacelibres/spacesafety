@@ -7,7 +7,7 @@ use rusqlite::{Connection, types::ValueRef};
 use serde_json::{Value, json};
 use spacesafety::catalogue::fusion::{self, Record};
 use std::collections::BTreeMap;
-fn text(value: ValueRef<'_>) -> Result<Option<String>> {
+pub(super) fn text(value: ValueRef<'_>) -> Result<Option<String>> {
     Ok(match value {
         ValueRef::Null => None,
         ValueRef::Integer(n) => Some(n.to_string()),
