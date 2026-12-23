@@ -1,21 +1,39 @@
-# 编目数据库
+# 四站联合编目
 
-本文件说明 `data/catalogue.sqlite` 是什么、里面有什么、每个数字从哪来。
+Space-Track、Spacebook、ESA DISCOS 和 KeepTrack 各保留自己的字段。按 NORAD 合并，保留原始来源、不同说法和待核原因。CelesTrak 提供轨道分类与核查依据，不算第五个互补站点。日常查询直接访问本地基础库，无需先导出、更新旧主表或保存 OCM。
 
-编目库是**独立文件**，只有 187 MB，与 57 GB 的星历工作库完全分离。它回答一个问题：
-**我们有哪些空间物体，每个物体我们知道多少。**
+## 查看缺口
 
-## 构建与检查
-
-```bash
-npm run catalogue:build     # 从工作库导出编目库（不改动源库）
-npm run catalogue:report    # 打印覆盖率报告
-npm run catalogue:build -- --verify-only
+```sh
+spacesafety catalogue-report
+spacesafety catalogue-object 25544
+spacesafety catalogue-coverage
+spacesafety catalogue-elements --separation
 ```
 
-应用通过 `.env.local` 中的 `SPACE_SAFETY_DB=./data/catalogue.sqlite` 只读这一个文件。
+报告按 all、no_decay_report 和 leo 列出目标总数、分类、字段可用数、占比与待核原因。no_decay_report 表示未选出 decay_date，不能据此确认仍在轨。缺少公开分类表时 leo 为 null。分母为零时 fraction 为 null。未关联来源行在 tables 中单列。隔离来源按站点和原因计数。同一目标可有多个待核字段。
 
-## 三层结构：观测 / 合并 / 计算
+物理缺口按缺质量、缺平均硬体半径、两者都缺分组。质量检查 mass_kg、adopted_mass_kg、gcat_mass_kg 中是否存在可选值。半径使用 mean_radius 的可用结果。分类优先 object_type，缺失时取 object_class。以上均为数据覆盖统计，碰撞分析还需核实模型和历元。
+
+## 可选的独立快照
+
+仅在需要离线交付给获授权的调用方时执行。指定一个新文件，保留原库。复制和校验期间请预留临时磁盘空间。
+
+```sh
+spacesafety catalogue-build --out data/review.sqlite
+spacesafety catalogue-build --out data/review.sqlite --verify-only
+spacesafety catalogue-report --db data/review.sqlite
+```
+
+构建用 --source 指定基础库，报告用 --db。默认按 SPACE_SAFETY_BASE_DB、SPACE_SAFETY_DATA_DIR、SPACE_SAFETY_DB 的配置查找。默认输出 data/catalogue.sqlite。核查比较当前来源库与快照的表、列、行号及值。来源更新后重新导出到新路径。已有目标或 SQLite 边车文件会阻止创建。支持 spacesafety_catalogue::Catalogue::open 只读查询，不复制写入约束、运维表、轨迹正文、人工宽表选择或下载日志。不可用作服务写库或完整备份。
+
+npm run catalogue:build 和 npm run catalogue:report 仅为 Rust CLI 别名。历史构建与核查需加 --legacy，仅允许已知的旧列，可能含运营商联系信息及下载记录，请勿外发。历史报告默认读 data/catalogue.sqlite 的 master_object 和 master_conflict。各命令输出 JSON。
+
+## 历史三源快照说明
+
+下文仅保存旧版统计口径和当时数据，不代表当前四站覆盖率。
+
+### 三层结构：观测 / 合并 / 计算
 
 数字的来源不同，可信度不同，**不可混用**。
 
@@ -27,7 +45,7 @@ npm run catalogue:build -- --verify-only
 
 `master_conflict` 记录三源打架且我们无法裁决的 54 条，不是错误，是待查清单。
 
-## 三个数据源
+### 三个数据源
 
 | 源 | 表 | 记录数 | 定位 |
 |---|---|---|---|
@@ -37,7 +55,7 @@ npm run catalogue:build -- --verify-only
 | Spacebook 物理模型 | `object_physics` | 71,074 | COMSPOC 推导模型，**唯一提供硬体半径** |
 | Spacebook 发射信息 | `object_launch_info` | 69,918 | McDowell 发射记录：制造商、平台、干重、尺寸 |
 
-## 合并优先级
+### 合并优先级
 
 | 字段 | 第一优先 | 兜底 | 理由 |
 |---|---|---|---|
@@ -47,7 +65,7 @@ npm run catalogue:build -- --verify-only
 | 形状 | DISCOS | McDowell | DISCOS 用文字，物理表用数字分类 |
 | 身份 | SATCAT | — | 100% 覆盖 |
 
-## 当前覆盖率（`npm run catalogue:report` 实测）
+### 历史覆盖率（旧三源快照）
 
 总数 72,311；在轨 36,570（50.57%）；已再入 35,741（49.43%）。
 
@@ -65,7 +83,7 @@ npm run catalogue:build -- --verify-only
 **为什么统计算在轨和全库两个数**：全库百分比被 35,741 个已再入物体拉低，它们本来就不该有物理模型。
 只看全库会误判为「缺三分之一」，只看在轨会掩盖历史数据缺口。
 
-## 已知缺口（1,226 个在轨对象无物理模型）
+### 已知缺口（1,226 个在轨对象无物理模型）
 
 | 类别 | 数量 | 说明 |
 |---|---|---|
@@ -75,16 +93,10 @@ npm run catalogue:build -- --verify-only
 
 真正的缺口是 **73 个新发射 Payload**，随 Spacebook 更新自动补齐。
 
-## 已修正的两处严重错误
+### 已修正的两处严重错误
 
 | 问题 | 错误值 | 真实值 | 影响 |
 |---|---|---|---|
 | Starlink 硬体半径 | 8.83 m（实为**翼展**） | 1.14 m | 碰撞截面差 **60 倍** |
 | ISS 硬体半径 | 5.0 m（RCS 分级估算） | 36.49 m | 差 14.6 倍 |
 | 主库质量 | 只有 DISCOS，38,427 条 | 合并物理表，**71,075 条** | 32,648 个对象曾无质量 |
-
-## 维护
-
-- 新增一个下载端点时，**必须同时确认有导入器**。`object_physics` 与 `space_track_satcat` 都曾下载数天而无人解析。
-- 改合并规则后跑 `npm run master:build` 再 `npm run catalogue:build`，最后 `npm run catalogue:report` 对比覆盖率。
-- 源库 `data/spacesafety.sqlite` 不会被 `catalogue:build` 写入，可放心重跑。

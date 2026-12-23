@@ -5,6 +5,10 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 # SpaceSafety
 
+## 编目覆盖率
+
+- 用 `spacesafety catalogue-report` 只读统计四站基础库，优先报告 leo 的总数、字段缺口和待核原因。leo 为 null 表示缺分类表。no_decay_report 不能代替在轨判定。需要离线副本且得到授权时才用 catalogue-build --out 新路径，再以相同路径加 --verify-only 验证。--legacy 仅用于旧三源库，可能含私人信息。
+
 ## 按编号查卫星参数
 
 - 同历元不一致时读取 gp_elements.conflict.fields 和 reference。matches_track 或 matches_book 只表示 CelesTrak GP 与该站整组数值相同。保留待核，不能据此认定观测独立、自动采用或推断误差。用 `spacesafety catalogue-elements --separation` 查询共同历元和 24 小时后两套预测的位置差，区分有效样本与失败。

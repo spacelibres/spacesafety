@@ -1,6 +1,6 @@
 {
   "name": "spacesafety",
-  "version": "0.1.229",
+  "version": "0.1.230",
   "private": true,
   "description": "Space Safety — satellite orbit safety & conjunction assessment dashboard",
   "scripts": {
@@ -87,8 +87,8 @@
     "master:split": "node --conditions=react-server --import tsx scripts/master-split.ts",
     "test:physics": "cargo test --locked --release --manifest-path app/Cargo.toml --bin spacesafety sources_load:: -- --include-ignored",
     "test:catalogue": "node --conditions=react-server --import tsx tests/catalogue.test.ts",
-    "catalogue:build": "node --conditions=react-server --import tsx scripts/catalogue-build.ts",
-    "catalogue:report": "node --conditions=react-server --import tsx scripts/catalogue-report.ts",
+    "catalogue:build": "cargo run --release --quiet --locked --manifest-path app/Cargo.toml -- catalogue-build",
+    "catalogue:report": "cargo run --release --quiet --locked --manifest-path app/Cargo.toml -- catalogue-report",
     "test:supplement": "node --conditions=react-server --import tsx tests/supplement.test.ts",
     "supplement:candidates": "cargo run --quiet --locked --release --manifest-path app/Cargo.toml -- supplement-candidates",
     "supplement:crawl": "node --conditions=react-server --import tsx tools/supplement-crawl.ts",

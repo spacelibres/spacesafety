@@ -58,7 +58,7 @@ cargo run --release --locked --manifest-path catalogue/Cargo.toml --example leo 
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.229" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.230" }
 ```
 
 ```rust
@@ -113,6 +113,7 @@ MCP 工具 `compare_predictions` 接受 1 至 64 条预报，参考和各条预�
 
 ### 历史来源重叠报告
 
+- `spacesafety catalogue-report [--db PATH]` 直接读取四站基础库。`catalogue-build [--source PATH] --out NEW_PATH` 可选导出供 Catalogue::open 使用的 SQLite，使用相同参数加 --verify-only 逐行复核。旧三源库另加 --legacy。详见[编目报告与快照](CATALOGUE.md)。
 - `spacesafety catalogue-hbr` 与 catalogue-coverage 使用同一基础库和默认选值，忽略历史宽表的人工选择。库调用 `Object::mean_radius()` 返回 `fusion::MeanRadius`，可用值含米数和来源行下标。仅审核 hbr_mean_m，不替代碰撞分析所需的几何模型。
 - all 和 leo 分别统计四站并集及 SATCAT 低轨子集。decay_reported 表示 SATCAT 或选定的 decay_date、gcat_decay_date 有再入标记，no_decay_report 为其余对象，不能据此确认在轨。space_track_candidates 是后一组中缺少有效均值且 Space-Track 身份未被隔离的对象。by_class 和 by_status 的每对数字按总数、缺口数排列，分类优先用 object_type，缺失时用 object_class。samples 最多列前 20 个缺口，可按编号运行 catalogue-object 复核。
 - missing_reasons 区分未提供、占位、无效测量和身份隔离。gaps_with_geometry 按对象计入有效直径、采用直径、平均或中位几何截面积。clues_by_provider 另含其他半径统计量，按来源与字段分别计数，不能相加作为对象数。未同步的表需检查 tables，缺少 object_classification 时 classification_present 为 false。
