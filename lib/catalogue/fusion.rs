@@ -3,11 +3,13 @@
 mod difference;
 mod enrichment;
 mod orbit;
+mod radius;
 use super::CATALOGUE_FIELDS;
 use crate::Error;
 pub use difference::Difference;
 pub use enrichment::{Enrichment, ProviderView, ViewField, ViewState};
 pub use orbit::ORBIT_SUMMARY_FIELDS;
+pub use radius::MeanRadius;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// One projected row. Keys are CatalogueField::key, values are source text or

@@ -12,6 +12,7 @@ use spacesafety::catalogue::{
 };
 use std::collections::BTreeMap;
 mod contributions;
+pub(crate) mod hbr;
 pub(crate) mod pending;
 mod scan;
 mod stats;
@@ -52,10 +53,11 @@ pub(crate) fn run() -> Result<Value> {
     Ok(result)
 }
 fn audit(db: &Connection) -> Result<Value> {
-    scan_objects(db, None)
+    scan_objects(db, None, None)
 }
 fn scan_objects(
     db: &Connection,
+    mut radius: Option<&mut hbr::Audit<'_>>,
     mut pending: Option<&mut std::collections::BTreeSet<String>>,
 ) -> Result<Value> {
     let mut inventory = json!({});
@@ -141,6 +143,10 @@ fn scan_objects(
         if pending.is_some() {
             continue;
         }
+        if let Some(report) = radius.as_deref_mut() {
+            report.add(&object, status)?;
+            continue;
+        }
         for (site, reason) in &object.quarantine {
             *reasons
                 .entry(site.to_string())
@@ -162,6 +168,9 @@ fn scan_objects(
         inventory["keeptrack_object"]["linked_leo"] = json!(linked_leo);
         inventory["keeptrack_object"]["unlinked_rows"] =
             json!(raw.checked_sub(linked).ok_or("invalid identity count")?);
+    }
+    if radius.is_some() {
+        return Ok(inventory);
     }
     all.finish();
     leo.finish();

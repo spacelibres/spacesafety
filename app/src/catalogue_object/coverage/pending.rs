@@ -26,7 +26,7 @@ fn list(db: &Connection, site: &str, offset: usize) -> Result<Value> {
     }
     let mut attached = BTreeSet::new();
     if site == "keeptrack" {
-        scan_objects(db, Some(&mut attached))?;
+        scan_objects(db, None, Some(&mut attached))?;
     }
     let sql = format!(
         "SELECT {key},count(*) FROM main.{table}

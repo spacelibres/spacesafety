@@ -82,6 +82,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("catalogue-source", [site, key]) => catalogue_object::source(site, key)?,
         ("catalogue-pending", args) => catalogue_object::coverage::pending::run(args)?,
         ("catalogue-overlap", args) => overlap::run(args)?,
+        ("catalogue-hbr", []) => catalogue_object::coverage::hbr::run()?,
         ("catalogue-coverage", []) => catalogue_object::coverage::run()?,
         ("catalogue-verify", []) => field_audit::verify::run()?,
         ("catalogue-fields", []) => field_audit::run()?,

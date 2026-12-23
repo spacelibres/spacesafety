@@ -27,7 +27,7 @@
 |---|---|---|---|---|
 | D1 | 轨道类型 `UNKNOWN` | 520 | **不补** | 缺 apogee/perigee 且无来源声明；只能靠名称猜，猜测值与实测值无法区分（污染统计）。`CATALOGUE-FINAL` §6.1 |
 | D2 | 硬体半径在轨缺失 | 1,539 | **不补** | 其中 1,111 是分析型目标（身份未知，不会有物理模型）、337 上游无模型、91 仅 KeepTrack/DISCOS；可推算的只有 2 个。`CATALOGUE-FINAL` §6.2 |
-| D3 | 目标分类 `UNKNOWN` | 1,310 | **不补** | 各源都不给；DISCOS 有最细分类但不覆盖这些对象。`tools/hbr-gap-candidates.ts` |
+| D3 | 目标分类 `UNKNOWN` | 1,310 | **不补** | 各源都不给；DISCOS 有最细分类但不覆盖这些对象。`spacesafety catalogue-hbr` |
 | D4 | 已再入对象的物理量缺失 | 32,198 | **不补** | 不影响在轨 Pc 计算，补齐无收益 |
 | D5 | 分析型目标没有身份 | 1,112 | **不补** | 传感器确认不了身份才放进预留号段，这是数据本身的语义 |
 
@@ -126,7 +126,7 @@ npm run check                  # 规则自检（含每 tag 自带版本、构建
 spacesafety data-schedule --archive --status   # 各源频率 / 上次成功 / 是否到期
 npm run audit:viewport         # 14 页 × 7 视口无滚动条（需 dev 或 prod 服务在跑）
 spacesafety catalogue-overlap --wide   # 五源覆盖与重叠
-npx tsx tools/hbr-gap-audit.ts              # 硬体半径缺口拆分
+spacesafety catalogue-hbr              # 硬体半径缺口拆分
 ```
 
 任何数字与本文件不符时，**以 `docs/CATALOGUE-FINAL.md` 与数据库实测为准**，并回来改这一份。

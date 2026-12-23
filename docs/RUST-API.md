@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.220" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.221" }
 ```
 
 ```rust
@@ -71,6 +71,9 @@ MCP 工具 `compare_predictions` 接受 1 至 64 条预报，参考和各条预�
 
 ### 历史来源重叠报告
 
+- `spacesafety catalogue-hbr` 与 catalogue-coverage 使用同一基础库和默认选值，忽略历史宽表的人工选择。库调用 `Object::mean_radius()` 返回 `fusion::MeanRadius`，可用值含米数和来源行下标。仅审核 hbr_mean_m，不替代碰撞分析所需的几何模型。
+- all 和 leo 分别统计四站并集及 SATCAT 低轨子集。decay_reported 表示 SATCAT 或选定的 decay_date、gcat_decay_date 有再入标记，no_decay_report 为其余对象，不能据此确认在轨。space_track_candidates 是后一组中缺少有效均值且 Space-Track 身份未被隔离的对象。by_class 和 by_status 的每对数字按总数、缺口数排列，分类优先用 object_type，缺失时用 object_class。samples 最多列前 20 个缺口，可按编号运行 catalogue-object 复核。
+- missing_reasons 区分未提供、占位、无效测量和身份隔离。gaps_with_geometry 按对象计入有效直径、采用直径、平均或中位几何截面积。clues_by_provider 另含其他半径统计量，按来源与字段分别计数，不能相加作为对象数。未同步的表需检查 tables，缺少 object_classification 时 classification_present 为 false。
 - `spacesafety catalogue-overlap --wide` 只读 SPACE_SAFETY_WIDE_DB 指定的比较库，默认 data/catalogue-wide.sqlite。按 26 个比较字段中任一非 NULL 认定该站出现，sources 列出五组覆盖。source_count 从 0 至 4 统计主来源数，exclusive 与 samples 列出各主来源独有目标数和前 5 个样本。sbsup 仅单列，不计为第五家机构。
 - keeptrack_only 报告独有对象的非空列、前 12 个样本、具有 sbsup 名称的数量以及无此名称的数量和前 20 个样本。analysts_with_primary 是有 sbsup 名称且至少有一个主来源的目标数。
 - contribution 沿用历史 24 项主来源表，仅取 Space-Track 衰减日期为 NULL 的记录。空串不计入贡献，零计入。primary、unique、shared 分别是主源已有、仅 KeepTrack 有和两方均有。above_threshold 统计独有比例严格超过千分之一的字段数。names_without_track_or_book 只对比 Space-Track 和 Spacebook 名称，给出前 5 条。该筛选不能用来判断在轨或 LEO。样本按编号排序，单项文本最多 128 个字符。

@@ -351,8 +351,7 @@ dry_mass_kg         length_m
 | Space-Track 有记录 | 337 | 上游无模型 |
 | 仅 KeepTrack/DISCOS 有 | 91 | 无模型来源 |
 
-337 个候选者中可用其他字段推算的：**2 个**（KeepTrack 直径或横截面积），见
-`tools/hbr-gap-candidates.ts`。
+历史 337 个候选者中有 **2 个**带有几何线索。当前快照请运行 `spacesafety catalogue-hbr`，直径或横截面积不能直接补为平均硬体半径。
 
 **为什么 Spacebook 有记录也没半径**（抽查 NORAD 51/52/53/115/119）：
 
@@ -423,9 +422,7 @@ npm run check
 spacesafety catalogue-coverage              # 当前四站联合与 LEO 对象重叠
 spacesafety catalogue-overlap --wide        # 历史宽表覆盖、单源样本、贡献
 spacesafety catalogue-overlap --legacy      # 旧基础表 KeepTrack 独有项
-npx tsx tools/hbr-gap-audit.ts               # 硬体半径总覆盖
-npx tsx tools/hbr-gap-detail.ts              # 半径缺口按分类/来源分布
-npx tsx tools/hbr-gap-candidates.ts          # 337 个候选者能否推算
+spacesafety catalogue-hbr                    # 现有四站投影的平均硬体半径、缺口分布与待查目标
 ```
 
 ---
