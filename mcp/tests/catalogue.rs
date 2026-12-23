@@ -1,0 +1,137 @@
+use serde_json::{Value, json};
+use std::{
+    io::Write,
+    path::Path,
+    process::{Command, Stdio},
+};
+
+fn rpc(db: Option<&Path>, name: &str, requests: Vec<Value>) -> Vec<Value> {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_spacesafety-mcp"));
+    command
+        .env_remove("SPACE_SAFETY_MCP_DB")
+        .env_remove("SPACE_SAFETY_MCP_WIDE_DB");
+    if let Some(path) = db {
+        command.env("SPACE_SAFETY_MCP_DB", path);
+    }
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    for msg in [
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),
+    ] {
+        writeln!(input, "{msg}").unwrap()
+    }
+    for (i, args) in requests.into_iter().enumerate() {
+        let msg = json!({"jsonrpc":"2.0","id":i+3,"method":"tools/call","params":{"name":name,"arguments":args}});
+        writeln!(input, "{msg}").unwrap()
+    }
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .skip(1)
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+fn advertised(list: &Value, name: &str) -> bool {
+    list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|v| v["name"] == name && v["inputSchema"]["additionalProperties"] == false)
+}
+#[test]
+fn supplied_only_and_conflicts() {
+    let mut input = json!({"norad_id":42,"preferences":{"name":"keeptrack_object"},"records":[
+        {"table":"space_track_satcat","values":{"norad_id":42,"cospar_id":"2000-001A","name":"TRACK"}},
+        {"table":"keeptrack_object","values":{"norad_id":42,"cospar_id":"2000-001A","name":"KT","launch_mass_kg":100}},
+        {"table":"discos_objects","values":{"norad_id":42,"mass_kg":80}},
+        {"table":"sb_reference","values":{"norad_id":42,"inclination_deg":0}}
+    ]});
+    let good = input.clone();
+    input["records"][1]["values"]["cospar_id"] = json!("2000-001B");
+    let out = rpc(
+        None,
+        "fuse_catalogue",
+        vec![
+            json!({"norad_id":42,"records":[],"path":"secret"}),
+            json!({"norad_id":42,"records":[{"table":"sqlite_schema","values":{}}]}),
+            good,
+            input,
+        ],
+    );
+    assert!(advertised(&out[0], "fuse_catalogue"));
+    assert!(!advertised(&out[0], "catalogue_object"));
+    for msg in &out[1..3] {
+        assert_eq!(msg["result"]["isError"], true);
+        assert!(!msg.to_string().contains("secret"));
+    }
+    let data = &out[3]["result"]["structuredContent"];
+    assert_eq!(data["selected_providers"].as_array().unwrap().len(), 4);
+    assert_eq!(data["fields"]["name"]["value"], "KT");
+    assert_eq!(data["fields"]["inclination_deg"]["value"], "0");
+    assert_eq!(
+        out[4]["result"]["structuredContent"]["quarantine"]["keeptrack"],
+        "cospar_conflict"
+    );
+    let disabled = rpc(
+        Some(Path::new("relative.sqlite")),
+        "catalogue_object",
+        vec![json!({"norad_id":42})],
+    );
+    assert_eq!(disabled[1]["error"]["code"], -32602);
+}
+#[cfg(feature = "catalogue")]
+#[test]
+fn host_database_only() {
+    let dir = std::env::temp_dir().join(format!(
+        "ss-mcp-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("private.sqlite");
+    let absent = rpc(
+        Some(&path),
+        "catalogue_object",
+        vec![json!({"norad_id":42})],
+    );
+    assert_eq!(absent[1]["result"]["isError"], true);
+    assert!(!absent[1].to_string().contains("private.sqlite"));
+    assert!(!path.exists());
+    rusqlite::Connection::open(&path).unwrap().execute_batch("CREATE TABLE space_track_satcat(norad_id INTEGER PRIMARY KEY,sat_name TEXT,private TEXT);INSERT INTO space_track_satcat VALUES(42,'Example','never-print')").unwrap();
+    let before = std::fs::read(&path).unwrap();
+    let out = rpc(
+        Some(&path),
+        "catalogue_object",
+        vec![
+            json!({"norad_id":42,"path":"private.sqlite"}),
+            json!({"norad_id":42,"sql":"select 1"}),
+            json!({"norad_id":0}),
+            json!({"norad_id":43}),
+            json!({"norad_id":42}),
+        ],
+    );
+    assert!(advertised(&out[0], "catalogue_object"));
+    for m in &out[1..5] {
+        assert_eq!(m["result"]["isError"], true)
+    }
+    assert_eq!(
+        out[5]["result"]["structuredContent"]["fields"]["name"]["value"],
+        "Example"
+    );
+    assert!(!out[5].to_string().contains("never-print"));
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}

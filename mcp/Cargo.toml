@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-mcp"
-version = "0.1.202"
+version = "0.1.203"
 edition = "2024"
 publish = false
 
@@ -8,7 +8,11 @@ publish = false
 name = "spacesafety-mcp"
 path = "main.rs"
 
+[features]
+catalogue = ["dep:rusqlite"]
+
 [dependencies]
+rusqlite = { version = "0.38", default-features = false, optional = true }
 spacesafety-gp = { path = "../gp", features = ["serde"] }
 spacesafety = { path = ".." }
 serde_json = { version = "1", features = ["float_roundtrip"] }

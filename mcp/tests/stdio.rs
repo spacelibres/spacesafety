@@ -5,6 +5,7 @@ use std::process::{Command, Stdio};
 #[test]
 fn stdio_process() {
     let mut child = Command::new(env!("CARGO_BIN_EXE_spacesafety-mcp"))
+        .env_remove("SPACE_SAFETY_MCP_DB")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -24,7 +25,7 @@ fn stdio_process() {
     send(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}));
     let list = receive();
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 7);
+    assert_eq!(tools.len(), 8);
     assert!(tools.iter().any(
         |t| t["name"] == "classify_satcat" && t["inputSchema"]["additionalProperties"] == false
     ));

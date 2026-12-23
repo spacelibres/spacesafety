@@ -1,5 +1,6 @@
-//! Local JSON-RPC over newline-delimited stdio. No filesystem or network tools.
+//! Local JSON-RPC over stdio. Optional host-configured catalogue, no network.
 #![forbid(unsafe_code)]
+mod catalogue;
 mod gp;
 mod satcat;
 mod tools;
@@ -61,8 +62,10 @@ impl Session {
                         | "screen"
                         | "classify_pc"
                         | "classify_satcat"
+                        | "fuse_catalogue"
                         | "compare_predictions"),
                     ) => n,
+                    Some("catalogue_object") if catalogue::enabled() => "catalogue_object",
                     _ => return Some(error(id, -32602, "Unknown tool")),
                 };
                 if !params["arguments"].is_object() {
@@ -144,7 +147,10 @@ mod tests {
             assert_eq!(rows[index]["error"]["code"], code)
         }
         assert_eq!(rows[3]["result"]["protocolVersion"], "2025-11-25");
-        assert_eq!(rows[4]["result"]["tools"].as_array().unwrap().len(), 7);
+        assert_eq!(
+            rows[4]["result"]["tools"].as_array().unwrap().len(),
+            8 + usize::from(catalogue::enabled())
+        );
         assert!(
             (rows[5]["result"]["structuredContent"]["position_km"][0]
                 .as_f64()

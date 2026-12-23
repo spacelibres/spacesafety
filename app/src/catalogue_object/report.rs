@@ -1,0 +1,74 @@
+//! Shared CLI and MCP representation of source evidence.
+use super::Result;
+use serde_json::{Value, json};
+use spacesafety::catalogue::{CATALOGUE_FIELDS, CatalogueField, fusion::Object};
+use std::collections::{BTreeMap, BTreeSet};
+pub(super) type Fields = Vec<&'static CatalogueField>;
+pub(super) fn tables() -> BTreeMap<&'static str, Fields> {
+    let mut out = BTreeMap::<_, Fields>::new();
+    for f in CATALOGUE_FIELDS {
+        if let Some((table, _)) = f.projection {
+            out.entry(table).or_default().push(f);
+        }
+    }
+    out
+}
+
+pub(super) fn render(
+    object: Object,
+    inventory: Value,
+    choices: BTreeMap<String, String>,
+    columns: &BTreeMap<&'static str, Fields>,
+) -> Result<Value> {
+    let id = object.norad_id;
+    let mut fields = json!({});
+    let mut unused = choices;
+    let mut selected = 0;
+    let mut differing = 0;
+    let mut providers = BTreeSet::new();
+    for (&key, field) in &object.fields {
+        if field.manual {
+            unused.remove(key);
+        }
+        let mut evidence = Vec::new();
+        let mut unit = None;
+        for c in &field.candidates {
+            let r = &object.records[c.record];
+            let def = columns[r.table]
+                .iter()
+                .find(|f| f.key == key)
+                .ok_or("unregistered claim")?;
+            unit = def.unit();
+            evidence.push(json!({"record_index":c.record,"table":r.table,"feed":def.feed,"path":def.path,"column":def.projection.unwrap().1,"provider":r.provider(),"value":r.values[key],"observed_at":r.observed_at,"excluded":c.excluded}));
+        }
+        let index = field
+            .selected
+            .and_then(|i| field.candidates.iter().position(|c| c.record == i));
+        if let Some(i) = field.selected {
+            selected += 1;
+            providers.insert(object.records[i].provider());
+        }
+        if field.differs {
+            differing += 1;
+        }
+        let reason = if index.is_none() {
+            "excluded"
+        } else if field.manual {
+            "manual"
+        } else if field
+            .candidates
+            .iter()
+            .filter(|c| c.excluded.is_none())
+            .count()
+            == 1
+        {
+            "single"
+        } else {
+            "priority"
+        };
+        fields[key] = json!({"value":object.value(key),"unit":unit,"selected_index":index,"reason":reason,"differs":field.differs,"evidence":evidence});
+    }
+    Ok(
+        json!({"norad_id":id,"selected_fields":selected,"differing_fields":differing,"selected_providers":providers,"quarantine":object.quarantine,"unused_preferences":unused,"tables":inventory,"fields":fields}),
+    )
+}

@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.202" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.203" }
 ```
 
 ```rust
@@ -57,7 +57,17 @@ MCP 工具 `compare_predictions` 接受 1 至 64 条预报，参考和各条预�
 
 使用 `cargo build --release --locked --manifest-path mcp/Cargo.toml` 构建。默认程序位置是 `mcp/target/release/spacesafety-mcp`，Windows 文件名带 .exe。将客户端 stdio command 指向其绝对路径，不传参数。Codex 使用 `codex mcp add spacesafety -- <绝对路径>` 注册，使用 `codex mcp get spacesafety` 核对。将 [skills/spacesafety](../skills/spacesafety/SKILL.md) 整个目录安装到用户的 Codex skills 目录。新会话可用 `$spacesafety` 调用。
 
-[stdio 协议](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 每行一条 JSON-RPC 消息。客户端完成 [初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) 后使用 [tools/list 和 tools/call](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。支持 propagate、propagate_gp、closest、screen、classify_pc、compare_predictions、classify_satcat。输入单行上限 1 MiB，双目标筛查的每条轨迹 2 至 2048 个点。服务器仅处理传入数据，无文件访问、数据库工具、网络请求或写入工具。示例使用人工状态。
+[stdio 协议](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) 每行一条 JSON-RPC 消息。客户端完成 [初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) 后使用 [tools/list 和 tools/call](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。支持 propagate、propagate_gp、closest、screen、classify_pc、compare_predictions、classify_satcat、fuse_catalogue。输入单行上限 1 MiB，双目标筛查的每条轨迹 2 至 2048 个点。默认构建仅处理传入数据，不依赖 SQLite。示例使用人工状态。
+
+### MCP 编目查询
+
+`fuse_catalogue` 使用调用方提供的 1 至 64 条记录，无需本地数据库。表名与语义键参见 [Rust 字段定义](../lib/catalogue/fields.rs)，每条记录允许附 observed_at。值为字符串、数字、null 或标志位布尔值。保留同表重复记录。独立调用参考 [Rust 示例](../examples/catalogue.rs)。
+
+```json
+{"norad_id":42,"records":[{"table":"space_track_satcat","values":{"norad_id":42,"name":"Example"}},{"table":"keeptrack_object","values":{"norad_id":42,"purpose":"science"}}],"preferences":{"name":"space_track_satcat"}}
+```
+
+本机查询需构建 `cargo build --release --locked --manifest-path mcp/Cargo.toml --features catalogue`，并由主机配置 SPACE_SAFETY_MCP_DB 为已有基础库绝对路径。可另设 SPACE_SAFETY_MCP_WIDE_DB 指向人工选择库。Windows 需可用的 SQLite 动态库。只有启用该功能并配置基础库绝对路径时才列出第九个工具 `catalogue_object`，只接受 `{"norad_id":25544}`。工具参数不能传入路径、SQL 或连接信息。缺库报错，不创建文件。其结果与同配置的 [CLI 按对象查询](#四站按对象查询) 共用读取和证据输出逻辑。每份编目结果上限 384 KiB。仅为有权读取这些来源的本机客户端配置，不向外部公开授权数据。修改注册后由新建的 stdio 会话加载工具清单。
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"example","version":"1"}}}
@@ -417,7 +427,7 @@ cargo run --manifest-path app/Cargo.toml --release --locked -- candidate-review
 
 ### MCP 根数传播
 
-`propagate_gp` 的 `elements` 接收下文 HTTPS 接口的 `gp` 或非空 `tle` 子对象。输入不包含文件路径、凭据或网址。MCP 不连接数据库，调用者自行保留来源和获取时间。
+`propagate_gp` 的 `elements` 接收下文 HTTPS 接口的 `gp` 或非空 `tle` 子对象。输入不包含文件路径、凭据或网址。propagate_gp 不连接数据库，调用者自行保留来源和获取时间。
 
 ```json
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"propagate_gp","arguments":{"elements":{"line1":"1 00005U 58002B   00179.78495062  .00000023  00000-0  28098-4 0  4753","line2":"2 00005  34.2682 348.7242 1859667 331.7664  19.3264 10.82419157413667"},"count":3,"step_ms":60000}}}
@@ -1021,4 +1031,4 @@ assert_eq!((group.regime, group.basis), (Regime::Leo, RegimeBasis::Computed));
 {"source":"celestrak_satcat","snapshot_received_ms":null,"missing":[2],"records":[{"norad_id":1,"kind":"DEB","center":"EA","orbit_type":"ORB","decay_date":"","perigee_km":400,"apogee_km":550}]}
 ```
 
-保留接收时间（UTC Unix 毫秒）及缺失编号。每条返回历史高度分组 regime、依据 regime_basis、名称家族、目标类别和 leo_status。示例有一条 included 碎片，编号 2 未找到。空 decay_date 表示来源未报告衰减。缺日期字段会报错，缺高度保留未知。接收时刻无法证明轨道历元或工作状态。MCP 不读取路径、凭据、数据库或网络。核心接口为 `spacesafety::catalogue::SatcatEntry::classify` 与 `leo_status`，判定结果使用 LeoStatus 枚举。
+保留接收时间（UTC Unix 毫秒）及缺失编号。每条返回历史高度分组 regime、依据 regime_basis、名称家族、目标类别和 leo_status。示例有一条 included 碎片，编号 2 未找到。空 decay_date 表示来源未报告衰减。缺日期字段会报错，缺高度保留未知。接收时刻无法证明轨道历元或工作状态。classify_satcat 不读取路径、凭据、数据库或网络。核心接口为 `spacesafety::catalogue::SatcatEntry::classify` 与 `leo_status`，判定结果使用 LeoStatus 枚举。
