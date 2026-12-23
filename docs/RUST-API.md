@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.225" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.226" }
 ```
 
 ```rust
@@ -1189,3 +1189,13 @@ Rust 库的 `Object::agreement(key, left, right)` 接收该字段的两个候选
 `spacesafety catalogue-compare --union [--leo]` 输出 JSON。universe 为联合编目对象数，objects 为本范围对象数。fields 的 pairs 仅列双方都支持的语义字段。common = same + needs_review，same = identical + equivalent。equivalent 包括同日及十进制等值。difference_counts 汇总所有文本差异。fraction = same / common，无共同样本时为 null。review 仅在共同样本至少 100 且一致率低于 95% 时标记。历元未知时轨道参数差异仍需核查。
 
 `npm run --silent catalogue:compare -- --union --leo` 是同一命令的兼容入口。不加 --union 时使用十表诊断模式，保留原 Rust 表级范围。旧六表文本输出已退役。
+
+### 低轨载荷的补全候选
+
+`spacesafety supplement-candidates --leo --any-name --fields manufacturer,bus,shape,hbr_mean_m --limit 20` 只读基础库。按合并后的选值逐项检查，包含其他站可提供的数据。仅纳入公开 SATCAT 判定为在轨低轨且联合结果无再入日期的 PAYLOAD。碎片单列，conflicting_decay 统计低轨范围内所有类别与再入记录的冲突。缺表与来源状态见 tables，缺失只表示当前快照没有可选值。
+
+不指定 --fields 时检查制造商、平台、质量和形状。此时 mass_group 为真，只有 mass_kg、adopted_mass_kg、gcat_mass_kg 都无有效值才计质量缺口。它只决定是否还需查找资料，不混用质量数值。明确指定 --fields 时按登记的投影键逐个判断，包括仅由 DISCOS 提供的 mass_kg。
+
+counts.by_field 是逐字段缺口数，with_gaps 是去重目标数，eligible 是名称过滤后数量。默认沿用历史项目名匹配名单，--any-name 覆盖全部载荷。优先发射后 3 至 60 个月且接近 18 个月的对象，未知日期排最后。--limit 默认 200，最大 10000，0 仅统计。候选清单含授权来源信息，限本地使用。--out 只允许新建 .json 数组，不自动抓取或写回。
+
+兼容脚本 supplement:candidates 调用同一 Rust 命令。历史模式用 --wide，保留原宽表的缺口、名单与碎片规则。单传 --db 路径沿用旧宽表语义，指定基础库路径时同时传 --leo。

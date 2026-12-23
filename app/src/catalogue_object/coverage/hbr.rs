@@ -169,7 +169,12 @@ fn audit_hbr(db: &Connection) -> Result<Value> {
         classification:has.then(||db.prepare("SELECT CASE WHEN count(*)=1 THEN min(NULLIF(trim(constellation),'')) END FROM main.object_classification WHERE norad_id=?")).transpose()?,
         all:Group::default(),leo:Group::default(),decay_reported:Group::default(),no_report:Group::default(),space_track_candidates:Group::default()
     };
-    let tables = scan_objects(db, Some(&mut report), None, false)?;
+    let tables = scan_objects(
+        db,
+        Some(&mut |o, status| report.add(o, status)),
+        None,
+        false,
+    )?;
     Ok(
         json!({"field":"hbr_mean_m","split_order":["objects","missing"],"tables":tables,
         "classification_present":has,"satcat_present":db.table_exists(None,"ct_satcat")?,

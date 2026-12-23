@@ -119,6 +119,14 @@ fn day(table: &str, raw: &str) -> Option<(u32, u32, u32)> {
     (y > 0 && (1..=limit).contains(&d)).then_some((y, m, d))
 }
 impl Object {
+    /// Calendar day of the selected launch date, using its source format.
+    pub fn launch_day(&self) -> Option<(u32, u32, u32)> {
+        let row = self
+            .records
+            .get(self.fields.get("launch_date")?.selected?)?;
+        day(row.table, row.get("launch_date")?)
+    }
+
     // Identify exactly two complete eligible rows. An independent diameter
     // (for example DISCOS) is still evidence, but cannot define both axes.
     fn crossed_rows(&self) -> Option<[usize; 2]> {

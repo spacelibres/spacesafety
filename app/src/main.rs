@@ -89,6 +89,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("catalogue-coverage", []) => catalogue_object::coverage::run()?,
         ("catalogue-verify", []) => field_audit::verify::run()?,
         ("catalogue-fields", []) => field_audit::run()?,
+        ("supplement-candidates", args) => catalogue_object::coverage::supplement::run(args)?,
         ("catalogue-compare", args) => comparison::run(args)?,
         ("catalogue-classify", args) => classify::run(args)?,
         #[cfg(feature = "http")]

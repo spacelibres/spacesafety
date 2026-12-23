@@ -3,7 +3,7 @@
  *
  * ## The pipeline, and where each guard sits
  *
- *   candidate     from `supplement-candidates.ts` — in orbit, field missing
+ *   candidate     from Rust `supplement-candidates` — in orbit, field missing
  *      ↓          allowlist check: an untrusted domain is never downloaded
  *   fetch         page reduced to text, redirects re-checked
  *      ↓          DeepSeek sees only this text, never the open internet

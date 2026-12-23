@@ -17,6 +17,7 @@ mod pairs;
 pub(crate) mod pending;
 mod scan;
 mod stats;
+pub(crate) mod supplement;
 #[cfg(test)]
 mod tests;
 
@@ -65,9 +66,10 @@ fn read(scope: Option<bool>) -> Result<Value> {
 fn audit(db: &Connection) -> Result<Value> {
     scan_objects(db, None, None, false)
 }
+type Visitor<'a> = dyn FnMut(&fusion::Object, &str) -> Result<()> + 'a;
 fn scan_objects(
     db: &Connection,
-    mut radius: Option<&mut hbr::Audit<'_>>,
+    mut visit: Option<&mut Visitor<'_>>,
     mut pending: Option<&mut std::collections::BTreeSet<String>>,
     compare: bool,
 ) -> Result<Value> {
@@ -154,8 +156,8 @@ fn scan_objects(
         if pending.is_some() {
             continue;
         }
-        if let Some(report) = radius.as_deref_mut() {
-            report.add(&object, status)?;
+        if let Some(report) = visit.as_deref_mut() {
+            report(&object, status)?;
             continue;
         }
         for (site, reason) in &object.quarantine {
@@ -180,7 +182,7 @@ fn scan_objects(
         inventory["keeptrack_object"]["unlinked_rows"] =
             json!(raw.checked_sub(linked).ok_or("invalid identity count")?);
     }
-    if radius.is_some() {
+    if visit.is_some() {
         return Ok(inventory);
     }
     all.finish();
