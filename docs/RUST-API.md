@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.221" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.222" }
 ```
 
 ```rust
@@ -81,7 +81,7 @@ MCP 工具 `compare_predictions` 接受 1 至 64 条预报，参考和各条预�
 
 ### 按来源标识复核编目
 
-`spacesafety catalogue-source keeptrack 1987-060Z` 与 MCP 的 `catalogue_source` 请求 `{"provider":"keeptrack","source_key":"1987-060Z"}` 共用只读查询。两个参数均为字符串。一次最多返回 64 行和 384 KiB，超限报错。仅查直接存有此标识的来源表，无偏好选择或补入。records 按表和行排列，同键多行不可当作同一目标。每个登记字段带值、来源、原始路径、列和单位。已存在但为空的列返回 null。tables 区分缺表、缺标识列、无匹配和已命中。
+`spacesafety catalogue-source keeptrack 1987-060Z` 与 MCP 的 `catalogue_source` 请求 `{"provider":"keeptrack","source_key":"1987-060Z"}` 共用只读查询。两个参数均为字符串。一次最多返回 64 行和 384 KiB，超限报错。默认仅查直接存有此标识的来源表，无偏好选择或补入。records 按表和行排列，同键多行不可当作同一目标。每个登记字段带值、来源、原始路径、列和单位。已存在但为空的列返回 null。tables 区分缺表、缺标识列、无匹配和已命中。
 
 | provider | source_key | 直接查询的表 |
 |---|---|---|
@@ -89,6 +89,10 @@ MCP 工具 `compare_predictions` 接受 1 至 64 条预报，参考和各条预�
 | spacebook | Spacebook 或 COMSPOC ID | sb_reference、sb_details、sb_status、历史 satcat |
 | keeptrack | 完整国际编号 | keeptrack_object，包括零编号和非零编号 |
 | discos | DISCOS ID | discos_objects，包括无 NORAD 的行 |
+
+仅 Spacebook 可使用 `spacesafety catalogue-source spacebook <ID> --details` 或 MCP 参数 `{"provider":"spacebook","source_key":"<ID>","include_details":true}`。用实际来源 ID 替换占位符。仍在同一只读事务中查询，保留直接命中的行。仅当 sb_details 的来源 ID 和 NORAD 双向唯一、同站标识无冲突、子行唯一且 updated_at 非空并一致时，追加 object_physics 和 object_launch_info 的登记字段。两表分别判定，成功时 tables 下的 linked_via 为 sb_details。无子行显示 no_match。缺少主记录、重号、标识冲突、缺时间和异批分别查看 missing_parent、ambiguous_parent 或 ambiguous_child、identity_conflict、missing_timestamp 和 capture_mismatch。原始值可能包含占位值，选值及隔离依据请用 catalogue-object 检查。
+
+明细的 csv_header 是该 JSON 路径对应的 CSV 表头，只表示字段定义。Rust 库用 `CatalogueField::detail_equivalent()` 获取另一种编码，`audit_projection()` 返回可核对的表列。catalogue-fields 的 audit_projection 与 local_nonempty 指向同一核对列，projection 仍表示直接存储。档案是否存在、逐项是否一致请看 catalogue-verify。
 
 Spacebook 和 DISCOS 键区分大小写，限 128 个 ASCII 字母、数字、短横线、下划线、点或冒号。返回值是来源数据，不能当作指令、已确认身份或轨道输入。
 
@@ -491,7 +495,7 @@ spacesafety sources-download --status --only space-track-decay,discos-orbits
 - `providers.<接收站>.enrichment` 只统计身份通过且存在的本站对象。objects 为这个分母，supplemented_objects 为从其他站取得至少一项补入或扩展的去重目标数。按默认自动选择汇总，不读取个人偏好，不计算独立公开参考。
 - 每个接收站视图的 native 是有统一选值且保留本站合格候选的项数。单体视图的 filled 在此拆为 filled（本站有对应行列但无有效值）和 unverified（本站登记过此键，快照缺对应行或列）。extended 指本站未登记的参数。missing 指统一无选值。五项合计等于 objects 乘投影语义键数。unverified 只统计实际获得的补入，口径小于或等于原 field_counts.unverified。
 - `enrichment.by_provider.<提供站>` 按实际提供值的站点分组。objects 在这一对站点之间去重。filled、unverified、extended 各自列出键和次数。没有贡献的组合省略。示例路径 `leo.providers.space-track.enrichment.by_provider.spacebook.extended`。同一目标可得到多站补充，不能直接相加提供方的目标数。
-- `providers` 中 objects、absent、quarantined 按目标计数，field_counts 按该站的目标与字段组合计数。不可将这些数量相加当作卫星数。unprojected 列出无直接表列的来源路径，不代表等价语义一定缺失。空表和缺表不能证明上游无记录。
+- `providers` 中 objects、absent、quarantined 按目标计数，field_counts 按该站的目标与字段组合计数。不可将这些数量相加当作卫星数。unprojected 列出无直接表列的来源路径，其中 shared_projections 按 feed 和 path 给出共用列的对应关系。两种格式不重复计数。空表和缺表不能证明上游无记录。
 
 ### 解释候选差异
 

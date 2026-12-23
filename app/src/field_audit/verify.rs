@@ -171,12 +171,6 @@ impl<'a> Projection<'a> {
     }
 }
 
-fn projection(feed: &str, key: &str) -> Option<(&'static str, &'static str)> {
-    CATALOGUE_FIELDS
-        .iter()
-        .find(|f| f.feed == feed && f.key == key)?
-        .projection
-}
 fn verify(db: &Connection, root: &Path, feed: &str) -> Result<Value> {
     if feed == "keeptrack-catalogue" {
         return Ok(json!({"state":"not_archived"}));
@@ -195,14 +189,7 @@ fn verify(db: &Connection, root: &Path, feed: &str) -> Result<Value> {
     let mut paths = BTreeSet::new();
     let mut id = None;
     for field in CATALOGUE_FIELDS.iter().filter(|f| f.feed == feed) {
-        let (table, col) = field
-            .projection
-            .or_else(|| {
-                (feed == CROSS)
-                    .then(|| projection(DETAILS, field.key))
-                    .flatten()
-            })
-            .ok_or("missing projection")?;
+        let (table, col) = field.audit_projection().ok_or("missing projection")?;
         if field.key == key {
             id = Some(field.path);
         }

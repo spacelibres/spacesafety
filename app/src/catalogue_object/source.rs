@@ -1,4 +1,6 @@
-//! Exact source keys. No joins, fallback or choice between overlapping rows.
+//! Direct source rows, with optional same-capture Spacebook child records.
+#[path = "source_details.rs"]
+mod details;
 use super::*;
 use rusqlite::types::Value as Param;
 
@@ -21,8 +23,13 @@ pub(crate) fn valid(provider: &str, key: &str) -> bool {
     }
 }
 
-pub(crate) fn lookup_source(db: &Connection, provider: &str, key: &str) -> Result<Value> {
-    if !valid(provider, key) {
+pub(crate) fn lookup_source(
+    db: &Connection,
+    provider: &str,
+    key: &str,
+    include_details: bool,
+) -> Result<Value> {
+    if !valid(provider, key) || (include_details && provider != "spacebook") {
         return Err("invalid catalogue source key".into());
     }
     let specs: &[(&str, &str)] = match provider {
@@ -42,12 +49,23 @@ pub(crate) fn lookup_source(db: &Connection, provider: &str, key: &str) -> Resul
     } else {
         Param::Text(key.to_owned())
     };
-    let tx = db.unchecked_transaction()?;
+    let _snapshot = db
+        .is_autocommit()
+        .then(|| db.unchecked_transaction())
+        .transpose()?;
+    let tx = db;
     let defs = tables();
     let mut records = Vec::new();
     let mut inventory = json!({});
     let mut bytes = 0;
-    for &(table, column) in specs {
+    let children = include_details
+        .then_some([
+            ("object_physics", "norad_id"),
+            ("object_launch_info", "norad_id"),
+        ])
+        .into_iter()
+        .flatten();
+    for (table, column) in specs.iter().copied().chain(children) {
         if !tx.table_exists(None, table)? {
             inventory[table] = json!({"state":"missing_table"});
             continue;
@@ -58,6 +76,22 @@ pub(crate) fn lookup_source(db: &Connection, provider: &str, key: &str) -> Resul
             inventory[table] = json!({"state":"missing_identifier"});
             continue;
         }
+        let child = matches!(table, "object_physics" | "object_launch_info");
+        let child_id;
+        let param = if child {
+            match details::linked(tx, table, key, &records, &names)? {
+                Ok(id) => {
+                    child_id = Param::Integer(id);
+                    &child_id
+                }
+                Err(reason) => {
+                    inventory[table] = json!({"state":reason});
+                    continue;
+                }
+            }
+        } else {
+            &bind
+        };
         let (fields, missing): (Fields, Fields) = defs[table]
             .iter()
             .copied()
@@ -76,7 +110,7 @@ pub(crate) fn lookup_source(db: &Connection, provider: &str, key: &str) -> Resul
             "SELECT {} FROM main.{table} WHERE {column} COLLATE BINARY=? ORDER BY rowid LIMIT 65",
             cols.join(",")
         ))?;
-        let mut rows = stmt.query([&bind])?;
+        let mut rows = stmt.query([param])?;
         let start = records.len();
         while let Some(row) = rows.next()? {
             if records.len() >= 64 {
@@ -90,6 +124,9 @@ pub(crate) fn lookup_source(db: &Connection, provider: &str, key: &str) -> Resul
                     return Err("source data too large".into());
                 }
                 values[f.key] = json!({"value":value,"unit":f.unit(),"feed":f.feed,"path":f.path,"column":f.projection.unwrap().1});
+                if include_details && let Some(other) = f.detail_equivalent() {
+                    values[f.key]["csv_header"] = json!(other.path);
+                }
             }
             let stamp = text(row.get_ref(fields.len())?)?;
             if stamp.as_ref().is_some_and(|s| s.len() > 128) {
@@ -99,8 +136,10 @@ pub(crate) fn lookup_source(db: &Connection, provider: &str, key: &str) -> Resul
         }
         let count = records.len() - start;
         inventory[table] = json!({"state":if count==0{"no_match"}else{"observed"},"rows":count,"missing_columns":missing.iter().map(|f|f.projection.unwrap().1).collect::<Vec<_>>()});
+        if child {
+            inventory[table]["linked_via"] = json!("sb_details");
+        }
     }
-    tx.commit()?;
     let result = json!({"provider":provider,"source_key":key,"usage":"source_review_only","tables":inventory,"records":records});
     if serde_json::to_vec(&result)?.len() > 384 * 1024 {
         return Err("source report too large".into());
@@ -119,28 +158,28 @@ fn exact_source_rows_never_fuse() -> Result<()> {
         CREATE TABLE sb_status(spacebook_id,has_covariance_plot);
         INSERT INTO sb_status VALUES('id1',0);
         PRAGMA query_only=ON;")?;
-    let k = lookup_source(&db, "keeptrack", "2001-001A")?;
+    let k = lookup_source(&db, "keeptrack", "2001-001A", false)?;
     assert_eq!(k["records"].as_array().unwrap().len(), 2);
     assert_eq!(k["records"][1]["fields"]["purpose"]["value"], "b");
     assert!(!k.to_string().contains("private-data"));
-    let d = lookup_source(&db, "discos", "abc")?;
+    let d = lookup_source(&db, "discos", "abc", false)?;
     assert_eq!(d["records"].as_array().unwrap().len(), 1);
     assert_eq!(d["records"][0]["fields"]["mass_kg"]["value"], "42");
     assert!(d["records"][0]["fields"]["norad_id"]["value"].is_null());
     assert_eq!(
-        lookup_source(&db, "discos", "xyz")?["tables"]["discos_objects"]["state"],
+        lookup_source(&db, "discos", "xyz", false)?["tables"]["discos_objects"]["state"],
         "no_match"
     );
-    let b = lookup_source(&db, "spacebook", "id1")?;
+    let b = lookup_source(&db, "spacebook", "id1", false)?;
     assert_eq!(
         b["records"][1]["fields"]["has_covariance_plot"]["value"],
         "0"
     );
     assert_eq!(b["tables"]["sb_details"]["state"], "missing_table");
     for key in ["", "../path", "a'b", "a\nb"] {
-        assert!(lookup_source(&db, "discos", key).is_err());
+        assert!(lookup_source(&db, "discos", key, false).is_err());
     }
     db.execute_batch("PRAGMA query_only=OFF;UPDATE discos_objects SET name=hex(zeroblob(210000))")?;
-    assert!(lookup_source(&db, "discos", "abc").is_err());
+    assert!(lookup_source(&db, "discos", "abc", false).is_err());
     Ok(())
 }

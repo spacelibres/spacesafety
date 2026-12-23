@@ -201,7 +201,7 @@ pub(crate) fn report(db: &Connection, root: &Path) -> Result<Value> {
     tx.commit()?;
     let mut providers = BTreeMap::<_, BTreeMap<_, [bool; 3]>>::new();
     for f in CATALOGUE_FIELDS {
-        let local = f.projection.map(|(t, c)| &tables[t]["nonempty"][c]);
+        let local = f.audit_projection().map(|(t, c)| &tables[t]["nonempty"][c]);
         let flags = providers
             .entry(f.provider())
             .or_default()
@@ -213,7 +213,7 @@ pub(crate) fn report(db: &Connection, root: &Path) -> Result<Value> {
             > 0;
         flags[1] |= local.is_some_and(|v| !v.is_null());
         flags[2] |= local.and_then(Value::as_u64).unwrap_or_default() > 0;
-        keys.entry(f.key).or_default().push(json!({"feed":f.feed,"path":f.path,"unit":f.unit(),"projection":f.projection,"local_nonempty":local,"archive_nonempty":captures[f.feed]["nonempty"][f.path]}));
+        keys.entry(f.key).or_default().push(json!({"feed":f.feed,"path":f.path,"unit":f.unit(),"projection":f.projection,"audit_projection":f.audit_projection(),"local_nonempty":local,"archive_nonempty":captures[f.feed]["nonempty"][f.path]}));
     }
     let mut gaps = json!({});
     for (provider, values) in providers {

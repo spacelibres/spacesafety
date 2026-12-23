@@ -137,13 +137,15 @@ pub(super) fn source(args: Value) -> Result<Value> {
     struct Key {
         provider: String,
         source_key: String,
+        #[serde(default)]
+        include_details: bool,
     }
     let key: Key = serde_json::from_value(args).map_err(|_| "Expected provider and source_key")?;
     if !query::source::valid(&key.provider, &key.source_key) {
         return Err("Invalid catalogue source key".into());
     }
     let db = database()?;
-    query::source::lookup_source(&db, &key.provider, &key.source_key)
+    query::source::lookup_source(&db, &key.provider, &key.source_key, key.include_details)
         .map_err(|_| "Catalogue source query failed".into())
 }
 #[cfg(feature = "catalogue")]

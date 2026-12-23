@@ -132,8 +132,12 @@ fn host_database_only() {
         UPDATE space_track_satcat SET intl_des='2000-001A';
         CREATE TABLE keeptrack_object(norad_id,cospar_id,purpose);
         INSERT INTO keeptrack_object VALUES(0,'2000-001A','Science');
-        CREATE TABLE sb_reference(norad_id,cospar_id);
-        INSERT INTO sb_reference VALUES(42,'2000-001A');
+        CREATE TABLE sb_reference(norad_id,cospar_id,comspoc_id);
+        INSERT INTO sb_reference VALUES(42,'2000-001A',NULL);
+        CREATE TABLE sb_details(norad_id,spacebook_id,updated_at);
+        INSERT INTO sb_details VALUES(99,'book','2024-01-01T00:00:00Z');
+        CREATE TABLE object_physics(norad_id,hbr_mean_m,updated_at);
+        INSERT INTO object_physics VALUES(99,2,'2024-01-01T00:00:00Z');
         CREATE TABLE ct_satcat(norad,intl);
         INSERT INTO ct_satcat VALUES(42,'2000-001A')").unwrap();
     let before = std::fs::read(&path).unwrap();
@@ -184,6 +188,22 @@ fn host_database_only() {
     );
     for r in &rows[3..] {
         assert_eq!(r["result"]["isError"], true);
+    }
+    let book = rpc(
+        Some(&path),
+        "catalogue_source",
+        vec![
+            json!({"provider":"spacebook","source_key":"book","include_details":true}),
+            json!({"provider":"discos","source_key":"book","include_details":true}),
+            json!({"provider":"spacebook","source_key":"book","include_details":"true"}),
+        ],
+    );
+    assert_eq!(
+        book[1]["result"]["structuredContent"]["records"][1]["fields"]["hbr_mean_m"]["value"],
+        "2"
+    );
+    for row in &book[2..] {
+        assert_eq!(row["result"]["isError"], true);
     }
     assert_eq!(std::fs::read(&path).unwrap(), before);
     std::fs::remove_file(path).unwrap();

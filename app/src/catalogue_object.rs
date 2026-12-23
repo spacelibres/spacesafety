@@ -6,9 +6,9 @@ pub(crate) mod coverage;
 mod query;
 #[cfg(feature = "http")]
 pub(crate) mod search;
-pub(crate) fn source(provider: &str, key: &str) -> Result<Value> {
+pub(crate) fn source(provider: &str, key: &str, details: bool) -> Result<Value> {
     let db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
-    query::source::lookup_source(&db, provider, key)
+    query::source::lookup_source(&db, provider, key, details)
 }
 mod report;
 use query::lookup;

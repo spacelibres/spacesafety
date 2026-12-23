@@ -79,7 +79,10 @@ fn run(args: &[String]) -> Result<Value> {
         ("leo-coverage", []) => fleet::run()?,
         ("catalogue-spacebook", args) => sources_load::book::run(args)?,
         ("catalogue-object", args) => catalogue_object::run(args)?,
-        ("catalogue-source", [site, key]) => catalogue_object::source(site, key)?,
+        ("catalogue-source", [site, key]) => catalogue_object::source(site, key, false)?,
+        ("catalogue-source", [site, key, flag]) if flag == "--details" => {
+            catalogue_object::source(site, key, true)?
+        }
         ("catalogue-pending", args) => catalogue_object::coverage::pending::run(args)?,
         ("catalogue-overlap", args) => overlap::run(args)?,
         ("catalogue-hbr", []) => catalogue_object::coverage::hbr::run()?,

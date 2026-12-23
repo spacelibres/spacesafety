@@ -179,8 +179,12 @@ fn scan_objects(
         .filter(|f| f.projection.is_none())
         .map(|f| json!({"feed":f.feed,"path":f.path,"key":f.key}))
         .collect::<Vec<_>>();
+    let shared_projections=CATALOGUE_FIELDS.iter().filter(|f|f.projection.is_none()).filter_map(|f|{
+        let target=f.detail_equivalent()?;
+        Some(json!({"feed":f.feed,"path":f.path,"key":f.key,"target_feed":target.feed,"target_path":target.path,"projection":target.projection?}))
+    }).collect::<Vec<_>>();
     Ok(
-        json!({"all":all,"leo":leo,"satcat_present":has_satcat,"membership":membership,
+        json!({"shared_projections":shared_projections,"all":all,"leo":leo,"satcat_present":has_satcat,"membership":membership,
         "satcat_only":outside,"quarantine_reasons":reasons,"tables":inventory,"unprojected":unprojected}),
     )
 }

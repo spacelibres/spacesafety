@@ -9,6 +9,30 @@ pub struct CatalogueField {
     pub projection: Option<(&'static str, &'static str)>,
 }
 impl CatalogueField {
+    /// Same registered Spacebook detail in the other encoding. This describes
+    /// schema correspondence only, never the presence or freshness of a capture.
+    /// NORAD is stored on all three tables but belongs to the parent detail.
+    pub fn detail_equivalent(&self) -> Option<&'static CatalogueField> {
+        let target = match self.feed {
+            "spacebook-satcat-details-csv" => "spacebook-satcat-details",
+            "spacebook-satcat-details" => "spacebook-satcat-details-csv",
+            _ => return None,
+        };
+        let mut matches = CATALOGUE_FIELDS.iter().filter(|f| {
+            f.feed == target
+                && f.key == self.key
+                && (self.key != "norad_id" || f.projection.is_none_or(|(t, _)| t == "sb_details"))
+        });
+        let first = matches.next()?;
+        matches.next().is_none().then_some(first)
+    }
+
+    /// Local column usable for reconciliation, including shared encodings.
+    pub fn audit_projection(&self) -> Option<(&'static str, &'static str)> {
+        self.projection
+            .or_else(|| self.detail_equivalent()?.projection)
+    }
+
     pub fn provider(&self) -> &'static str {
         if self.feed.starts_with("spacebook-") {
             "spacebook"
@@ -285,6 +309,30 @@ pub const CATALOGUE_FIELDS:&[CatalogueField]=&[
     field!("spacebook-satcat-details-csv", "GCAT OrbitQuality", "gcat_orbit_quality"),
     field!("spacebook-satcat-details-csv", "GCAT AltNames", "alt_names"),
 ];
+#[test]
+fn shared_detail_columns_are_unambiguous() {
+    let csv = CATALOGUE_FIELDS
+        .iter()
+        .filter(|f| f.feed == "spacebook-satcat-details-csv")
+        .collect::<Vec<_>>();
+    assert_eq!(csv.len(), 56);
+    for f in csv {
+        let json = f.detail_equivalent().unwrap();
+        assert_eq!(json.detail_equivalent(), Some(f));
+        assert_eq!(f.unit(), json.unit());
+        assert!(f.projection.is_none() && f.audit_projection().is_some());
+        assert_eq!(f.audit_projection(), json.projection);
+        if f.key == "norad_id" {
+            assert_eq!(json.projection, Some(("sb_details", "norad_id")));
+        }
+    }
+    assert!(
+        CATALOGUE_FIELDS
+            .iter()
+            .filter(|f| f.provider() != "spacebook")
+            .all(|f| f.detail_equivalent().is_none())
+    );
+}
 #[test]
 fn definitions_are_distinct() {
     let mut mapped = std::collections::BTreeSet::new();
