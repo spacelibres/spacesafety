@@ -54,9 +54,22 @@ pub struct Object {
     pub fields: BTreeMap<&'static str, Resolution>,
 }
 impl Object {
+    /// Explicit source label only. A numeric range never establishes identity.
+    pub fn is_analyst_id(&self) -> bool {
+        self.records.iter().any(analyst_label)
+    }
     pub fn value(&self, key: &str) -> Option<&str> {
         self.records.get(self.fields.get(key)?.selected?)?.get(key)
     }
+}
+
+fn analyst_label(record: &Record) -> bool {
+    const LABEL: &[u8] = b"Analyst Sat";
+    record.get("name").is_some_and(|name| {
+        name.as_bytes()
+            .windows(LABEL.len())
+            .any(|s| s.eq_ignore_ascii_case(LABEL))
+    })
 }
 
 type Issues = BTreeMap<&'static str, &'static str>;
@@ -124,6 +137,12 @@ fn identity(id: u32, records: &[Record], linked: Option<usize>) -> Result<Issues
             if anchor.is_none() || ids.get(p) != anchor {
                 issues.entry(p).or_insert("cospar_conflict");
             }
+        }
+    }
+    // A temporary number is not a durable join key, even for a manual choice.
+    if records.iter().any(analyst_label) {
+        for row in records {
+            issues.entry(row.provider()).or_insert("analyst_id");
         }
     }
     Ok(issues)
@@ -341,6 +360,41 @@ fn resolve(
     Ok(object)
 }
 
+#[test]
+fn analyst_number_cannot_join_or_override() {
+    for id in [81008, 270005, 290011, 42] {
+        let mut rows = vec![
+            Record {
+                table: "sb_reference",
+                values: BTreeMap::from([
+                    ("norad_id", id.to_string()),
+                    ("name", format!("{id} - ANALYST sat")),
+                ]),
+                ..Default::default()
+            },
+            Record {
+                table: "keeptrack_object",
+                values: BTreeMap::from([
+                    ("norad_id", id.to_string()),
+                    ("name", "TBA - TO BE ASSIGNED".into()),
+                    ("manufacturer", "example".into()),
+                ]),
+                ..Default::default()
+            },
+        ];
+        let prefs = BTreeMap::from([("manufacturer".into(), "keeptrack_object".into())]);
+        let o = fuse(id, rows.clone(), &prefs).unwrap();
+        assert!(o.is_analyst_id());
+        assert_eq!(o.quarantine.len(), 2);
+        assert!(o.fields.values().all(|r| r.selected.is_none() && !r.manual));
+        assert_eq!(o.records[1].get("manufacturer"), Some("example"));
+        assert!(o.enrichment().providers["keeptrack"].filled.is_empty());
+        rows[0].values.insert("name", "UNKNOWN OBJECT".into());
+        let normal = fuse(id, rows, &prefs).unwrap();
+        assert!(!normal.is_analyst_id());
+        assert_eq!(normal.value("manufacturer"), Some("example"));
+    }
+}
 #[test]
 fn temporary_names_are_evidence_only() {
     for name in [

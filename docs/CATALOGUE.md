@@ -21,6 +21,12 @@ spacesafety catalogue-elements --separation
 
 物理缺口按缺质量、缺平均硬体半径、两者都缺分组。质量检查 mass_kg、adopted_mass_kg、gcat_mass_kg 中是否存在可选值。半径使用 mean_radius 的可用结果。分类优先 object_type，缺失时取 object_class。以上均为数据覆盖统计，碰撞分析还需核实模型和历元。
 
+## 复核有编号的对象
+
+`spacesafety catalogue-pending identity` 按 NORAD 递增列出至少有一个站点被隔离的对象。按 next_offset 继续，例如 `spacesafety catalogue-pending identity 100`。用 `spacesafety catalogue-object 81008` 查看原始候选值和排除原因。单站冲突只影响被隔离的站，具体看 quarantine。
+
+来源名称含 Analyst Sat 时，临时编号留在并集内供检索，同号记录都保留为证据。无法据此认定来自不同站点的记录属于同一颗卫星。即使有人工选择，也不参与字段互补或根数选择。编号大小、名称未知、缺国际编号均不单独触发这一规则。
+
 ## 人工指定字段来源
 
 先在 catalogue-object 的 fields 中查看 evidence 和 excluded，再决定是否指定。下例仅作本地验证。每组三个参数依次为 NORAD、统一字段名、证据表名。

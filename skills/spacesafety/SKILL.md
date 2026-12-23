@@ -34,6 +34,7 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 - 当 `catalogue_object` 返回 identity_link 时，说明该行是按唯一国际编号核对 Space-Track、Spacebook 和 CelesTrak 后关联。原始 KeepTrack 的 0 仅为占位。未通过核对的行保留待核，不要用名称、猜测编号或手工改写原值来补齐。
 - 检查 KeepTrack 批量样本可用 `spacesafety sync-keeptrack --dry-run --input sample.json`。解读 catalogue.field_audit 时区分未知摘要、无身份跳过和解析后为空。该统计含重复行，不能当作去重覆盖率。
 - 核对编目原件是否正确入库时，在项目根目录运行只读 `spacesafety catalogue-verify`，按 feeds 的状态分别说明相符、差异、缺档、不留档和核验失败。先查主键与缺行，再查单元格。空值一致不能算作已补齐。用 `catalogue-fields` 核实新增路径与未映射列。
+- 已编号对象的身份隔离用本机 `spacesafety catalogue-pending identity` 按 next_offset 查。analyst_id 表示临时编号，同号不能作为跨站认定依据，保留候选证据，不得强制补入。单个目标用 catalogue_object 核对 quarantine。
 - 使用 `spacesafety catalogue-pending spacebook` 列出补充状态里尚无参考编号的 ID。按来源键核查，不能将待核状态计入新增卫星或在轨 LEO。
 - 编目 credential_status 只报告配置来源，不能证明远端认证成功。遇到 empty_process_shadows_file 先排查进程空值。用户可在自己的终端用 --dry-run --prompt 做临时检查，自动任务不加 --prompt，不索取或转发明文。
 - 核对轻量联合编目调度用 `spacesafety data-schedule --catalogue --status`。在有同步授权且显式指定数据库时才用 --once。仅执行 book 入库。逐站查看 sync_block、partial、page_pending 与 book.pending。未配置的来源不能报为已刷新，不要改用强制抓取。

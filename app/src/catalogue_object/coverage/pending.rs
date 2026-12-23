@@ -7,7 +7,11 @@ pub(crate) fn run(args: &[String]) -> Result<Value> {
     let (site, offset) = match args {
         [site] => (site.as_str(), 0),
         [site, offset] => (site.as_str(), offset.parse::<usize>()?),
-        _ => return Err("expected catalogue-pending keeptrack|discos|spacebook [OFFSET]".into()),
+        _ => {
+            return Err(
+                "expected catalogue-pending keeptrack|discos|spacebook|identity [OFFSET]".into(),
+            );
+        }
     };
     let mut db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
     let tx = db.transaction()?;
@@ -16,6 +20,9 @@ pub(crate) fn run(args: &[String]) -> Result<Value> {
     Ok(out)
 }
 fn list(db: &Connection, site: &str, offset: usize) -> Result<Value> {
+    if site == "identity" {
+        return identities(db, offset);
+    }
     let (table, key) = match site {
         "keeptrack" => ("keeptrack_object", "cospar_id"),
         "discos" => ("discos_objects", "discos_id"),
@@ -80,6 +87,71 @@ fn list(db: &Connection, site: &str, offset: usize) -> Result<Value> {
     Ok(
         json!({"provider":site,"state":if exists{"present"}else{"empty"},"pending_rows":count,"unaddressable_rows":invalid,"keys":keys,"items":items,"next_offset":(next<keys).then_some(next)}),
     )
+}
+
+fn identities(db: &Connection, offset: usize) -> Result<Value> {
+    let mut items = Vec::new();
+    let mut total = 0usize;
+    let mut analyst = 0usize;
+    let mut by_reason = BTreeMap::new();
+    let mut leo = 0usize;
+    scan_objects(
+        db,
+        Some(&mut |object, status| {
+            if object.quarantine.is_empty() {
+                return Ok(());
+            }
+            let temporary = object.is_analyst_id();
+            analyst += usize::from(temporary);
+            leo += usize::from(status == LeoStatus::Included.code());
+            for reason in object.quarantine.values().copied().collect::<BTreeSet<_>>() {
+                *by_reason.entry(reason).or_insert(0usize) += 1;
+            }
+            if total >= offset && items.len() < 100 {
+                items.push(json!({"norad_id":object.norad_id,"classification":status,
+                "analyst_id":temporary,"quarantine":object.quarantine}));
+            }
+            total += 1;
+            Ok(())
+        }),
+        None,
+        false,
+    )?;
+    let next = offset.saturating_add(items.len());
+    Ok(
+        json!({"scope":"identity","objects":total,"analyst_ids":analyst,
+        "leo":leo,"by_reason":by_reason,"items":items,"next_offset":(next<total).then_some(next)}),
+    )
+}
+
+#[test]
+fn numbered_review_is_distinct_and_paginated() -> Result<()> {
+    let db = Connection::open_in_memory()?;
+    db.execute_batch(
+        "CREATE TABLE sb_reference(norad_id,comspoc_id,name);
+        WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<101)
+        INSERT INTO sb_reference SELECT i,CAST(i AS TEXT),'Analyst Sat '||i FROM n;
+        INSERT INTO sb_reference VALUES(102,'fixed','ordinary');
+        CREATE TABLE keeptrack_object(norad_id,name);
+        INSERT INTO keeptrack_object VALUES(1,'other'),(103,'a'),(103,'b');
+        PRAGMA query_only=ON;",
+    )?;
+    let first = list(&db, "identity", 0)?;
+    assert_eq!(first["objects"], 102);
+    assert_eq!(first["analyst_ids"], 101);
+    assert_eq!(first["by_reason"]["analyst_id"], 101);
+    assert_eq!(first["items"][0]["quarantine"]["keeptrack"], "analyst_id");
+    assert_eq!(first["next_offset"], 100);
+    let last = list(&db, "identity", 100)?;
+    assert_eq!(last["items"][0]["norad_id"], 101);
+    assert_eq!(last["items"][1]["norad_id"], 103);
+    assert_eq!(
+        last["items"][1]["quarantine"]["keeptrack"],
+        "duplicate_rows"
+    );
+    assert!(last["next_offset"].is_null());
+    assert_eq!(list(&db, "identity", usize::MAX)?["items"], json!([]));
+    Ok(())
 }
 
 #[test]

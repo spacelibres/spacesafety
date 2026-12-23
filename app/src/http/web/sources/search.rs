@@ -36,6 +36,24 @@ impl Page<'_> {
                     self.t(label)
                 )
                 .unwrap();
+                let name = &data["fields"]["name"];
+                if label == "cat.isolated"
+                    && name["value"].is_null()
+                    && let Some(entries) = name["evidence"].as_array()
+                {
+                    for entry in entries.iter().filter(|e| e["provider"] == key) {
+                        if let Some(raw) = entry["value"].as_str() {
+                            write!(
+                                out,
+                                "<small><bdi>{}</bdi> · {} · <bdi>{}</bdi></small>",
+                                source(key),
+                                self.t("cat.excluded"),
+                                esc(raw)
+                            )
+                            .unwrap();
+                        }
+                    }
+                }
             }
             write!(
                 out,

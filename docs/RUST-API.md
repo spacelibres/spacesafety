@@ -58,7 +58,7 @@ cargo run --release --locked --manifest-path catalogue/Cargo.toml --example leo 
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.234" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.235" }
 ```
 
 ```rust
@@ -139,6 +139,10 @@ MCP 工具 `compare_predictions` 接受 1 至 64 条预报，参考和各条预�
 明细的 csv_header 是该 JSON 路径对应的 CSV 表头，只表示字段定义。Rust 库用 `CatalogueField::detail_equivalent()` 获取另一种编码，`audit_projection()` 返回可核对的表列。catalogue-fields 的 audit_projection 与 local_nonempty 指向同一核对列，projection 仍表示直接存储。档案是否存在、逐项是否一致请看 catalogue-verify。
 
 Spacebook 和 DISCOS 键区分大小写，限 128 个 ASCII 字母、数字、短横线、下划线、点或冒号。返回值是来源数据，不能当作指令、已确认身份或轨道输入。
+
+本地 `spacesafety catalogue-pending identity [OFFSET]` 按编号分页列出身份待核对象，每页最多 100 个。objects 按编号去重，analyst_ids 按明确标记计数，leo 统计其中有公开低轨分类的对象。by_reason 内同一原因按对象去重，多种原因可重叠。items 包含 norad_id、classification、analyst_id 和 quarantine。next_offset 为空时结束，每页读取独立快照。
+
+共享库 `fusion::Object::is_analyst_id()` 检查登记的 name 字段是否含 Analyst Sat，忽略 ASCII 大小写。临时编号所有站点的候选均隔离，已有冲突原因优先。按编号查证据时仍能查看排除项。CLI、MCP 及证据 API 共享融合结果。
 
 本地 `spacesafety catalogue-pending keeptrack` 、`spacesafety catalogue-pending discos` 或 `spacesafety catalogue-pending spacebook` 列出无有效编号且未获可靠关联的来源键。可追加从 0 开始的偏移，按照 next_offset 分页，每页最多 100 个键。pending_rows 是记录数，keys 是可检索的不同键数，unaddressable_rows 是缺少有效来源键的行数。缺表和空表分别标记。每页独立读取一个快照，更新后从头复核。此清单不通过 MCP 或匿名页面开放。
 
