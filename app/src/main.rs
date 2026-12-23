@@ -7,6 +7,7 @@ mod candidates;
 mod capture;
 mod catalog_rebuild;
 mod catalogue;
+mod catalogue_object;
 mod classify;
 mod comparison;
 mod debris;
@@ -76,6 +77,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("satcat-sample", args) => classify::sample::run(args)?,
         ("leo-coverage", []) => fleet::run()?,
         ("catalogue-spacebook", args) => sources_load::book::run(args)?,
+        ("catalogue-object", args) => catalogue_object::run(args)?,
         ("catalogue-fields", []) => field_audit::run()?,
         ("catalogue-compare", args) => comparison::run(args)?,
         ("catalogue-classify", args) => classify::run(args)?,

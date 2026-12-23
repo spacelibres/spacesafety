@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety"
-version = "0.1.201"
+version = "0.1.202"
 edition = "2024"
 publish = false
 description = "Pure Rust orbital propagation, covariance transport and conjunction screening"

@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.201" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.202" }
 ```
 
 ```rust
@@ -441,6 +441,26 @@ spacesafety sources-download --status --only space-track-decay,discos-orbits
 - rows 中的 id 对应归档目录，sync_id 对应已有 Rust 同步入口。catalogue_minutes 是旧清单周期，interval_minutes 是生效周期。last_success_utc 与 next_allowed_utc 为 UTC 时间。旧 Spacebook OMM 的两个名称和当前公开同步来源共用刷新判断，最低间隔 240 分钟。旧 space-track 刷新记录也约束 GP。
 - due 只描述到期情况。eligible 列出已到期、有直采入口、具备所需本地配置且当前预算未耗尽的候选项。它不验证远端授权，也不预留额度。实际同步前需再取得执行权，实际请求仍逐次扣减预算。Space-Track 配额沿用本机调度配置，--db 仅选择来源账本。
 - sync_block 为 archive_only 代表该项只有历史入口。credentials_missing 和 budget_exhausted 分别表示缺少配置和配额耗尽。只读报告不输出凭据或上游错误原文。
+
+### 四站按对象查询
+
+在仓库根目录运行 `spacesafety catalogue-object 25544`。输入为 1 至 999999999 的十进制 NORAD 编号。只读访问现有基础库和可选宽表，不联网，不添加数据库文件。未知对象返回错误。此接口用于本地编目分析，不能直接发布含授权来源的结果。
+
+Rust 调用方可直接使用 `spacesafety::catalogue::fusion::{Record, fuse, Object}`。每条 Record 代表一行已登记的来源表，values 按 CATALOGUE_FIELDS 语义键填入源文本或无损数字字符串。保留同表重号记录。sb_status 必须与 sb_reference 一起提供，其他表必须含同一 norad_id。fuse 的第三个参数按语义键指定优先表。Object::value 读取选中值，Resolution.selected 是 records 中的下标。
+
+|CLI 返回字段|含义|
+|---|---|
+|tables|每张表是否存在、是否匹配、缺少哪些登记列。单表同一编号超过 64 行时拒绝返回截断结果|
+|fields|仅含有候选的语义键。value 为文本或 null，单位见 unit。selected_index 从零起，指向本字段 evidence 数组|
+|evidence|候选的原表值、来源、路径、列、时间和排除原因。record_index 用于关联同一条记录的多个字段。observed_at 为入库表记录的更新时间或采集时间，可能缺失|
+|reason|manual 人工选择、single 仅一个可用候选、priority 按优先顺序、excluded 无可用候选|
+|differs|可用候选的去空白文本不同。格式、精度和时间表达也可能不同，不能据此直接判定哪个来源错误|
+|quarantine|同站同表重号、国际编号冲突、Spacebook 组内 ID 不一致。受影响站点保留证据，不参加选值|
+|unused_preferences|宽表 wide_override 中已失效或语义不对应的选择。仅此表明确记录的偏好会被读取。不会从旧宽表的默认值推断人工意图|
+
+默认优先 Space-Track、Spacebook、DISCOS、KeepTrack。直径优先 KeepTrack，形状优先 DISCOS，国际编号先核对 Space-Track 与 DISCOS。同站优先编目 CSV 和状态表，其次为明细及其物理和发射记录，再取传播用精简编目与旧表。身份冲突时，若缺少唯一可信的 Space-Track 国际编号，停止自动选择。已有人工选择不能绕过隔离和占位排除。Spacebook 估计质量与平均硬体半径同时为 5 时不选取该物理行的测量。KeepTrack 碎片占位值按兼容规则排除。有效零倾角和否定布尔值保留。
+
+GCAT 归属和轨道类型使用 gcat_owner、gcat_orbit_type，KeepTrack 归属为 keeptrack_owner。发射质量、干质量、估计质量和总质量分别保留。预测再入时间不覆盖已确认再入时间。字段优先级仅供展示，未作新鲜度裁决。不得拼合不同历元轨道或直接用于碰撞计算。
 
 ### Spacebook 编目离线回放
 
