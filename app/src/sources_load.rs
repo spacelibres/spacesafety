@@ -193,6 +193,14 @@ fn publish_tables(db: &Connection, tables: &[&str], ms: i64, check: bool) -> Res
             if newer {
                 return Err("newer local snapshot".into());
             }
+            if *table == "discos_objects" {
+                let numbered = db.query_row(
+                    "SELECT count(norad_id) FROM temp.replay_discos_objects",
+                    [],
+                    |r| r.get(0),
+                )?;
+                crate::discos::check_numbered(db, numbered)?;
+            }
             if count * 10 < old * 9 {
                 return Err("excessive catalogue loss".into());
             }

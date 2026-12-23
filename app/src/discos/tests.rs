@@ -18,15 +18,73 @@ fn resume_projects_objects() -> Result<()> {
     assert_eq!(first["status"], "partial", "{first}");
     let end = crawl(&mut db, group, 1, |_, n| {
         assert_eq!(n, 2);
-        Ok(page(n, 2, json!([{"id":"b","attributes":{"satno":null}}])))
+        Ok(page(
+            n,
+            2,
+            json!([{"id":"b","attributes":{"satno":null,"name":"Pending","mass":12,"xSectMin":0}}]),
+        ))
     })?;
-    assert_eq!(end["processed"], 1, "{end}");
+    assert_eq!(end["processed"], 2, "{end}");
+    assert_eq!(end["numbered"], 1);
+    assert_eq!(end["unlinked"], 1);
+    assert!(db.query_row("SELECT norad_id IS NULL AND name='Pending' AND mass=12 AND x_sect_min=0 FROM discos_objects WHERE discos_id='b'",[],|r|r.get::<_,bool>(0))?);
     assert_eq!(end["received"], 2);
-    assert!(db.query_row("SELECT name='A' AND mass=2.5 AND x_sect_avg=3.1 AND width IS NULL AND diameter IS NULL AND norad_id=123 FROM discos_objects",[],|r|r.get::<_,bool>(0))?);
+    assert!(db.query_row("SELECT name='A' AND mass=2.5 AND x_sect_avg=3.1 AND width IS NULL AND diameter IS NULL AND norad_id=123 FROM discos_objects WHERE discos_id='a'",[],|r|r.get::<_,bool>(0))?);
     assert_eq!(
         crawl(&mut db, group, 1, |_, _| panic!())?["status"],
         "not_due"
     );
+    Ok(())
+}
+#[test]
+fn pending_never_hides_numbered_loss() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    let g = Group::Objects;
+    let pending = json!({"id":"pending","attributes":{"satno":0,"cosparId":"2020-001A","mass":32}});
+    let first = crawl(&mut db, g, 1, |_, _| {
+        Ok(page(1, 1, json!([item("a"), pending])))
+    })?;
+    assert_eq!(first["unlinked"], 1);
+    for bad in [
+        Value::Null,
+        json!(-1),
+        json!(1.5),
+        json!(1000000000),
+        json!("1e2"),
+    ] {
+        due(&db)?;
+        let r = crawl(&mut db, g, 1, |_, _| {
+            Ok(page(
+                1,
+                1,
+                json!([{"id":"a","attributes":{"satno":bad}},pending]),
+            ))
+        })?;
+        assert_eq!(r["status"], "failed");
+        assert_eq!(
+            db.query_row(
+                "SELECT norad_id FROM discos_objects WHERE discos_id='a'",
+                [],
+                |r| r.get::<_, u32>(0)
+            )?,
+            123
+        );
+    }
+    due(&db)?;
+    let r = crawl(&mut db, g, 1, |_, _| {
+        Ok(page(
+            1,
+            1,
+            json!([item("a"),{"id":"pending","attributes":{"satno":"00042","mass":32}}]),
+        ))
+    })?;
+    assert_eq!(r["unlinked"], 0);
+    assert_eq!(r["numbered"], 2);
+    assert!(db.query_row(
+        "SELECT norad_id=42 AND mass=32 FROM discos_objects WHERE discos_id='pending'",
+        [],
+        |r| r.get::<_, bool>(0)
+    )?);
     Ok(())
 }
 fn due(db: &Connection) -> Result<()> {
@@ -488,7 +546,8 @@ fn archive_expired_cursor_restarts_and_preserves_unprojected_records() -> Result
             json!([item("new"),{"id":"other","attributes":{"name":"anonymous"}}]),
         ))
     })?;
-    assert_eq!(next["processed"], 1, "{next}");
+    assert_eq!(next["processed"], 2, "{next}");
+    assert_eq!(next["unlinked"], 1);
     assert_eq!(next["received"], 2);
     assert_eq!(
         archive::verify(root.path(), &[g], None)?["rows"][g.id()]["rows"],

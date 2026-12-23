@@ -47,15 +47,15 @@ impl Rows<'_> {
             return Err("invalid row".into());
         }
         self.add("records");
-        let key = match self.source {
-            Source::Satcat => &r["NORAD_CAT_ID"],
-            Source::Details => &r["noradId"],
-            Source::Discos => &r["attributes"]["satno"],
+        let n = match self.source {
+            Source::Satcat => id(&r["NORAD_CAT_ID"])?,
+            Source::Details => id(&r["noradId"])?,
+            Source::Discos => crate::discos::object_number(&r)?,
         };
-        let Some(n) = id(key)? else {
+        if n.is_none() && !matches!(self.source, Source::Discos) {
             self.add("skippedNoNorad");
             return Ok(());
-        };
+        }
         match self.source {
             Source::Satcat => {
                 crate::space_track::insert_satcat(&r, &mut self.statements[0])?;
@@ -69,12 +69,7 @@ impl Rows<'_> {
                 )?;
             }
             Source::Discos => {
-                if r["type"]
-                    .as_str()
-                    .is_some_and(|t| !matches!(t, "object" | "objects"))
-                {
-                    return Err("unexpected DISCOS resource".into());
-                }
+                self.add(if n.is_some() { "numbered" } else { "unlinked" });
                 let a = &r["attributes"];
                 let key = text(&r["id"])?.ok_or("missing DISCOS identifier")?;
                 let t = |k: &str| text(&a[k]);
@@ -229,7 +224,13 @@ pub(super) fn read(db: &Connection, source: Source, file: impl Read) -> Result<V
             "withHbr",
             "withBallistic",
         ],
-        Source::Discos => &["imported", "withMass", "withCrossSection"],
+        Source::Discos => &[
+            "imported",
+            "withMass",
+            "withCrossSection",
+            "numbered",
+            "unlinked",
+        ],
     };
     for key in fields {
         rows.stats[key] = json!(0);

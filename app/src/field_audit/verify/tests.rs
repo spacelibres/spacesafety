@@ -24,7 +24,7 @@ fn valid_rows_and_isolated_failures() -> Result<()> {
         CREATE TABLE space_track_satcat(norad_id INTEGER PRIMARY KEY,sat_name TEXT,inclination_deg REAL);
         INSERT INTO space_track_satcat VALUES(42,'local-only',0),(43,'extra',1);
         CREATE TABLE discos_objects(discos_id TEXT PRIMARY KEY,norad_id INTEGER,mass REAL);
-        INSERT INTO discos_objects VALUES('private-id',42,2.5);
+        INSERT INTO discos_objects VALUES('private-id',42,2.5),('pending-id',NULL,41.5);
         PRAGMA query_only=ON;")?;
     save(
         root,
@@ -44,7 +44,7 @@ fn valid_rows_and_isolated_failures() -> Result<()> {
     save(
         root,
         DISCOS,
-        r#"{"data":[{"id":"private-id","attributes":{"satno":42,"mass":2.5}}]}"#,
+        r#"{"data":[{"id":"private-id","attributes":{"satno":42,"mass":2.5}},{"id":"pending-id","attributes":{"satno":null,"mass":41.5}}]}"#,
     )?;
     save(root, DETAILS, "[invalid")?;
     save(root, CROSS, "NORAD Id,NORAD Id\n42,42\n")?;
@@ -56,6 +56,7 @@ fn valid_rows_and_isolated_failures() -> Result<()> {
         "not-local",
         "unknown-token",
         "private-id",
+        "pending-id",
         "2000-001A",
     ] {
         assert!(!a.to_string().contains(s));
@@ -68,7 +69,7 @@ fn valid_rows_and_isolated_failures() -> Result<()> {
     );
     assert_eq!(
         f[DISCOS]["tables"]["discos_objects"]["fields"]["attributes.mass"]["numeric"],
-        1
+        2
     );
     assert_eq!(f[CROSS]["state"], "verification_failed");
     assert_eq!(f[DETAILS]["state"], "verification_failed");

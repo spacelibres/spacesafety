@@ -39,12 +39,30 @@ fn compare_physics_and_replay() -> Result<()> {
     ] {
         assert_eq!(p[k], n)
     }
-    assert_eq!(r["sources"][Source::Discos.id()]["skippedNoNorad"], 1);
+    let esa = &r["sources"][Source::Discos.id()];
+    assert_eq!(esa["skippedNoNorad"], 0);
+    assert_eq!(esa["unlinked"], 1);
+    assert_eq!(esa["numbered"], 2);
+    assert_eq!(esa["imported"], 3);
+    assert_eq!(
+        count(
+            &db,
+            "discos_objects WHERE discos_id='d0' AND norad_id IS NULL"
+        ),
+        1
+    );
     assert_eq!(r["sources"][Source::Satcat.id()]["withOrbit"], 1);
     assert_eq!(execute(&mut db, &opts, d.path())?, r);
     for s in Source::ALL {
         for t in s.tables() {
-            assert_eq!(count(&db, t), if *t == "sb_details" { 3 } else { 2 })
+            assert_eq!(
+                count(&db, t),
+                if matches!(*t, "sb_details" | "discos_objects") {
+                    3
+                } else {
+                    2
+                }
+            )
         }
     }
     let fields=db.query_row("SELECT adopted_mass_kg,hbr_mean_m,hbr_median_m,hbr_lo_m,hbr_hi_m,hbr_encap_m,ballistic_coefficient,cross_section_median_m2 FROM object_physics WHERE norad_id=44714",[],|r|(0..8).map(|i|r.get::<_,f64>(i)).collect::<rusqlite::Result<Vec<_>>>())?;
@@ -102,7 +120,17 @@ fn incomplete_discos_pages_cannot_replace_a_snapshot() -> Result<()> {
     page["data"][1]["type"] = json!("launch");
     fs::write(&path, page.to_string())?;
     assert!(execute(&mut db, &o, dir.path()).is_err());
-    assert_eq!(count(&db, "discos_objects"), 2);
+    for bad in [
+        ESA.replace("44714", "null"),
+        ESA.replace("d0", "d1"),
+        ESA.replace("d0", ""),
+        ESA.replace("\"satno\":null", "\"ocm\":{},\"satno\":null"),
+    ] {
+        fs::write(&path, bad)?;
+        assert!(execute(&mut db, &o, dir.path()).is_err());
+    }
+    assert_eq!(count(&db, "discos_objects"), 3);
+    assert_eq!(count(&db, "discos_objects WHERE norad_id IS NOT NULL"), 2);
     Ok(())
 }
 

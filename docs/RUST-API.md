@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.216" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.217" }
 ```
 
 ```rust
@@ -639,7 +639,9 @@ spacesafety sources-download --verify --only discos-objects --root data/archive
 - 还支持 discos-launches、discos-launch-vehicles、discos-reference 和 discos-orbits。reference 顺序合并七类枚举，orbits 合并目的轨道和初始轨道。每次 --once 或 --verify 只选同一提供方。--once 需要现有数据库和 SPACE_SAFETY_DISCOS_TOKEN，使用 --db 或沿用已显式配置的数据库。禁止并行运行旧下载器。
 - --max-pages 是 DISCOS --once 全部选中组共享的正整数页数预算。按清单顺序串行执行。省略时尝试完成所有到期组。pages_requested 为实际请求页数。预算用尽可能返回 partial 或 budget_reached，顶层 partial 为 true 时仍有未完成的工作。沿用同一个账本和归档目录再次执行即可续传。未到期时不会另补请求。
 - 普通同步仅暂存投影。显式归档把校验后的记录按页压缩到同一 SQLite 事务，成功或重置后删除暂存行，数据库可复用空间。授权失败或限流保留断点并沿用全局暂停。断点从首次打开起有效 24 小时，过期后下一次获得执行权时重新开始。普通同步和显式归档不能接管对方的有效断点，变更归档目录也会返回 checkpoint_conflict。
-- 完整组以 JSON 对象内的 data 数组发布，保留记录的属性、关联及其他字段，缺少 type 时补入资源名。分页元数据和 HTTP 头不进入归档。单页最多 100 条、解压后 4 MiB，单条序列化后最多 1 MiB。每组累计解压响应和最终归档分别限制 256 MiB。received 统计收到的记录，processed 统计写入业务表的记录，例如没有 NORAD 编号的对象可保留在文件中。
+- 完整组以 JSON 对象内的 data 数组发布，保留记录的属性、关联及其他字段，缺少 type 时补入资源名。分页元数据和 HTTP 头不进入归档。单页最多 100 条、解压后 4 MiB，单条序列化后最多 1 MiB。每组累计解压响应和最终归档分别限制 256 MiB。received 统计收到的记录，processed 统计写入业务表的记录，对象组同时返回 numbered（有号行）和 unlinked（待核行），两者之和等于 processed。数量按 DISCOS ID 计，不等于去重后的 NORAD 数。
+- DISCOS 对象按来源 ID 存入 discos_objects。satno 缺失、null、空字符串或零时 norad_id 为 SQL NULL，不进入按 NORAD 的联合查询。非空编号只接受 1 至 999999999 的整数或十进制数字串，非法值中止发布。在线同步保留 xSectMin 的数值零，编目选择仍按测量有效性规则处理。
+- sources-load 的 DISCOS 报告把待核行计入 imported 和 unlinked，skippedNoNorad 不再计这些行。原件核对使用 discos_id。catalogue-coverage 的 tables.discos_objects.unlinked_rows 可检查待核总数。补号随完整快照更新，同号多条来源记录继续隔离。总记录数或有编号记录数任一低于旧表的 90% 则拒绝发布。
 - page_chain_sha256 对应依次处理的响应页摘要链，archive_sha256 和账本 sha256 对应最终文件。--verify 可搭配 --day YYYY-MM-DD，离线核对所选组的资源覆盖、重复编号、记录格式及文件名摘要前 12 位，输出完整摘要供独立比对。objects 可用 sources-load 读取，fragmentations 可用 ingest-events 读取。真实授权数据不随仓库发布。
 
 ### Space-Track 单次归档与核验

@@ -13,15 +13,50 @@ fn num(v: &Value) -> Option<f64> {
 fn positive(v: &Value) -> Option<f64> {
     num(v).filter(|n| *n > 0.)
 }
-fn object(a: &Value) -> Value {
-    let id = positive(&a["satno"])
-        .filter(|n| n.fract() == 0. && *n <= u32::MAX as f64)
-        .map(|n| n as u32);
+/// Missing or zero is provisional. Malformed identifiers abort the snapshot.
+pub(crate) fn object_number(row: &Value) -> Result<Option<u32>> {
+    if !row["attributes"].is_object()
+        || forbidden(row)
+        || row
+            .get("type")
+            .is_some_and(|v| !matches!(v.as_str(), Some("object" | "objects")))
+    {
+        return Err("invalid DISCOS object".into());
+    }
+    let number = &row["attributes"]["satno"];
+    let raw = match number {
+        Value::Null => return Ok(None),
+        Value::String(s) if s.trim().is_empty() => return Ok(None),
+        Value::String(s) if s.trim().bytes().all(|b| b.is_ascii_digit()) => {
+            s.trim().parse::<u64>().ok()
+        }
+        Value::Number(n) => n.as_u64(),
+        _ => None,
+    };
+    match raw {
+        Some(0) => Ok(None),
+        Some(n @ 1..=999_999_999) => Ok(Some(n as u32)),
+        _ => Err("invalid DISCOS satellite number".into()),
+    }
+}
+
+/// Unnumbered records must not mask a loss of previously numbered objects.
+pub(crate) fn check_numbered(db: &rusqlite::Connection, next: i64) -> Result<()> {
+    let old: i64 = db.query_row("SELECT count(norad_id) FROM main.discos_objects", [], |r| {
+        r.get(0)
+    })?;
+    if next * 10 < old * 9 {
+        return Err("unexpected numbered DISCOS shrinkage".into());
+    }
+    Ok(())
+}
+
+fn object(a: &Value, id: Option<u32>) -> Value {
     json!({"satno":id,"cosparId":text(&a["cosparId"]),"name":text(&a["name"]),
         "objectClass":text(&a["objectClass"]),"mission":text(&a["mission"]),
         "mass":positive(&a["mass"]),"shape":text(&a["shape"]),"width":positive(&a["width"]),
         "height":positive(&a["height"]),"depth":positive(&a["depth"]),"diameter":positive(&a["diameter"]),
-        "span":positive(&a["span"]),"xSectMax":positive(&a["xSectMax"]),"xSectMin":positive(&a["xSectMin"]),
+        "span":positive(&a["span"]),"xSectMax":positive(&a["xSectMax"]),"xSectMin":num(&a["xSectMin"]).filter(|n|*n>=0.),
         "xSectAvg":positive(&a["xSectAvg"]),"firstEpoch":text(&a["firstEpoch"]),"predDecayDate":text(&a["predDecayDate"])})
 }
 fn fragmentation(a: &Value, links: &Value) -> Value {
@@ -102,12 +137,12 @@ pub(super) fn stage(tx: &Transaction, group: Group, resource: &str, rows: &[Valu
         let id = text(&row["id"]).ok_or("missing id")?;
         let kind = text(&row["type"]).unwrap_or(resource);
         let a = &row["attributes"];
-        if !a.is_object() || forbidden(row) {
+        if group != Group::Objects && (!a.is_object() || forbidden(row)) {
             return Err("invalid resource".into());
         }
         let links = &row["relationships"];
         let (attrs, relations) = match group {
-            Group::Objects => (object(a), Value::Null),
+            Group::Objects => (object(a, object_number(row)?), Value::Null),
             Group::Fragmentations => (fragmentation(a, links), Value::Null),
             _ => (a.clone(), relation_ids(links)),
         };
@@ -137,6 +172,12 @@ pub(super) fn publish(tx: &Transaction, group: Group, at: &str, expected: i64) -
     }
     let (previous, written) = match group {
         Group::Objects => {
+            let numbered: i64 = tx.query_row(
+                "SELECT count(json_extract(attrs,'$.satno')) FROM discos_stage WHERE source=?",
+                [&source],
+                |r| r.get(0),
+            )?;
+            check_numbered(tx, numbered)?;
             let old = tx.execute("DELETE FROM discos_objects", [])?;
             let n=tx.execute("INSERT INTO discos_objects(discos_id,norad_id,cospar_id,name,object_class,mission,mass,shape,width,height,depth,diameter,span,x_sect_max,x_sect_min,x_sect_avg,first_epoch,pred_decay_date,updated_at)
                 SELECT id,json_extract(attrs,'$.satno'),json_extract(attrs,'$.cosparId'),json_extract(attrs,'$.name'),
@@ -145,7 +186,7 @@ pub(super) fn publish(tx: &Transaction, group: Group, at: &str, expected: i64) -
                 json_extract(attrs,'$.depth'),json_extract(attrs,'$.diameter'),json_extract(attrs,'$.span'),
                 json_extract(attrs,'$.xSectMax'),json_extract(attrs,'$.xSectMin'),json_extract(attrs,'$.xSectAvg'),
                 json_extract(attrs,'$.firstEpoch'),json_extract(attrs,'$.predDecayDate'),?
-                FROM discos_stage WHERE source=? AND json_extract(attrs,'$.satno') IS NOT NULL",params![at,source])?;
+                FROM discos_stage WHERE source=?",params![at,source])?;
             (old, n)
         }
         Group::Fragmentations => {

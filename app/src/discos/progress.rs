@@ -264,6 +264,15 @@ impl Job {
                     .map(|a| a.publish(&tx, &self.source, &self.fetch, c.records))
                     .transpose()?;
                 let count = projection::publish(&tx, self.group, &at, c.records)?;
+                let numbered = if self.group == Group::Objects {
+                    Some(
+                        tx.query_row("SELECT count(norad_id) FROM discos_objects", [], |r| {
+                            r.get::<_, i64>(0)
+                        })?,
+                    )
+                } else {
+                    None
+                };
                 tx.execute(
                     "DELETE FROM discos_archive_stage WHERE source=?",
                     [&self.source],
@@ -285,6 +294,10 @@ impl Job {
                     report["page_chain_sha256"] = json!(c.hash);
                 }
                 report["received"] = json!(c.records);
+                if let Some(n) = numbered {
+                    report["numbered"] = json!(n);
+                    report["unlinked"] = json!(c.records - n);
+                }
                 return Ok(Some(report));
             }
             c.resource += 1;
