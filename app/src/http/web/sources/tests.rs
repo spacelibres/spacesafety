@@ -90,6 +90,11 @@ fn operator_evidence() {
         INSERT INTO space_track_satcat VALUES(42,'A<script>',0,'<stamp>');
         CREATE TABLE keeptrack_object(norad_id,name,purpose);
         INSERT INTO keeptrack_object VALUES(42,'B','<private>');
+        ALTER TABLE keeptrack_object ADD COLUMN length_m;
+        ALTER TABLE keeptrack_object ADD COLUMN diameter_m;
+        UPDATE keeptrack_object SET length_m=2.8,diameter_m=0.2;
+        CREATE TABLE object_launch_info(norad_id,length_m,diameter_m);
+        INSERT INTO object_launch_info VALUES(42,0.2,2.8);
         CREATE TABLE discos_objects(norad_id,mass,mission);
         INSERT INTO discos_objects VALUES(42,80,'Research');
         CREATE TABLE sb_reference(norad_id,comspoc_id,name);
@@ -128,6 +133,8 @@ fn operator_evidence() {
             "space_track_satcat.sat_name",
             &p.t("cat.evidence"),
             &p.t("cat.priority"),
+            &p.t("cat.paired"),
+            &p.t("cat.axes"),
             &p.t("cat.review"),
             &p.t("cat.native"),
             &p.t("cat.filled"),

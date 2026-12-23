@@ -174,6 +174,7 @@ impl Page<'_> {
                 Some("manual") => "cat.pref",
                 Some("single") => "cat.single",
                 Some("priority") => "cat.priority",
+                Some("paired_dimensions") => "cat.paired",
                 _ => "cat.excluded",
             };
             let name = self.field_label(key);

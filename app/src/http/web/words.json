@@ -1,5 +1,6 @@
 {
   "zh-CN": {
+    "cat.paired": "长度和直径取自同一条记录",
     "cat.bySite": "各站如何补全参数",
     "cat.native": "本站已有",
     "cat.filled": "其他站补缺",
@@ -278,6 +279,7 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "cat.paired": "長度和直徑取自同一筆紀錄",
     "cat.bySite": "各站如何補齊參數",
     "cat.native": "本站已有",
     "cat.filled": "其他站補缺",
@@ -556,6 +558,7 @@
     "launch.status": "狀態"
   },
   "en": {
+    "cat.paired": "Length and diameter from one record",
     "cat.bySite": "How sources complement each other",
     "cat.native": "From this source",
     "cat.filled": "Gaps filled by others",
@@ -834,6 +837,7 @@
     "launch.status": "Status"
   },
   "ja": {
+    "cat.paired": "長さと直径は同じ記録から採用",
     "cat.bySite": "提供元ごとの補完状況",
     "cat.native": "この提供元の値",
     "cat.filled": "他の提供元で補完",
@@ -1112,6 +1116,7 @@
     "launch.status": "状態"
   },
   "ko": {
+    "cat.paired": "길이와 지름을 같은 기록에서 선택",
     "cat.bySite": "출처별 보완 현황",
     "cat.native": "해당 출처의 값",
     "cat.filled": "다른 출처로 보완",
@@ -1390,6 +1395,7 @@
     "launch.status": "상태"
   },
   "es": {
+    "cat.paired": "Longitud y diámetro del mismo registro",
     "cat.bySite": "Cómo se complementan las fuentes",
     "cat.native": "De esta fuente",
     "cat.filled": "Vacíos cubiertos por otras",
@@ -1668,6 +1674,7 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "cat.paired": "Comprimento e diâmetro do mesmo registro",
     "cat.bySite": "Como as fontes se complementam",
     "cat.native": "Desta fonte",
     "cat.filled": "Lacunas preenchidas por outras",
@@ -1946,6 +1953,7 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "cat.paired": "Longueur et diamètre issus de la même fiche",
     "cat.bySite": "Complémentarité des sources",
     "cat.native": "De cette source",
     "cat.filled": "Lacunes comblées par les autres",
@@ -2224,6 +2232,7 @@
     "launch.status": "État"
   },
   "de": {
+    "cat.paired": "Länge und Durchmesser aus demselben Eintrag",
     "cat.bySite": "So ergänzen sich die Quellen",
     "cat.native": "Aus dieser Quelle",
     "cat.filled": "Von anderen ergänzt",
@@ -2502,6 +2511,7 @@
     "launch.status": "Status"
   },
   "it": {
+    "cat.paired": "Lunghezza e diametro dallo stesso record",
     "cat.bySite": "Come si completano le fonti",
     "cat.native": "Da questa fonte",
     "cat.filled": "Lacune colmate da altre",
@@ -2780,6 +2790,7 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "cat.paired": "Длина и диаметр из одной записи",
     "cat.bySite": "Как источники дополняют друг друга",
     "cat.native": "Из этого источника",
     "cat.filled": "Пробелы заполнены из других",
@@ -3058,6 +3069,7 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "cat.paired": "الطول والقطر من السجل نفسه",
     "cat.bySite": "كيف تتكامل المصادر",
     "cat.native": "من هذا المصدر",
     "cat.filled": "قيم استُكملت من مصادر أخرى",
@@ -3336,6 +3348,7 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "cat.paired": "लंबाई और व्यास एक ही रिकॉर्ड से",
     "cat.bySite": "स्रोत एक-दूसरे की पूर्ति कैसे करते हैं",
     "cat.native": "इस स्रोत से",
     "cat.filled": "अन्य स्रोतों से भरी रिक्तियाँ",
@@ -3614,6 +3627,7 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "cat.paired": "Panjang dan diameter dari catatan yang sama",
     "cat.bySite": "Cara sumber saling melengkapi",
     "cat.native": "Dari sumber ini",
     "cat.filled": "Kekosongan diisi sumber lain",
@@ -3892,6 +3906,7 @@
     "launch.status": "Status"
   },
   "vi": {
+    "cat.paired": "Chiều dài và đường kính từ cùng một bản ghi",
     "cat.bySite": "Cách các nguồn bổ sung cho nhau",
     "cat.native": "Từ nguồn này",
     "cat.filled": "Nguồn khác điền chỗ thiếu",
@@ -4170,6 +4185,7 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "cat.paired": "ความยาวและเส้นผ่านศูนย์กลางจากระเบียนเดียวกัน",
     "cat.bySite": "การเติมข้อมูลระหว่างแหล่ง",
     "cat.native": "จากแหล่งนี้",
     "cat.filled": "เติมช่องว่างจากแหล่งอื่น",
@@ -4448,6 +4464,7 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "cat.paired": "Uzunluk ve çap aynı kayıttan",
     "cat.bySite": "Kaynaklar birbirini nasıl tamamlıyor",
     "cat.native": "Bu kaynaktan",
     "cat.filled": "Diğerlerinin tamamladığı eksikler",
@@ -4726,6 +4743,7 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "cat.paired": "Lengte en diameter uit dezelfde vermelding",
     "cat.bySite": "Hoe bronnen elkaar aanvullen",
     "cat.native": "Uit deze bron",
     "cat.filled": "Hiaten aangevuld door andere bronnen",
@@ -5004,6 +5022,7 @@
     "launch.status": "Status"
   },
   "pl": {
+    "cat.paired": "Długość i średnica z tego samego wpisu",
     "cat.bySite": "Jak źródła się uzupełniają",
     "cat.native": "Z tego źródła",
     "cat.filled": "Braki uzupełnione z innych źródeł",
@@ -5282,6 +5301,7 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "cat.paired": "طول و قطر از یک رکورد",
     "cat.bySite": "چگونگی تکمیل اطلاعات بین منابع",
     "cat.native": "از این منبع",
     "cat.filled": "کمبودهای رفع‌شده با منابع دیگر",
@@ -5560,6 +5580,7 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "cat.paired": "Довжина й діаметр з одного запису",
     "cat.bySite": "Як джерела доповнюють одне одного",
     "cat.native": "З цього джерела",
     "cat.filled": "Прогалини заповнено з інших",
@@ -5838,6 +5859,7 @@
     "launch.status": "Стан"
   },
   "he": {
+    "cat.paired": "האורך והקוטר מאותה רשומה",
     "cat.bySite": "איך המקורות משלימים זה את זה",
     "cat.native": "ממקור זה",
     "cat.filled": "פערים שהושלמו ממקורות אחרים",

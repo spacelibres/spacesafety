@@ -68,6 +68,23 @@ mod tests {
         (serde_json::from_slice(&data).unwrap(), data.len())
     }
     #[test]
+    fn paired_even_when_projected() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE keeptrack_object(norad_id,length_m,diameter_m);
+        INSERT INTO keeptrack_object VALUES(42,2.8,0.2);
+        CREATE TABLE object_launch_info(norad_id,length_m,diameter_m);
+        INSERT INTO object_launch_info VALUES(42,0.2,2.8);",
+        )
+        .unwrap();
+        let (v, _) = read(&db, "42", Some("fields=diameter_m"));
+        assert_eq!(v["selected_fields"], 1);
+        assert_eq!(v["fields"]["diameter_m"]["value"], "2.8");
+        assert_eq!(v["fields"]["diameter_m"]["reason"], "paired_dimensions");
+        assert_eq!(v["fields"]["diameter_m"]["needs_review"], true);
+        assert!(v["fields"].get("length_m").is_none());
+    }
+    #[test]
     fn inputs() {
         for query in [
             "fields=",

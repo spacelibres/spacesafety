@@ -51,7 +51,8 @@ fn advertised(list: &Value, name: &str) -> bool {
 fn supplied_only_and_conflicts() {
     let mut input = json!({"norad_id":42,"preferences":{"name":"keeptrack_object"},"records":[
         {"table":"space_track_satcat","values":{"norad_id":42,"cospar_id":"2000-001A","name":"TRACK","launch_date":"2020-02-29"}},
-        {"table":"keeptrack_object","values":{"norad_id":42,"cospar_id":"2000-001A","name":"KT","launch_mass_kg":100}},
+        {"table":"keeptrack_object","values":{"norad_id":42,"cospar_id":"2000-001A","name":"KT","launch_mass_kg":100,"length_m":2.8,"diameter_m":0.2}},
+        {"table":"object_launch_info","values":{"norad_id":42,"length_m":0.2,"diameter_m":2.8}},
         {"table":"discos_objects","values":{"norad_id":42,"mass_kg":80}},
         {"table":"sb_reference","values":{"norad_id":42,"inclination_deg":0,"launch_date":"2/29/2020 12:00:00 AM"}}
     ]});
@@ -76,6 +77,9 @@ fn supplied_only_and_conflicts() {
     let data = &out[3]["result"]["structuredContent"];
     assert_eq!(data["selected_providers"].as_array().unwrap().len(), 4);
     assert_eq!(data["fields"]["name"]["value"], "KT");
+    assert_eq!(data["fields"]["length_m"]["value"], "0.2");
+    assert_eq!(data["fields"]["diameter_m"]["value"], "2.8");
+    assert_eq!(data["fields"]["diameter_m"]["reason"], "paired_dimensions");
     let providers = &data["enrichment"]["providers"];
     assert_eq!(
         providers["discos"]["filled"]["name"],
@@ -86,8 +90,8 @@ fn supplied_only_and_conflicts() {
     assert_eq!(data["fields"]["launch_date"]["difference"], "same_day");
     assert_eq!(data["fields"]["launch_date"]["needs_review"], false);
     assert_eq!(data["fields"]["name"]["difference"], "different_value");
-    assert_eq!(data["review_fields"], 1);
-    assert_eq!(data["differing_fields"], 2);
+    assert_eq!(data["review_fields"], 3);
+    assert_eq!(data["differing_fields"], 4);
     assert_eq!(data["fields"]["inclination_deg"]["value"], "0");
     assert_eq!(
         out[4]["result"]["structuredContent"]["quarantine"]["keeptrack"],

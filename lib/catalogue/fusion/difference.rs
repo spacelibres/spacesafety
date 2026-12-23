@@ -112,29 +112,56 @@ fn day(table: &str, raw: &str) -> Option<(u32, u32, u32)> {
     (y > 0 && (1..=limit).contains(&d)).then_some((y, m, d))
 }
 impl Object {
-    fn dimensions_cross(&self) -> bool {
-        let pair = |key: &str| {
-            let mut candidates = self
-                .fields
-                .get(key)?
-                .candidates
-                .iter()
-                .filter(|c| c.excluded.is_none());
-            let mut next = || {
-                let i = candidates.next()?.record;
-                Some((i, decimal(self.records.get(i)?.get(key)?)?))
-            };
-            let mut pair = [next()?, next()?];
-            if candidates.next().is_some() {
-                return None;
+    // Identify exactly two complete eligible rows. An independent diameter
+    // (for example DISCOS) is still evidence, but cannot define both axes.
+    fn crossed_rows(&self) -> Option<[usize; 2]> {
+        let length = self.fields.get("length_m")?;
+        let diameter = self.fields.get("diameter_m")?;
+        if !length.differs || !diameter.differs {
+            return None;
+        }
+        let mut complete = length.candidates.iter().filter(|c| {
+            c.excluded.is_none()
+                && diameter
+                    .candidates
+                    .iter()
+                    .any(|d| d.record == c.record && d.excluded.is_none())
+        });
+        let a = complete.next()?.record;
+        let b = complete.next()?.record;
+        if complete.next().is_some() {
+            return None;
+        }
+        let pair = |i: usize| {
+            let r = self.records.get(i)?;
+            Some((decimal(r.get("length_m")?)?, decimal(r.get("diameter_m")?)?))
+        };
+        let (l, d) = pair(a)?;
+        let (other_l, other_d) = pair(b)?;
+        (l != d && l == other_d && d == other_l).then_some([a, b])
+    }
+
+    pub(super) fn keep_dimension_pair(&mut self) {
+        let Some(pair) = self.crossed_rows() else {
+            return;
+        };
+        let length = &self.fields["length_m"];
+        let diameter = &self.fields["diameter_m"];
+        if length.manual && diameter.manual {
+            return;
+        }
+        let anchor = if diameter.manual {
+            diameter.selected
+        } else {
+            length.selected
+        };
+        if let Some(i) = anchor.filter(|i| pair.contains(i)) {
+            for key in ["length_m", "diameter_m"] {
+                if let Some(field) = self.fields.get_mut(key) {
+                    field.selected = Some(i);
+                }
             }
-            pair.sort_by_key(|x| x.0);
-            Some(pair)
-        };
-        let (Some([a, b]), Some([c, d])) = (pair("length_m"), pair("diameter_m")) else {
-            return false;
-        };
-        a.0 == c.0 && b.0 == d.0 && a.1 != b.1 && a.1 == d.1 && b.1 == c.1
+        }
     }
 
     /// None means no eligible text difference, including absent or excluded-only fields.
@@ -162,7 +189,7 @@ impl Object {
                 }
             }
             "country" | "launch_site" | "object_type" | "rcs_size" | "orbit_type" => CheckCodes,
-            "length_m" | "diameter_m" if self.dimensions_cross() => CheckDimensions,
+            "length_m" | "diameter_m" if self.crossed_rows().is_some() => CheckDimensions,
             _ if ["_kg", "_m", "_m2", "_km", "_min", "_deg"]
                 .iter()
                 .any(|suffix| key.ends_with(suffix)) =>

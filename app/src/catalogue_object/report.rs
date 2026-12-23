@@ -88,6 +88,10 @@ pub(super) fn render(
             "excluded"
         } else if field.manual {
             "manual"
+        } else if difference == Some(spacesafety::catalogue::fusion::Difference::CheckDimensions)
+            && object.fields["length_m"].selected == object.fields["diameter_m"].selected
+        {
+            "paired_dimensions"
         } else if field
             .candidates
             .iter()

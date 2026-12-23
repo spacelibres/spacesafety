@@ -40,6 +40,7 @@ pub(super) struct Group {
     review_fields: u64,
     review_objects: u64,
     dimension_check_objects: u64,
+    paired_dimension_objects: u64,
     providers: Map<Site>,
     fields: Map<Field>,
 }
@@ -131,6 +132,12 @@ impl Group {
         }
         self.review_objects += u64::from(review);
         self.dimension_check_objects += u64::from(dimensions);
+        if dimensions
+            && o.fields["length_m"].selected.is_some()
+            && o.fields["length_m"].selected == o.fields["diameter_m"].selected
+        {
+            self.paired_dimension_objects += 1;
+        }
     }
     pub(super) fn finish(&mut self) {
         for s in self.providers.values_mut() {

@@ -127,10 +127,13 @@ fn axis_requires_two_complete_eligible_pairs() {
         );
     }
     rows.push(row("discos_objects", &[("diameter_m", "1.2")]));
+    let with_extra = compare(rows.clone());
     assert_eq!(
-        compare(rows.clone()).difference("length_m"),
-        Some(Difference::DifferentValue)
+        with_extra.difference("length_m"),
+        Some(Difference::CheckDimensions)
     );
+    assert_eq!(with_extra.fields["diameter_m"].candidates.len(), 3);
+    assert_eq!(with_extra.value("diameter_m"), Some("4.10"));
     rows[2].values.insert("diameter_m", "0".into());
     assert_eq!(
         compare(rows.clone()).difference("length_m"),
@@ -142,4 +145,61 @@ fn axis_requires_two_complete_eligible_pairs() {
         Some(Difference::DifferentValue)
     );
     assert_eq!(compare(rows).difference("length_m"), None);
+}
+#[test]
+fn crossed_axes_preserve_choices_and_source_rows() {
+    let mut rows = vec![
+        row(
+            "keeptrack_object",
+            &[("length_m", "2.8"), ("diameter_m", "0.2")],
+        ),
+        row(
+            "object_launch_info",
+            &[("length_m", "2e-1"), ("diameter_m", "2.80")],
+        ),
+        row("discos_objects", &[("diameter_m", "1.5")]),
+    ];
+    for _ in 0..2 {
+        rows.reverse();
+        for (l, d, want_l, want_d) in [
+            ("", "", "2e-1", "2.80"),
+            ("keeptrack_object", "", "2.8", "0.2"),
+            ("", "keeptrack_object", "2.8", "0.2"),
+            ("", "object_launch_info", "2e-1", "2.80"),
+            ("", "discos_objects", "2e-1", "1.5"),
+            ("keeptrack_object", "object_launch_info", "2.8", "2.80"),
+            ("invalid", "unknown", "2e-1", "2.80"),
+        ] {
+            let prefs = BTreeMap::from([
+                ("length_m".into(), l.into()),
+                ("diameter_m".into(), d.into()),
+            ]);
+            let o = fuse(42, rows.clone(), &prefs).unwrap();
+            assert_eq!(o.value("length_m"), Some(want_l));
+            assert_eq!(o.value("diameter_m"), Some(want_d));
+            assert_eq!(
+                o.difference("diameter_m"),
+                Some(Difference::CheckDimensions)
+            );
+            let views = o.enrichment();
+            assert_eq!(views.providers["keeptrack"].native["length_m"].value, "2.8");
+            assert_eq!(
+                views.providers["spacebook"].native["diameter_m"].value,
+                "2.80"
+            );
+        }
+    }
+    rows[0].values.insert("length_m", "2.80001".into());
+    let non_cross = compare(rows.clone());
+    assert_eq!(non_cross.value("diameter_m"), Some("0.2"));
+    assert_eq!(
+        non_cross.difference("length_m"),
+        Some(Difference::DifferentValue)
+    );
+    rows[0].values.insert("length_m", "2.8".into());
+    rows[0].values.insert("cospar_id", "2000-001B".into());
+    rows.push(row("space_track_satcat", &[("cospar_id", "2000-001A")]));
+    let isolated = compare(rows);
+    assert_eq!(isolated.difference("length_m"), None);
+    assert!(isolated.quarantine.contains_key("keeptrack"));
 }

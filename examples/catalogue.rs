@@ -52,5 +52,31 @@ fn main() -> Result<(), spacesafety::Error> {
         confirmed.enrichment().providers["keeptrack"].filled["norad_id"].value,
         "100001"
     );
+    // Two suppliers use different axes. Never take one value from each pair.
+    let pairs = [
+        ("object_launch_info", "0.2", "2.8"),
+        ("keeptrack_object", "2.8", "0.2"),
+    ];
+    let shape = fuse(
+        42,
+        pairs
+            .into_iter()
+            .map(|(table, l, d)| Record {
+                table,
+                values: BTreeMap::from([
+                    ("norad_id", "42".into()),
+                    ("length_m", l.into()),
+                    ("diameter_m", d.into()),
+                ]),
+                ..Record::default()
+            })
+            .collect(),
+        &BTreeMap::new(),
+    )?;
+    assert_eq!(
+        shape.fields["length_m"].selected,
+        shape.fields["diameter_m"].selected
+    );
+    assert_eq!(shape.value("diameter_m"), Some("2.8"));
     Ok(())
 }

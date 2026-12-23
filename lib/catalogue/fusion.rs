@@ -293,12 +293,14 @@ fn resolve(
                 .min_by_key(|i| rank(key, &records[*i]));
         }
     }
-    Ok(Object {
+    let mut object = Object {
         norad_id,
         records,
         quarantine,
         fields,
-    })
+    };
+    object.keep_dimension_pair();
+    Ok(object)
 }
 
 #[test]

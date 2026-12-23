@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.212" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.213" }
 ```
 
 ```rust
@@ -476,7 +476,9 @@ Rust `catalogue::fusion::Object::difference(key)` 返回可选的 `Difference`�
 | unparsed | 日期或数值格式不能按上述规则解析 |
 | different_value | 其余值不一致，保留全部证据 |
 
-仅前两类不计入待核差异。授权网页先列待核字段。全量与 LEO 的 difference_counts 分别按目标和字段组合计数，含同站多表差异。review_objects 和 dimension_check_objects 按目标去重。尺寸轴提示通常涉及长度与直径两项。
+仅前两类不计入待核差异。授权网页先列待核字段。全量与 LEO 的 difference_counts 分别按目标和字段组合计数，含同站多表差异。review_objects 和 dimension_check_objects 按目标去重。paired_dimension_objects 统计其中统一选值落在同一条来源记录上的对象。覆盖统计使用默认选择，不应用单个工作区的人工偏好。
+
+当恰有两条合格记录同时提供长度和直径，且同名值不同、交叉值精确相等时，保留 check_dimensions。只提供直径的额外记录不会掩盖该提示。默认采用原长度优先级对应的整对值，不改写轴名。仅一项有生效的人工选择且该来源提供完整合格尺寸时，另一项跟随同一记录。两项人工偏好或仅有单轴的人工来源保留原选择。人工指定项仍标注 manual。交叉尺寸下自动选取同一记录时使用 reason 为 paired_dimensions。单字段请求先完成配对再过滤。各站 native 仍保留本站值。此规则不证明哪种轴向正确，禁止由此推导几何模型或碰撞半径。
 
 ### KeepTrack 身份关联
 
