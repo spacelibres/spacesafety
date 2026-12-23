@@ -37,6 +37,7 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 - 读取 catalogue_object 的 cross_section_min_m2 时区分 DISCOS 实报零与空值，按 selected_index 回查 attributes.xSectMin，不将最小截面作为平均截面、RCS 或碰撞半径。
 - 已编号对象的身份隔离用本机 `spacesafety catalogue-pending identity` 按 next_offset 查。analyst_id 表示临时编号，同号不能作为跨站认定依据，保留候选证据，不得强制补入。单个目标用 catalogue_object 核对 quarantine。
 - 使用 `spacesafety catalogue-pending spacebook` 列出补充状态里尚无参考编号的 ID。按来源键核查，不能将待核状态计入新增卫星或在轨 LEO。
+- 用户已启用 Windows 本机凭据管理器时，使用 `spacesafety data-schedule --catalogue --status --windows-vault` 只读查看是否配置。--prompt 由用户在交互终端运行。带 --windows-vault 的正式交互运行会在登录前保存新输入。禁止打印凭据内容。
 - 编目 credential_status 只报告配置来源，不能证明远端认证成功。遇到 empty_process_shadows_file 先排查进程空值。用户可在自己的终端用 --dry-run --prompt 做临时检查，自动任务不加 --prompt，不索取或转发明文。
 - 核对轻量联合编目调度用 `spacesafety data-schedule --catalogue --status`。在有同步授权且显式指定数据库时才用 --once。仅执行 book 入库。逐站查看 sync_block、partial、page_pending 与 book.pending。未配置的来源不能报为已刷新，不要改用强制抓取。
 - 排查 Spacebook 下载后字段未更新时，用 `spacesafety data-schedule --archive --status` 只读查看 pending 中的 book 以及五表行数。下载成功不等于入库成功，待办未清时先核对三份归档及身份冲突。不要用单独明细覆盖联合快照。

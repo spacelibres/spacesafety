@@ -129,6 +129,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
+name = "byteorder"
+version = "1.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
+
+[[package]]
 name = "bytes"
 version = "1.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -616,6 +622,15 @@ checksum = "8dc09d2154098bbf4ef54eab6b117a3c24cbbffe94046b16ee6d6d4510584d3a"
 dependencies = [
  "cfg-if",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "keyring-core"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "281c851dbae0de36d405299dd463126df4826dc32665c1314e931696b8cdee77"
+dependencies = [
+ "log",
 ]
 
 [[package]]
@@ -1374,11 +1389,11 @@ dependencies = [
 
 [[package]]
 name = "spacesafety"
-version = "0.1.236"
+version = "0.1.237"
 
 [[package]]
 name = "spacesafety-catalogue"
-version = "0.1.236"
+version = "0.1.237"
 dependencies = [
  "rusqlite",
  "serde",
@@ -1389,7 +1404,7 @@ dependencies = [
 
 [[package]]
 name = "spacesafety-cli"
-version = "0.1.236"
+version = "0.1.237"
 dependencies = [
  "csv",
  "flate2",
@@ -1398,6 +1413,7 @@ dependencies = [
  "httpdate",
  "hyper",
  "hyper-util",
+ "keyring-core",
  "notify",
  "percent-encoding",
  "proc-memstat",
@@ -1427,11 +1443,12 @@ dependencies = [
  "tonic-prost",
  "tonic-prost-build",
  "ureq",
+ "windows-native-keyring-store",
 ]
 
 [[package]]
 name = "spacesafety-gp"
-version = "0.1.236"
+version = "0.1.237"
 dependencies = [
  "chrono",
  "serde",
@@ -2003,6 +2020,18 @@ name = "windows-link"
 version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
+
+[[package]]
+name = "windows-native-keyring-store"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "063426e76fdec7438d56bb777f67e318a84a25c707b07e575cb8b78e10c028f8"
+dependencies = [
+ "byteorder",
+ "keyring-core",
+ "windows-sys 0.61.2",
+ "zeroize",
+]
 
 [[package]]
 name = "windows-numerics"

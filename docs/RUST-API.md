@@ -58,7 +58,7 @@ cargo run --release --locked --manifest-path catalogue/Cargo.toml --example leo 
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.236" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.237" }
 ```
 
 ```rust
@@ -708,6 +708,8 @@ spacesafety data-schedule --catalogue --loop
 ```
 
 前两条只读。credential_status 只表示配置情况，认证结果以实际同步为准。process 优先于当前目录 .env.local 中的首个同名项 file。missing、empty_file、empty_process 表示缺失或空白，empty_process_shadows_file 表示空环境变量遮蔽了文件中已填的值。temporary 仅在当前进程生效。
+
+仅 Windows 编目命令可附加 --windows-vault。读取目标固定在 SpaceSafety/catalogue/ 下，Space-Track 的账号和口令成对保存在同一条通用凭据的内容中。来源标记 windows_vault。进程或文件提供任一非空账号项时不读取该组保存值，缺项可临时补齐。仅当一整组来自本次输入，且 --once 或 --loop 同时指定 --windows-vault 和 --prompt 时，在请求前按站保存为 Local。只读模式不保存。库读取或写入失败时停止，不改用明文文件。启动时读取一次，轮换后需重启。
 
 --dry-run、--once 和 --loop 可附加 --prompt。本机终端隐藏输入，仅补齐缺项，空行跳过。用户名缺失时必须同时输入配套口令。循环使用启动时的文件配置，修改配置后需重启，库路径变化仍会中止。--status 和无人值守任务不使用 --prompt。演练退出后不会带入下一次运行。
 

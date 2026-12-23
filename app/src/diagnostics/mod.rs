@@ -14,6 +14,8 @@ mod tests;
 #[derive(Default)]
 pub(crate) struct Settings {
     file: String,
+    #[cfg(windows)]
+    vault_keys: std::collections::BTreeSet<&'static str>,
     temporary: std::collections::BTreeMap<&'static str, String>,
 }
 impl Settings {
@@ -46,7 +48,16 @@ impl Settings {
     pub(crate) fn temporary(&mut self, key: &'static str, value: String) {
         self.temporary.insert(key, value);
     }
+    #[cfg(windows)]
+    pub(crate) fn set_vault_value(&mut self, key: &'static str, value: String) {
+        self.temporary(key, value);
+        self.vault_keys.insert(key);
+    }
     pub(crate) fn origin(&self, key: &str) -> &'static str {
+        #[cfg(windows)]
+        if self.vault_keys.contains(key) {
+            return "windows_vault";
+        }
         if self.temporary.contains_key(key) {
             return "temporary";
         }

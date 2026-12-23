@@ -8,6 +8,14 @@ Space-Track、Spacebook、ESA DISCOS 和 KeepTrack 各保留自己的字段。�
 
 在本机交互终端可执行 `spacesafety data-schedule --catalogue --once --prompt`。先指定现有基础库路径 SPACE_SAFETY_DB。按提示补齐缺失的账号、口令或令牌，回车跳过。临时输入不写入配置，命令退出后失效。仅检查时把 --once 换成 --dry-run。需要定时刷新时参照 [.env.example](../.env.example) 在运行环境中配置，避免将真实值写入命令、提交或聊天记录。
 
+## 在 Windows 上记住凭据
+
+在基础库路径已配置的本机终端运行 `spacesafety data-schedule --catalogue --loop --windows-vault --prompt`。首次按站隐藏输入，后续启动时自动读取。空行跳过缺失项。Space-Track 先填邮箱再填口令，另外两项分别填 KeepTrack API key 和 DISCOS token。输入标签使用英文以兼容旧终端。
+
+凭据只保存到当前 Windows 用户在本机的通用凭据。请只在信任的本机账户中使用，同一用户权限下的其他程序也可能读取。保存不代表认证通过。更换时先关闭同步窗口，在 Windows 凭据管理器的 Windows 凭据中删除相应的 SpaceSafety/catalogue/space-track、SpaceSafety/catalogue/keeptrack 或 SpaceSafety/catalogue/discos，再次启动。
+
+可用 `spacesafety data-schedule --catalogue --status --windows-vault` 只读检查。直接使用 --prompt 不加 --windows-vault 时仍只在本次进程内使用。
+
 ## 查看缺口
 
 ```sh

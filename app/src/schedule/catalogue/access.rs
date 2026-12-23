@@ -2,7 +2,7 @@ use super::*;
 use space_track::{PASS, USER};
 use std::io::{self, IsTerminal};
 
-fn present(settings: &Settings, key: &str) -> bool {
+pub(super) fn present(settings: &Settings, key: &str) -> bool {
     settings.get(key).is_some_and(|v| !v.trim().is_empty())
 }
 pub(super) fn status(s: &Settings) -> Value {
@@ -13,11 +13,17 @@ pub(super) fn status(s: &Settings) -> Value {
     })
 }
 
-pub(super) fn prompt(s: &mut Settings) -> Result<()> {
+pub(super) fn prompt(s: &mut Settings, save: bool) -> Result<()> {
     if !(io::stdin().is_terminal() && io::stderr().is_terminal() && io::stdout().is_terminal()) {
         return Err("catalogue --prompt requires an interactive terminal".into());
     }
-    eprintln!("输入隐藏，仅当前进程使用，回车跳过未配置的站点。");
+    if save {
+        eprintln!(
+            "Windows Credential Manager: new entries will be saved locally. Input hidden. Enter to skip."
+        );
+    } else {
+        eprintln!("Session only. Input hidden. Enter to skip.");
+    }
     fill(s, |label| {
         rpassword::prompt_password(label).map_err(|_| "credential input cancelled".into())
     })
@@ -38,10 +44,10 @@ fn fill(s: &mut Settings, mut ask: impl FnMut(&str) -> Result<String>) -> Result
         let user = if present(s, USER) {
             None
         } else {
-            read("Space-Track 用户名 > ")?
+            read("Space-Track email > ")?
         };
         if (user.is_some() || present(s, USER))
-            && let Some(pass) = read("Space-Track 口令 > ")?
+            && let Some(pass) = read("Space-Track password > ")?
         {
             if let Some(user) = user {
                 s.temporary(USER, user);

@@ -2,6 +2,8 @@
 use super::*;
 use download::sweep;
 mod access;
+#[cfg(windows)]
+mod vault;
 
 pub(super) fn selected(endpoint: Endpoint) -> bool {
     matches!(
@@ -92,6 +94,16 @@ fn round(settings: &Settings, live: bool) -> Result<Value> {
 pub(crate) fn run(args: &[String]) -> Result<()> {
     let mut initial = Settings::load()?;
     let mut args = args.to_vec();
+    let vault = if let Some(pos) = args.iter().position(|a| a == "--windows-vault") {
+        args.remove(pos);
+        true
+    } else {
+        false
+    };
+    #[cfg(not(windows))]
+    if vault {
+        return Err("--windows-vault requires Windows".into());
+    }
     let prompt = if let Some(pos) = args.iter().position(|a| a == "--prompt") {
         args.remove(pos);
         if args.iter().any(|a| a == "--status") {
@@ -116,8 +128,16 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
     }
     let path = initial.database();
     drop(diagnostics::open(&path)?);
+    #[cfg(windows)]
+    if vault {
+        vault::load(&mut initial)?;
+    }
     if prompt {
-        access::prompt(&mut initial)?;
+        access::prompt(&mut initial, vault && live)?;
+        #[cfg(windows)]
+        if vault && live {
+            vault::save(&initial)?;
+        }
     }
     let exe = std::env::current_exe()?;
     let started = exe.metadata()?.modified()?;
@@ -130,7 +150,7 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
             return Ok(());
         }
         // Keep a prompted account and password together even if the file changes.
-        let active = if prompt { &initial } else { &settings };
+        let active = if prompt || vault { &initial } else { &settings };
         let report = match round(active, live) {
             Ok(r) => r,
             Err(_) if matches!(mode, Mode::Loop(_)) => {
