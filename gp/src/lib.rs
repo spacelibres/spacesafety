@@ -32,7 +32,7 @@ pub enum Error {
 }
 
 /// Minimal GP input used by SGP4. The epoch retains sub-millisecond precision.
-#[derive(Clone, Debug, Copy)]
+#[derive(Clone, Debug, Copy, PartialEq)]
 #[cfg_attr(
     feature = "serde",
     derive(serde::Deserialize, serde::Serialize),
@@ -50,6 +50,33 @@ pub struct MeanElements {
     pub mean_motion_rev_per_day: f64,
     pub bstar: f64,
 }
+/// Whole-set comparison, independent of the catalogues supplying the records.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EpochComparison {
+    Earlier,
+    Later,
+    Identical,
+    Conflict,
+}
+impl MeanElements {
+    /// Compare UTC instants at full precision. No interpolation or propagation.
+    /// Different objects and invalid GP inputs cannot be compared.
+    pub fn compare_epoch(&self, other: &Self) -> Result<EpochComparison, Error> {
+        use std::cmp::Ordering;
+        if self.norad_id == 0 || self.norad_id != other.norad_id {
+            return Err(Error::Elements);
+        }
+        Orbit::from_gp(self)?;
+        Orbit::from_gp(other)?;
+        Ok(match self.epoch.cmp(&other.epoch) {
+            Ordering::Less => EpochComparison::Earlier,
+            Ordering::Greater => EpochComparison::Later,
+            Ordering::Equal if self == other => EpochComparison::Identical,
+            Ordering::Equal => EpochComparison::Conflict,
+        })
+    }
+}
+
 impl From<&Elements> for MeanElements {
     fn from(e: &Elements) -> Self {
         Self {

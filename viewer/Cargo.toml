@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-viewer"
-version = "0.1.226"
+version = "0.1.227"
 edition = "2024"
 publish = false
 

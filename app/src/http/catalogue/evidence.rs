@@ -14,9 +14,10 @@ fn projection(query: Option<&str>) -> Api<BTreeSet<String>> {
     let parsed = lists::Query::parse(raw)?;
     let fields = parsed.0.get("fields").ok_or_else(|| lists::bad("fields"))?;
     for key in fields.split(',') {
-        if !CATALOGUE_FIELDS
-            .iter()
-            .any(|f| f.projection.is_some() && f.key == key)
+        if key != "gp_elements"
+            && !CATALOGUE_FIELDS
+                .iter()
+                .any(|f| f.projection.is_some() && f.key == key)
             || !keys.insert(key.to_owned())
         {
             return Err(lists::bad("fields"));
@@ -78,6 +79,10 @@ mod tests {
         )
         .unwrap();
         let (v, _) = read(&db, "42", Some("fields=diameter_m"));
+        assert!(v.get("gp_elements").is_none());
+        let (gp, _) = read(&db, "42", Some("fields=gp_elements"));
+        assert_eq!(gp["gp_elements"]["space-track"]["state"], "missing_table");
+        assert_eq!(gp["fields"], json!({}));
         assert_eq!(v["selected_fields"], 1);
         assert_eq!(v["fields"]["diameter_m"]["value"], "2.8");
         assert_eq!(v["fields"]["diameter_m"]["reason"], "paired_dimensions");
@@ -140,6 +145,10 @@ mod tests {
         .unwrap();
         assert_eq!(get(&db, "1", None).unwrap_err().0, 422);
         let (v, _) = read(&db, "1", Some("fields=inclination_deg,mass_kg"));
+        assert!(v.get("gp_elements").is_none());
+        let (gp, _) = read(&db, "1", Some("fields=gp_elements"));
+        assert_eq!(gp["gp_elements"]["space-track"]["state"], "missing_table");
+        assert_eq!(gp["fields"], json!({}));
         assert_eq!(v["selected_fields"], 1);
         assert_eq!(v["fields"]["inclination_deg"]["value"], "0");
         assert_eq!(v["enrichment"]["missing"], json!(["mass_kg"]));

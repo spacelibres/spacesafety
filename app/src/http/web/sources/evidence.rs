@@ -146,6 +146,20 @@ impl Page<'_> {
             self.t("cat.diff"),
             data["differing_fields"]
         );
+        let gp = &data["gp_elements"];
+        for site in ["space-track", "spacebook"] {
+            let e = &gp[site]["elements"];
+            if let Some(epoch) = e["epoch"].as_str() {
+                let label = if gp["selected_provider"] == site {
+                    self.t("cat.used")
+                } else if gp["reason"] == "same_epoch_conflict" {
+                    self.t("cat.review")
+                } else {
+                    self.t("cat.refOnly")
+                };
+                write!(out,r#"<div class="sky-item"><strong><bdi>{} OMM</bdi> · {label}</strong><p>{} · <bdi>{}</bdi></p><p>{} · <bdi>{}°</bdi></p></div>"#,source(site),self.t("cat.epoch"),esc(epoch),self.t("sky.incl"),e["inclination_deg"]).unwrap();
+            }
+        }
         let reference = &data["public_orbit_reference"];
         if let Some(status) = reference["data_status"].as_str() {
             write!(

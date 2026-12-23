@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.226" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.227" }
 ```
 
 ```rust
@@ -1199,3 +1199,13 @@ Rust 库的 `Object::agreement(key, left, right)` 接收该字段的两个候选
 counts.by_field 是逐字段缺口数，with_gaps 是去重目标数，eligible 是名称过滤后数量。默认沿用历史项目名匹配名单，--any-name 覆盖全部载荷。优先发射后 3 至 60 个月且接近 18 个月的对象，未知日期排最后。--limit 默认 200，最大 10000，0 仅统计。候选清单含授权来源信息，限本地使用。--out 只允许新建 .json 数组，不自动抓取或写回。
 
 兼容脚本 supplement:candidates 调用同一 Rust 命令。历史模式用 --wide，保留原宽表的缺口、名单与碎片规则。单传 --db 路径沿用旧宽表语义，指定基础库路径时同时传 --leo。
+
+### 平均根数证据
+
+`spacesafety catalogue-object 25544`、MCP `catalogue_object` 与授权的 `/api/v1/catalogue/25544/evidence?fields=gp_elements` 返回 gp_elements。它独立于 112 个语义字段、轨道摘要和 CelesTrak 参考数据。按其他字段投影时不返回根数。操作员证据页显示可核验来源、历元、倾角及采用状态。保持原来源访问边界，不可向无权限的接收方转发。
+
+每个站点的 state 说明可用性，elements 为完整的 `spacesafety_gp::MeanElements` 或 null。Space-Track 核对 SATCAT 国际编号和同编号 GP 配对历元。Spacebook 核对 OMM 与站内编目国际编号。两者都必须符合联合编目选定身份，排除隔离来源，检查整组数值、类型 0 和 SGP4 初始化。不会读取 TLE 文本。缺少匹配编号时不会从另一站借用身份。
+
+`MeanElements::compare_epoch` 检查目标和参数后比较 UTC 时间，保留纳秒。目录按最新完整一组选择，同历元数值全部相同时选 Space-Track，存在任何差异时保留两份并将 selected_provider 置空。已报告再入的对象同样不选择。调用方检查 reason、selected_provider 和历元适用性，取对应站点的 elements 可原样交给 propagate_gp。不能由此推定当前精度、协方差或碰撞概率。
+
+`spacesafety catalogue-elements` 按联合对象汇总 all、leo 和 satcat_present。reasons 按目标互斥，各站状态另计。没有 SATCAT 时不根据空的 leo 结果推断实际在轨规模。查询与统计都不改变既有传播或筛查输入。

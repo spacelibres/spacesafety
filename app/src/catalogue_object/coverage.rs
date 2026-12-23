@@ -12,6 +12,7 @@ use spacesafety::catalogue::{
 };
 use std::collections::BTreeMap;
 mod contributions;
+pub(crate) mod elements;
 pub(crate) mod hbr;
 mod pairs;
 pub(crate) mod pending;
