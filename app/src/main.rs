@@ -13,6 +13,7 @@ mod comparison;
 mod debris;
 mod event_import;
 mod field_audit;
+mod overlap;
 mod sources_load;
 mod spacebook;
 mod wide_build;
@@ -80,6 +81,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("catalogue-object", args) => catalogue_object::run(args)?,
         ("catalogue-source", [site, key]) => catalogue_object::source(site, key)?,
         ("catalogue-pending", args) => catalogue_object::coverage::pending::run(args)?,
+        ("catalogue-overlap", args) => overlap::run(args)?,
         ("catalogue-coverage", []) => catalogue_object::coverage::run()?,
         ("catalogue-verify", []) => field_audit::verify::run()?,
         ("catalogue-fields", []) => field_audit::run()?,

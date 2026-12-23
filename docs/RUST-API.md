@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.218" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.219" }
 ```
 
 ```rust
@@ -68,6 +68,13 @@ MCP 工具 `compare_predictions` 接受 1 至 64 条预报，参考和各条预�
 ```
 
 本机查询需构建 `cargo build --release --locked --manifest-path mcp/Cargo.toml --features catalogue`，并由主机配置 SPACE_SAFETY_MCP_DB 为已有基础库绝对路径。可另设 SPACE_SAFETY_MCP_WIDE_DB 指向人工选择库。Windows 需可用的 SQLite 动态库。只有启用该功能并配置基础库绝对路径时才列出 `catalogue_object` 和 `catalogue_source`。前者只接受 `{"norad_id":25544}`。工具参数不能传入路径、SQL 或连接信息。缺库报错，不创建文件。其结果与同配置的 [CLI 按对象查询](#四站按对象查询) 共用读取和证据输出逻辑。每份编目结果上限 384 KiB。仅为有权读取这些来源的本机客户端配置，不向外部公开授权数据。修改注册后由新建的 stdio 会话加载工具清单。
+
+### 历史来源重叠报告
+
+- `spacesafety catalogue-overlap --wide` 只读 SPACE_SAFETY_WIDE_DB 指定的比较库，默认 data/catalogue-wide.sqlite。按 26 个比较字段中任一非 NULL 认定该站出现，sources 列出五组覆盖。source_count 从 0 至 4 统计主来源数，exclusive 与 samples 列出各主来源独有目标数和前 5 个样本。sbsup 仅单列，不计为第五家机构。
+- keeptrack_only 报告独有对象的非空列、前 12 个样本、具有 sbsup 名称的数量以及无此名称的数量和前 20 个样本。analysts_with_primary 是有 sbsup 名称且至少有一个主来源的目标数。
+- contribution 沿用历史 24 项主来源表，仅取 Space-Track 衰减日期为 NULL 的记录。空串不计入贡献，零计入。primary、unique、shared 分别是主源已有、仅 KeepTrack 有和两方均有。above_threshold 统计独有比例严格超过千分之一的字段数。names_without_track_or_book 只对比 Space-Track 和 Spacebook 名称，给出前 5 条。该筛选不能用来判断在轨或 LEO。样本按编号排序，单项文本最多 128 个字符。
+- `spacesafety catalogue-overlap --legacy` 使用基础库，按 KeepTrack 正编号排除 Space-Track、历史 satcat 与 DISCOS 已有对象。区分来源行和不同编号，给出名称及发射或归属信息分组、前 8 个名称、每万编号区间和有 TLE 历元的行数。缺少所需表会报错。历史 satcat 并不覆盖当前 Spacebook 的全部投影。当前四站分布以 catalogue-coverage 为准。
 
 ### 按来源标识复核编目
 
@@ -471,6 +478,8 @@ spacesafety sources-download --status --only space-track-decay,discos-orbits
 
 在项目根目录执行 `spacesafety catalogue-coverage`。本机只读事务扫描已有投影，按 NORAD 归并，不联网，不写回来源表。输出聚合计数，不返回目标编号或原始值。未配置真实数据的部署可先运行 `catalogue-fields` 核对表和原件。
 
+- 每组的 membership_order 给出来源顺序。source_sets 和 accepted_sets 为 16 项的数组，下标为站点组合，各站权重依次是 1、2、4、8，即 Space-Track、Spacebook、DISCOS、KeepTrack。下标 11 代表 Space-Track、Spacebook、KeepTrack 三站同时出现且无 DISCOS。前者按出现的记录统计，后者剔除身份隔离的站。下标 0 也保留，两个数组的合计各为本组对象数。可靠关联的零编号行算入 KeepTrack。仅表示本地来源出现情况，不证明参数完整或身份已获外部确认。
+- KeepTrack 的名称等于 UNKNOWN、UNKNOWN OBJECT 或 TBA - TO BE ASSIGNED 时仅保留为 placeholder 证据。
 - `all.objects` 是四站来源表中有效整数编号的并集，取值为 1 至 999999999。Spacebook 状态经参考表关联，未关联行按表计入 `tables.*.unlinked_rows`。同站多表不重复计算对象。隔离的对象保留在分母中。
 - `leo.objects` 采用 `SatcatEntry::leo_status` 的 included 判定。仅计入公开 SATCAT 中地心 ORB、无再入日期、近远地点高度有效且远地点低于 2,000 km 的目标。此口径不能证明目标仍在运行。`membership` 给出全部分类和缺失依据，`satcat_only` 单列公开表独有的目标。缺 SATCAT 时 `satcat_present=false`，LEO 数量不可用于判断实际规模。
 - 每个分组的 `fields.<key>.available` 除以该组对象总数即覆盖率，空组无比例。字段仅限已有投影的语义键。`missing` 包含没有有效候选的全部对象。`differing` 按去除首尾空白后的文本比较，`cross_source_difference` 要求至少两站有可用值。时间、单位格式或分类体系可能导致差异。人工偏好不影响这些数量。

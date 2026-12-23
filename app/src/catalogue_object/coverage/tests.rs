@@ -2,6 +2,31 @@ use super::*;
 
 fn check_counts(g: &Value) {
     contributions::tests::verify(g);
+    for k in ["source_sets", "accepted_sets"] {
+        let sets = g[k].as_array().unwrap();
+        assert_eq!(sets.len(), 16);
+        assert_eq!(
+            sets.iter().map(|n| n.as_u64().unwrap()).sum::<u64>(),
+            g["objects"].as_u64().unwrap()
+        );
+        for (i, site) in g["membership_order"].as_array().unwrap().iter().enumerate() {
+            let p = &g["providers"][site.as_str().unwrap()];
+            let expected = p["objects"].as_u64().unwrap()
+                - if k == "accepted_sets" {
+                    p["quarantined"].as_u64().unwrap()
+                } else {
+                    0
+                };
+            assert_eq!(
+                sets.iter()
+                    .enumerate()
+                    .filter(|(j, _)| j & (1 << i) != 0)
+                    .map(|(_, v)| v.as_u64().unwrap())
+                    .sum::<u64>(),
+                expected
+            );
+        }
+    }
     let n = g["objects"].as_u64().unwrap();
     assert_eq!(g["orbit_summary"]["mixed"], 0);
     assert_eq!(
@@ -117,6 +142,8 @@ fn sparse_and_inconsistent() -> Result<()> {
         1
     );
     assert_eq!(a["all"]["providers"]["keeptrack"]["quarantined"], 1);
+    assert_eq!(a["all"]["source_sets"][9], 1);
+    assert_eq!(a["all"]["accepted_sets"][1], 1);
     assert_eq!(
         a["all"]["providers"]["discos"]["field_counts"]["filled_by_others"],
         0

@@ -147,6 +147,15 @@ fn rank(key: &str, r: &Record) -> (usize, usize, &'static str) {
 }
 fn excluded(r: &Record, key: &str, debris: bool) -> Option<&'static str> {
     let number = |k| r.get(k).and_then(|s| s.parse::<f64>().ok());
+    if r.table == "keeptrack_object"
+        && key == "name"
+        && matches!(
+            r.get(key),
+            Some("UNKNOWN" | "TBA - TO BE ASSIGNED" | "UNKNOWN OBJECT")
+        )
+    {
+        return Some("placeholder");
+    }
     // A bare question mark is meaningful in GCAT uncertainty flags.
     if matches!(
         key,
@@ -330,6 +339,27 @@ fn resolve(
     Ok(object)
 }
 
+#[test]
+fn temporary_names_are_evidence_only() {
+    for name in [
+        "UNKNOWN",
+        " TBA - TO BE ASSIGNED ",
+        "UNKNOWN OBJECT",
+        "UNKNOWN OBJECT 12",
+    ] {
+        let row = Record {
+            table: "keeptrack_object",
+            values: BTreeMap::from([("norad_id", "1".into()), ("name", name.into())]),
+            ..Default::default()
+        };
+        let obj = fuse(1, vec![row], &BTreeMap::new()).unwrap();
+        assert_eq!(
+            obj.value("name"),
+            (name == "UNKNOWN OBJECT 12").then_some(name)
+        );
+        assert_eq!(obj.records[0].values["name"], name);
+    }
+}
 #[test]
 fn unknown_description_preserves_flags() {
     let row = |table, values| Record {

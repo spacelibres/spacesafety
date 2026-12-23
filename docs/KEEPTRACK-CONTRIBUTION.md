@@ -1,6 +1,6 @@
 # KeepTrack 作为第四源：必要性与代价
 
-实测时间：2026-10-30　｜　工具：`npx tsx tools/keeptrack-contribution.ts`
+实测时间：2026-10-30　｜　工具：`spacesafety catalogue-overlap --wide`
 
 ---
 

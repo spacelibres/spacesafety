@@ -125,7 +125,7 @@ npm run test:wide              # 宽表/分类表的真实查询
 npm run check                  # 规则自检（含每 tag 自带版本、构建产物可解析、VI 一致）
 spacesafety data-schedule --archive --status   # 各源频率 / 上次成功 / 是否到期
 npm run audit:viewport         # 14 页 × 7 视口无滚动条（需 dev 或 prod 服务在跑）
-npx tsx tools/catalogue-source-overlap.ts   # 五源覆盖与重叠
+spacesafety catalogue-overlap --wide   # 五源覆盖与重叠
 npx tsx tools/hbr-gap-audit.ts              # 硬体半径缺口拆分
 ```
 

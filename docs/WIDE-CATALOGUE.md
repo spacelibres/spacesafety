@@ -94,9 +94,7 @@ DISCOS 有个别带编目号、Space-Track 从未收录的对象（如 NORAD 694
 
 ## 核对工具
 
-- `npx tsx tools/catalogue-source-overlap.ts` —— 各源覆盖数、被几个源同时收录、单源对象样本
-- `npx tsx tools/keeptrack-only-explained.ts` —— 682 个「仅 KeepTrack」是否都是分析型目标
-- `npx tsx tools/keeptrack-only-wide.ts` —— 从宽表看仅 KeepTrack 有值的对象，以及是哪一列让它算作有值
+- `spacesafety catalogue-overlap --wide` —— 各源覆盖数、被几个源同时收录、单源对象样本
 
 **统计口径很重要。** 判断「某源有没有这个对象」必须看**该源的全部列**，
 而不是只看 `name` 或 `inclination`。第一次用部分列统计时报出 90 个「四源全空」，

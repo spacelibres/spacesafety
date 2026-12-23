@@ -38,6 +38,10 @@ struct Field {
 pub(super) struct Group {
     pub(super) objects: u64,
     quarantined_objects: u64,
+    // Bit positions follow membership_order. Index 0 includes fully isolated objects.
+    membership_order: [&'static str; 4],
+    source_sets: [u64; 16],
+    accepted_sets: [u64; 16],
     difference_counts: Map<u64>,
     review_fields: u64,
     review_objects: u64,
@@ -50,7 +54,10 @@ pub(super) struct Group {
 
 impl Group {
     pub(super) fn new() -> Self {
-        let mut group = Self::default();
+        let mut group = Self {
+            membership_order: PROVIDERS,
+            ..Default::default()
+        };
         for state in ["complete", "partial", "mixed", "none"] {
             group.orbit_summary.insert(state, 0);
         }
@@ -100,6 +107,18 @@ impl Group {
         let mut dimensions = false;
         self.quarantined_objects += u64::from(!o.quarantine.is_empty());
         let sources = o.records.iter().map(Record::provider).collect::<Vec<_>>();
+        let mut present = 0;
+        let mut accepted = 0;
+        for (i, site) in PROVIDERS.into_iter().enumerate() {
+            if sources.contains(&site) {
+                present |= 1 << i;
+                if !o.quarantine.contains_key(site) {
+                    accepted |= 1 << i;
+                }
+            }
+        }
+        self.source_sets[present] += 1;
+        self.accepted_sets[accepted] += 1;
         for (&site, t) in &mut self.providers {
             t.enrichment.add(site, o, columns, views);
             t.objects += u64::from(sources.contains(&site));

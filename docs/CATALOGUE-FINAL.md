@@ -33,6 +33,25 @@
 
 以基础库中四站的已登记字段为输入，按 NORAD 查询，动态生成带候选值与选择依据的对象，不复制整库。重复来源行、国际编号矛盾或 Spacebook 内部 ID 不符的来源需隔离。保留被隔离的证据，禁止用其补值。Space-Track 有唯一国际编号时用它核对其他站，否则遇到冲突停止自动选择。有效的同语义人工选择优先。仅供编目描述，不得据此拼接轨道或替代碰撞计算输入。
 
+### v0.1.219 四站对象重叠
+
+同一快照的联合编目共 72,911 个有效编号。下表按站点是否有记录统计，Spacebook 多张表按一家计。身份隔离后各站是否参与另列。没有 DISCOS 实测数据，不能据此评价其覆盖能力。
+
+| 同时出现的站点 | 全量 | 排除隔离站后 | 在轨 LEO |
+|---|---:|---:|---:|
+| 无可用站点 | 0 | 1 | 0 |
+| Spacebook | 432 | 432 | 0 |
+| KeepTrack | 93 | 93 | 0 |
+| Space-Track 与 Spacebook | 37,065 | 37,067 | 621 |
+| Spacebook 与 KeepTrack | 684 | 683 | 0 |
+| Space-Track、Spacebook 与 KeepTrack | 34,637 | 34,635 | 28,612 |
+
+在轨 LEO 共 29,233 个编号，两种统计相同。仅见于一个站的 525 个编号均缺少对应的公开 SATCAT 行，不能据此判断这些对象的实际在轨情况。
+
+- 旧基础表检查仅看旧 satcat、Space-Track 与 DISCOS，统计出 777 条 KeepTrack 独有行。用现行 Spacebook 投影核对，684 个编号也在 Spacebook 中。其余 93 条的名称、发射日期和归属为空。旧宽表按非 NULL 字段统计，在 72,479 个编号中仅 KeepTrack 有值的为 683 个。这两个旧数都不能代表联合对象的独有数。
+- KeepTrack 的三个明确占位名只作证据保留。正编号 684 行中 1 行已因身份隔离排除，另有 2 条可靠关联的零编号行有占位名，故新增 685 个排除项。各站合并有名称的仍为 72,817 个，其他 111 项统计未变。分析型名称仍按来源原文展示。
+- 旧版 24 项字段贡献分析按 Space-Track 再入日期为空筛选，包含占位名。不能代替当前基于公开 SATCAT 的 LEO 统计。[Rust 命令说明](RUST-API.md#历史来源重叠报告)。
+
 ### v0.1.218 来源标识复核
 
 - 通过本地 catalogue-pending 复核 KeepTrack。1,412 条零编号行中有 1,349 条已可靠关联，剩余 63 条均可按完整国际编号查询。独立 SQL 逐键对照，共命中 63 条零编号行和 68 条有编号行。共享国际编号不能证明同一身份，不据此改写原编号。
@@ -399,9 +418,9 @@ npm run check
 ## 八、核查脚本（只读）
 
 ```bash
-npx tsx tools/catalogue-source-overlap.ts    # 各源覆盖数、重叠分布
-npx tsx tools/keeptrack-only-explained.ts    # KeepTrack 独有对象是否都是分析型目标
-npx tsx tools/keeptrack-only-wide.ts         # 从宽表视角看单源对象
+spacesafety catalogue-coverage              # 当前四站联合与 LEO 对象重叠
+spacesafety catalogue-overlap --wide        # 历史宽表覆盖、单源样本、贡献
+spacesafety catalogue-overlap --legacy      # 旧基础表 KeepTrack 独有项
 npx tsx tools/hbr-gap-audit.ts               # 硬体半径总覆盖
 npx tsx tools/hbr-gap-detail.ts              # 半径缺口按分类/来源分布
 npx tsx tools/hbr-gap-candidates.ts          # 337 个候选者能否推算

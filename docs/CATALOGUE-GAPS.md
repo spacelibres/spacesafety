@@ -46,8 +46,7 @@
 核对脚本：
 
 ```bash
-npx tsx tools/catalogue-source-overlap.ts   # 覆盖数、重叠分布、单源样本
-npx tsx tools/keeptrack-only-explained.ts   # 682 个「仅 KeepTrack」是否都是分析型目标
+spacesafety catalogue-overlap --wide   # 覆盖数、重叠分布、单源样本
 ```
 
 ---

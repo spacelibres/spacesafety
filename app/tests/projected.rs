@@ -96,6 +96,12 @@ fn observed_projected_catalogue() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(result["sources"], check["sources"]);
     assert_eq!(result["fields"], check["fields"]);
     assert!(result["coverage"]["mass_kg"]["spacebook"].as_u64().unwrap() > 0);
+    let overlap = run(&["catalogue-overlap", "--wide"]);
+    assert_eq!(overlap["objects"], result["objects"]);
+    assert_eq!(
+        overlap["contribution"]["fields"].as_object().unwrap().len(),
+        24
+    );
     let class = run(&["catalogue-classify", "--wide", "--apply"]);
     assert_eq!(class["rows"], result["objects"]);
     eprintln!(
