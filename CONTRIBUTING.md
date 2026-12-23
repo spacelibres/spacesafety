@@ -34,7 +34,7 @@
 
 ## 3. 工具
 
-三维构建须先按 docs/RUST-API.md 准备 SpaceEyes 核心，验证 Wasm 时钟、真实总览与回放。根包、app、gp、mcp、viewer 和 tools/release 的 Cargo.toml 版本保持一致，与各自的 Cargo.lock 纳入版本管理，禁止提交 target。每个版本同步 Cargo 与兼容期 npm 根版本，在六个包中分别执行 cargo fmt --check、cargo test --locked 及下述兼容检查。迁移完成后由等效 Rust 检查接管。
+三维构建须先按 docs/RUST-API.md 准备 SpaceEyes 核心，验证 Wasm 时钟、真实总览与回放。根包、app、catalogue、gp、mcp、viewer 和 tools/release 的 Cargo.toml 版本保持一致，与各自的 Cargo.lock 纳入版本管理，禁止提交 target。每个版本同步 Cargo 与兼容期 npm 根版本，在七个包中分别执行 cargo fmt --check、cargo test --locked 及下述兼容检查。迁移完成后由等效 Rust 检查接管。
 
 开发和发布前运行 `cargo run --manifest-path app/Cargo.toml --locked -- spaceenv-check`。上游新提交与正式标签均需评估。按迁移计划核对 Rust 接口、非 Rust 科学模块、输入格式与单位。网络失败表示状态未知，不能记录为已同步。只在单独验证后更新 app/Cargo.lock。
 
@@ -56,7 +56,7 @@
 ### 5.2 发布流程（照抄执行，顺序不能颠倒）
 
 ```bash
-# 1) 同步六个 Cargo 包与各自的锁文件，并修改兼容版本
+# 1) 同步七个 Cargo 包与各自的锁文件，并修改兼容版本
 #    package.json 的 "version" 与 package-lock.json 的 "version"（根对象与 packages[""] 各一处）
 # 2) 在 CHANGELOG.md 顶部新增 "## [X.Y.Z] - YYYY-MM-DD" 条目
 #    写清"为什么改"；影响计算结果/数据格式的改动必须写验证方式

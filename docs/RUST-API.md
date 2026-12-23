@@ -6,8 +6,50 @@
 |---|---|---|
 |spacesafety|[lib/lib.rs](../lib/lib.rs)|纯 Rust 计算，公开结构体和枚举，零第三方依赖|
 |spacesafety-gp|[gp/src/lib.rs](../gp/src/lib.rs)|纯 Rust 根数传播，可独立使用，依赖 sgp4 和 sofars|
+|spacesafety-catalogue|[catalogue/src/lib.rs](../catalogue/src/lib.rs)|四站联合编目查询、低轨流式扫描和可选 GP 证据，默认启用 SQLite|
 |spacesafety-mcp|[mcp/main.rs](../mcp/main.rs)|本机 stdio 工具，依赖核心库、GP 库和 Rust JSON 编解码|
 |spacesafety-cli|[app/src/main.rs](../app/src/main.rs)|SQLite、公开数据、SpaceEnv、ITC 与可选计算节点|
+
+## 从 Rust 读取联合编目
+
+在调用方的 Cargo.toml 中添加下列依赖。默认使用系统 SQLite。根包仍可单独零依赖构建。
+
+```toml
+[dependencies]
+spacesafety-catalogue = { path = "../spacesafety/catalogue" }
+```
+
+```rust
+use spacesafety_catalogue::{Catalogue, Options, Scope, Result};
+use std::ops::ControlFlow;
+
+fn main() -> Result<()> {
+    let db = Catalogue::open("data/spacesafety.sqlite")?;
+    if let Some(target) = db.get(25544, true)? {
+        println!("{:?}", target.object.value("name"));
+    }
+    let options = Options { scope: Scope::Leo, elements: false };
+    let summary = db.visit(options, |entry| {
+        let views = entry.object.enrichment();
+        let _missing = &views.missing;
+        Ok(ControlFlow::Continue(()))
+    })?;
+    println!("{}", summary.visited);
+    Ok(())
+}
+```
+
+运行 [低轨计数示例](../catalogue/examples/leo.rs) 可直接验证本地库。
+
+```sh
+cargo run --release --locked --manifest-path catalogue/Cargo.toml --example leo -- data/spacesafety.sqlite
+```
+
+- `Catalogue::open` 只读现有文件，禁止创建库，不联网。调用方须有相关来源的访问权。`get` 返回有类型的 Target，第二个参数控制是否读取根数。需要 JSON 证据时用 `find`。两个入口均不自动应用独立宽表的人工选择。
+- `visit` 在同一读事务中按 NORAD 递增回调。Scope::All 遍历有效编号并集，Scope::Leo 只访问公开 SATCAT 判定为在轨低轨的对象，缺少该表时报错。Scope::Linked 仅访问经多源身份核验的 KeepTrack 历史关联对象。未编号待核行用 catalogue-pending 单独检查。
+- 每次回调只借用当前对象。保留每张表的前瞻行、历史编号关联索引和汇总，不构造第二份宽表。列信息可通过 entry.columns 访问。elements 为 true 时单独返回两站整组证据，不将两个来源拼为一组。
+- `Break(())` 立即停止，summary.complete 为 false。visited 只计实际回调数，membership 在范围过滤前统计，提前停止时为部分统计。部分扫描和 Leo 模式的表清单保留历史未编号原始计数。回调报错直接返回。已有 rusqlite 事务可传给 scan_snapshot，事务仍由调用方管理。
+- 关闭默认特性只保留输入记录融合和报告，不链接 SQLite 或 GP。MCP 仅在启用 catalogue 特性时引入数据库访问。
 
 ## 嵌入 Rust 项目
 
@@ -16,7 +58,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.228" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.229" }
 ```
 
 ```rust

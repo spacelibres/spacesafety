@@ -4,7 +4,7 @@ mod details;
 use super::*;
 use rusqlite::types::Value as Param;
 
-pub(crate) fn valid(provider: &str, key: &str) -> bool {
+pub fn valid(provider: &str, key: &str) -> bool {
     match provider {
         "space-track" => {
             key.bytes().all(|b| b.is_ascii_digit())
@@ -23,7 +23,7 @@ pub(crate) fn valid(provider: &str, key: &str) -> bool {
     }
 }
 
-pub(crate) fn lookup_source(
+pub fn lookup_source(
     db: &Connection,
     provider: &str,
     key: &str,

@@ -1,0 +1,20 @@
+[package]
+name = "spacesafety-catalogue"
+version = "0.1.229"
+edition = "2024"
+publish = false
+
+[[example]]
+name = "leo"
+required-features = ["sqlite"]
+
+[features]
+default = ["sqlite"]
+sqlite = ["dep:rusqlite", "dep:spacesafety-gp", "dep:serde"]
+
+[dependencies]
+spacesafety = { path = ".." }
+spacesafety-gp = { path = "../gp", features = ["serde"], optional = true }
+rusqlite = { version = "0.38", default-features = false, optional = true }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+serde = { version = "1", features = ["derive"], optional = true }

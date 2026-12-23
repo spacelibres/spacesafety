@@ -17,12 +17,27 @@ const REQUIRED: &[&str] = &[
     "lib/risk.rs",
     "lib/covariance.rs",
     "app/src/main.rs",
+    "catalogue/src/lib.rs",
+    "catalogue/src/snapshot.rs",
+    "catalogue/Cargo.toml",
+    "catalogue/Cargo.lock",
     "gp/src/lib.rs",
     "mcp/main.rs",
     "tools/release/src/main.rs",
 ];
 const ROOTS: &[&str] = &[
-    "viewer", "src", "tools", "scripts", "tests", "proto", "app", "gp", "lib", "mcp", "examples",
+    "viewer",
+    "src",
+    "tools",
+    "scripts",
+    "tests",
+    "proto",
+    "app",
+    "catalogue",
+    "gp",
+    "lib",
+    "mcp",
+    "examples",
     ".github",
 ];
 static PYTHON: LazyLock<Regex> = LazyLock::new(|| {

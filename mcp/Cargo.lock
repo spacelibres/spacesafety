@@ -248,11 +248,22 @@ checksum = "d22c969bc4a6b2f5049b8dec2ead6e608b7edd62f0d8e709a1846680a294ae7a"
 
 [[package]]
 name = "spacesafety"
-version = "0.1.228"
+version = "0.1.229"
+
+[[package]]
+name = "spacesafety-catalogue"
+version = "0.1.229"
+dependencies = [
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "spacesafety",
+ "spacesafety-gp",
+]
 
 [[package]]
 name = "spacesafety-gp"
-version = "0.1.228"
+version = "0.1.229"
 dependencies = [
  "chrono",
  "serde",
@@ -262,12 +273,13 @@ dependencies = [
 
 [[package]]
 name = "spacesafety-mcp"
-version = "0.1.228"
+version = "0.1.229"
 dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
  "spacesafety",
+ "spacesafety-catalogue",
  "spacesafety-gp",
 ]
 

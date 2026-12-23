@@ -3,8 +3,8 @@ use super::Result;
 use serde_json::{Value, json};
 use spacesafety::catalogue::{CATALOGUE_FIELDS, CatalogueField, fusion::Object};
 use std::collections::{BTreeMap, BTreeSet};
-pub(super) type Fields = Vec<&'static CatalogueField>;
-pub(super) fn tables() -> BTreeMap<&'static str, Fields> {
+pub type Fields = Vec<&'static CatalogueField>;
+pub fn tables() -> BTreeMap<&'static str, Fields> {
     let mut out = BTreeMap::<_, Fields>::new();
     for f in CATALOGUE_FIELDS {
         if let Some((table, _)) = f.projection {
@@ -38,7 +38,7 @@ fn enrichment(object: &Object, include: &dyn Fn(&str) -> bool) -> Value {
     json!({"providers":providers,"missing":views.missing})
 }
 
-pub(super) fn render(
+pub fn render(
     object: Object,
     inventory: Value,
     choices: BTreeMap<String, String>,

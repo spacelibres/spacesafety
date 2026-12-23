@@ -2,6 +2,7 @@
 use super::*;
 #[path = "gp_reference.rs"]
 mod gp_reference;
+pub use gp_reference::Conflict;
 fn parameters(
     row: &rusqlite::Row<'_>,
     norad_id: u32,
@@ -25,7 +26,7 @@ use serde::Serialize;
 use spacesafety_gp::{EpochComparison, MeanElements, Orbit};
 
 #[derive(Serialize)]
-pub(crate) struct Evidence {
+pub struct Evidence {
     pub state: &'static str,
     pub elements: Option<MeanElements>,
 }
@@ -38,13 +39,13 @@ impl Evidence {
     }
 }
 #[derive(Serialize)]
-pub(crate) struct Report {
+pub struct Report {
     #[serde(rename = "space-track")]
     pub track: Evidence,
     pub spacebook: Evidence,
     pub selected_provider: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub conflict: Option<gp_reference::Conflict>,
+    pub conflict: Option<Conflict>,
     pub reason: &'static str,
 }
 struct Source<'a> {
@@ -169,20 +170,20 @@ impl<'a> Source<'a> {
         })
     }
 }
-pub(crate) struct Reader<'a> {
+pub struct Reader<'a> {
     track: Source<'a>,
     book: Source<'a>,
     public: gp_reference::Public<'a>,
 }
 impl<'a> Reader<'a> {
-    pub(crate) fn new(db: &'a Connection) -> Result<Self> {
+    pub fn new(db: &'a Connection) -> Result<Self> {
         Ok(Self {
             track: Source::new(db, false)?,
             book: Source::new(db, true)?,
             public: gp_reference::Public::new(db),
         })
     }
-    pub(crate) fn read(&mut self, o: &fusion::Object) -> Result<Report> {
+    pub fn read(&mut self, o: &fusion::Object) -> Result<Report> {
         let track = self.track.read(o)?;
         let spacebook = self.book.read(o)?;
         let (selected_provider, reason) = match (&track.elements, &spacebook.elements) {

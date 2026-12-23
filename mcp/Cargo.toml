@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-mcp"
-version = "0.1.228"
+version = "0.1.229"
 edition = "2024"
 publish = false
 
@@ -9,9 +9,10 @@ name = "spacesafety-mcp"
 path = "main.rs"
 
 [features]
-catalogue = ["dep:rusqlite"]
+catalogue = ["dep:rusqlite", "spacesafety-catalogue/sqlite"]
 
 [dependencies]
+spacesafety-catalogue = { path = "../catalogue", default-features = false }
 rusqlite = { version = "0.38", default-features = false, optional = true }
 spacesafety-gp = { path = "../gp", features = ["serde"] }
 spacesafety = { path = ".." }

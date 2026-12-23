@@ -4,14 +4,14 @@
 
 **纯 Rust 低轨传播、协方差与交会筛查库。**
 
-[![Version](https://img.shields.io/badge/version-0.1.228-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.229-blue)](CHANGELOG.md)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](docs/RUST-API.md)
 
 **中文** · [English](README.md)
 
 </div>
 
-[Rust 库、MCP 与 Skill 使用指南](docs/RUST-API.md) · [迁移计划](docs/RUST-LEO-PLAN.md)
+[Rust 库、MCP 与 Skill 使用指南](docs/RUST-API.md) · [编目库低轨扫描示例](catalogue/examples/leo.rs) · [迁移计划](docs/RUST-LEO-PLAN.md)
 
 默认构建只包含零依赖 Rust 库。运行 `cargo test --locked` 验证。下方旧版网站和 API 继续提供兼容服务。
 

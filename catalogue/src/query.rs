@@ -18,13 +18,13 @@ pub(super) fn text(value: ValueRef<'_>) -> Result<Option<String>> {
 }
 
 #[path = "elements.rs"]
-pub(crate) mod elements;
+pub mod elements;
 #[path = "links.rs"]
 pub(crate) mod links;
 #[path = "reference.rs"]
 mod reference;
 #[path = "source.rs"]
-pub(crate) mod source;
+pub mod source;
 fn read(
     db: &Connection,
     id: u32,
@@ -125,18 +125,59 @@ fn choices(wide: Option<&Connection>, id: u32) -> Result<BTreeMap<String, String
     Ok(q.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?)
 }
-pub(crate) fn lookup(db: &Connection, wide: Option<&Connection>, id: u32) -> Result<Value> {
+pub fn lookup(db: &Connection, wide: Option<&Connection>, id: u32) -> Result<Value> {
     find(db, wide, id)?.ok_or_else(|| "catalogue object not found".into())
 }
-pub(crate) fn find(db: &Connection, wide: Option<&Connection>, id: u32) -> Result<Option<Value>> {
+pub fn find(db: &Connection, wide: Option<&Connection>, id: u32) -> Result<Option<Value>> {
     find_filtered(db, wide, id, &|_| true)
 }
-pub(crate) fn find_filtered(
+pub fn find_filtered(
     db: &Connection,
     wide: Option<&Connection>,
     id: u32,
     include: &dyn Fn(&str) -> bool,
 ) -> Result<Option<Value>> {
+    let Some(resolved) = resolve(db, wide, id, include)? else {
+        return Ok(None);
+    };
+    let Resolved {
+        object,
+        inventory,
+        choices,
+        columns,
+        gp,
+        reference,
+        link,
+    } = resolved;
+    let mut output = report::render(object, inventory, choices, &columns, include)?;
+    if let Some(v) = gp {
+        output["gp_elements"] = json!(v);
+    }
+    if let Some(v) = reference {
+        output["public_orbit_reference"] = v;
+    }
+    if !link.is_null() {
+        output["identity_link"] = link;
+    }
+    Ok(Some(output))
+}
+
+pub(crate) struct Resolved {
+    pub object: fusion::Object,
+    inventory: Value,
+    choices: BTreeMap<String, String>,
+    columns: BTreeMap<&'static str, Fields>,
+    pub gp: Option<elements::Report>,
+    reference: Option<Value>,
+    link: Value,
+}
+
+pub(crate) fn resolve(
+    db: &Connection,
+    wide: Option<&Connection>,
+    id: u32,
+    include: &dyn Fn(&str) -> bool,
+) -> Result<Option<Resolved>> {
     if !(1..=999999999).contains(&id) {
         return Err("invalid NORAD number".into());
     }
@@ -179,15 +220,13 @@ pub(crate) fn find_filtered(
     if let Some(tx) = tx {
         tx.commit()?;
     }
-    let mut output = report::render(object, inventory, choices, &columns, include)?;
-    if let Some(v) = gp {
-        output["gp_elements"] = json!(v);
-    }
-    if let Some(v) = reference {
-        output["public_orbit_reference"] = v;
-    }
-    if !link.is_null() {
-        output["identity_link"] = link;
-    }
-    Ok(Some(output))
+    Ok(Some(Resolved {
+        object,
+        inventory,
+        choices,
+        columns,
+        gp,
+        reference,
+        link,
+    }))
 }

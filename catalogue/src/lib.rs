@@ -1,0 +1,12 @@
+//! Local four-provider catalogue. No network client or automatic data refresh.
+#![forbid(unsafe_code)]
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+pub mod report;
+pub use spacesafety::catalogue::{LeoStatus, fusion};
+
+#[cfg(feature = "sqlite")]
+pub mod query;
+#[cfg(feature = "sqlite")]
+mod snapshot;
+#[cfg(feature = "sqlite")]
+pub use snapshot::{Catalogue, Columns, Entry, Options, Scope, Summary, Target, scan_snapshot};

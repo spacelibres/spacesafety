@@ -4,14 +4,14 @@
 
 **A pure Rust library for orbit propagation, covariance transport and conjunction screening.**
 
-[![Version](https://img.shields.io/badge/version-0.1.228-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.229-blue)](CHANGELOG.md)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](docs/RUST-API.md)
 
 [中文](README.zh-CN.md) · **English**
 
 </div>
 
-[Rust library, MCP and Skill](docs/RUST-API.md) · [Migration plan](docs/RUST-LEO-PLAN.md)
+[Rust library, MCP and Skill](docs/RUST-API.md) · [Read-only catalogue example](catalogue/examples/leo.rs) · [Migration plan](docs/RUST-LEO-PLAN.md)
 
 The default build is the dependency-free Rust library. Run `cargo test --locked`. The legacy web and API services below remain available during migration.
 

@@ -8,6 +8,7 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 ## 按编号查卫星参数
 
 - 同历元不一致时读取 gp_elements.conflict.fields 和 reference。matches_track 或 matches_book 只表示 CelesTrak GP 与该站整组数值相同。保留待核，不能据此认定观测独立、自动采用或推断误差。用 `spacesafety catalogue-elements --separation` 查询共同历元和 24 小时后两套预测的位置差，区分有效样本与失败。
+- 其他 Rust 项目需批量读取本地联合编目时使用 spacesafety-catalogue 的 Catalogue::visit，范围选 Scope::All 或 Scope::Leo。单对象结构体用 Catalogue::get。参见 catalogue/examples/leo.rs。仅在获得授权的主机上读取，勿把逐对象证据复制到公共服务。
 - 用 `spacesafety catalogue-elements` 核对整组平均根数覆盖。catalogue_object 返回 gp_elements。检查 reason 和 selected_provider 后，才能取 gp_elements[站点].elements 作为 propagate_gp 的 elements。选中仅表示目录快照的选择，仍要核对 UTC 历元和适用时间。same_epoch_conflict 保留两组待核，禁止拼接。无协方差，不能据此给出碰撞概率。
 - catalogue_object 可单列 public_orbit_reference。说明这是 CelesTrak SATCAT 的低轨编目参考，保留原状态和四站缺项。不可据此预测位置、筛查交会或宣称已补齐轨道根数。
 - 统一编目的周期、倾角、远地点与近地点只取同一条记录。orbit_record 表示选取该记录的参数，orbit_withheld 表示其他行有可用值但未拼入。保留缺失和未生效偏好，不把站点视图的单项补充值组合为轨道。完整摘要也不能作为传播输入。

@@ -2,7 +2,7 @@
 use super::*;
 
 #[derive(Serialize)]
-pub(crate) struct Conflict {
+pub struct Conflict {
     pub fields: Vec<&'static str>,
     pub reference: &'static str,
     pub relation: Option<&'static str>,

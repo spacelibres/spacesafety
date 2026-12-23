@@ -1,7 +1,7 @@
 //! Aggregate only. Reuse the exact identity checks and source reader used by lookup.
-use super::super::query::elements::{Reader, Report};
 use super::*;
 use serde::Serialize;
+use spacesafety_catalogue::{Options, query::elements::Report, scan_snapshot};
 
 #[derive(Default, Serialize)]
 struct Distances {
@@ -57,29 +57,27 @@ impl Group {
     }
 }
 fn audit(db: &Connection, separation: bool) -> Result<Value> {
-    let mut reader = Reader::new(db)?;
+    let options = Options {
+        elements: true,
+        ..Options::default()
+    };
     let mut all = Group::default();
     let mut leo = Group::default();
-    scan_objects(
-        db,
-        Some(&mut |o, status| {
-            let report = reader.read(o)?;
-            let samples = match (&report.track.elements, &report.spacebook.elements) {
-                (Some(a), Some(b)) if separation && report.conflict.is_some() => {
-                    Some([0, 86_400_000].map(|offset| a.separation_m(b, offset).ok()))
-                }
-                _ => None,
-            };
-            all.add(&report, samples);
-            if status == LeoStatus::Included.code() {
-                leo.add(&report, samples)
+    let summary = scan_snapshot(db, options, |entry| {
+        let report = entry.elements.ok_or("missing GP report")?;
+        let samples = match (&report.track.elements, &report.spacebook.elements) {
+            (Some(a), Some(b)) if separation && report.conflict.is_some() => {
+                Some([0, 86_400_000].map(|offset| a.separation_m(b, offset).ok()))
             }
-            Ok(())
-        }),
-        None,
-        false,
-    )?;
-    Ok(json!({"all":all,"leo":leo,"satcat_present":db.table_exists(None,"ct_satcat")?}))
+            _ => None,
+        };
+        all.add(&report, samples);
+        if entry.classification == Some(LeoStatus::Included) {
+            leo.add(&report, samples)
+        }
+        Ok(std::ops::ControlFlow::Continue(()))
+    })?;
+    Ok(json!({"all":all,"leo":leo,"satcat_present":summary.satcat_present}))
 }
 pub(crate) fn run(args: &[String]) -> Result<Value> {
     let separation = match args {

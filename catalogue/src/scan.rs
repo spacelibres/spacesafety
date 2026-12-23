@@ -1,6 +1,6 @@
 //! Ordered source cursors. Only one object and one lookahead per table are kept.
 use super::*;
-use crate::catalogue_object::query::text;
+use crate::query::text;
 use rusqlite::{Rows, Statement};
 
 pub(super) struct Plan<'a> {
@@ -65,8 +65,12 @@ pub(super) fn plan<'a>(db: &'a Connection, inventory: &mut Value) -> Result<Vec<
             .map(|f| format!("t.{}", f.projection.unwrap().1))
             .collect::<Vec<_>>()
             .join(",");
+        let stamp = ["updated_at", "fetched_at"]
+            .into_iter()
+            .find(|c| names.contains(c))
+            .map_or_else(|| "NULL".to_owned(), |name| format!("t.{name}"));
         let query = db.prepare(&format!(
-            "SELECT {id},{cols} FROM {from} WHERE {valid} ORDER BY {id},t.rowid"
+            "SELECT {id},{cols},{stamp} FROM {from} WHERE {valid} ORDER BY {id},t.rowid"
         ))?;
         plans.push(Plan {
             table,
@@ -110,7 +114,7 @@ impl Stream<'_> {
                 Record {
                     table: self.table,
                     values,
-                    observed_at: None,
+                    observed_at: text(row.get_ref(self.fields.len() + 1)?)?,
                 },
             ));
         }

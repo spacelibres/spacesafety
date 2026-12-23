@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-cli"
-version = "0.1.228"
+version = "0.1.229"
 edition = "2024"
 publish = false
 
@@ -9,6 +9,7 @@ name = "spacesafety"
 path = "src/main.rs"
 
 [dependencies]
+spacesafety-catalogue = { path = "../catalogue" }
 tempfile = "3"
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"], optional = true }
 spacesafety-gp = { path = "../gp", features = ["serde"] }

@@ -94,7 +94,15 @@ impl Repo<'_> {
         if lock["version"] != version || lock["packages"][""]["version"] != version {
             return Err("package-lock.json version mismatch".into());
         }
-        for dir in [".", "app", "gp", "mcp", "tools/release", "viewer"] {
+        for dir in [
+            ".",
+            "app",
+            "catalogue",
+            "gp",
+            "mcp",
+            "tools/release",
+            "viewer",
+        ] {
             let cwd = self.0.join(dir);
             let info: Value =
                 serde_json::from_str(&run(Command::new("cargo").current_dir(&cwd).args([

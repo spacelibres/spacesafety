@@ -3,12 +3,10 @@ use crate::tools::Result;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use spacesafety::catalogue::fusion::{self, Record};
-use std::collections::BTreeMap;
 #[cfg(feature = "catalogue")]
-#[path = "../app/src/catalogue_object/query.rs"]
-mod query;
-#[path = "../app/src/catalogue_object/report.rs"]
-mod report;
+use spacesafety_catalogue::query;
+use spacesafety_catalogue::report;
+use std::collections::BTreeMap;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
