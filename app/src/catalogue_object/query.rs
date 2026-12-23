@@ -112,15 +112,23 @@ fn choices(wide: Option<&Connection>, id: u32) -> Result<BTreeMap<String, String
         .collect::<rusqlite::Result<_>>()?)
 }
 pub(crate) fn lookup(db: &Connection, wide: Option<&Connection>, id: u32) -> Result<Value> {
+    find(db, wide, id)?.ok_or_else(|| "catalogue object not found".into())
+}
+pub(crate) fn find(db: &Connection, wide: Option<&Connection>, id: u32) -> Result<Option<Value>> {
     if !(1..=999999999).contains(&id) {
         return Err("invalid NORAD number".into());
     }
     let columns = tables();
-    let tx = db.unchecked_transaction()?;
-    let (records, inventory) = read(&tx, id, &columns)?;
-    tx.commit()?;
+    let tx = db
+        .is_autocommit()
+        .then(|| db.unchecked_transaction())
+        .transpose()?;
+    let (records, inventory) = read(db, id, &columns)?;
+    if let Some(tx) = tx {
+        tx.commit()?;
+    }
     if records.is_empty() {
-        return Err("catalogue object not found".into());
+        return Ok(None);
     }
     let choices = choices(wide, id)?;
     let preferences = choices
@@ -129,5 +137,5 @@ pub(crate) fn lookup(db: &Connection, wide: Option<&Connection>, id: u32) -> Res
         .collect();
     let object = fusion::fuse(id, records, &preferences)?;
 
-    report::render(object, inventory, choices, &columns)
+    report::render(object, inventory, choices, &columns).map(Some)
 }

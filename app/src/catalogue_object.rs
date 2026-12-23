@@ -4,6 +4,8 @@ use serde_json::Value;
 use {rusqlite::Connection, serde_json::json};
 mod query;
 mod report;
+#[cfg(feature = "http")]
+pub(crate) use query::find;
 use query::lookup;
 pub(crate) fn run(args: &[String]) -> Result<Value> {
     let [raw] = args else {

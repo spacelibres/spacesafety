@@ -2,6 +2,7 @@
 use super::*;
 use catalogue::{Comparison, Detail, present};
 use std::fmt::Write;
+mod evidence;
 #[cfg(test)]
 mod tests;
 
@@ -18,7 +19,7 @@ fn source(key: &str) -> &'static str {
         "satcat" => "CelesTrak SATCAT",
         "gp" => "CelesTrak GP",
         "manifest" => "Starlink",
-        "spacetrack" => "Space-Track",
+        "spacetrack" | "space-track" => "Space-Track",
         "stgp" => "Space-Track GP",
         "discos" => "ESA DISCOS",
         "spacebook" => "Spacebook",
@@ -155,6 +156,14 @@ impl Page<'_> {
             },
             self.t("cat.note")
         );
+        if protected && n <= 999999999 {
+            write!(
+                out,
+                r#"<nav class="sky-switch"><a href="/catalogue/{n}?evidence=1">{} →</a></nav>"#,
+                self.t("cat.evidence")
+            )
+            .unwrap();
+        }
         let available = d
             .fields
             .values()

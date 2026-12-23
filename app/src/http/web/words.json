@@ -1,5 +1,10 @@
 {
   "zh-CN": {
+    "cat.evidence": "全部字段与来源",
+    "cat.single": "唯一可用记录",
+    "cat.priority": "按来源优先级采用",
+    "cat.excluded": "已排除",
+    "cat.unused": "未生效的偏好",
     "globe.title": "星座分布",
     "globe.note": "位置按同一时刻推算，不能用于实时定位或判断碰撞风险。",
     "globe.future": "未来历元，未显示",
@@ -258,6 +263,11 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "cat.evidence": "所有欄位與來源",
+    "cat.single": "唯一可用記錄",
+    "cat.priority": "依來源優先順序採用",
+    "cat.excluded": "已排除",
+    "cat.unused": "未生效的偏好",
     "globe.title": "星座分布",
     "globe.note": "位置以同一時刻推算，不能用於即時定位或判斷碰撞風險。",
     "globe.future": "未來曆元，未顯示",
@@ -516,6 +526,11 @@
     "launch.status": "狀態"
   },
   "en": {
+    "cat.evidence": "All fields and sources",
+    "cat.single": "Only eligible record",
+    "cat.priority": "Selected by source priority",
+    "cat.excluded": "Excluded",
+    "cat.unused": "Unused preference",
     "globe.title": "Constellation map",
     "globe.note": "Positions are estimated for one instant. Do not use for live tracking or collision risk assessment.",
     "globe.future": "Future epoch, hidden",
@@ -774,6 +789,11 @@
     "launch.status": "Status"
   },
   "ja": {
+    "cat.evidence": "全項目と出典",
+    "cat.single": "唯一の有効な記録",
+    "cat.priority": "出典の優先順で選択",
+    "cat.excluded": "除外",
+    "cat.unused": "未適用の設定",
     "globe.title": "衛星分布",
     "globe.note": "同一時刻の推定位置です。リアルタイム追跡や衝突リスクの評価には使えません。",
     "globe.future": "未来の元期のため非表示",
@@ -1032,6 +1052,11 @@
     "launch.status": "状態"
   },
   "ko": {
+    "cat.evidence": "전체 항목 및 출처",
+    "cat.single": "유일한 유효 기록",
+    "cat.priority": "출처 우선순위로 선택",
+    "cat.excluded": "제외됨",
+    "cat.unused": "미적용 설정",
     "globe.title": "위성 분포",
     "globe.note": "같은 시각의 추정 위치입니다. 실시간 추적이나 충돌 위험 평가에 사용하지 마세요.",
     "globe.future": "미래 기준 시각으로 인해 숨김",
@@ -1290,6 +1315,11 @@
     "launch.status": "상태"
   },
   "es": {
+    "cat.evidence": "Todos los campos y fuentes",
+    "cat.single": "Único registro válido",
+    "cat.priority": "Selección por prioridad de fuente",
+    "cat.excluded": "Excluido",
+    "cat.unused": "Preferencia sin aplicar",
     "globe.title": "Mapa de constelaciones",
     "globe.note": "Posiciones estimadas para un mismo instante. No usar para seguimiento en vivo ni para evaluar riesgos de colisión.",
     "globe.future": "Época futura, sin mostrar",
@@ -1548,6 +1578,11 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "cat.evidence": "Todos os campos e fontes",
+    "cat.single": "Único registo válido",
+    "cat.priority": "Seleção por prioridade da fonte",
+    "cat.excluded": "Excluído",
+    "cat.unused": "Preferência não aplicada",
     "globe.title": "Mapa de constelações",
     "globe.note": "Posições estimadas para o mesmo instante. Não use para rastreamento em tempo real ou avaliação de colisões.",
     "globe.future": "Época futura, não exibidos",
@@ -1806,6 +1841,11 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "cat.evidence": "Tous les champs et sources",
+    "cat.single": "Seul enregistrement valide",
+    "cat.priority": "Choix selon la priorité des sources",
+    "cat.excluded": "Exclu",
+    "cat.unused": "Préférence non appliquée",
     "globe.title": "Carte des constellations",
     "globe.note": "Positions estimées au même instant. Ne pas utiliser pour le suivi en direct ou l’évaluation des risques de collision.",
     "globe.future": "Époque future, objets masqués",
@@ -2064,6 +2104,11 @@
     "launch.status": "État"
   },
   "de": {
+    "cat.evidence": "Alle Felder und Quellen",
+    "cat.single": "Einziger gültiger Eintrag",
+    "cat.priority": "Nach Quellenpriorität ausgewählt",
+    "cat.excluded": "Ausgeschlossen",
+    "cat.unused": "Nicht angewandte Präferenz",
     "globe.title": "Satellitenkarte",
     "globe.note": "Geschätzte Positionen zum selben Zeitpunkt. Nicht für Echtzeitortung oder Kollisionsrisikobewertung verwenden.",
     "globe.future": "Zukünftige Epoche, ausgeblendet",
@@ -2322,6 +2367,11 @@
     "launch.status": "Status"
   },
   "it": {
+    "cat.evidence": "Tutti i campi e le fonti",
+    "cat.single": "Unico dato valido",
+    "cat.priority": "Scelta per priorità della fonte",
+    "cat.excluded": "Escluso",
+    "cat.unused": "Preferenza non applicata",
     "globe.title": "Mappa delle costellazioni",
     "globe.note": "Posizioni stimate per lo stesso istante. Non usare per il monitoraggio in tempo reale o la valutazione del rischio di collisione.",
     "globe.future": "Epoca futura, non mostrati",
@@ -2580,6 +2630,11 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "cat.evidence": "Все поля и источники",
+    "cat.single": "Единственная подходящая запись",
+    "cat.priority": "Выбрано по приоритету источника",
+    "cat.excluded": "Исключено",
+    "cat.unused": "Предпочтение не применено",
     "globe.title": "Карта группировок",
     "globe.note": "Положения рассчитаны на один момент. Не используйте для отслеживания в реальном времени или оценки риска столкновений.",
     "globe.future": "Будущая эпоха, скрыто",
@@ -2838,6 +2893,11 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "cat.evidence": "كل الحقول والمصادر",
+    "cat.single": "السجل الصالح الوحيد",
+    "cat.priority": "اختيار حسب أولوية المصدر",
+    "cat.excluded": "مستبعد",
+    "cat.unused": "تفضيل غير مطبق",
     "globe.title": "خريطة المجموعات المدارية",
     "globe.note": "المواقع مقدرة للحظة واحدة. لا تستخدم للتتبع المباشر أو تقييم مخاطر التصادم.",
     "globe.future": "عناصر مدارية بتاريخ مستقبلي، غير معروضة",
@@ -3096,6 +3156,11 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "cat.evidence": "सभी फ़ील्ड और स्रोत",
+    "cat.single": "एकमात्र मान्य रिकॉर्ड",
+    "cat.priority": "स्रोत की प्राथमिकता से चयन",
+    "cat.excluded": "बाहर रखा गया",
+    "cat.unused": "लागू न हुई प्राथमिकता",
     "globe.title": "उपग्रह समूहों का नक्शा",
     "globe.note": "सभी स्थान एक ही समय के लिए अनुमानित हैं। लाइव ट्रैकिंग या टक्कर का जोखिम आँकने के लिए उपयोग न करें।",
     "globe.future": "भविष्य के कक्षीय समय के कारण छिपे",
@@ -3354,6 +3419,11 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "cat.evidence": "Semua kolom dan sumber",
+    "cat.single": "Satu-satunya catatan valid",
+    "cat.priority": "Dipilih menurut prioritas sumber",
+    "cat.excluded": "Dikecualikan",
+    "cat.unused": "Preferensi tidak diterapkan",
     "globe.title": "Peta konstelasi",
     "globe.note": "Posisi diperkirakan pada waktu yang sama. Jangan gunakan untuk pelacakan langsung atau penilaian risiko tabrakan.",
     "globe.future": "Epok mendatang, disembunyikan",
@@ -3612,6 +3682,11 @@
     "launch.status": "Status"
   },
   "vi": {
+    "cat.evidence": "Tất cả các trường và nguồn",
+    "cat.single": "Bản ghi hợp lệ duy nhất",
+    "cat.priority": "Chọn theo ưu tiên nguồn",
+    "cat.excluded": "Đã loại",
+    "cat.unused": "Tùy chọn chưa áp dụng",
     "globe.title": "Bản đồ chòm vệ tinh",
     "globe.note": "Vị trí được ước tính tại cùng một thời điểm. Không dùng để theo dõi trực tiếp hoặc đánh giá nguy cơ va chạm.",
     "globe.future": "Thời điểm quỹ đạo trong tương lai, đã ẩn",
@@ -3870,6 +3945,11 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "cat.evidence": "ทุกฟิลด์และแหล่งข้อมูล",
+    "cat.single": "ระเบียนเดียวที่ใช้ได้",
+    "cat.priority": "เลือกตามลำดับความสำคัญของแหล่งข้อมูล",
+    "cat.excluded": "ไม่นำมาใช้",
+    "cat.unused": "การตั้งค่าที่ไม่ได้ใช้",
     "globe.title": "แผนที่กลุ่มดาวเทียม",
     "globe.note": "ตำแหน่งคำนวณ ณ เวลาเดียวกัน ห้ามใช้ติดตามแบบเรียลไทม์หรือประเมินความเสี่ยงการชน",
     "globe.future": "ไม่แสดงเพราะเวลาอ้างอิงอยู่ในอนาคต",
@@ -4128,6 +4208,11 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "cat.evidence": "Tüm alanlar ve kaynaklar",
+    "cat.single": "Tek geçerli kayıt",
+    "cat.priority": "Kaynak önceliğine göre seçildi",
+    "cat.excluded": "Hariç tutuldu",
+    "cat.unused": "Uygulanmayan tercih",
     "globe.title": "Uydu haritası",
     "globe.note": "Konumlar aynı an için tahmin edilir. Canlı takip veya çarpışma riski değerlendirmesi için kullanmayın.",
     "globe.future": "Gelecek epoğu nedeniyle gizlenenler",
@@ -4386,6 +4471,11 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "cat.evidence": "Alle velden en bronnen",
+    "cat.single": "Enige geldige vermelding",
+    "cat.priority": "Gekozen op bronprioriteit",
+    "cat.excluded": "Uitgesloten",
+    "cat.unused": "Niet toegepaste voorkeur",
     "globe.title": "Satellietkaart",
     "globe.note": "Posities zijn geschat voor hetzelfde tijdstip. Niet gebruiken voor live volgen of het beoordelen van botsingsrisico’s.",
     "globe.future": "Toekomstig referentietijdstip, verborgen",
@@ -4644,6 +4734,11 @@
     "launch.status": "Status"
   },
   "pl": {
+    "cat.evidence": "Wszystkie pola i źródła",
+    "cat.single": "Jedyny prawidłowy wpis",
+    "cat.priority": "Wybór według priorytetu źródła",
+    "cat.excluded": "Wykluczono",
+    "cat.unused": "Niezastosowana preferencja",
     "globe.title": "Mapa konstelacji",
     "globe.note": "Pozycje oszacowano dla tej samej chwili. Nie używaj do śledzenia na żywo ani oceny ryzyka kolizji.",
     "globe.future": "Przyszła epoka, ukryte",
@@ -4902,6 +4997,11 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "cat.evidence": "همه فیلدها و منابع",
+    "cat.single": "تنها رکورد معتبر",
+    "cat.priority": "انتخاب بر اساس اولویت منبع",
+    "cat.excluded": "حذف از انتخاب",
+    "cat.unused": "ترجیح اعمال نشده",
     "globe.title": "نقشه منظومه‌ها",
     "globe.note": "موقعیت‌ها برای یک لحظه تخمین زده شده‌اند. برای ردیابی زنده یا ارزیابی خطر برخورد استفاده نشود.",
     "globe.future": "زمان مرجع در آینده، نمایش داده نشده",
@@ -5160,6 +5260,11 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "cat.evidence": "Усі поля та джерела",
+    "cat.single": "Єдиний придатний запис",
+    "cat.priority": "Вибір за пріоритетом джерела",
+    "cat.excluded": "Виключено",
+    "cat.unused": "Незастосована перевага",
     "globe.title": "Карта угруповань",
     "globe.note": "Положення розраховані на одну мить. Не використовуйте для відстеження в реальному часі або оцінки ризику зіткнень.",
     "globe.future": "Майбутня епоха, приховано",
@@ -5418,6 +5523,11 @@
     "launch.status": "Стан"
   },
   "he": {
+    "cat.evidence": "כל השדות והמקורות",
+    "cat.single": "רשומה תקפה יחידה",
+    "cat.priority": "נבחר לפי עדיפות המקור",
+    "cat.excluded": "לא נכלל",
+    "cat.unused": "העדפה שלא הוחלה",
     "globe.title": "מפת מערכי לוויינים",
     "globe.note": "המיקומים משוערים לאותו רגע. אין להשתמש למעקב בזמן אמת או להערכת סיכוני התנגשות.",
     "globe.future": "זמן ייחוס עתידי, לא מוצגים",

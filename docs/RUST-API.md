@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.203" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.204" }
 ```
 
 ```rust
@@ -453,6 +453,8 @@ spacesafety sources-download --status --only space-track-decay,discos-orbits
 - sync_block 为 archive_only 代表该项只有历史入口。credentials_missing 和 budget_exhausted 分别表示缺少配置和配额耗尽。只读报告不输出凭据或上游错误原文。
 
 ### 四站按对象查询
+
+在已配置客户端认证的 Rust HTTPS 服务上，从 `/catalogue/25544` 打开“全部字段与来源”，或直接访问 `/catalogue/25544?evidence=1`。展开单项可查看各来源的原值、字段路径、表列、时间与排除代码。分母为该目标有候选的字段数，包含全部候选均被排除的字段。差异按可用原文比较。沿用下述 CLI 的选择逻辑，常用对照页的公共源显示偏好不会改变四站选择。匿名预览不提供四站明细。单页按编号读取，不触发同步。
 
 在仓库根目录运行 `spacesafety catalogue-object 25544`。输入为 1 至 999999999 的十进制 NORAD 编号。只读访问现有基础库和可选宽表，不联网，不添加数据库文件。未知对象返回错误。此接口用于本地编目分析，不能直接发布含授权来源的结果。
 

@@ -60,6 +60,7 @@ struct Page<'a> {
     population: population::Selection<'a>,
     model_source: &'a str,
     all_gp: bool,
+    evidence: bool,
 }
 impl<'a> Page<'a> {
     fn parse(path: &'a str, args: &'a Words, cookies: &'a str) -> Api<Self> {
@@ -100,6 +101,7 @@ impl<'a> Page<'a> {
             return Err(Failure::bad("invalid query"));
         }
         Ok(Self {
+            evidence: args.get("evidence").is_some_and(|v| v == "1"),
             all_gp: match (path, args.get("scope").map(String::as_str)) {
                 ("/globe", Some("all")) => true,
                 ("/globe", Some(v)) if v != "leo" => {

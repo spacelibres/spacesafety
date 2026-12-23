@@ -86,6 +86,28 @@ fn catalogue_modes() {
     );
     let page = |s: &Server, code| request(s, &pki, true, "/catalogue/42?lang=en", None, code).1;
     request(&ro, &pki, false, "/catalogue/42", None, 401);
+    let evidence = "/catalogue/42?evidence=1&lang=en";
+    request(&ro, &pki, false, evidence, None, 401);
+    assert!(page(&ro, 200).contains("/catalogue/42?evidence=1"));
+    assert!(
+        request(&ro, &pki, true, evidence, None, 200)
+            .1
+            .contains("All fields and sources")
+    );
+    db.execute_batch(
+        "CREATE TABLE sb_details(norad_id,spacebook_id,gcat_parent);
+        INSERT INTO sb_details VALUES(42,'s','<private>'),(43,'t','only-here');",
+    )
+    .unwrap();
+    let content = request(&ro, &pki, true, evidence, None, 200).1;
+    assert!(content.contains("&lt;private&gt;") && !content.contains("<private>"));
+    assert!(
+        request(&ro, &pki, true, "/catalogue/43", None, 200)
+            .1
+            .contains("only-here")
+    );
+    request(&ro, &pki, true, "/catalogue/1?evidence=1", None, 404);
+    db.execute_batch("DROP TABLE sb_details").unwrap();
     request(&ro, &pki, true, "/catalogue/1", None, 404);
     request(&ro, &pki, true, "/catalogue/42?export=json", None, 404);
     assert!(page(&ro, 200).contains("Fields with differences · 2"));

@@ -103,7 +103,14 @@ impl Page<'_> {
             return self.population_page(db, catalogue::authorized_wide()?.as_ref(), true);
         }
         if let Some(id) = sources::id(self.path) {
-            return self.sources(db, catalogue::authorized(db, id)?, true);
+            if self.evidence {
+                return self.evidence_page(db, id);
+            }
+            return match catalogue::authorized(db, id) {
+                Ok(d) => self.sources(db, d, true),
+                Err(e) if e.0 == 404 => self.evidence_page(db, id),
+                Err(e) => Err(e),
+            };
         }
         if self.path == "/launches" {
             return self.launch_feeds(db);

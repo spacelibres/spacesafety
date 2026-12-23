@@ -1,0 +1,105 @@
+//! Operator-only view of the same per-object evidence as the CLI.
+use super::*;
+
+fn provider(row: &Value) -> &'static str {
+    source(row["provider"].as_str().unwrap_or_default())
+}
+fn text(value: &Value) -> String {
+    value.as_str().map(esc).unwrap_or_else(|| "—".into())
+}
+impl Page<'_> {
+    pub(in crate::http::web) fn evidence_page(&self, db: &Connection, n: i64) -> Api<String> {
+        if !(1..=999999999).contains(&n) {
+            return Err(Failure::missing("unknown catalogue object".into()));
+        }
+        let wide = catalogue::authorized_wide()?;
+        let report = crate::catalogue_object::find(db, wide.as_ref(), n as u32)
+            .map_err(|_| Failure::internal())?;
+        let Some(report) = report else {
+            let d = catalogue::authorized(db, n)?;
+            return Ok(format!(
+                r#"<section class="sky-wrap"><h1>{} · NORAD {n}</h1><p>{}</p></section>{}"#,
+                self.t("cat.evidence"),
+                self.t("ops.empty"),
+                self.sources(db, d, true)?
+            ));
+        };
+        self.evidence_html(&report)
+    }
+    fn evidence_html(&self, data: &Value) -> Api<String> {
+        let fields = data["fields"].as_object().ok_or_else(Failure::internal)?;
+        let n = data["norad_id"].as_u64().ok_or_else(Failure::internal)?;
+        let mut rows = fields.iter().collect::<Vec<_>>();
+        rows.sort_by_key(|(_, v)| (v["differs"] != true, v["selected_index"].is_null()));
+        let mut out = format!(
+            r#"<section class="sky-wrap sky-sources"><nav class="sky-switch"><a href="/browse">← {}</a><a href="/catalogue/{n}">{}</a></nav><h1><bdi>{}</bdi> · NORAD {n}</h1><h2>{}</h2><p>{}</p><div class="sky-toolbar"><strong>{} · {} / {}</strong><strong>≠ {} · {}</strong></div>"#,
+            self.t("sky.browse"),
+            self.t("cat.sources"),
+            text(&data["fields"]["name"]["value"]),
+            self.t("cat.evidence"),
+            self.t("cat.note"),
+            self.t("cat.used"),
+            data["selected_fields"],
+            rows.len(),
+            self.t("cat.diff"),
+            data["differing_fields"]
+        );
+        for (k, label) in [
+            ("quarantine", "cat.excluded"),
+            ("unused_preferences", "cat.unused"),
+        ] {
+            if let Some(items) = data[k].as_object() {
+                for (key, val) in items {
+                    write!(
+                        out,
+                        "<p>{} · <bdi>{}</bdi> · <bdi>{}</bdi></p>",
+                        self.t(label),
+                        esc(key),
+                        text(val)
+                    )
+                    .unwrap();
+                }
+            }
+        }
+        for (key, f) in rows {
+            let entries = f["evidence"].as_array().ok_or_else(Failure::internal)?;
+            let selected = f["selected_index"].as_u64().map(|i| i as usize);
+            let reason = match f["reason"].as_str() {
+                Some("manual") => "cat.pref",
+                Some("single") => "cat.single",
+                Some("priority") => "cat.priority",
+                _ => "cat.excluded",
+            };
+            let name = SECTIONS
+                .iter()
+                .flat_map(|(_, items)| items.iter())
+                .find(|(k, _, _)| *k == key)
+                .map_or_else(|| esc(key), |(_, label, _)| self.source_label(label));
+            let unit = esc(f["unit"].as_str().unwrap_or_default());
+            let chosen = selected.and_then(|i| entries.get(i)).map_or("—", provider);
+            let flag = if f["differs"] == true {
+                format!("≠ {} · ", self.t("cat.diff"))
+            } else {
+                String::new()
+            };
+            write!(out,r#"<details class="sky-item"><summary>{flag}<strong><bdi>{name}</bdi></strong> · <bdi>{} {unit}</bdi> · <bdi>{chosen}</bdi></summary><p><bdi>{}</bdi> · {}</p><div class="sky-cards">"#,text(&f["value"]),esc(key),self.t(reason)).unwrap();
+            for (i, e) in entries.iter().enumerate() {
+                let status = if selected == Some(i) {
+                    format!("✓ {}", self.t("cat.used"))
+                } else if !e["excluded"].is_null() {
+                    format!("{} · {}", self.t("cat.excluded"), text(&e["excluded"]))
+                } else {
+                    String::new()
+                };
+                write!(out,r#"<article class="sky-item"><div class="sky-item-title"><strong>{}</strong><small>{status}</small></div><p><bdi>{}</bdi></p><small><bdi>{} · {}</bdi><br><bdi>{}.{}</bdi><br>{} · <bdi>{}</bdi></small></article>"#,
+                    provider(e),text(&e["value"]),text(&e["feed"]),text(&e["path"]),text(&e["table"]),text(&e["column"]),self.t("sky.sync"),text(&e["observed_at"])).unwrap();
+            }
+            out.push_str("</div></details>");
+            if out.len() > 2 * 1024 * 1024 {
+                return Err(Failure::internal());
+            }
+        }
+        out.push_str("</section>");
+        Ok(out)
+    }
+}

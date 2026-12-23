@@ -81,3 +81,86 @@ fn observed_sources() {
         eprintln!("NORAD {n} {}", data.fields["name"].value);
     }
 }
+#[test]
+fn operator_evidence() {
+    let db = super::super::tests::fixture();
+    db.execute_batch(
+        "INSERT INTO ct_satcat(norad,name) VALUES(42,'Public');
+        CREATE TABLE space_track_satcat(norad_id,sat_name,inclination_deg,updated_at);
+        INSERT INTO space_track_satcat VALUES(42,'A<script>',0,'<stamp>');
+        CREATE TABLE keeptrack_object(norad_id,name,purpose);
+        INSERT INTO keeptrack_object VALUES(42,'B','<private>');
+        CREATE TABLE discos_objects(norad_id,mass,mission);
+        INSERT INTO discos_objects VALUES(42,80,'Research');
+        CREATE TABLE sb_reference(norad_id,comspoc_id,name);
+        INSERT INTO sb_reference VALUES(42,'uid','C');
+        CREATE TABLE object_physics(norad_id,adopted_mass_kg,hbr_mean_m);
+        INSERT INTO object_physics VALUES(42,5,5);
+        PRAGMA query_only=ON;",
+    )
+    .unwrap();
+    let tx = db.unchecked_transaction().unwrap();
+    for lang in LANGS.keys() {
+        let args = Words::from([
+            ("lang".into(), lang.clone()),
+            ("evidence".into(), "1".into()),
+        ]);
+        let p = Page::parse("/catalogue/42", &args, "").unwrap();
+        let public = p.render(&tx).unwrap();
+        assert!(!public.contains("private") && !public.contains("evidence=1"));
+        let html = p.workspace(&tx, "owner").unwrap();
+        for needle in [
+            "&lt;private&gt;",
+            "A&lt;script&gt;",
+            "&lt;stamp&gt;",
+            "Space-Track",
+            "Spacebook",
+            "ESA DISCOS",
+            "KeepTrack",
+            "Research",
+            "0 °",
+            "placeholder",
+            "space_track_satcat.sat_name",
+            &p.t("cat.evidence"),
+            &p.t("cat.priority"),
+        ] {
+            assert!(html.contains(needle), "{lang} {needle}");
+        }
+        assert!(!html.contains("<script>"));
+        assert!(html.find("≠ ").unwrap() < html.find("Research").unwrap());
+    }
+    assert!(!tx.is_autocommit());
+}
+
+#[test]
+#[ignore = "requires local four-source projections"]
+fn observed_evidence() {
+    let db = database(false).unwrap();
+    let args = Words::from([("evidence".into(), "1".into())]);
+    for id in [25544, 20580, 44714, 1] {
+        let path = format!("/catalogue/{id}");
+        let page = Page::parse(&path, &args, "").unwrap();
+        let html = page.workspace(&db, "owner").unwrap();
+        let report = crate::catalogue_object::run(&[id.to_string()]).unwrap();
+        let fields = report["fields"].as_object().unwrap();
+        assert_eq!(html.matches("<details ").count(), fields.len());
+        let mut count = 0;
+        for (key, f) in fields {
+            assert!(html.contains(&format!("<bdi>{key}</bdi>")));
+            for e in f["evidence"].as_array().unwrap() {
+                count += 1;
+                for k in ["value", "path", "feed", "observed_at", "excluded"] {
+                    if let Some(s) = e[k].as_str() {
+                        assert!(html.contains(&esc(s)), "{id} {key} {k}");
+                    }
+                }
+            }
+        }
+        assert_eq!(html.matches("<article ").count(), count);
+        eprintln!(
+            "{id} {} fields {count} records {} bytes",
+            fields.len(),
+            html.len()
+        );
+    }
+}
