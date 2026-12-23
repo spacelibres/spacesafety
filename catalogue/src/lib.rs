@@ -5,8 +5,15 @@ pub mod report;
 pub use spacesafety::catalogue::{LeoStatus, fusion};
 
 #[cfg(feature = "sqlite")]
+mod preferences;
+#[cfg(feature = "sqlite")]
 pub mod query;
+#[cfg(feature = "sqlite")]
+pub use preferences::PreferenceCounts;
 #[cfg(feature = "sqlite")]
 mod snapshot;
 #[cfg(feature = "sqlite")]
-pub use snapshot::{Catalogue, Columns, Entry, Options, Scope, Summary, Target, scan_snapshot};
+pub use snapshot::{
+    Catalogue, Columns, Entry, Options, Scope, Summary, Target, scan_snapshot,
+    scan_with_preferences,
+};

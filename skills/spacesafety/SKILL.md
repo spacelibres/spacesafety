@@ -5,6 +5,10 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 # SpaceSafety
 
+## 人工选择来源
+
+- 对比单目标与批量报告前先确认偏好文件一致。用 catalogue-report --base-only 复核默认基线，独立库需显式 --preferences PATH。MCP 使用主机端 SPACE_SAFETY_MCP_WIDE_DB。检查 unused_preferences、missing_object 和 evidence 的排除原因。由用户确定目标、字段和来源后，才用 catalogue-preferences --out 新文件 NORAD 字段 表名 创建完整选择文件，不自动替换既有配置。偏好只用于编目描述。
+
 ## 编目覆盖率
 
 - 用 `spacesafety catalogue-report` 只读统计四站基础库，优先报告 leo 的总数、字段缺口和待核原因。leo 为 null 表示缺分类表。no_decay_report 不能代替在轨判定。需要离线副本且得到授权时才用 catalogue-build --out 新路径，再以相同路径加 --verify-only 验证。--legacy 仅用于旧三源库，可能含私人信息。

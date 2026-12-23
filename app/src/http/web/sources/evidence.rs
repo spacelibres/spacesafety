@@ -12,7 +12,7 @@ impl Page<'_> {
         if !(1..=999999999).contains(&n) {
             return Err(Failure::missing("unknown catalogue object".into()));
         }
-        let wide = catalogue::authorized_wide()?;
+        let wide = catalogue::authorized_preferences()?;
         let report = crate::catalogue_object::find(db, wide.as_ref(), n as u32)
             .map_err(|_| Failure::internal())?;
         let Some(report) = report else {

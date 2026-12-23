@@ -4,6 +4,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 mod copy;
+pub(crate) mod preferences;
 mod report;
 mod schema;
 #[cfg(test)]
@@ -19,18 +20,23 @@ fn integrity(db: &Connection) -> Result<()> {
 
 pub(crate) fn run(args: &[String], build: bool) -> Result<Value> {
     let (mut source, mut out, mut legacy, mut verify) = (None, None, false, false);
+    let mut prefs = None;
+    let mut base_only = false;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str(){
-            "--legacy" if !legacy=>legacy=true,
+            "--preferences" if !build && prefs.is_none() && !legacy && !base_only=>prefs=Some(path(&mut it)?),
+            "--base-only" if !build && prefs.is_none() && !legacy && !base_only=>base_only=true,
+            "--legacy" if !legacy && prefs.is_none() && !base_only=>legacy=true,
             "--verify-only" if build && !verify=>verify=true,
             "--out" if build && out.is_none()=>out=Some(path(&mut it)?),
             "--source" if build && source.is_none()=>source=Some(path(&mut it)?),
             "--db" if !build && source.is_none()=>source=Some(path(&mut it)?),
-            _=>return Err("usage: catalogue-report [--db PATH] [--legacy] | catalogue-build [--source PATH] [--out PATH] [--legacy] [--verify-only]".into())
+            _=>return Err("usage: catalogue-report [--db PATH] [--legacy | --preferences PATH | --base-only] | catalogue-build [--source PATH] [--out PATH] [--legacy] [--verify-only]".into())
         }
     }
     let default = PathBuf::from("data/catalogue.sqlite");
+    let auto = source.is_none() && !base_only;
     let src = match source {
         Some(p) => p,
         None if legacy && !build => default.clone(),
@@ -45,7 +51,18 @@ pub(crate) fn run(args: &[String], build: bool) -> Result<Value> {
         if legacy {
             report::legacy(&tx)?
         } else {
-            report::union(&tx)?
+            let wide = match prefs {
+                Some(path) => {
+                    let db = diagnostics::open(&path)?;
+                    if !db.table_exists(Some("main"), "wide_override")? {
+                        return Err("missing wide_override".into());
+                    }
+                    Some(db)
+                }
+                None if auto => crate::catalogue_object::preferences()?,
+                None => None,
+            };
+            report::union(&tx, wide.as_ref())?
         }
     };
     Ok(result)

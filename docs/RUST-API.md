@@ -58,7 +58,7 @@ cargo run --release --locked --manifest-path catalogue/Cargo.toml --example leo 
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.230" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.231" }
 ```
 
 ```rust
@@ -113,6 +113,7 @@ MCP 工具 `compare_predictions` 接受 1 至 64 条预报，参考和各条预�
 
 ### 历史来源重叠报告
 
+- `Catalogue::open(base)?.with_preferences(choices)?` 显式打开只读偏好文件。get、find、visit 共用字段映射。Target 和 Entry 的 preferences 保存原选择，Object 的 fields[key].manual 表示实际生效。已有连接用 `scan_with_preferences(db, Some(&wide), options, visitor)`。两个数据库各自持有读快照，不保证跨文件事务。Summary.preferences 按字段计数，complete 为 false 时仅代表已读部分。默认 open 与 scan_snapshot 保持基础库口径。详见[人工指定字段来源](CATALOGUE.md#人工指定字段来源)。
 - `spacesafety catalogue-report [--db PATH]` 直接读取四站基础库。`catalogue-build [--source PATH] --out NEW_PATH` 可选导出供 Catalogue::open 使用的 SQLite，使用相同参数加 --verify-only 逐行复核。旧三源库另加 --legacy。详见[编目报告与快照](CATALOGUE.md)。
 - `spacesafety catalogue-hbr` 与 catalogue-coverage 使用同一基础库和默认选值，忽略历史宽表的人工选择。库调用 `Object::mean_radius()` 返回 `fusion::MeanRadius`，可用值含米数和来源行下标。仅审核 hbr_mean_m，不替代碰撞分析所需的几何模型。
 - all 和 leo 分别统计四站并集及 SATCAT 低轨子集。decay_reported 表示 SATCAT 或选定的 decay_date、gcat_decay_date 有再入标记，no_decay_report 为其余对象，不能据此确认在轨。space_track_candidates 是后一组中缺少有效均值且 Space-Track 身份未被隔离的对象。by_class 和 by_status 的每对数字按总数、缺口数排列，分类优先用 object_type，缺失时用 object_class。samples 最多列前 20 个缺口，可按编号运行 catalogue-object 复核。

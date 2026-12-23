@@ -1,5 +1,7 @@
 use crate::{
-    LeoStatus, Result, fusion, query,
+    LeoStatus, Result, fusion,
+    preferences::{self, Choices, PreferenceCounts},
+    query,
     report::{Fields, tables},
 };
 use rusqlite::{Connection, OpenFlags, Rows};
@@ -11,11 +13,12 @@ mod scan;
 
 /// Owned typed evidence from one read snapshot.
 pub struct Target {
+    pub preferences: Choices,
     pub object: fusion::Object,
     pub elements: Option<query::elements::Report>,
 }
 
-pub struct Catalogue(Connection);
+pub struct Catalogue(Connection, Option<Connection>);
 impl Catalogue {
     /// Opens an existing catalogue without write or create permissions.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
@@ -25,22 +28,31 @@ impl Catalogue {
         )?;
         db.busy_timeout(std::time::Duration::from_secs(5))?;
         db.execute_batch("PRAGMA query_only=ON;PRAGMA trusted_schema=OFF;")?;
-        Ok(Self(db))
+        Ok(Self(db, None))
+    }
+    /// Use a separately maintained, read-only choice file. No implicit path discovery.
+    pub fn with_preferences(mut self, path: impl AsRef<Path>) -> Result<Self> {
+        let db = Self::open(path)?.0;
+        if preferences::statement(Some(&db), false)?.is_none() {
+            return Err("missing wide_override".into());
+        }
+        self.1 = Some(db);
+        Ok(self)
     }
     /// Fetch only this NORAD, without serializing the object.
     pub fn get(&self, norad_id: u32, elements: bool) -> Result<Option<Target>> {
-        Ok(
-            query::resolve(&self.0, None, norad_id, &|k| elements && k == "gp_elements")?.map(
-                |r| Target {
-                    object: r.object,
-                    elements: r.gp,
-                },
-            ),
-        )
+        Ok(query::resolve(&self.0, self.1.as_ref(), norad_id, &|k| {
+            elements && k == "gp_elements"
+        })?
+        .map(|r| Target {
+            preferences: r.choices,
+            object: r.object,
+            elements: r.gp,
+        }))
     }
-    /// Same base evidence as the CLI, without separately configured wide overrides.
+    /// Same evidence as the CLI when using the same preference file.
     pub fn find(&self, norad_id: u32) -> Result<Option<Value>> {
-        query::find(&self.0, None, norad_id)
+        query::find(&self.0, self.1.as_ref(), norad_id)
     }
     /// Visit objects in ascending NORAD order in one read transaction.
     pub fn visit(
@@ -48,7 +60,7 @@ impl Catalogue {
         options: Options,
         visitor: impl FnMut(Entry<'_>) -> Result<ControlFlow<()>>,
     ) -> Result<Summary> {
-        scan_snapshot(&self.0, options, visitor)
+        scan_with_preferences(&self.0, self.1.as_ref(), options, visitor)
     }
 }
 
@@ -67,6 +79,7 @@ pub struct Options {
 }
 pub type Columns = BTreeMap<&'static str, Vec<(&'static str, &'static str)>>;
 pub struct Entry<'a> {
+    pub preferences: &'a Choices,
     pub object: &'a fusion::Object,
     pub classification: Option<LeoStatus>,
     pub linked_cospar: Option<&'a str>,
@@ -74,6 +87,8 @@ pub struct Entry<'a> {
     pub elements: Option<query::elements::Report>,
 }
 pub struct Summary {
+    /// Field decisions. Partial if traversal ended early.
+    pub preferences: PreferenceCounts,
     pub visited: u64,
     pub complete: bool,
     pub satcat_present: bool,
@@ -114,6 +129,16 @@ fn next_status(rows: &mut Rows<'_>) -> Result<Option<(u32, LeoStatus)>> {
 /// Per-source inventory is not corrected for provisional links on partial or LEO-only scans.
 pub fn scan_snapshot(
     db: &Connection,
+    options: Options,
+    visitor: impl FnMut(Entry<'_>) -> Result<ControlFlow<()>>,
+) -> Result<Summary> {
+    scan_with_preferences(db, None, options, visitor)
+}
+
+/// Merge a second ordered cursor. Each database holds its own read snapshot.
+pub fn scan_with_preferences(
+    db: &Connection,
+    wide: Option<&Connection>,
     options: Options,
     mut visitor: impl FnMut(Entry<'_>) -> Result<ControlFlow<()>>,
 ) -> Result<Summary> {
@@ -159,7 +184,10 @@ pub fn scan_snapshot(
 
     let mut membership = BTreeMap::new();
     let mut outside = BTreeMap::new();
-    let preferences = BTreeMap::new();
+    let mut statement = preferences::statement(wide, false)?;
+    let rows = statement.as_mut().map(|s| s.query([])).transpose()?;
+    let mut cursor = preferences::Cursor::new(rows)?;
+    let mut counts = PreferenceCounts::default();
     let mut last = 0;
     while let Some(id) = streams
         .iter()
@@ -189,11 +217,14 @@ pub fn scan_snapshot(
             continue;
         }
         *membership.entry(status).or_insert(0_u64) += 1;
+        let choices = cursor.take(id, &mut counts)?;
         if (options.scope == Scope::Linked && !links.contains_key(&id))
             || (options.scope == Scope::Leo && classification != Some(LeoStatus::Included))
         {
+            counts.outside_scope += choices.len() as u64;
             continue;
         }
+        let preferences = preferences::translate(&choices);
         let mut attached_key = None;
         let mut object = fusion::fuse(id, records, &preferences)?;
         if let Some(key) = links.get(&id) {
@@ -208,11 +239,14 @@ pub fn scan_snapshot(
         }
 
         if options.scope == Scope::Linked && attached_key.is_none() {
+            counts.outside_scope += choices.len() as u64;
             continue;
         }
         let elements = reader.as_mut().map(|r| r.read(&object)).transpose()?;
+        counts.observe(&choices, &object);
         visited += 1;
         if visitor(Entry {
+            preferences: &choices,
             object: &object,
             classification,
             linked_cospar: attached_key,
@@ -235,7 +269,11 @@ pub fn scan_snapshot(
             json!(raw.checked_sub(linked).ok_or("invalid identity count")?);
     }
 
+    if complete {
+        cursor.take(u32::MAX, &mut counts)?;
+    }
     Ok(Summary {
+        preferences: counts,
         visited,
         complete,
         satcat_present: has_satcat,

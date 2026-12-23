@@ -79,6 +79,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("satcat-sample", args) => classify::sample::run(args)?,
         ("leo-coverage", []) => fleet::run()?,
         ("catalogue-spacebook", args) => sources_load::book::run(args)?,
+        ("catalogue-preferences", args) => catalogue_snapshot::preferences::run(args)?,
         ("catalogue-build", args) => catalogue_snapshot::run(args, true)?,
         ("catalogue-report", args) => catalogue_snapshot::run(args, false)?,
         ("catalogue-object", args) => catalogue_object::run(args)?,

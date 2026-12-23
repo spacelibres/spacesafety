@@ -29,6 +29,12 @@ fn unavailable() -> Failure {
         json!({}),
     )
 }
+pub(super) fn authorized_preferences() -> Api<Option<Connection>> {
+    if env::var_os("SPACE_SAFETY_PREFERENCES_DB").is_none() {
+        return authorized_wide();
+    }
+    crate::catalogue_object::preferences().map_err(|_| unavailable())
+}
 pub(super) fn authorized_wide() -> Api<Option<Connection>> {
     WIDE_PATH.as_ref().map(|path| wide(path, false)).transpose()
 }

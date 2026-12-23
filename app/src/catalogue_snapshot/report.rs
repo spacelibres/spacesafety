@@ -1,6 +1,6 @@
 use super::*;
 use serde::Serialize;
-use spacesafety_catalogue::{LeoStatus, Options, fusion::MeanRadius, scan_snapshot};
+use spacesafety_catalogue::{LeoStatus, Options, fusion::MeanRadius, scan_with_preferences};
 use std::{collections::BTreeMap, ops::ControlFlow};
 
 #[derive(Default, Serialize)]
@@ -20,6 +20,10 @@ struct Gaps {
 #[derive(Default, Serialize)]
 struct Group {
     objects: u64,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    applied_preferences: BTreeMap<String, u64>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    unused_preferences: BTreeMap<String, u64>,
     fields: BTreeMap<&'static str, Field>,
     by_class: BTreeMap<String, u64>,
     missing_physics: Gaps,
@@ -47,9 +51,9 @@ impl Group {
         self
     }
 }
-pub(super) fn union(db: &Connection) -> Result<Value> {
+pub(super) fn union(db: &Connection, wide: Option<&Connection>) -> Result<Value> {
     let [mut all, mut active, mut leo] = [(); 3].map(|_| Group::default());
-    let summary = scan_snapshot(db, Options::default(), |entry| {
+    let summary = scan_with_preferences(db, wide, Options::default(), |entry| {
         let o = entry.object;
         let class = o
             .value("object_type")
@@ -66,6 +70,14 @@ pub(super) fn union(db: &Connection) -> Result<Value> {
         ];
         for g in groups.iter_mut().flatten() {
             g.record(class, mass, radius);
+            for key in entry.preferences.keys() {
+                let group = if o.fields.get(key.as_str()).is_some_and(|f| f.manual) {
+                    &mut g.applied_preferences
+                } else {
+                    &mut g.unused_preferences
+                };
+                *group.entry(key.clone()).or_default() += 1;
+            }
             for (site, reason) in &o.quarantine {
                 *g.quarantined_sources
                     .entry(format!("{site}/{reason}"))
@@ -90,10 +102,12 @@ pub(super) fn union(db: &Connection) -> Result<Value> {
             .filter(|f| f.projection.is_some())
             .map(|f| f.key)
     };
-    Ok(
-        json!({"mode":"union","integrity":"ok","tables":summary.tables,"membership":summary.membership,
-        "all":all.finish(keys()),"no_decay_report":active.finish(keys()),"leo":summary.satcat_present.then(||leo.finish(keys()))}),
-    )
+    let mut result = json!({"mode":"union","integrity":"ok","tables":summary.tables,"membership":summary.membership,
+        "all":all.finish(keys()),"no_decay_report":active.finish(keys()),"leo":summary.satcat_present.then(||leo.finish(keys()))});
+    if wide.is_some() {
+        result["preferences"] = json!(summary.preferences);
+    }
+    Ok(result)
 }
 
 const OLD: [&str; 17] = [

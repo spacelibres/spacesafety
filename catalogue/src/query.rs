@@ -98,33 +98,7 @@ fn read(
     Ok((rows, inventory))
 }
 
-// Translate only equivalent fields. Legacy mass/HBR/area slots may mix meanings.
-fn preference(key: &str, source: &str) -> Option<&'static str> {
-    match (source, key) {
-        ("spacetrack", _) => Some("space_track_satcat"),
-        ("discos", "decay_date") | ("keeptrack", "mass_kg") => None,
-        ("discos", _) => Some("discos_objects"),
-        ("keeptrack", _) => Some("keeptrack_object"),
-        ("sbsup", _) => Some("satcat"),
-        ("spacebook", "manufacturer" | "bus" | "dry_mass_kg" | "length_m") => {
-            Some("object_launch_info")
-        }
-        ("spacebook", "ballistic_coefficient") => Some("object_physics"),
-        ("spacebook", "name" | "cospar_id") => Some("sb_details"),
-        _ => None,
-    }
-}
-fn choices(wide: Option<&Connection>, id: u32) -> Result<BTreeMap<String, String>> {
-    let Some(w) = wide else {
-        return Ok(BTreeMap::new());
-    };
-    if !w.table_exists(None, "wide_override")? {
-        return Ok(BTreeMap::new());
-    }
-    let mut q = w.prepare("SELECT field,source FROM wide_override WHERE id=?")?;
-    Ok(q.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?)
-}
+use crate::preferences::{choices, translate};
 pub fn lookup(db: &Connection, wide: Option<&Connection>, id: u32) -> Result<Value> {
     find(db, wide, id)?.ok_or_else(|| "catalogue object not found".into())
 }
@@ -165,7 +139,7 @@ pub fn find_filtered(
 pub(crate) struct Resolved {
     pub object: fusion::Object,
     inventory: Value,
-    choices: BTreeMap<String, String>,
+    pub(crate) choices: BTreeMap<String, String>,
     columns: BTreeMap<&'static str, Fields>,
     pub gp: Option<elements::Report>,
     reference: Option<Value>,
@@ -191,10 +165,7 @@ pub(crate) fn resolve(
         return Ok(None);
     }
     let choices = choices(wide, id)?;
-    let preferences = choices
-        .iter()
-        .filter_map(|(key, source)| preference(key, source).map(|t| (key.clone(), t.to_owned())))
-        .collect();
+    let preferences = translate(&choices);
     let object = fusion::fuse(id, records, &preferences)?;
 
     let mut link = Value::Null;

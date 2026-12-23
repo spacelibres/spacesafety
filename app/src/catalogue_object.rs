@@ -23,13 +23,25 @@ pub(crate) fn run(args: &[String]) -> Result<Value> {
         return Err("invalid NORAD number".into());
     }
     let db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
+    let wide = preferences()?;
+    lookup(&db, wide.as_ref(), raw.parse()?)
+}
+
+pub(crate) fn preferences() -> Result<Option<rusqlite::Connection>> {
+    if let Some(p) = std::env::var_os("SPACE_SAFETY_PREFERENCES_DB") {
+        let db = diagnostics::open(std::path::Path::new(&p))?;
+        if !db.table_exists(Some("main"), "wide_override")? {
+            return Err("missing wide_override".into());
+        }
+        return Ok(Some(db));
+    }
     let path = wide_build::path();
     let wide = if path.try_exists()? || std::env::var_os("SPACE_SAFETY_WIDE_DB").is_some() {
         Some(diagnostics::open(&path)?)
     } else {
         None
     };
-    lookup(&db, wide.as_ref(), raw.parse()?)
+    Ok(wide)
 }
 #[cfg(test)]
 mod tests;

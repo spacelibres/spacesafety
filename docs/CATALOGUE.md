@@ -15,6 +15,22 @@ spacesafety catalogue-elements --separation
 
 物理缺口按缺质量、缺平均硬体半径、两者都缺分组。质量检查 mass_kg、adopted_mass_kg、gcat_mass_kg 中是否存在可选值。半径使用 mean_radius 的可用结果。分类优先 object_type，缺失时取 object_class。以上均为数据覆盖统计，碰撞分析还需核实模型和历元。
 
+## 人工指定字段来源
+
+先在 catalogue-object 的 fields 中查看 evidence 和 excluded，再决定是否指定。下例仅作本地验证。每组三个参数依次为 NORAD、统一字段名、证据表名。
+
+```sh
+spacesafety catalogue-preferences --out data/review-choices.sqlite 25544 name sb_reference 25544 purpose keeptrack_object
+spacesafety catalogue-report --preferences data/review-choices.sqlite
+spacesafety catalogue-report --base-only
+```
+
+每次写一份完整的新文件，只含 wide_override 表的 id、field、source。source 使用 table:表名，定位来源记录，不冻结当时的值。不自动启用、不合并旧偏好、不覆盖已有文件。禁止同一编号重复指定同一个字段。创建时联合校验，目标缺失、来源不可用、字段含义不符、身份冲突、占位或不同轨道记录无法同时满足时整批失败。
+
+CLI 和授权网页的联合证据读取进程环境变量 SPACE_SAFETY_PREFERENCES_DB。设置后替代旧偏好文件。未设置时保留 SPACE_SAFETY_WIDE_DB 和原有默认路径。旧宽表写入仍独立配置，勿将仅含偏好的文件设成应用宽表。MCP 使用主机端 SPACE_SAFETY_MCP_WIDE_DB。不要通过远程请求传入文件路径。来源偏好仅用于编目描述。
+
+catalogue-report 默认沿用单目标选择，--base-only 强制基线，--db 指定独立快照时需另给 --preferences 才使用偏好。catalogue-build 不导出偏好。catalogue-coverage 和 catalogue-hbr 保留原始基线。来源刷新后再查 unused_preferences，失效选择不再优先。全量报告的 preferences 按选择条数统计 applied、unused、missing_object 和 outside_scope，各分组按字段列出实际生效和未生效的数量。对象已不存在的选择不分配给任何分组。
+
 ## 可选的独立快照
 
 仅在需要离线交付给获授权的调用方时执行。指定一个新文件，保留原库。复制和校验期间请预留临时磁盘空间。

@@ -33,7 +33,7 @@ pub(in crate::http) fn get(db: &Connection, id: &str, query: Option<&str>) -> Ap
         .filter(|n| (1..=999999999).contains(n) && id.bytes().all(|b| b.is_ascii_digit()))
         .ok_or_else(|| lists::bad("norad_id"))?;
     let keys = projection(query)?;
-    let wide = authorized_wide()?;
+    let wide = authorized_preferences()?;
     let report = crate::catalogue_object::find_filtered(db, wide.as_ref(), n, &|key| {
         keys.is_empty() || keys.contains(key)
     })

@@ -4,7 +4,7 @@ use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
 impl Page<'_> {
     pub(in crate::http::web) fn catalogue_search(&self, db: &Connection) -> Api<String> {
-        let wide = catalogue::authorized_wide()?;
+        let wide = catalogue::authorized_preferences()?;
         let (total, items) =
             search(db, wide.as_ref(), self.q, self.page).map_err(|_| Failure::internal())?;
         let mut out = format!(
