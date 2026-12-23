@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.208" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.209" }
 ```
 
 ```rust
@@ -517,6 +517,14 @@ GCAT 归属和轨道类型使用 gcat_owner、gcat_orbit_type，KeepTrack 归属
 |spacebook-satcat-details|sb_details、object_physics、object_launch_info|norad_id 对应编目，同时检查来源 ID 和双方均有值的国际编号。明细表保留 GCAT 标识、总质量、各项质量及尺寸标记等|
 
 编目和状态 ID 必须双向一致，详情可为编目子集。缺文件、重复主键、详情缺号、关联冲突、早于现有表的快照或单表缩减超过 10% 时拒绝替换。每张表 updated_at 保存对应原件的采集时间。编目 CSV 和补充 JSON 各限 128 MiB，详情 JSON 限 512 MiB。详情 CSV 供宽表和独立核验使用。单独执行 sources-load --only spacebook-satcat-details 只刷新三张详情表。需要一致的五表快照时使用完整回放。
+
+### KeepTrack 批量字段检查
+
+`spacesafety sync-keeptrack --dry-run --input sample.json` 离线读取批量对象数组。预览及批量同步成功且取得快照时返回 catalogue.field_audit。单目标查询、跳过和失败不提供这份统计。
+
+- known 按登记的顶层输入键计数。seen 为含此键的行数，nonempty 排除 null、空白字符串和空容器。数字零与 false 计入非空。非空且无法识别对象计入 skipped_identity，有身份但解析后该字段无值计入 parsed_empty。后者包括格式不合法、无有效 URL 或被物理量正值规则排除的值。
+- tle1 虽用于两个标识，原始行只计一次。tle2 单列 orbital_tle2。未知顶层键按原名 UTF-8 的 SHA-256 十六进制摘要统计 seen 和 nonempty，最多保留先出现的 128 个摘要，其余出现次数记入 overflow_occurrences。这些计数不检查嵌套结构或部分解析损失。
+- 重复行与无身份行参与输入统计。去重后投影覆盖率仍读 catalogue.coverage。报告不保存输入原文，不能用于重建或补证历史快照。
 
 ### 编目原件核验
 

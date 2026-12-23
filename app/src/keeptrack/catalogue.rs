@@ -15,6 +15,7 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
+mod audit;
 mod record;
 mod stage;
 #[cfg(test)]

@@ -91,6 +91,35 @@ fn identity(line: &str) -> (Option<u32>, Option<String>) {
     (id, cospar)
 }
 impl Record {
+    pub(super) fn populated(&self, path: &str) -> bool {
+        match path {
+            "tle1" => self.norad_id > 0 || self.cospar_id.is_some(),
+            "sources" => !self.source_urls.is_empty(),
+            "name" => self.name.is_some(),
+            "altName" => self.alt_name.is_some(),
+            "type" => self.kind.is_some(),
+            "launchDate" => self.launch_date.is_some(),
+            "country" => self.country.is_some(),
+            "owner" => self.owner.is_some(),
+            "launchSite" => self.launch_site.is_some(),
+            "launchVehicle" => self.launch_vehicle.is_some(),
+            "manufacturer" => self.manufacturer.is_some(),
+            "bus" => self.bus.is_some(),
+            "configuration" => self.configuration.is_some(),
+            "shape" => self.shape.is_some(),
+            "launchMass" => self.launch_mass_kg.is_some(),
+            "dryMass" => self.dry_mass_kg.is_some(),
+            "length" => self.length_m.is_some(),
+            "diameter" => self.diameter_m.is_some(),
+            "span" => self.span_m.is_some(),
+            "motor" => self.motor.is_some(),
+            "rcs" => self.rcs_m2.is_some(),
+            "purpose" => self.purpose.is_some(),
+            "source" => self.source.is_some(),
+            _ => false,
+        }
+    }
+
     pub(super) fn parse(
         v: &Value,
         requested: Option<u32>,

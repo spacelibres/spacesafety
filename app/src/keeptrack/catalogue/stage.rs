@@ -1,4 +1,4 @@
-use super::{Record, Result};
+use super::{Record, Result, audit::Audit};
 use crate::public::Hashed;
 use rusqlite::{Connection, params};
 use serde::{
@@ -17,7 +17,7 @@ struct Objects<'a> {
     archive: bool,
 }
 impl<'de> Visitor<'de> for Objects<'_> {
-    type Value = (i64, i64);
+    type Value = (i64, i64, Audit);
     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str("KeepTrack object array")
     }
@@ -32,11 +32,13 @@ impl<'de> Visitor<'de> for Objects<'_> {
             ON CONFLICT(k) DO UPDATE SET item=excluded.item WHERE cospar IS excluded.cospar",
             )
             .map_err(Error::custom)?;
+        let mut audit = Audit::new();
         let (mut total, mut missing) = (0, 0);
         while let Some(row) = seq.next_element::<Value>()? {
             total += 1;
-            let Some(record) = Record::parse(&row, None, self.archive).map_err(Error::custom)?
-            else {
+            let parsed = Record::parse(&row, None, self.archive).map_err(Error::custom)?;
+            audit.observe(&row, parsed.as_ref());
+            let Some(record) = parsed else {
                 missing += 1;
                 continue;
             };
@@ -54,7 +56,7 @@ impl<'de> Visitor<'de> for Objects<'_> {
                 return Err(Error::custom("conflicting COSPAR for same NORAD"));
             }
         }
-        Ok((total, missing))
+        Ok((total, missing, audit))
     }
 }
 
@@ -76,7 +78,8 @@ impl Snapshot {
         };
         let mut parser =
             serde_json::Deserializer::from_reader(BufReader::with_capacity(65536, &mut hashed));
-        let (total, missing) = (&mut parser).deserialize_seq(Objects { db: &tx, archive })?;
+        let (total, missing, audit) =
+            (&mut parser).deserialize_seq(Objects { db: &tx, archive })?;
         parser.end()?;
         let digest = format!("{:x}", hashed.hash.finalize());
         let (count, numbered): (i64, i64) = tx.query_row(
@@ -90,7 +93,7 @@ impl Snapshot {
         let coverage = coverage(&tx, count)?;
         tx.commit()?;
         let report = json!({"total":total,"missing_id":missing,"numbered":numbered,"provisional":count-numbered,
-            "duplicates":total-missing-count,"distinct":count,"coverage":coverage});
+            "duplicates":total-missing-count,"distinct":count,"coverage":coverage,"field_audit":audit});
         Ok(Self {
             count,
             numbered,

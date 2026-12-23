@@ -65,6 +65,10 @@ fn auth_is_optional_for_public_schedule_and_required_before_writes() {
     assert!(out.status.success());
     let report: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(report["catalogue"]["numbered"], 2);
+    assert_eq!(
+        report["catalogue"]["field_audit"]["known"]["tle1"]["seen"],
+        3
+    );
     assert_eq!(report["catalogue"]["provisional"], 1);
     assert_eq!(report["meets_initial_minimum"], false);
     assert!(!file.exists());

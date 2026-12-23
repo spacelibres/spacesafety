@@ -84,6 +84,11 @@ fn migrate_and_protect_current_snapshot() -> Result<()> {
     assert_eq!(result["archive"], true);
     let stats = &result["catalogue"];
     assert_eq!(stats["numbered"], 12000);
+    let fields = &stats["field_audit"]["known"];
+    assert_eq!(fields["span"]["parsed_empty"], 12000);
+    assert_eq!(fields["name"]["seen"], 12003);
+    assert_eq!(fields["name"]["skipped_identity"], 1);
+    assert_eq!(fields["sources"]["parsed_empty"], 0);
     assert_eq!(stats["missing_id"], 1);
     assert_eq!(stats["provisional"], 1);
     assert_eq!(stats["duplicates"], 1);
