@@ -15,6 +15,22 @@ use schema::{FIELDS, WIDE};
 #[cfg(test)]
 mod tests;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(i64)]
+enum Input {
+    Archive = 0,
+    Local = 1,
+    Projected = 2,
+}
+impl Input {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Archive => "archive",
+            Self::Local => "local",
+            Self::Projected => "projected",
+        }
+    }
+}
 fn numeric(key: &str) -> bool {
     !matches!(
         key,
@@ -163,7 +179,7 @@ fn clean(values: &mut [Cell]) {
     }
 }
 
-fn validate_target(input: &Connection, out: &Connection, local: bool, check: bool) -> Result<()> {
+fn validate_target(input: &Connection, out: &Connection, mode: Input, check: bool) -> Result<()> {
     let existing = out.table_exists(Some("main"), "catalogue_wide")?;
     if !existing
         && out.query_row(
@@ -175,12 +191,15 @@ fn validate_target(input: &Connection, out: &Connection, local: bool, check: boo
         return Err("unrelated output database".into());
     }
     if existing {
-        let was_local = out.table_exists(Some("main"), "wide_build_info")?
-            && out.query_row("SELECT local FROM main.wide_build_info", [], |r| {
-                r.get::<_, bool>(0)
-            })?;
-        if was_local != local {
-            return Err("use separate wide databases for local and archive inputs".into());
+        let prior = if out.table_exists(Some("main"), "wide_build_info")? {
+            out.query_row("SELECT local FROM main.wide_build_info", [], |r| {
+                r.get::<_, i64>(0)
+            })?
+        } else {
+            0
+        };
+        if prior != mode as i64 {
+            return Err("use separate wide databases for different input modes".into());
         }
         for (src, name) in WIDE.iter().enumerate() {
             if !input.query_row(
@@ -205,7 +224,7 @@ fn validate_target(input: &Connection, out: &Connection, local: bool, check: boo
     }
     if !check {
         out.execute_batch("CREATE TABLE IF NOT EXISTS main.wide_build_info(local INTEGER NOT NULL); DELETE FROM main.wide_build_info")?;
-        out.execute("INSERT INTO main.wide_build_info VALUES(?)", [local])?;
+        out.execute("INSERT INTO main.wide_build_info VALUES(?)", [mode as i64])?;
     }
     Ok(())
 }
@@ -302,12 +321,12 @@ fn build(
     input: &mut Connection,
     root: &Path,
     path: &Path,
-    local: bool,
+    mode: Input,
     check: bool,
 ) -> Result<Value> {
     tuning(input)?;
     let tx = input.transaction()?;
-    input::collect(&tx, root, local)?;
+    input::collect(&tx, root, mode)?;
     tx.commit()?;
     let dir = path
         .parent()
@@ -337,9 +356,14 @@ fn build(
     } else {
         TransactionBehavior::Immediate
     })?;
-    validate_target(input, &tx, local, check)?;
+    validate_target(input, &tx, mode, check)?;
     let mut report = merge(input, &tx, check)?;
-    report["input"] = json!(if local { "local" } else { "archive" });
+    report["input"] = json!(mode.name());
+    report["missing_sources"] = json!(
+        WIDE.into_iter()
+            .filter(|s| report["sources"][*s] == 0)
+            .collect::<Vec<_>>()
+    );
     if check {
         return Ok(report);
     }
@@ -369,12 +393,13 @@ pub(crate) fn path() -> PathBuf {
         .unwrap_or_else(|| "data/catalogue-wide.sqlite".into())
 }
 pub(crate) fn run(args: &[String]) -> Result<Value> {
-    let (mut check, mut local) = (false, false);
+    let (mut check, mut mode) = (false, Input::Archive);
     for arg in args {
         match arg.as_str() {
             "--check" if !check => check = true,
-            "--local" if !local => local = true,
-            _ => return Err("wide-build [--local] [--check]".into()),
+            "--local" if mode == Input::Archive => mode = Input::Local,
+            "--projected" if mode == Input::Archive => mode = Input::Projected,
+            _ => return Err("wide-build [--local|--projected] [--check]".into()),
         }
     }
     let settings = Settings::load()?;
@@ -385,10 +410,10 @@ pub(crate) fn run(args: &[String]) -> Result<Value> {
             return Err("wide database must be separate".into());
         }
         Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY)?
-    } else if local {
+    } else if mode != Input::Archive {
         return Err("missing base database".into());
     } else {
         Connection::open_in_memory()?
     };
-    build(&mut input, Path::new("data/archive"), &path, local, check)
+    build(&mut input, Path::new("data/archive"), &path, mode, check)
 }

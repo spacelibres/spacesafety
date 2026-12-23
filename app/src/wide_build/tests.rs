@@ -44,7 +44,7 @@ fn five_sources_filters_stats_and_preview() -> Result<()> {
     let mut db = fixture(root)?;
     let path = root.join("wide.sqlite");
     let stats = root.join("wide-stats.json");
-    let run = |db: &mut Connection, check| build(db, root, &path, false, check);
+    let run = |db: &mut Connection, check| build(db, root, &path, Input::Archive, check);
     let preview = run(&mut db, true)?;
     assert!(!path.exists() && !stats.exists());
     let r = run(&mut db, false)?;
@@ -89,7 +89,7 @@ fn legacy_and_explicit_preferences_survive_gaps() -> Result<()> {
     let root = dir.path();
     let mut db = fixture(root)?;
     let path = root.join("wide.sqlite");
-    let run = |db: &mut Connection| build(db, root, &path, false, false);
+    let run = |db: &mut Connection| build(db, root, &path, Input::Archive, false);
     run(&mut db)?;
     let out = Connection::open(&path)?;
     // The legacy writer never installed preference triggers or metadata tables.
@@ -121,23 +121,23 @@ fn failed_rebuild_keeps_data_and_stats() -> Result<()> {
     let root = dir.path();
     let mut db = fixture(root)?;
     let path = root.join("wide.sqlite");
-    build(&mut db, root, &path, false, false)?;
+    build(&mut db, root, &path, Input::Archive, false)?;
     let before = fs::read(root.join("wide-stats.json"))?;
-    assert!(build(&mut db, root, &path, true, false).is_err());
+    assert!(build(&mut db, root, &path, Input::Local, false).is_err());
     let out = Connection::open(&path)?;
     out.execute_batch("CREATE TRIGGER fail BEFORE INSERT ON catalogue_wide BEGIN SELECT RAISE(ABORT,'stop'); END;")?;
-    assert!(build(&mut db, root, &path, false, false).is_err());
+    assert!(build(&mut db, root, &path, Input::Archive, false).is_err());
     assert_eq!(name(&path)?, "spacetrack");
     out.execute_batch("DROP TRIGGER fail")?;
     db.execute_batch("DELETE FROM keeptrack_object WHERE norad_id=775")?;
-    assert!(build(&mut db, root, &path, false, false).is_err());
+    assert!(build(&mut db, root, &path, Input::Archive, false).is_err());
     db.execute_batch("DELETE FROM keeptrack_object")?;
-    assert!(build(&mut db, root, &path, false, false).is_err());
+    assert!(build(&mut db, root, &path, Input::Archive, false).is_err());
     fs::write(
         root.join("spacebook-satcat-details-csv/2025/data.csv"),
         "NORAD Id,NORAD Id\n1,2",
     )?;
-    assert!(build(&mut db, root, &path, false, false).is_err());
+    assert!(build(&mut db, root, &path, Input::Archive, false).is_err());
     assert_eq!(name(&path)?, "spacetrack");
     assert_eq!(before, fs::read(root.join("wide-stats.json"))?);
     Ok(())
@@ -151,10 +151,45 @@ fn local_unions_details_without_archives() -> Result<()> {
     db.execute_batch(include_str!("../sources_load/details.sql"))?;
     db.execute_batch("INSERT INTO sb_catalogue VALUES(5,'A','2026');INSERT INTO object_physics(norad_id,adopted_mass_kg,updated_at) VALUES(5,12,'');INSERT INTO object_launch_info(norad_id,bus,updated_at) VALUES(5,'B',''),(7,'C','')")?;
     let path = root.join("local.sqlite");
-    assert!(build(&mut db, root, &path, false, false).is_err());
+    assert!(build(&mut db, root, &path, Input::Archive, false).is_err());
     assert!(!path.exists());
-    assert_eq!(build(&mut db, root, &path, true, false)?["objects"], 2);
+    assert_eq!(
+        build(&mut db, root, &path, Input::Local, false)?["objects"],
+        2
+    );
     let out = Connection::open(path)?;
     assert_eq!(out.query_row("SELECT count(*) FROM catalogue_wide WHERE cospar_id__spacebook='A' AND mass_kg__spacebook=12 AND decay_date__spacebook='2026' AND bus__spacebook='B'",[],|r|r.get::<_,i64>(0))?,1);
+    Ok(())
+}
+
+#[test]
+fn projected_requires_satcat_and_preserves_source_boundaries() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let mut db = fixture(root)?;
+    let path = root.join("projected.sqlite");
+    db.execute_batch(include_str!("../space_track/satcat.sql"))?;
+    assert!(build(&mut db, root, &path, Input::Projected, false).is_err());
+    assert!(!path.exists());
+    db.execute_batch(
+        "INSERT INTO space_track_satcat(norad_id,sat_name,updated_at) VALUES(112,'Projected','')",
+    )?;
+    let report = build(&mut db, root, &path, Input::Projected, false)?;
+    assert_eq!(report["sources"]["spacetrack"], 1);
+    assert_eq!(report["missing_sources"], json!(["discos"]));
+    assert_eq!(report["input"], "projected");
+    for mode in [Input::Archive, Input::Local] {
+        assert!(build(&mut db, root, &path, mode, false).is_err());
+    }
+    let out = Connection::open(&path)?;
+    out.execute_batch("UPDATE catalogue_wide SET name__chosen='keeptrack' WHERE norad_id=44714")?;
+    assert_eq!(
+        build(&mut db, root, &path, Input::Projected, false)?["restored"],
+        1
+    );
+    assert_eq!(name(&path)?, "keeptrack");
+    db.execute_batch("DELETE FROM keeptrack_object")?;
+    assert!(build(&mut db, root, &path, Input::Projected, false).is_err());
+    assert_eq!(name(&path)?, "keeptrack");
     Ok(())
 }

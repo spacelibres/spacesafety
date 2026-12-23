@@ -1472,3 +1472,30 @@ R6.26 验收结果（2026-12-23）
 - 32 个来源全部禁用的临时库完成实测。故意缺少 Spacebook CSV 使宽表失败，分类暂停，碎片事件成功入库。补档后仅续跑未完成步骤，宽表与分类各 3 条，重复执行无待办，下载记录为零。另验证无新数据时的等量错号、触发器改号回滚、摘要复用、未完成记录、循环锁和 cron 文本。Linux 进程启动与 systemd、cron 安装未实机验证。
 - 真实库仅运行状态和预演，25 个归档入口中到期 8 个，均缺少当前进程可用凭据，可执行 0 个。另列 7 个附加入口。现有 Space-Track 编目 71,702 条、KeepTrack 35,477 条，宽表和分类尚无，首次接管计划有 6 个待办。未发起数据请求，未修改冷却或启用自动刷新。
 - 六包格式、构建、Clippy、402 项 Rust 测试、两项 Wasm、类型、55 组兼容测试、22 种语言及 VI 通过。发布前 SpaceEnv 主线 3598e1e0 与 v0.1.65 一致。下一步在隔离库核对现有真实归档能否完成编目重建，继续审计剩余工具和部署依赖。
+
+### R6.43 真实编目离线重建（v0.1.199）
+
+- 现有 11 项 Spacebook 归档包括明细 JSON、CSV，缺 Space-Track SATCAT 与 DISCOS objects 原件，前者在基础库有投影。保留严格归档与纯本地两种模式，新增显式 wide-build --projected，结合已装载表和 Spacebook 原始明细 CSV，逐源报告缺口。归档刷新也可显式选择。禁止混写三种结果，保护既有来源和人工选择。
+- 隔离验证只从真实库读取编目相关表，禁止复制轨迹和 OCM，禁止联网。回放 Spacebook 详情、预演和重复生成宽表，按 NORAD 集合独立核对来源、宽表、分类，检查真实物理字段、缺源提示及重复结果。缺源不得认定为完整覆盖。异常输入和跨模式写入应拒绝。
+- 通过六包、Wasm、兼容、VI 及上游检查后发布。保持生产库和常驻调度设置不变。
+
+#### R6.43 实测与目标修订
+
+- 六包格式、构建、Clippy、404 项 Rust 测试、两项 Wasm 构建、类型检查、55 组兼容测试、22 种语言和 VI 检查通过。SpaceEnv 主线 3598e1e0 与 v0.1.65 一致。--projected 调度状态预演只读，未启动真实刷新。
+
+- 在只读事务中提取 SATCAT、KeepTrack、DISCOS、Spacebook 和 CelesTrak 编目所需列到临时库，Spacebook 明细 JSON 共 71,674 行，物理投影 71,660 行、发射信息 69,922 行。测试命令使用 SS_TEST_PROJECTED_DB 指定只读真实库，执行 cargo test --release --manifest-path app/Cargo.toml --locked --all-features --test projected -- --ignored --nocapture。全程仅调用离线命令。
+- Space-Track 71,702、Spacebook 71,674、KeepTrack 34,065 个正编号，DISCOS 和 sbsup 均为零。按独立提取的编号并集逐项核对，宽表与分类均有 72,479 个编号，当前判据下在轨 LEO 29,226 个。重复构建两份报告完全一致。按旧规则过滤占位后，Spacebook 质量字段覆盖 39,266 个编号，KeepTrack 发射质量覆盖 21,181 个编号，不能相加。真实库未写入。
+- 用户明确要求四站各自全字段互补。按 docs/CATALOGUE-FINAL.md 更新验收范围。旧宽表仅覆盖 26 组比较字段，本轮编号验收不能证明全字段合并。以下列为继续迁移的优先任务。
+
+### R6.44 四站全字段合并与查缺
+
+| 来源 | 已核对的入口 | 已发现的差距 |
+|---|---|---|
+| Space-Track | space_track_satcat 和 wide_build/input.rs | 原表的 rcs_value、current、comment、launch_piece 等未进入宽表 |
+| Spacebook | 2026-12-22 详情 CSV 与 BOOK 映射 | 56 列仅读取 16 列（含 NORAD）。需对照 JSON、物理及发射表，核查其余 40 列，尤其质量标识、各类半径、轨道质量、历元及父对象 |
+| ESA DISCOS | discos_objects | 原表 mission、width、height、depth、first_epoch 等缺少宽表对应项。pred_decay_date 是预测值，必须与已确认再入分开 |
+| KeepTrack | keeptrack_object | 原表 alt_name、configuration、launch_vehicle、rcs_m2、purpose、source_urls 等未进入宽表。master/inputs.rs 的八组映射未直接包含 keeptrack_object |
+
+1. 建立 Rust 字段清单，逐站核对原始字段路径、单位、投影、统一字段及未映射项。按已收到的原件和本地表分别报告验证层级，缺原件无法确认上游完整性。避免把未进入宽表误报成从未入库。
+2. 在单一逻辑编目中保留各站特有值及来源，兼容已有查询和人工选择。解决重号、缺号、来源 ID 冲突、预测值与实际值、占位和有效零值。对未映射的编目字段保留来源限定名，禁止复制整份原文。以真实样本验证存储增量和读取开销。
+3. 提供 Rust 库结构体、按编号查询、CLI、MCP、Skill 和网页字段来源明细。按四站分别统计独有值、跨站填补、冲突、缺失和不可验证项，另报在轨 LEO。独立验证多源同编号互补、冲突不覆盖、人工选择、重复同步、失败回滚和新增字段检测。四站均有真实数据且逐字段通过才可宣布全量完成。

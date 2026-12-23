@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.198" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.199" }
 ```
 
 ```rust
@@ -595,13 +595,18 @@ spacesafety ingest-events --db data/events.sqlite --archive-root data/archive
 spacesafety wide-build --check
 spacesafety wide-build
 spacesafety wide-build --local --check
+spacesafety wide-build --projected --check
 ```
 
 默认从 data/archive 下的 space-track-satcat、discos-objects 两份 JSON 和 spacebook-satcat-details-csv 明细读取最新归档。基础库有 keeptrack_object 或 satcat 时，补入 KeepTrack 和名称含 Analyst Sat 的分析目标。缺少必需归档、空输入或无效结构会停止。兼容命令 npm run wide:build。
 
+--projected 要求基础库已有带正 NORAD 编号的 space_track_satcat，同时读取 Spacebook 详情 CSV。DISCOS 从已入库的 discos_objects 读取。KeepTrack 与 Analyst Sat 补充规则保持一致。适用于已同步结构化编目、未保留全部原始 JSON 的机器。该命令不联网，不把 CSV 自动装载到基础库。需要物理参数和发射信息时，先执行 spacesafety sources-load --only spacebook-satcat-details。使用独立的 SPACE_SAFETY_WIDE_DB 进行预演和构建，再执行 spacesafety catalogue-classify --wide --apply。若基础库已有分类，先核对覆盖范围。
+
+daily-refresh 和 data-schedule --archive 也接受 --projected，仅在执行宽表步骤时使用。首次切换请显式执行宽表和分类重建，后续保持数据库路径和模式一致。三种模式均返回 sources 和 missing_sources，后者列出贡献有效编号数为零的来源。sbsup 仅代表 Analyst Sat 补充记录。字段覆盖见 coverage。来源有编号不保证物理字段齐全或最新。
+
 --local 从当前基础库读取 space_track_satcat、discos_objects 和 Spacebook 的 sb_catalogue、object_physics、object_launch_info，再加同样两路补充数据。只使用已有表，精简编目无法补出 CSV 全部字段。按 NORAD 并集生成，一行包含编号和 26 组字段，每组五个来源值及一个 __chosen。保留旧展示规则，非正数在宽表中为空，过滤 Spacebook 成对的 5 kg 和 5 m 占位模型以及 KeepTrack 部分碎片整数占位值。筛查计算继续使用原始业务输入。
 
---check 只读预演，不生成结果文件。返回每源编号数、字段覆盖、重叠与差异计数及恢复偏好数。运行时使用 SQLite 临时空间。实际写入默认路径为 data/catalogue-wide.sqlite，可由进程环境变量 SPACE_SAFETY_WIDE_DB 指定。归档模式和本地模式应使用不同文件。拒绝覆盖其他模式、完全丢失旧来源或总行数减少超过 10% 的结果。已有表在一个事务内替换。统计摘要在提交后单独替换同目录下的同名 -stats.json 文件，摘要发布失败会明确报告已提交数据库。
+--check 只读预演，不生成结果文件。返回每源编号数、字段覆盖、重叠与差异计数及恢复偏好数。运行时使用 SQLite 临时空间。实际写入默认路径为 data/catalogue-wide.sqlite，可由进程环境变量 SPACE_SAFETY_WIDE_DB 指定。归档、纯本地和 --projected 三种模式应使用不同文件。拒绝覆盖其他模式、完全丢失旧来源或总行数减少超过 10% 的结果。已有表在一个事务内替换。统计摘要在提交后单独替换同目录下的同名 -stats.json 文件，摘要发布失败会明确报告已提交数据库。
 
 旧表首次迁移只能识别与当时默认来源不同的偏好。此后通过 __chosen 更新的显式选择单独保存，包括显式选中默认来源。选择为空会清除偏好。来源缺值时重建使用可用默认值，保留偏好直到原值重新可用。新建宽表后需重启已缓存路径的服务。
 

@@ -1,5 +1,5 @@
 //! Stage only comparison fields. Each source contributes at most one row per NORAD.
-use super::{Connection, FIELDS, Path, Result};
+use super::{Connection, FIELDS, Input, Path, Result};
 use crate::sources_load::{Source, latest, stage};
 use rusqlite::{params_from_iter, types::Value};
 
@@ -104,10 +104,10 @@ fn local_book(db: &Connection) -> Result<()> {
     }
     Ok(())
 }
-pub(super) fn collect(db: &Connection, root: &Path, local: bool) -> Result<()> {
+pub(super) fn collect(db: &Connection, root: &Path, mode: Input) -> Result<()> {
     db.execute_batch(&format!("DROP TABLE IF EXISTS temp.wide_input;
         CREATE TEMP TABLE wide_input(id INTEGER CHECK(typeof(id)='integer' AND id BETWEEN 1 AND 999999999),src INTEGER,{},PRIMARY KEY(id,src)) WITHOUT ROWID;",FIELDS.join(",")))?;
-    if local {
+    if mode == Input::Local {
         local_book(db)?
     } else {
         book(db, root)?
@@ -128,7 +128,7 @@ pub(super) fn collect(db: &Connection, root: &Path, local: bool) -> Result<()> {
             "name,cospar_id,object_class,mass,x_sect_avg,x_sect_max,x_sect_min,shape,span,diameter,pred_decay_date",
         ),
     ] {
-        let input = if local {
+        let input = if mode != Input::Archive {
             if !db.table_exists(Some("main"), table)? {
                 continue;
             }
@@ -140,9 +140,18 @@ pub(super) fn collect(db: &Connection, root: &Path, local: bool) -> Result<()> {
             format!("temp.replay_{table}")
         };
         db.execute(&format!("INSERT OR REPLACE INTO temp.wide_input(id,src,{columns}) SELECT norad_id,{idx},{select} FROM {input} WHERE norad_id>0 ORDER BY rowid"),[])?;
-        if !local {
+        if mode == Input::Archive {
             db.execute_batch(&format!("DROP TABLE {input}"))?
         }
+    }
+    if mode == Input::Projected
+        && !db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM temp.wide_input WHERE src=0)",
+            [],
+            |r| r.get::<_, bool>(0),
+        )?
+    {
+        return Err("projected mode requires a populated Space-Track SATCAT".into());
     }
     if db.table_exists(Some("main"), "keeptrack_object")? {
         db.execute_batch("INSERT OR REPLACE INTO temp.wide_input(id,src,name,country,launch_date,mass_kg,dry_mass_kg,length_m,diameter_m,span_m,manufacturer,bus,shape)

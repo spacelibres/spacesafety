@@ -46,6 +46,7 @@ struct Mode {
     preview: bool,
     force: bool,
     watch: bool,
+    projected: bool,
 }
 impl Mode {
     fn parse(daily: bool, args: &[String]) -> Result<Self> {
@@ -56,6 +57,7 @@ impl Mode {
         let (mut once, mut status) = (false, false);
         for arg in args {
             match arg.as_str() {
+                "--projected" if !o.projected => o.projected = true,
                 "--dry-run" if !o.preview => o.preview = true,
                 "--status" if !status && !daily => status = true,
                 "--once" if !once && !daily => once = true,
@@ -144,7 +146,7 @@ fn preview(settings: &Settings, o: &Mode) -> Result<Value> {
         sources[ep.id()] = row;
     }
     Ok(
-        json!({"read_only":true,"daily":o.daily,"force":o.force,"archive":downloads,"additional":sources,"counts":counts(&db,&crate::wide_build::path())?,"pending":jobs::plan(&db,o.force)?,"order":if o.daily{&jobs::ORDER[..4]}else{&jobs::ORDER[..]}}),
+        json!({"read_only":true,"daily":o.daily,"projected":o.projected,"force":o.force,"archive":downloads,"additional":sources,"counts":counts(&db,&crate::wide_build::path())?,"pending":jobs::plan(&db,o.force)?,"order":if o.daily{&jobs::ORDER[..4]}else{&jobs::ORDER[..]}}),
     )
 }
 
@@ -170,12 +172,13 @@ fn extra(db: &mut Connection, settings: &Settings) -> Value {
     json!({"rows":rows,"failed":failed,"configured_keeptrack":key.is_some()})
 }
 
-fn execute(step: &str, settings: &Settings) -> Result<Value> {
+fn execute(step: &str, settings: &Settings, projected: bool) -> Result<Value> {
     if settings.database() != Settings::load()?.database() {
         return Err("database configuration changed".into());
     }
     match step {
         "load" => crate::sources_load::scheduled(&mut writer(settings)?),
+        "wide" if projected => crate::wide_build::run(&["--projected".into()]),
         "wide" => crate::wide_build::run(&[]),
         "classify" => crate::classify::run(&["--wide".into(), "--apply".into()]),
         "events" => crate::event_import::run(&[]),
@@ -198,7 +201,9 @@ fn cycle(settings: &Settings, o: &Mode) -> Result<Value> {
     let downloads = sweep::scheduled(&settings.database(), o.force, false)?;
     let additional = extra(&mut db, settings);
     let pending = jobs::record(&mut db, o.force)?;
-    let pipeline = jobs::process(&db, o.daily, &pending, |step| execute(step, settings))?;
+    let pipeline = jobs::process(&db, o.daily, &pending, |step| {
+        execute(step, settings, o.projected)
+    })?;
     let after = counts(&db, &wide)?;
     let alignment = aligned(&db, &wide)?;
     let failed = alignment == Some(false)
@@ -206,7 +211,7 @@ fn cycle(settings: &Settings, o: &Mode) -> Result<Value> {
         || additional["failed"] == true
         || pipeline["failed"] == true;
     Ok(
-        json!({"daily":o.daily,"archive":downloads,"additional":additional,"pipeline":pipeline,"aligned":alignment,"failed":failed,"before":before,"after":after,"shrank":shrank(&before,&after)}),
+        json!({"daily":o.daily,"projected":o.projected,"archive":downloads,"additional":additional,"pipeline":pipeline,"aligned":alignment,"failed":failed,"before":before,"after":after,"shrank":shrank(&before,&after)}),
     )
 }
 pub(crate) fn run(daily: bool, args: &[String]) -> Result<()> {
