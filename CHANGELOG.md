@@ -12,6 +12,16 @@
 
 ---
 
+## [0.1.208] - 2026-12-23
+
+### 变更
+
+- 列存在且非空不足以说明每个目标的参数已正确入库。新增只读 catalogue-verify，逐来源按标识、记录、字段和存储类型对照归档与投影。Spacebook 明细 CSV 复用 JSON 字段映射核查，不再存一份明细。按来源隔离错误并保留缺档状态。
+
+### 验证与已知限制
+
+- 本地 Spacebook 四份原件均与来源表相符，覆盖编目 CSV、状态 JSON、明细 JSON 与明细 CSV。Space-Track SATCAT、DISCOS Objects 和 Spacebook SATCAT JSON 没有本地原件。KeepTrack 不新增原件存储。浮点核验以 SQLite REAL 精度为准。
+
 ## [0.1.207] - 2026-12-23
 
 ### 变更

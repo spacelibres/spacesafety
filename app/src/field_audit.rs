@@ -14,6 +14,7 @@ use std::{
     path::Path,
 };
 
+pub(crate) mod verify;
 type Counts = BTreeMap<String, u64>;
 fn add(counts: &mut Counts, name: &str, present: bool) -> Result<()> {
     if name.is_empty()
@@ -52,6 +53,16 @@ fn visit(counts: &mut Counts, path: &str, item: &Value) -> Result<()> {
 }
 
 fn scan(path: &Path, csv: bool, document: bool) -> Result<(u64, Counts)> {
+    scan_with(path, csv, document, None)
+}
+
+type Inspect<'a> = dyn FnMut(&Value) -> Result<()> + 'a;
+fn scan_with(
+    path: &Path,
+    csv: bool,
+    document: bool,
+    mut inspect: Option<&mut Inspect<'_>>,
+) -> Result<(u64, Counts)> {
     let mut counts = Counts::new();
     let mut rows = 0;
     let file = File::open(path)?;
@@ -72,6 +83,16 @@ fn scan(path: &Path, csv: bool, document: bool) -> Result<(u64, Counts)> {
         }
         for record in reader.records() {
             let record = record?;
+            if let Some(f) = inspect.as_mut() {
+                let row = Value::Object(
+                    headers
+                        .iter()
+                        .zip(&record)
+                        .map(|(k, v)| (k.to_owned(), Value::String(v.to_owned())))
+                        .collect(),
+                );
+                f(&row)?;
+            }
             for (key, v) in headers.iter().zip(&record) {
                 if !v.is_empty() {
                     *counts.get_mut(key).unwrap() += 1
@@ -90,6 +111,9 @@ fn scan(path: &Path, csv: bool, document: bool) -> Result<(u64, Counts)> {
             |row| {
                 if !row.is_object() {
                     return Err("invalid catalogue row".into());
+                }
+                if let Some(f) = inspect.as_mut() {
+                    f(&row)?;
                 }
                 rows += 1;
                 visit(&mut counts, "", &row)

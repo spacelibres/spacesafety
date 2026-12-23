@@ -9,6 +9,7 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 - 解释差异时，区分 differing_fields 原文差异和 review_fields 待核项。same_day 只确认日历日相同，same_number 只表示同单位十进制相等。check_dimensions 需同时核对两站的长度和直径，禁止自动交换或拼接。unknown_epoch 不能用采集时间代替轨道历元。check_codes、unparsed 和 different_value 均保留待核。没有差异不证明资料完整。
 - 当 `catalogue_object` 返回 identity_link 时，说明该行是按唯一国际编号核对 Space-Track、Spacebook 和 CelesTrak 后关联。原始 KeepTrack 的 0 仅为占位。未通过核对的行保留待核，不要用名称、猜测编号或手工改写原值来补齐。
+- 核对编目原件是否正确入库时，在项目根目录运行只读 `spacesafety catalogue-verify`，按 feeds 的状态分别说明相符、差异、缺档、不留档和核验失败。先查主键与缺行，再查单元格。空值一致不能算作已补齐。用 `catalogue-fields` 核实新增路径与未映射列。
 - 核查全量与在轨 LEO 数据完整性时，在项目根目录执行只读 `spacesafety catalogue-coverage`。分别引用 all 与 leo 的 objects、字段 available 和提供方 field_counts。把未关联行、身份隔离、不可验证和空表分列。按目标与字段组合统计的补齐次数不能当作卫星数。缺少公开 SATCAT 时不报告实际 LEO 规模。
 - 查询某颗卫星的编目、质量、尺寸、发射信息或来源冲突时，先查看当前 MCP 工具清单。若有 `catalogue_object`，只传 `{"norad_id":25544}` 这类正整数参数。查询本地快照，不触发下载。没有该工具时，使用主机已有的 `spacesafety catalogue-object 25544`。没有快照时明确说明缺口。
 - 用户提供各站记录时，调用 `fuse_catalogue`。示例为 `{"norad_id":42,"records":[{"table":"space_track_satcat","values":{"norad_id":42,"name":"Example"}},{"table":"keeptrack_object","values":{"norad_id":42,"purpose":"science"}}]}`。传 1 至 64 行。按 Rust CATALOGUE_FIELDS 的语义键填值。重复行保留，sb_status 需搭配 sb_reference。可用 preferences 按字段指定优先表。

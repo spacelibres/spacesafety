@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.207" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.208" }
 ```
 
 ```rust
@@ -517,6 +517,15 @@ GCAT 归属和轨道类型使用 gcat_owner、gcat_orbit_type，KeepTrack 归属
 |spacebook-satcat-details|sb_details、object_physics、object_launch_info|norad_id 对应编目，同时检查来源 ID 和双方均有值的国际编号。明细表保留 GCAT 标识、总质量、各项质量及尺寸标记等|
 
 编目和状态 ID 必须双向一致，详情可为编目子集。缺文件、重复主键、详情缺号、关联冲突、早于现有表的快照或单表缩减超过 10% 时拒绝替换。每张表 updated_at 保存对应原件的采集时间。编目 CSV 和补充 JSON 各限 128 MiB，详情 JSON 限 512 MiB。详情 CSV 供宽表和独立核验使用。单独执行 sources-load --only spacebook-satcat-details 只刷新三张详情表。需要一致的五表快照时使用完整回放。
+
+### 编目原件核验
+
+在项目根目录执行 `spacesafety catalogue-verify`。命令使用现有基础库的只读事务与 data/archive 中最新的同名编目原件。既不访问网络也不操作轨迹。按来源 ID 或 NORAD 查原表，不使用合并后的回退值。每个来源最多 100 万个不同键，CSV 与 JSON 文件分别限 128 MiB 和 512 MiB。采集时刻优先按归档日期和文件名取得，无法解析命名时按现有导入规则使用文件时间。
+
+- states 汇总各输入状态。matched 表示所检查的原件与已登记投影相符。review 表示需复核，missing_archive 表示缺原件，not_archived 表示不留原件，verification_failed 表示读取、解析或核验失败。单个输入失败仍报告其他输入。退出成功只表示生成了报告。
+- feeds 逐项提供 rows、invalid_keys、duplicate_keys、unknown_paths 和 missing_paths。明细 CSV 通过同一语义键对照 Spacebook 明细 JSON 所用三张表。重复原件键仅比较首次出现者，并标记复核。缺少整张表或定位列时标记 missing_table_or_key。
+- tables 逐表列出匹配键、原件独有行、表中未匹配行、重号和缺列。仅比较能关联的行。没有物理或发射子对象时，允许相应子表无对应行。每项字段统计 exact、numeric、boolean、empty 及 only_archive、only_table、different、unsupported。different_cells 为后四类之和。字符串忽略首尾空白，数值按实际 SQLite 存储类型转换，浮点按有限 f64 比较，不保证原始数值文本完全一致。
+- 结合 `catalogue-fields` 查看未登记路径与表列。原件与当前表可能来自不同刷新批次，差异需核对采集时间。不得把缺档、空表或两端均为空解释为源站数据完整。
 
 ### 四站字段清点
 
