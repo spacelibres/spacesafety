@@ -1,6 +1,7 @@
 //! GP propagation without I/O.
 #![forbid(unsafe_code)]
 mod differences;
+mod tle_epoch;
 use chrono::{Datelike, NaiveDateTime};
 pub use sgp4::{Classification, Elements, chrono};
 use sofars::{
@@ -9,6 +10,7 @@ use sofars::{
     ts::dat,
     vm::{rz, trxp},
 };
+pub use tle_epoch::{TleEpochError, checked_tle_epoch};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Frame {

@@ -102,6 +102,7 @@ fn refresh(
                 Err(_) => lease.fail(db, "snapshot_rejected"),
             }
         }
+        Err(e) if e.is::<stage::Duplicate>() => lease.fail(db, "duplicate_identity_conflict"),
         Err(e) => lease.fail(db, crate::transport::failure(e.as_ref())),
         Ok(_) => lease.fail(db, "invalid_response"),
     };
@@ -168,10 +169,22 @@ fn preview(input: Option<&Path>, key: Option<&str>) -> Result<Value> {
         if !meta.is_file() || meta.len() > 64 * 1024 * 1024 {
             return Err("invalid preview input".into());
         }
-        Snapshot::read(&mut db, &mut file, false).map_err(|_| "invalid catalogue")?
+        Snapshot::read(&mut db, &mut file, false).map_err(|e| {
+            if e.is::<stage::Duplicate>() {
+                "duplicate_identity_conflict"
+            } else {
+                "invalid catalogue"
+            }
+        })?
     } else {
         download(&mut db, key.ok_or("missing KeepTrack key")?, false)
-            .map_err(|_| "catalogue request or parsing failed")?
+            .map_err(|e| {
+                if e.is::<stage::Duplicate>() {
+                    "duplicate_identity_conflict"
+                } else {
+                    "catalogue request or parsing failed"
+                }
+            })?
             .body
             .ok_or("missing catalogue")?
     };

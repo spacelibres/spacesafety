@@ -12,7 +12,17 @@ use std::{
     io::{BufReader, Read},
 };
 
+#[derive(Debug)]
+pub(super) struct Duplicate;
+impl fmt::Display for Duplicate {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("conflicting KeepTrack rows for same identity")
+    }
+}
+impl std::error::Error for Duplicate {}
+
 struct Objects<'a> {
+    duplicate: &'a mut bool,
     db: &'a Connection,
     archive: bool,
 }
@@ -28,8 +38,8 @@ impl<'de> Visitor<'de> for Objects<'_> {
         let mut insert = self
             .db
             .prepare(
-                "INSERT INTO temp.kt_stage(k,norad,cospar,item) VALUES(?,?,?,?)
-            ON CONFLICT(k) DO UPDATE SET item=excluded.item WHERE cospar IS excluded.cospar",
+                "INSERT INTO temp.kt_stage(k,norad,cospar,item,fingerprint) VALUES(?,?,?,?,?)
+            ON CONFLICT(k) DO UPDATE SET k=excluded.k WHERE fingerprint=excluded.fingerprint",
             )
             .map_err(Error::custom)?;
         let mut audit = Audit::new();
@@ -48,12 +58,24 @@ impl<'de> Visitor<'de> for Objects<'_> {
                 record.cospar_id.clone().expect("provisional")
             };
             let item = serde_json::to_string(&record).map_err(Error::custom)?;
+            crate::feeds::upload::reject_ocm(&item).map_err(Error::custom)?;
+            // Even differences in unregistered keys matter. Retain only the digest in TEMP.
+            let mut digest = Sha256::new();
+            serde_json::to_writer(&mut digest, &row).map_err(Error::custom)?;
+            let fingerprint: [u8; 32] = digest.finalize().into();
             if insert
-                .execute(params![key, record.norad_id, record.cospar_id, item])
+                .execute(params![
+                    key,
+                    record.norad_id,
+                    record.cospar_id,
+                    item,
+                    fingerprint
+                ])
                 .map_err(Error::custom)?
                 != 1
             {
-                return Err(Error::custom("conflicting COSPAR for same NORAD"));
+                *self.duplicate = true;
+                return Err(Error::custom(Duplicate));
             }
         }
         Ok((total, missing, audit))
@@ -70,7 +92,7 @@ impl Snapshot {
     pub fn read(db: &mut Connection, reader: &mut dyn Read, archive: bool) -> Result<Self> {
         // Only TEMP is accessed in this deferred transaction. The main writer stays available.
         db.execute_batch("DROP TABLE IF EXISTS temp.kt_stage;
-            CREATE TEMP TABLE kt_stage(k TEXT PRIMARY KEY,norad INTEGER NOT NULL,cospar TEXT,item TEXT NOT NULL)")?;
+            CREATE TEMP TABLE kt_stage(k TEXT PRIMARY KEY,norad INTEGER NOT NULL,cospar TEXT,item TEXT NOT NULL,fingerprint BLOB NOT NULL)")?;
         let tx = db.transaction()?;
         let mut hashed = Hashed {
             reader,
@@ -78,8 +100,16 @@ impl Snapshot {
         };
         let mut parser =
             serde_json::Deserializer::from_reader(BufReader::with_capacity(65536, &mut hashed));
-        let (total, missing, audit) =
-            (&mut parser).deserialize_seq(Objects { db: &tx, archive })?;
+        let mut duplicate = false;
+        let parsed = (&mut parser).deserialize_seq(Objects {
+            db: &tx,
+            archive,
+            duplicate: &mut duplicate,
+        });
+        if duplicate {
+            return Err(Duplicate.into());
+        }
+        let (total, missing, audit) = parsed?;
         parser.end()?;
         let digest = format!("{:x}", hashed.hash.finalize());
         let (count, numbered): (i64, i64) = tx.query_row(
@@ -104,6 +134,7 @@ impl Snapshot {
 }
 fn coverage(db: &Connection, total: i64) -> Result<Value> {
     let fields = [
+        ("tle_epoch", "tleEpoch"),
         ("name", "name"),
         ("manufacturer", "manufacturer"),
         ("bus", "bus"),
@@ -147,4 +178,4 @@ pub(super) const INSERT:&str="INSERT INTO keeptrack_object(
     json_extract(item,'$.launchMassKg'),json_extract(item,'$.dryMassKg'),json_extract(item,'$.lengthM'),
     json_extract(item,'$.diameterM'),json_extract(item,'$.spanM'),json_extract(item,'$.motor'),
     json_extract(item,'$.rcsM2'),json_extract(item,'$.purpose'),json_extract(item,'$.source'),
-    nullif(json_extract(item,'$.sourceUrls'),'[]'),NULL,? FROM temp.kt_stage";
+    nullif(json_extract(item,'$.sourceUrls'),'[]'),json_extract(item,'$.tleEpoch'),? FROM temp.kt_stage";

@@ -58,7 +58,7 @@ cargo run --release --locked --manifest-path catalogue/Cargo.toml --example leo 
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.231" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.232" }
 ```
 
 ```rust
@@ -606,7 +606,10 @@ GCAT 归属和轨道类型使用 gcat_owner、gcat_orbit_type，KeepTrack 归属
 `spacesafety sync-keeptrack --dry-run --input sample.json` 离线读取批量对象数组。预览及批量同步成功且取得快照时返回 catalogue.field_audit。单目标查询、跳过和失败不提供这份统计。
 
 - known 按登记的顶层输入键计数。seen 为含此键的行数，nonempty 排除 null、空白字符串和空容器。数字零与 false 计入非空。非空且无法识别对象计入 skipped_identity，有身份但解析后该字段无值计入 parsed_empty。后者包括格式不合法、无有效 URL 或被物理量正值规则排除的值。
-- tle1 虽用于两个标识，原始行只计一次。tle2 单列 orbital_tle2。未知顶层键按原名 UTF-8 的 SHA-256 十六进制摘要统计 seen 和 nonempty，最多保留先出现的 128 个摘要，其余出现次数记入 overflow_occurrences。这些计数不检查嵌套结构或部分解析损失。
+- tle1 用于两个标识和历元，原始行只计一次。tle2 单列 orbital_tle2。未知顶层键按原名 UTF-8 的 SHA-256 十六进制摘要统计 seen 和 nonempty，最多保留先出现的 128 个摘要，其余出现次数记入 overflow_occurrences。这些计数不检查嵌套结构或部分解析损失。
+- `catalogue.field_audit.tle_epoch` 按输入行统计 valid、missing_pair、unassigned、identity_conflict、invalid_format、invalid_date、invalid_orbit 和 skipped_identity。没有发生的原因不列出。有效行在主表保存 UTC 文本 tle_epoch，单对象响应为 tleEpoch 和 tleEpochStatus。列值来自第一行的历元，需第二行共同验证。缺行、身份不符、日期或轨道解析失败时不写历元。缺少有效编号的历史行不能由关联编号推导历元。
+- Rust 的 `spacesafety_gp::checked_tle_epoch(norad, first, second)` 返回 UTC DateTime 或 TleEpochError。核对两行格式和校验和、编号、年积日及 SGP4 初始化。小数日最后一位为 864 微秒，按整数换算。只有历元不能传播轨道。不得用 fetched_at、其他站点或历史快照时间填充。
+- 重复按有效 NORAD 或无编号时的国际编号判断。只有解析后的完整 JSON 记录摘要相同才折叠，未映射参数的变化也算冲突。摘要仅用于临时比对。冲突返回 duplicate_identity_conflict，拒绝更新，保留上次成功快照。默认批量同步不保存 TLE 原文。
 - 重复行与无身份行参与输入统计。去重后投影覆盖率仍读 catalogue.coverage。报告不保存输入原文，不能用于重建或补证历史快照。
 
 ### 同一记录的编目轨道摘要

@@ -1353,11 +1353,11 @@ dependencies = [
 
 [[package]]
 name = "spacesafety"
-version = "0.1.231"
+version = "0.1.232"
 
 [[package]]
 name = "spacesafety-catalogue"
-version = "0.1.231"
+version = "0.1.232"
 dependencies = [
  "rusqlite",
  "serde",
@@ -1368,7 +1368,7 @@ dependencies = [
 
 [[package]]
 name = "spacesafety-cli"
-version = "0.1.231"
+version = "0.1.232"
 dependencies = [
  "csv",
  "flate2",
@@ -1409,7 +1409,7 @@ dependencies = [
 
 [[package]]
 name = "spacesafety-gp"
-version = "0.1.231"
+version = "0.1.232"
 dependencies = [
  "chrono",
  "serde",

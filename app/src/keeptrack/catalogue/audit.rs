@@ -32,6 +32,7 @@ impl Counts {
 pub(super) struct Audit {
     known: BTreeMap<&'static str, Counts>,
     orbital_tle2: Counts,
+    tle_epoch: BTreeMap<&'static str, u64>,
     unknown_sha256: BTreeMap<String, Counts>,
     overflow_occurrences: u64,
 }
@@ -50,6 +51,8 @@ impl Audit {
         let Some(object) = row.as_object() else {
             return;
         };
+        let reason = record.map_or("skipped_identity", |r| r.tle_epoch_status);
+        *self.tle_epoch.entry(reason).or_default() += 1;
         for (k, v) in object {
             if let Some(c) = self.known.get_mut(k.as_str()) {
                 if c.observe(v) {
@@ -106,11 +109,11 @@ mod tests {
         let mut db = rusqlite::Connection::open_in_memory()?;
         let input=json!([
             {"tle1":"1 00123U 56067CY ","tle2":"2 private","name":"  ","type":0,"launchMass":0,"newSecretKey":"private"},
-            {"tle1":"1 00123U 56067CY ","name":"private","type":"bad","launchMass":42,"sources":["https://private"]},
+            {"tle1":"1 00124U 56067CY ","name":"private","type":"bad","launchMass":42,"sources":["https://private"]},
             {"name":"private","newSecretKey":null,"rcs":0}
         ]).to_string();
         let snap = super::super::stage::Snapshot::read(&mut db, &mut input.as_bytes(), false)?;
-        assert_eq!(snap.report["duplicates"], 1);
+        assert_eq!(snap.report["duplicates"], 0);
         assert_eq!(snap.report["missing_id"], 1);
         let a = &snap.report["field_audit"];
         let k = &a["known"];

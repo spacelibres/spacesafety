@@ -30,6 +30,8 @@ pub(super) struct Record {
     purpose: Option<String>,
     source: Option<String>,
     source_urls: Vec<String>,
+    tle_epoch: Option<String>,
+    pub(super) tle_epoch_status: &'static str,
     tle1: Option<String>,
     tle2: Option<String>,
 }
@@ -89,6 +91,29 @@ fn identity(line: &str) -> (Option<u32>, Option<String>) {
             format!("{}-{}", year + if year < 57 { 2000 } else { 1900 }, &s[2..])
         });
     (id, cospar)
+}
+fn epoch(
+    id: Option<u32>,
+    first: Option<&str>,
+    second: Option<&str>,
+) -> (Option<String>, &'static str) {
+    use spacesafety_gp::{TleEpochError, checked_tle_epoch, chrono::SecondsFormat};
+    let (Some(first), Some(second)) = (first, second) else {
+        return (None, "missing_pair");
+    };
+    let Some(id) = id else {
+        return (None, "unassigned");
+    };
+    match checked_tle_epoch(id, first, second) {
+        Ok(dt) => (
+            Some(dt.to_rfc3339_opts(SecondsFormat::Nanos, true)),
+            "valid",
+        ),
+        Err(TleEpochError::Identity) => (None, "identity_conflict"),
+        Err(TleEpochError::Format) => (None, "invalid_format"),
+        Err(TleEpochError::Date) => (None, "invalid_date"),
+        Err(TleEpochError::Orbit) => (None, "invalid_orbit"),
+    }
 }
 impl Record {
     pub(super) fn populated(&self, path: &str) -> bool {
@@ -150,6 +175,7 @@ impl Record {
                 .filter(|n| n.is_finite() && *n > 0.)
         };
         let line = text("tle1", "TLE_LINE_1");
+        let line2 = text("tle2", "TLE_LINE_2");
         let (numeric, cospar_id) = identity(line.as_deref().unwrap_or_default());
         if requested.is_some() && numeric.is_some() && numeric != requested {
             return Err("different NORAD".into());
@@ -158,6 +184,7 @@ impl Record {
         if norad_id == 0 && cospar_id.is_none() {
             return Ok(None);
         }
+        let (tle_epoch, tle_epoch_status) = epoch(numeric, line.as_deref(), line2.as_deref());
         let mut source_urls = vec![];
         urls(read("sources", "reference_urls"), &mut source_urls);
         let tle = |line: Option<String>, prefix: &str| {
@@ -194,8 +221,10 @@ impl Record {
             purpose: text("purpose", "PURPOSE"),
             source: text("source", "ELSET_SOURCE"),
             source_urls,
+            tle_epoch,
+            tle_epoch_status,
             tle1: tle(line, "1 "),
-            tle2: tle(text("tle2", "TLE_LINE_2"), "2 "),
+            tle2: tle(line2, "2 "),
         }))
     }
 }

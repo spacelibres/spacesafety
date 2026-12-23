@@ -51,7 +51,7 @@ fn sample(n: i64) -> Vec<u8> {
     for i in 1..=n {
         write!(v,r#"{{"tle1":"1 {i:05}U 26001A  ","name":"N{i}","manufacturer":"M","launchMass":"2","span":0,"sources":"https://a"}},"#).unwrap();
     }
-    v.extend_from_slice(br#"{"tle1":"1 00000U 26067CY ","name":"first"},{"tle1":"1 00000U 26067CY ","name":"last"},{"name":"none"}]"#);
+    v.extend_from_slice(br#"{"tle1":"1 00000U 26067CY ","name":"same"},{"tle1":"1 00000U 26067CY ","name":"same"},{"name":"none"}]"#);
     v
 }
 fn response(db: &mut Connection, input: &[u8], archive: bool) -> Result<Response<Snapshot>> {
@@ -95,7 +95,7 @@ fn migrate_and_protect_current_snapshot() -> Result<()> {
     assert_eq!(stats["coverage"]["manufacturer"]["n"], 12000);
     assert_eq!(stats["coverage"]["span_m"]["n"], 0);
     assert!(db.query_row(
-        "SELECT name='last' AND cospar_id='2026-067CY' FROM keeptrack_object WHERE norad_id=0",
+        "SELECT name='same' AND cospar_id='2026-067CY' FROM keeptrack_object WHERE norad_id=0",
         [],
         |r| r.get::<_, bool>(0)
     )?);
@@ -183,5 +183,130 @@ fn other_writer_can_commit_during_stream_and_expired_worker_cannot_publish() -> 
     drop(second);
     drop(db);
     fs::remove_file(filename)?;
+    Ok(())
+}
+const FIRST: &str = "1 00005U 58002B   00179.78495062  .00000023  00000-0  28098-4 0  4753";
+const SECOND: &str = "2 00005  34.2682 348.7242 1859667 331.7664  19.3264 10.82419157413667";
+const EPOCH: &str = "2000-06-27T18:50:19.733568000Z";
+
+#[test]
+fn epoch_without_retaining_lines() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    let row = json!({"tle1":FIRST,"tle2":SECOND,"name":"TEST"});
+    let input = json!([row, row]).to_string();
+    let snap = Snapshot::read(&mut db, &mut input.as_bytes(), false)?;
+    assert_eq!(snap.report["coverage"]["tle_epoch"]["n"], 1);
+    assert_eq!(snap.report["field_audit"]["tle_epoch"]["valid"], 2);
+    assert_eq!(snap.report["duplicates"], 1);
+    let item: String = db.query_row("SELECT item FROM temp.kt_stage", [], |r| r.get(0))?;
+    assert!(!item.contains(FIRST) && !item.contains(SECOND));
+    db.execute_batch(include_str!("../catalogue.sql"))?;
+    db.execute(stage::INSERT, ["test-time"])?;
+    let got = spacesafety_catalogue::query::lookup(&db, None, 5)?;
+    let field = &got["fields"]["tle_epoch"];
+    assert_eq!(field["value"], EPOCH);
+    assert_eq!(field["evidence"][0]["feed"], "keeptrack-catalogue");
+    assert_eq!(field["evidence"][0]["path"], "tle1");
+    assert_eq!(field["evidence"][0]["observed_at"], "test-time");
+    let single = serde_json::to_value(Record::parse(
+        &json!({"TLE_LINE_1":FIRST,"TLE_LINE_2":SECOND}),
+        Some(5),
+        true,
+    )?)?;
+    assert_eq!(single["tleEpoch"], EPOCH);
+    assert_eq!(single["tleEpochStatus"], "valid");
+    for (a, b, reason) in [
+        (FIRST.to_string(), "".to_string(), "missing_pair"),
+        (
+            FIRST.to_string(),
+            SECOND.replace("00005", "00006"),
+            "identity_conflict",
+        ),
+        (
+            FIRST.to_string(),
+            SECOND.replace("348.", "349."),
+            "invalid_format",
+        ),
+        (
+            FIRST.replace("00179.", "00367."),
+            SECOND.into(),
+            "invalid_date",
+        ),
+        (FIRST.replace("00005", "00000"), SECOND.into(), "unassigned"),
+    ] {
+        let row = serde_json::to_value(Record::parse(
+            &json!({"tle1":a,"tle2":b,"name":"retained"}),
+            None,
+            false,
+        )?)?;
+        assert_eq!(row["tleEpochStatus"], reason);
+        assert!(row["tleEpoch"].is_null());
+        assert_eq!(row["name"], "retained");
+    }
+    Ok(())
+}
+
+#[test]
+fn conflicting_duplicate_never_overwrites() -> Result<()> {
+    for line in [FIRST, "1 00000U 26067CY "] {
+        for key in ["name", "unknown", "tle2"] {
+            for (a, b) in [("a", "b"), ("b", "a")] {
+                let mut db = Connection::open_in_memory()?;
+                db.execute_batch("CREATE TABLE keeptrack_object(norad_id,name); INSERT INTO keeptrack_object VALUES(5,'previous')")?;
+                let input = json!([{"tle1":line,(key):a},{"tle1":line,(key):b}]).to_string();
+                let r = refresh(&mut db, None, |db| response(db, input.as_bytes(), false))?;
+                assert_eq!(r["reason"], "duplicate_identity_conflict");
+                assert_eq!(
+                    db.query_row("SELECT name FROM keeptrack_object", [], |r| r
+                        .get::<_, String>(0))?,
+                    "previous"
+                );
+            }
+        }
+    }
+    let mut db = Connection::open_in_memory()?;
+    let raw = json!([{"tle1":FIRST,"name":"TRAJ_START"}]).to_string();
+    assert!(Snapshot::read(&mut db, &mut raw.as_bytes(), false).is_err());
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM temp.kt_stage", [], |r| r
+            .get::<_, i64>(0))?,
+        0
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires local GP reference pairs in SS_TEST_GP_ARCHIVE_DB"]
+fn local_pairs_verify_parser_only() -> Result<()> {
+    use spacesafety_gp::chrono::{DateTime, Utc};
+    let db = crate::diagnostics::open(Path::new(
+        &std::env::var_os("SS_TEST_GP_ARCHIVE_DB").ok_or("missing GP database")?,
+    ))?;
+    let mut q=db.prepare("SELECT norad_id,epoch,line1,line2 FROM space_track_gp WHERE length(line1)=69 AND length(line2)=69")?;
+    let mut rows = q.query([])?;
+    let (mut count, mut exact, mut max_us) = (0, 0, 0);
+    while let Some(row) = rows.next()? {
+        let id: u32 = row.get(0)?;
+        let reference = row.get::<_, String>(1)?.parse::<DateTime<Utc>>()?;
+        let item = Record::parse(
+            &json!({"tle1":row.get::<_,String>(2)?,"tle2":row.get::<_,String>(3)?}),
+            None,
+            false,
+        )?
+        .ok_or("missing identity")?;
+        assert_eq!(id, item.norad_id);
+        let value = serde_json::to_value(item)?;
+        let epoch = value["tleEpoch"]
+            .as_str()
+            .ok_or("invalid reference pair")?
+            .parse::<DateTime<Utc>>()?;
+        let delta = (epoch - reference).abs();
+        assert!(delta <= spacesafety_gp::chrono::Duration::milliseconds(1));
+        max_us = max_us.max(delta.num_microseconds().unwrap());
+        count += 1;
+        exact += i32::from(delta.is_zero());
+    }
+    assert!(count > 0);
+    eprintln!("reference pairs {count}, identical epochs {exact}, max delta {max_us} us");
     Ok(())
 }

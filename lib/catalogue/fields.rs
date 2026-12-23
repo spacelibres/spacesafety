@@ -234,7 +234,7 @@ pub const CATALOGUE_FIELDS:&[CatalogueField]=&[
     field!("spacebook-legacy", "ops_status_code", "ops_status_code", "satcat", "ops_status_code"),
     field!("spacebook-legacy", "reference_ephemeris_start", "reference_ephemeris_start", "satcat", "reference_ephemeris_start"),
     field!("spacebook-legacy", "reference_ephemeris_stop", "reference_ephemeris_stop", "satcat", "reference_ephemeris_stop"),
-    field!("keeptrack-legacy", "tle_epoch", "tle_epoch", "keeptrack_object", "tle_epoch"),
+    field!("keeptrack-catalogue", "tle1", "tle_epoch", "keeptrack_object", "tle_epoch"),
     field!("spacebook-satcat-csv", "OBJECT_NAME", "name", "sb_reference", "name"),
     field!("spacebook-satcat-csv", "OBJECT_ID", "cospar_id", "sb_reference", "cospar_id"),
     field!("spacebook-satcat-csv", "NORAD_CAT_ID", "norad_id", "sb_reference", "norad_id"),
