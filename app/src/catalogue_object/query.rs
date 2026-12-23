@@ -19,6 +19,8 @@ pub(super) fn text(value: ValueRef<'_>) -> Result<Option<String>> {
 
 #[path = "links.rs"]
 pub(crate) mod links;
+#[path = "reference.rs"]
+mod reference;
 fn read(
     db: &Connection,
     id: u32,
@@ -164,10 +166,14 @@ pub(crate) fn find_filtered(
             link = json!({"provider":"keeptrack","original_norad_id":0,"cospar_id":key,"confirmed_by":["space_track_satcat","sb_reference","ct_satcat"]});
         }
     }
+    let reference = reference::read_reference(db, &object, include)?;
     if let Some(tx) = tx {
         tx.commit()?;
     }
     let mut output = report::render(object, inventory, choices, &columns, include)?;
+    if let Some(v) = reference {
+        output["public_orbit_reference"] = v;
+    }
     if !link.is_null() {
         output["identity_link"] = link;
     }

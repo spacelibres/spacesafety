@@ -1,5 +1,6 @@
 {
   "zh-CN": {
+    "cat.refOnly": "仅供编目参考，不能用于轨道预测",
     "cat.orbitRow": "轨道摘要取自同一条记录",
     "cat.orbitSkip": "为避免混用轨道记录，未采用此项",
     "cat.paired": "长度和直径取自同一条记录",
@@ -281,6 +282,7 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "cat.refOnly": "僅供編目參考，不能用於軌道預測",
     "cat.orbitRow": "軌道摘要取自同一筆紀錄",
     "cat.orbitSkip": "為避免混用軌道紀錄，未採用此項",
     "cat.paired": "長度和直徑取自同一筆紀錄",
@@ -562,6 +564,7 @@
     "launch.status": "狀態"
   },
   "en": {
+    "cat.refOnly": "Catalogue reference only. Do not use for orbit prediction.",
     "cat.orbitRow": "Orbital summary from one record",
     "cat.orbitSkip": "Omitted to avoid mixing orbital records",
     "cat.paired": "Length and diameter from one record",
@@ -843,6 +846,7 @@
     "launch.status": "Status"
   },
   "ja": {
+    "cat.refOnly": "カタログ参照用。軌道予測には使用できません",
     "cat.orbitRow": "単一の記録による軌道概要",
     "cat.orbitSkip": "軌道記録の混在を避けるため未採用",
     "cat.paired": "長さと直径は同じ記録から採用",
@@ -1124,6 +1128,7 @@
     "launch.status": "状態"
   },
   "ko": {
+    "cat.refOnly": "목록 참조 전용입니다. 궤도 예측에 사용할 수 없습니다",
     "cat.orbitRow": "단일 기록의 궤도 요약",
     "cat.orbitSkip": "궤도 기록을 섞지 않도록 제외",
     "cat.paired": "길이와 지름을 같은 기록에서 선택",
@@ -1405,6 +1410,7 @@
     "launch.status": "상태"
   },
   "es": {
+    "cat.refOnly": "Solo para consulta del catálogo. No usar para predecir órbitas.",
     "cat.orbitRow": "Resumen orbital de un solo registro",
     "cat.orbitSkip": "Se omitió para evitar mezclar registros orbitales",
     "cat.paired": "Longitud y diámetro del mismo registro",
@@ -1686,6 +1692,7 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "cat.refOnly": "Apenas para consulta do catálogo. Não usar para prever órbitas.",
     "cat.orbitRow": "Resumo orbital de um único registro",
     "cat.orbitSkip": "Omitido para evitar misturar registros orbitais",
     "cat.paired": "Comprimento e diâmetro do mesmo registro",
@@ -1967,6 +1974,7 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "cat.refOnly": "Référence du catalogue uniquement. Ne pas utiliser pour prédire une orbite.",
     "cat.orbitRow": "Résumé orbital issu d’une seule fiche",
     "cat.orbitSkip": "Valeur écartée pour ne pas mélanger les fiches orbitales",
     "cat.paired": "Longueur et diamètre issus de la même fiche",
@@ -2248,6 +2256,7 @@
     "launch.status": "État"
   },
   "de": {
+    "cat.refOnly": "Nur als Katalogangabe. Nicht zur Bahnvorhersage verwenden.",
     "cat.orbitRow": "Bahndaten aus einem einzigen Eintrag",
     "cat.orbitSkip": "Ausgelassen, um Bahndaten getrennt zu halten",
     "cat.paired": "Länge und Durchmesser aus demselben Eintrag",
@@ -2529,6 +2538,7 @@
     "launch.status": "Status"
   },
   "it": {
+    "cat.refOnly": "Solo per consultazione del catalogo. Non usare per prevedere orbite.",
     "cat.orbitRow": "Riepilogo orbitale da un solo record",
     "cat.orbitSkip": "Omesso per evitare di mescolare record orbitali",
     "cat.paired": "Lunghezza e diametro dallo stesso record",
@@ -2810,6 +2820,7 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "cat.refOnly": "Только для справки. Не использовать для прогноза орбиты.",
     "cat.orbitRow": "Орбитальные данные из одной записи",
     "cat.orbitSkip": "Пропущено, чтобы не смешивать орбитальные записи",
     "cat.paired": "Длина и диаметр из одной записи",
@@ -3091,6 +3102,7 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "cat.refOnly": "للاطلاع على الفهرس فقط. لا يُستخدم للتنبؤ بالمدار.",
     "cat.orbitRow": "ملخص المدار من سجل واحد",
     "cat.orbitSkip": "استُبعد لتجنب خلط سجلات المدار",
     "cat.paired": "الطول والقطر من السجل نفسه",
@@ -3372,6 +3384,7 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "cat.refOnly": "केवल कैटलॉग संदर्भ हेतु। कक्षा की भविष्यवाणी में उपयोग न करें।",
     "cat.orbitRow": "एक ही रिकॉर्ड से कक्षा का सारांश",
     "cat.orbitSkip": "अलग कक्षा रिकॉर्ड को मिलाने से बचने के लिए छोड़ा गया",
     "cat.paired": "लंबाई और व्यास एक ही रिकॉर्ड से",
@@ -3653,6 +3666,7 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "cat.refOnly": "Hanya untuk referensi katalog. Jangan gunakan untuk prediksi orbit.",
     "cat.orbitRow": "Ringkasan orbit dari satu catatan",
     "cat.orbitSkip": "Diabaikan agar catatan orbit tidak tercampur",
     "cat.paired": "Panjang dan diameter dari catatan yang sama",
@@ -3934,6 +3948,7 @@
     "launch.status": "Status"
   },
   "vi": {
+    "cat.refOnly": "Chỉ để tra cứu danh mục. Không dùng để dự báo quỹ đạo.",
     "cat.orbitRow": "Tóm tắt quỹ đạo từ một bản ghi",
     "cat.orbitSkip": "Bỏ qua để tránh trộn các bản ghi quỹ đạo",
     "cat.paired": "Chiều dài và đường kính từ cùng một bản ghi",
@@ -4215,6 +4230,7 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "cat.refOnly": "ใช้เพื่ออ้างอิงในแค็ตตาล็อกเท่านั้น ห้ามใช้ทำนายวงโคจร",
     "cat.orbitRow": "สรุปวงโคจรจากระเบียนเดียว",
     "cat.orbitSkip": "ละไว้เพื่อไม่ให้ข้อมูลวงโคจรจากหลายระเบียนปะปนกัน",
     "cat.paired": "ความยาวและเส้นผ่านศูนย์กลางจากระเบียนเดียวกัน",
@@ -4496,6 +4512,7 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "cat.refOnly": "Yalnızca katalog bilgisi. Yörünge tahmininde kullanmayın.",
     "cat.orbitRow": "Tek kayıttan yörünge özeti",
     "cat.orbitSkip": "Yörünge kayıtlarını karıştırmamak için atlandı",
     "cat.paired": "Uzunluk ve çap aynı kayıttan",
@@ -4777,6 +4794,7 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "cat.refOnly": "Alleen als catalogusreferentie. Niet gebruiken voor baanvoorspellingen.",
     "cat.orbitRow": "Baangegevens uit één vermelding",
     "cat.orbitSkip": "Weggelaten om baangegevens niet te vermengen",
     "cat.paired": "Lengte en diameter uit dezelfde vermelding",
@@ -5058,6 +5076,7 @@
     "launch.status": "Status"
   },
   "pl": {
+    "cat.refOnly": "Tylko dane katalogowe. Nie używać do prognozowania orbity.",
     "cat.orbitRow": "Dane orbitalne z jednego wpisu",
     "cat.orbitSkip": "Pominięto, aby nie łączyć różnych wpisów orbitalnych",
     "cat.paired": "Długość i średnica z tego samego wpisu",
@@ -5339,6 +5358,7 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "cat.refOnly": "فقط برای مراجعه به فهرست. برای پیش‌بینی مدار استفاده نشود.",
     "cat.orbitRow": "خلاصهٔ مدار از یک رکورد",
     "cat.orbitSkip": "برای جلوگیری از ترکیب رکوردهای مداری کنار گذاشته شد",
     "cat.paired": "طول و قطر از یک رکورد",
@@ -5620,6 +5640,7 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "cat.refOnly": "Лише для довідки. Не використовувати для прогнозування орбіти.",
     "cat.orbitRow": "Орбітальні дані з одного запису",
     "cat.orbitSkip": "Пропущено, щоб не змішувати орбітальні записи",
     "cat.paired": "Довжина й діаметр з одного запису",
@@ -5901,6 +5922,7 @@
     "launch.status": "Стан"
   },
   "he": {
+    "cat.refOnly": "לעיון בקטלוג בלבד. אין להשתמש לחיזוי מסלול.",
     "cat.orbitRow": "סיכום מסלול מרשומה אחת",
     "cat.orbitSkip": "הושמט כדי למנוע ערבוב רשומות מסלול",
     "cat.paired": "האורך והקוטר מאותה רשומה",

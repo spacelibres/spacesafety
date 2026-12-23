@@ -154,13 +154,25 @@ mod tests {
     fn observed() {
         let db = database(false).unwrap();
         let mut totals = (0, 0);
-        for id in ["25544", "20580", "44714", "1", "50185", "59629", "88780"] {
+        for id in [
+            "25544", "20580", "44714", "1", "50185", "59629", "88780", "37367",
+        ] {
             let (full, n) = read(&db, id, None);
             assert_eq!(
                 full,
                 crate::catalogue_object::run(&[id.to_string()]).unwrap()
             );
             let (subset, m) = read(&db, id, Some("fields=name,length_m,mass_kg"));
+            assert!(subset["public_orbit_reference"].is_null());
+            if full["public_orbit_reference"].is_object() {
+                let (one, _) = read(&db, id, Some("fields=period_min"));
+                let fields = &one["public_orbit_reference"]["fields"];
+                assert_eq!(fields.as_object().unwrap().len(), 1);
+                assert_eq!(
+                    fields["period_min"],
+                    full["public_orbit_reference"]["fields"]["period_min"]
+                );
+            }
             totals.0 += n;
             totals.1 += m;
             assert!(m < n);

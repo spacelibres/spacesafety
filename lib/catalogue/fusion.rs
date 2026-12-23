@@ -204,6 +204,20 @@ pub struct ConfirmedIdentity<'a> {
     pub cospar_id: &'a str,
 }
 
+/// Structural check only. Uniqueness must be established separately.
+pub fn complete_cospar(key: &str) -> bool {
+    (9..=11).contains(&key.len())
+        && key.is_ascii()
+        && key.as_bytes()[4] == b'-'
+        && key[..4]
+            .bytes()
+            .chain(key[5..8].bytes())
+            .all(|b| b.is_ascii_digit())
+        && &key[..4] >= "1957"
+        && &key[5..8] != "000"
+        && key[8..].bytes().all(|b| b.is_ascii_uppercase())
+}
+
 /// Link exactly one provisional KeepTrack row. Never accept the zero identifier as evidence.
 /// Space-Track and Spacebook must independently agree with the supplied public reference.
 pub fn fuse_confirmed(
@@ -212,17 +226,7 @@ pub fn fuse_confirmed(
     preferences: &BTreeMap<String, String>,
 ) -> Result<Object, Error> {
     let key = reference.cospar_id;
-    if !(9..=11).contains(&key.len())
-        || !key.is_ascii()
-        || key.as_bytes()[4] != b'-'
-        || !key[..4]
-            .bytes()
-            .chain(key[5..8].bytes())
-            .all(|b| b.is_ascii_digit())
-        || &key[..4] < "1957"
-        || &key[5..8] == "000"
-        || !key[8..].bytes().all(|b| b.is_ascii_uppercase())
-    {
+    if !complete_cospar(key) {
         return Err(Error::Invalid("incomplete COSPAR identifier"));
     }
     let mut linked = None;

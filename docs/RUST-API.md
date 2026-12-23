@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.214" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.215" }
 ```
 
 ```rust
@@ -534,6 +534,8 @@ GCAT 归属和轨道类型使用 gcat_owner、gcat_orbit_type，KeepTrack 归属
 
 - 统一选值优先来自有效项最多的单行。数量相同时沿用 Space-Track、Spacebook 的优先顺序。周期必须为正，倾角含 0 和 180 度，高度必须为有限数。远地点低于近地点时两项均保留为排除证据，标记 inverted_heights。
 - 有效人工选择指向一行时优先该行。有效偏好分属多行时整组不选，保留未生效偏好。所选行缺少的值不从其他行拼入。GCAT 历史字段独立。采集时间不能充当轨道历元。
+- 本地 catalogue-object、catalogue_object 和认证证据接口可返回独立的 public_orbit_reference。仅当四项均无候选且无身份隔离时，按 NORAD 和完整国际编号在 Space-Track、Spacebook 与 CelesTrak 三表双向唯一核对。取 ct_satcat 的地球在轨记录，要求高度有序且在 [0,2000) km 内，倾角 0 至 180 度，周期采用保守的 80 至 130 分钟展示范围。仅接受空字符串、NEA、NCE、NIE 状态码。缺少可用参考或未请求相关字段时省略此对象。
+- public_orbit_reference.fields 按请求仅保留 period_min、inclination_deg、apogee_km、perigee_km 中对应的数值。provider 为 celestrak，table 为 ct_satcat，data_status 为原状态，usage 固定为 catalogue_only。无可传播历元保证。不进入顶层 fields、enrichment、覆盖数或传播输入。纯输入 fuse_catalogue 不读取外部目录。
 - 自动选值的 reason 为 orbit_record。别行有可用候选但本组未采用的字段为 orbit_withheld。此时 value、selected_index 均为空，保留 evidence 并计入 enrichment.missing。站点视图只解释单个字段来源，不作为联合轨道摘要。按需查询在整组选择后裁剪。
 - catalogue-coverage 的 all 和 leo 各自提供 orbit_summary。complete、partial、none、mixed 分别统计四项同记录、一至三项同记录、无选值和跨行混合的对象。mixed 应为零。字段 available 统计统一有选值的目标，withheld 是 missing 中仍有其他可用候选的子集，各站 available 仍统计本站可用候选。
 

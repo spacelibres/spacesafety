@@ -184,11 +184,15 @@ fn isolated_site() {
 fn observed_evidence() {
     let db = database(false).unwrap();
     let args = Words::from([("evidence".into(), "1".into())]);
-    for id in [25544, 20580, 44714, 1] {
+    for id in [25544, 20580, 44714, 1, 37367] {
         let path = format!("/catalogue/{id}");
         let page = Page::parse(&path, &args, "").unwrap();
         let html = page.workspace(&db, "owner").unwrap();
         let report = crate::catalogue_object::run(&[id.to_string()]).unwrap();
+        assert_eq!(
+            html.contains("CelesTrak SATCAT NEA"),
+            report["public_orbit_reference"]["data_status"] == "NEA"
+        );
         let fields = report["fields"].as_object().unwrap();
         assert_eq!(
             html.matches(r#"<details class="sky-item">"#).count(),

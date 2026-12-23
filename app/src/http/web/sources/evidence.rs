@@ -146,6 +146,30 @@ impl Page<'_> {
             self.t("cat.diff"),
             data["differing_fields"]
         );
+        let reference = &data["public_orbit_reference"];
+        if let Some(status) = reference["data_status"].as_str() {
+            write!(
+                out,
+                r#"<div class="sky-item"><strong><bdi>CelesTrak SATCAT {}</bdi> · {}</strong><ul>"#,
+                esc(status),
+                self.t("cat.refOnly")
+            )
+            .unwrap();
+            for (k, unit) in spacesafety::catalogue::fusion::ORBIT_SUMMARY_FIELDS
+                .into_iter()
+                .zip(["min", "°", "km", "km"])
+            {
+                if let Some(n) = reference["fields"][k].as_f64() {
+                    write!(
+                        out,
+                        "<li>{} · <bdi>{n} {unit}</bdi></li>",
+                        self.field_label(k)
+                    )
+                    .unwrap();
+                }
+            }
+            out.push_str("</ul></div>");
+        }
         if let Some(key) = data["identity_link"]["cospar_id"].as_str() {
             write!(out,r#"<p><bdi>KeepTrack · NORAD 0 → {n}</bdi> · <bdi>COSPAR {}</bdi> · Space-Track + Spacebook + CelesTrak SATCAT</p>"#,esc(key)).unwrap();
         }

@@ -107,8 +107,8 @@
         "zh-CN": "读取四站编目证据"
       },
       "summary": {
-        "en": "Read one object's resolved fields, source candidates and per-site enrichment from the local snapshot. This extension does not fetch data or compute an orbit.",
-        "zh-CN": "从本地快照读取单个目标的统一选值、各站候选和补全结果。本扩展不下载数据或计算轨道。"
+        "en": "Read one object's resolved fields, source candidates and per-site enrichment from the local snapshot. When all four orbit descriptors are absent, public_orbit_reference may show separate CelesTrak LEO catalogue values for display only.",
+        "zh-CN": "从本地快照读取单个目标的统一选值、各站候选和补全结果。四项轨道摘要均缺失时，public_orbit_reference 可单列 CelesTrak 低轨编目值，仅供展示。"
       },
       "method": "GET",
       "extension": true,
