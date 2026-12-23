@@ -12,6 +12,7 @@ use spacesafety::catalogue::{
 };
 use std::collections::BTreeMap;
 mod contributions;
+pub(crate) mod pending;
 mod scan;
 mod stats;
 #[cfg(test)]
@@ -51,6 +52,12 @@ pub(crate) fn run() -> Result<Value> {
     Ok(result)
 }
 fn audit(db: &Connection) -> Result<Value> {
+    scan_objects(db, None)
+}
+fn scan_objects(
+    db: &Connection,
+    mut pending: Option<&mut std::collections::BTreeSet<String>>,
+) -> Result<Value> {
     let mut inventory = json!({});
     let links = super::query::links::candidates(db, None)?;
     let defs = tables();
@@ -110,6 +117,9 @@ fn audit(db: &Connection) -> Result<Value> {
             continue;
         }
         *membership.entry(status).or_insert(0_u64) += 1;
+        if pending.is_some() && !links.contains_key(&id) {
+            continue;
+        }
         let mut object = fusion::fuse(id, records, &preferences)?;
         if let Some(key) = links.get(&id) {
             let (combined, attached) = super::query::links::attach(
@@ -121,9 +131,15 @@ fn audit(db: &Connection) -> Result<Value> {
             )?;
             object = combined;
             if attached {
+                if let Some(keys) = pending.as_deref_mut() {
+                    keys.insert(key.clone());
+                }
                 linked += 1;
                 linked_leo += u64::from(status == LeoStatus::Included.code());
             }
+        }
+        if pending.is_some() {
+            continue;
         }
         for (site, reason) in &object.quarantine {
             *reasons
@@ -137,6 +153,9 @@ fn audit(db: &Connection) -> Result<Value> {
         if status == LeoStatus::Included.code() {
             leo.add(&object, &columns, &views);
         }
+    }
+    if pending.is_some() {
+        return Ok(Value::Null);
     }
     if let Some(raw) = inventory["keeptrack_object"]["unlinked_rows"].as_u64() {
         inventory["keeptrack_object"]["linked_by_cospar"] = json!(linked);

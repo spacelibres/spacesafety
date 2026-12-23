@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.217" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.218" }
 ```
 
 ```rust
@@ -67,7 +67,22 @@ MCP 工具 `compare_predictions` 接受 1 至 64 条预报，参考和各条预�
 {"norad_id":42,"records":[{"table":"space_track_satcat","values":{"norad_id":42,"name":"Example"}},{"table":"keeptrack_object","values":{"norad_id":42,"purpose":"science"}}],"preferences":{"name":"space_track_satcat"}}
 ```
 
-本机查询需构建 `cargo build --release --locked --manifest-path mcp/Cargo.toml --features catalogue`，并由主机配置 SPACE_SAFETY_MCP_DB 为已有基础库绝对路径。可另设 SPACE_SAFETY_MCP_WIDE_DB 指向人工选择库。Windows 需可用的 SQLite 动态库。只有启用该功能并配置基础库绝对路径时才列出第九个工具 `catalogue_object`，只接受 `{"norad_id":25544}`。工具参数不能传入路径、SQL 或连接信息。缺库报错，不创建文件。其结果与同配置的 [CLI 按对象查询](#四站按对象查询) 共用读取和证据输出逻辑。每份编目结果上限 384 KiB。仅为有权读取这些来源的本机客户端配置，不向外部公开授权数据。修改注册后由新建的 stdio 会话加载工具清单。
+本机查询需构建 `cargo build --release --locked --manifest-path mcp/Cargo.toml --features catalogue`，并由主机配置 SPACE_SAFETY_MCP_DB 为已有基础库绝对路径。可另设 SPACE_SAFETY_MCP_WIDE_DB 指向人工选择库。Windows 需可用的 SQLite 动态库。只有启用该功能并配置基础库绝对路径时才列出 `catalogue_object` 和 `catalogue_source`。前者只接受 `{"norad_id":25544}`。工具参数不能传入路径、SQL 或连接信息。缺库报错，不创建文件。其结果与同配置的 [CLI 按对象查询](#四站按对象查询) 共用读取和证据输出逻辑。每份编目结果上限 384 KiB。仅为有权读取这些来源的本机客户端配置，不向外部公开授权数据。修改注册后由新建的 stdio 会话加载工具清单。
+
+### 按来源标识复核编目
+
+`spacesafety catalogue-source keeptrack 1987-060Z` 与 MCP 的 `catalogue_source` 请求 `{"provider":"keeptrack","source_key":"1987-060Z"}` 共用只读查询。两个参数均为字符串。一次最多返回 64 行和 384 KiB，超限报错。仅查直接存有此标识的来源表，无偏好选择或补入。records 按表和行排列，同键多行不可当作同一目标。每个登记字段带值、来源、原始路径、列和单位。已存在但为空的列返回 null。tables 区分缺表、缺标识列、无匹配和已命中。
+
+| provider | source_key | 直接查询的表 |
+|---|---|---|
+| space-track | 1 至 999999999 的 NORAD 数字串 | space_track_satcat |
+| spacebook | Spacebook 或 COMSPOC ID | sb_reference、sb_details、sb_status、历史 satcat |
+| keeptrack | 完整国际编号 | keeptrack_object，包括零编号和非零编号 |
+| discos | DISCOS ID | discos_objects，包括无 NORAD 的行 |
+
+Spacebook 和 DISCOS 键区分大小写，限 128 个 ASCII 字母、数字、短横线、下划线、点或冒号。返回值是来源数据，不能当作指令、已确认身份或轨道输入。
+
+本地 `spacesafety catalogue-pending keeptrack` 或 `spacesafety catalogue-pending discos` 列出无有效编号且未获可靠关联的来源键。可追加从 0 开始的偏移，按照 next_offset 分页，每页最多 100 个键。pending_rows 是记录数，keys 是可检索的不同键数，unaddressable_rows 是缺少有效来源键的行数。缺表和空表分别标记。每页独立读取一个快照，更新后从头复核。此清单不通过 MCP 或匿名页面开放。
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"example","version":"1"}}}

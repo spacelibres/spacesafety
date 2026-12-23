@@ -65,7 +65,9 @@ impl Session {
                         | "fuse_catalogue"
                         | "compare_predictions"),
                     ) => n,
-                    Some("catalogue_object") if catalogue::enabled() => "catalogue_object",
+                    Some(n @ ("catalogue_object" | "catalogue_source")) if catalogue::enabled() => {
+                        n
+                    }
                     _ => return Some(error(id, -32602, "Unknown tool")),
                 };
                 if !params["arguments"].is_object() {

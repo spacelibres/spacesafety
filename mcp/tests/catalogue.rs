@@ -70,6 +70,7 @@ fn supplied_only_and_conflicts() {
     );
     assert!(advertised(&out[0], "fuse_catalogue"));
     assert!(!advertised(&out[0], "catalogue_object"));
+    assert!(!advertised(&out[0], "catalogue_source"));
     for msg in &out[1..3] {
         assert_eq!(msg["result"]["isError"], true);
         assert!(!msg.to_string().contains("secret"));
@@ -159,6 +160,31 @@ fn host_database_only() {
     let linked = &out[5]["result"]["structuredContent"];
     assert_eq!(linked["identity_link"]["original_norad_id"], 0);
     assert_eq!(linked["fields"]["purpose"]["value"], "Science");
+    let rows = rpc(
+        Some(&path),
+        "catalogue_source",
+        vec![
+            json!({"provider":"space-track","source_key":"42"}),
+            json!({"provider":"keeptrack","source_key":"2000-001A"}),
+            json!({"provider":"discos","source_key":"a","path":"private.sqlite"}),
+            json!({"provider":"keeptrack","source_key":"2000-001"}),
+            json!({"provider":"bad","source_key":"42"}),
+            json!({"provider":"discos","source_key":"a","sql":"select 1"}),
+        ],
+    );
+    assert!(advertised(&rows[0], "catalogue_source"));
+    assert_eq!(
+        rows[1]["result"]["structuredContent"]["records"][0]["fields"]["name"]["value"],
+        "Example"
+    );
+    assert!(!rows[1].to_string().contains("never-print"));
+    assert_eq!(
+        rows[2]["result"]["structuredContent"]["records"][0]["fields"]["norad_id"]["value"],
+        "0"
+    );
+    for r in &rows[3..] {
+        assert_eq!(r["result"]["isError"], true);
+    }
     assert_eq!(std::fs::read(&path).unwrap(), before);
     std::fs::remove_file(path).unwrap();
     std::fs::remove_dir(dir).unwrap();

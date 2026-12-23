@@ -98,8 +98,6 @@ pub(super) fn enabled() -> bool {
 }
 #[cfg(feature = "catalogue")]
 pub(super) fn lookup(args: Value) -> Result<Value> {
-    use rusqlite::{Connection, OpenFlags};
-    use std::path::PathBuf;
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Request {
@@ -109,31 +107,57 @@ pub(super) fn lookup(args: Value) -> Result<Value> {
     if !(1..=999999999).contains(&req.norad_id) {
         return Err("Invalid NORAD number".into());
     }
-    let open = |file: std::ffi::OsString| -> Result<Connection> {
-        let path = PathBuf::from(file);
-        if !path.is_absolute() || !path.is_file() {
-            return Err("Catalogue unavailable".into());
-        }
-        let db = Connection::open_with_flags(
-            path,
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )?;
-        db.busy_timeout(std::time::Duration::from_secs(3))?;
-        db.execute_batch("PRAGMA query_only=ON;PRAGMA trusted_schema=OFF;")?;
-        Ok(db)
-    };
-    let db = open(std::env::var_os("SPACE_SAFETY_MCP_DB").ok_or("Catalogue disabled")?)
-        .map_err(|_| "Catalogue unavailable")?;
+    lookup_number(req.norad_id)
+}
+#[cfg(feature = "catalogue")]
+fn open(file: std::ffi::OsString) -> Result<rusqlite::Connection> {
+    use rusqlite::{Connection, OpenFlags};
+    use std::path::PathBuf;
+    let path = PathBuf::from(file);
+    if !path.is_absolute() || !path.is_file() {
+        return Err("Catalogue unavailable".into());
+    }
+    let db = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    db.busy_timeout(std::time::Duration::from_secs(3))?;
+    db.execute_batch("PRAGMA query_only=ON;PRAGMA trusted_schema=OFF;")?;
+    Ok(db)
+}
+#[cfg(feature = "catalogue")]
+fn database() -> Result<rusqlite::Connection> {
+    open(std::env::var_os("SPACE_SAFETY_MCP_DB").ok_or("Catalogue disabled")?)
+        .map_err(|_| "Catalogue unavailable".into())
+}
+#[cfg(feature = "catalogue")]
+pub(super) fn source(args: Value) -> Result<Value> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Key {
+        provider: String,
+        source_key: String,
+    }
+    let key: Key = serde_json::from_value(args).map_err(|_| "Expected provider and source_key")?;
+    if !query::source::valid(&key.provider, &key.source_key) {
+        return Err("Invalid catalogue source key".into());
+    }
+    let db = database()?;
+    query::source::lookup_source(&db, &key.provider, &key.source_key)
+        .map_err(|_| "Catalogue source query failed".into())
+}
+#[cfg(feature = "catalogue")]
+fn lookup_number(norad_id: u32) -> Result<Value> {
+    let db = database()?;
     let wide = std::env::var_os("SPACE_SAFETY_MCP_WIDE_DB")
         .map(open)
         .transpose()
         .map_err(|_| "Catalogue preferences unavailable")?;
-    let result = query::lookup(&db, wide.as_ref(), req.norad_id).map_err(|e| {
-        match e.to_string().as_str() {
+    let result =
+        query::lookup(&db, wide.as_ref(), norad_id).map_err(|e| match e.to_string().as_str() {
             "catalogue object not found" => "Catalogue object not found",
             _ => "Catalogue query failed",
-        }
-    })?;
+        })?;
     bounded(result)
 }
 pub(super) fn schema(local: bool) -> Value {

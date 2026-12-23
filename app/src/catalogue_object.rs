@@ -4,6 +4,10 @@ use serde_json::Value;
 use {rusqlite::Connection, serde_json::json};
 pub(crate) mod coverage;
 mod query;
+pub(crate) fn source(provider: &str, key: &str) -> Result<Value> {
+    let db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
+    query::source::lookup_source(&db, provider, key)
+}
 mod report;
 use query::lookup;
 #[cfg(feature = "http")]

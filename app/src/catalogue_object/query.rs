@@ -21,6 +21,8 @@ pub(super) fn text(value: ValueRef<'_>) -> Result<Option<String>> {
 pub(crate) mod links;
 #[path = "reference.rs"]
 mod reference;
+#[path = "source.rs"]
+pub(crate) mod source;
 fn read(
     db: &Connection,
     id: u32,
