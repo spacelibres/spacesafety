@@ -93,6 +93,7 @@ fn supplied_only_and_conflicts() {
     assert_eq!(data["review_fields"], 3);
     assert_eq!(data["differing_fields"], 4);
     assert_eq!(data["fields"]["inclination_deg"]["value"], "0");
+    assert_eq!(data["fields"]["inclination_deg"]["reason"], "orbit_record");
     assert_eq!(
         out[4]["result"]["structuredContent"]["quarantine"]["keeptrack"],
         "cospar_conflict"

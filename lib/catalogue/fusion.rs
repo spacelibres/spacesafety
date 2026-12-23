@@ -2,10 +2,12 @@
 //! Descriptive only. Never construct an orbit from individually selected values.
 mod difference;
 mod enrichment;
+mod orbit;
 use super::CATALOGUE_FIELDS;
 use crate::Error;
 pub use difference::Difference;
 pub use enrichment::{Enrichment, ProviderView, ViewField, ViewState};
+pub use orbit::ORBIT_SUMMARY_FIELDS;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// One projected row. Keys are CatalogueField::key, values are source text or
@@ -162,6 +164,18 @@ fn excluded(r: &Record, key: &str, debris: bool) -> Option<&'static str> {
     {
         return Some("placeholder");
     }
+    if matches!(key, "apogee_km" | "perigee_km") {
+        if !number(key).is_some_and(f64::is_finite) {
+            return Some("invalid_measurement");
+        }
+        if let (Some(a), Some(p)) = (number("apogee_km"), number("perigee_km"))
+            && a.is_finite()
+            && p.is_finite()
+            && a < p
+        {
+            return Some("inverted_heights");
+        }
+    }
     if key.ends_with("_kg") || key.ends_with("_m") || key.ends_with("_m2") || key == "period_min" {
         if !number(key).is_some_and(|v| v.is_finite() && v > 0.) {
             return Some("invalid_measurement");
@@ -300,6 +314,7 @@ fn resolve(
         fields,
     };
     object.keep_dimension_pair();
+    object.select_orbit_summary();
     Ok(object)
 }
 

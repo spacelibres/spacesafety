@@ -78,5 +78,27 @@ fn main() -> Result<(), spacesafety::Error> {
         shape.fields["diameter_m"].selected
     );
     assert_eq!(shape.value("diameter_m"), Some("2.8"));
+    let summary = fuse(
+        42,
+        vec![
+            Record {
+                table: "space_track_satcat",
+                values: BTreeMap::from([("norad_id", "42".into()), ("period_min", "91".into())]),
+                ..Default::default()
+            },
+            Record {
+                table: "sb_reference",
+                values: BTreeMap::from([
+                    ("norad_id", "42".into()),
+                    ("period_min", "90".into()),
+                    ("inclination_deg", "0".into()),
+                ]),
+                ..Default::default()
+            },
+        ],
+        &BTreeMap::new(),
+    )?;
+    assert_eq!(summary.value("period_min"), Some("90"));
+    assert_eq!(summary.value("inclination_deg"), Some("0"));
     Ok(())
 }

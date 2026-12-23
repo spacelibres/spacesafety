@@ -25,6 +25,7 @@ struct Site {
 struct Field {
     available: u64,
     missing: u64,
+    withheld: u64,
     differing: u64,
     difference_counts: Map<u64>,
     review: u64,
@@ -41,6 +42,7 @@ pub(super) struct Group {
     review_objects: u64,
     dimension_check_objects: u64,
     paired_dimension_objects: u64,
+    orbit_summary: Map<u64>,
     providers: Map<Site>,
     fields: Map<Field>,
 }
@@ -48,6 +50,9 @@ pub(super) struct Group {
 impl Group {
     pub(super) fn new() -> Self {
         let mut group = Self::default();
+        for state in ["complete", "partial", "mixed", "none"] {
+            group.orbit_summary.insert(state, 0);
+        }
         for p in PROVIDERS {
             group.providers.insert(p, Site::default());
         }
@@ -64,6 +69,27 @@ impl Group {
     }
     pub(super) fn add(&mut self, o: &Object, columns: &Map<Vec<(&'static str, &'static str)>>) {
         self.objects += 1;
+        let mut indices = spacesafety::catalogue::fusion::ORBIT_SUMMARY_FIELDS
+            .into_iter()
+            .filter_map(|k| o.fields.get(k)?.selected);
+        let state = if let Some(first) = indices.next() {
+            let mut count = 1;
+            let mut mixed = false;
+            for i in indices {
+                mixed |= i != first;
+                count += 1;
+            }
+            if mixed {
+                "mixed"
+            } else if count == 4 {
+                "complete"
+            } else {
+                "partial"
+            }
+        } else {
+            "none"
+        };
+        *self.orbit_summary.entry(state).or_default() += 1;
         let mut review = false;
         let mut dimensions = false;
         self.quarantined_objects += u64::from(!o.quarantine.is_empty());
@@ -91,7 +117,9 @@ impl Group {
             }
             let n = eligible.iter().filter(|e| **e).count();
             let differs = result.is_some_and(|r| r.differs);
-            field.available += u64::from(n > 0);
+            let selected = result.is_some_and(|r| r.selected.is_some());
+            field.available += u64::from(selected);
+            field.withheld += u64::from(!selected && n > 0);
             field.differing += u64::from(differs);
             if differs && let Some(kind) = o.difference(key) {
                 *field.difference_counts.entry(kind.code()).or_default() += 1;
@@ -122,7 +150,7 @@ impl Group {
                         c.cross_source_difference += u64::from(n > 1 && differs);
                     } else if !verified {
                         c.unverified += 1;
-                    } else if n > 0 {
+                    } else if selected {
                         c.filled_by_others += 1;
                     } else {
                         c.missing_after_merge += 1;

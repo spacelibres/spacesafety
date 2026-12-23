@@ -134,6 +134,7 @@ fn operator_evidence() {
             &p.t("cat.evidence"),
             &p.t("cat.priority"),
             &p.t("cat.paired"),
+            &p.t("cat.orbitRow"),
             &p.t("cat.axes"),
             &p.t("cat.review"),
             &p.t("cat.native"),

@@ -106,7 +106,13 @@ fn decimal_and_epoch() {
         Some(Difference::SameNumber)
     );
     assert_eq!(o.difference("period_min"), Some(Difference::UnknownEpoch));
-    assert_eq!(o.difference("apogee_km"), Some(Difference::Unparsed));
+    // A unit suffix is not a numeric altitude. Retain it only as rejected evidence.
+    assert_eq!(o.difference("apogee_km"), None);
+    assert_eq!(
+        o.fields["apogee_km"].candidates[1].excluded,
+        Some("invalid_measurement")
+    );
+    assert_eq!(o.value("apogee_km"), Some("400"));
 }
 #[test]
 fn axis_requires_two_complete_eligible_pairs() {

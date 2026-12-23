@@ -85,6 +85,30 @@ mod tests {
         assert!(v["fields"].get("length_m").is_none());
     }
     #[test]
+    fn orbit_projection_uses_full_context() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE space_track_satcat(norad_id,period_min);
+        INSERT INTO space_track_satcat VALUES(1,93),(2,90);
+        CREATE TABLE sb_reference(norad_id,period_min,inclination_deg);
+        INSERT INTO sb_reference VALUES(1,92,0),(2,NULL,10);",
+        )
+        .unwrap();
+        let (v, _) = read(&db, "1", Some("fields=period_min"));
+        assert_eq!(v["fields"]["period_min"]["value"], "92");
+        assert_eq!(v["fields"]["period_min"]["reason"], "orbit_record");
+        let (partial, _) = read(&db, "2", Some("fields=inclination_deg"));
+        assert_eq!(
+            partial["fields"]["inclination_deg"]["reason"],
+            "orbit_withheld"
+        );
+        assert_eq!(
+            partial["fields"]["inclination_deg"]["evidence"][0]["value"],
+            "10"
+        );
+        assert_eq!(partial["enrichment"]["missing"], json!(["inclination_deg"]));
+    }
+    #[test]
     fn inputs() {
         for query in [
             "fields=",

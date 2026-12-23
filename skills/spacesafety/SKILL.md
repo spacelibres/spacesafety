@@ -7,6 +7,7 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 ## 按编号查卫星参数
 
+- 统一编目的周期、倾角、远地点与近地点只取同一条记录。orbit_record 表示选取该记录的参数，orbit_withheld 表示其他行有可用值但未拼入。保留缺失和未生效偏好，不把站点视图的单项补充值组合为轨道。完整摘要也不能作为传播输入。
 - 解释差异时，区分 differing_fields 原文差异和 review_fields 待核项。same_day 只确认日历日相同，same_number 只表示同单位十进制相等。check_dimensions 需同时核对两站的长度和直径，禁止自动交换或拼接。paired_dimensions 表示统一选择来自同一条记录，仍需说明轴向待核。存在人工偏好时应逐项核对实际采用的来源。unknown_epoch 不能用采集时间代替轨道历元。check_codes、unparsed 和 different_value 均保留待核。没有差异不证明资料完整。
 - 已配置客户端证书的集成可以读取 `GET /api/v1/catalogue/{norad_id}/evidence`。按需查询示例为 `?fields=name,length_m,mass_kg`。有筛选条件时，选值和补全计数仅代表请求字段。只向有来源访问权限的调用方提供证据。
 - 按站解释编目补全时查看 enrichment.providers。present 下 native 是本站值，filled 是登记字段补缺，extended 是本站未登记的扩展值。每个键的整数指向 fields 同键的 evidence 数组，下标 0 有效。引用实际来源，说明差异和缺口。absent 和 quarantined 不得补造记录。enrichment.missing 是本对象在全部来源仍未选出的登记键。

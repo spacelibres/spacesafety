@@ -175,6 +175,8 @@ impl Page<'_> {
                 Some("single") => "cat.single",
                 Some("priority") => "cat.priority",
                 Some("paired_dimensions") => "cat.paired",
+                Some("orbit_record") => "cat.orbitRow",
+                Some("orbit_withheld") => "cat.orbitSkip",
                 _ => "cat.excluded",
             };
             let name = self.field_label(key);

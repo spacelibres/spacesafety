@@ -2,6 +2,16 @@ use super::*;
 
 fn check_counts(g: &Value) {
     let n = g["objects"].as_u64().unwrap();
+    assert_eq!(g["orbit_summary"]["mixed"], 0);
+    assert_eq!(
+        g["orbit_summary"]
+            .as_object()
+            .unwrap()
+            .values()
+            .map(|x| x.as_u64().unwrap())
+            .sum::<u64>(),
+        n
+    );
     for f in g["fields"].as_object().unwrap().values() {
         assert_eq!(
             n,

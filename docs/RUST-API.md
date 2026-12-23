@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.213" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.214" }
 ```
 
 ```rust
@@ -527,6 +527,15 @@ GCAT 归属和轨道类型使用 gcat_owner、gcat_orbit_type，KeepTrack 归属
 - known 按登记的顶层输入键计数。seen 为含此键的行数，nonempty 排除 null、空白字符串和空容器。数字零与 false 计入非空。非空且无法识别对象计入 skipped_identity，有身份但解析后该字段无值计入 parsed_empty。后者包括格式不合法、无有效 URL 或被物理量正值规则排除的值。
 - tle1 虽用于两个标识，原始行只计一次。tle2 单列 orbital_tle2。未知顶层键按原名 UTF-8 的 SHA-256 十六进制摘要统计 seen 和 nonempty，最多保留先出现的 128 个摘要，其余出现次数记入 overflow_occurrences。这些计数不检查嵌套结构或部分解析损失。
 - 重复行与无身份行参与输入统计。去重后投影覆盖率仍读 catalogue.coverage。报告不保存输入原文，不能用于重建或补证历史快照。
+
+### 同一记录的编目轨道摘要
+
+`fusion::ORBIT_SUMMARY_FIELDS` 列出 period_min、inclination_deg、apogee_km 和 perigee_km。这四项均为编目描述。完整仅表示四项均有选值，不证明历元、精度、当前在轨状态或传播适用性。
+
+- 统一选值优先来自有效项最多的单行。数量相同时沿用 Space-Track、Spacebook 的优先顺序。周期必须为正，倾角含 0 和 180 度，高度必须为有限数。远地点低于近地点时两项均保留为排除证据，标记 inverted_heights。
+- 有效人工选择指向一行时优先该行。有效偏好分属多行时整组不选，保留未生效偏好。所选行缺少的值不从其他行拼入。GCAT 历史字段独立。采集时间不能充当轨道历元。
+- 自动选值的 reason 为 orbit_record。别行有可用候选但本组未采用的字段为 orbit_withheld。此时 value、selected_index 均为空，保留 evidence 并计入 enrichment.missing。站点视图只解释单个字段来源，不作为联合轨道摘要。按需查询在整组选择后裁剪。
+- catalogue-coverage 的 all 和 leo 各自提供 orbit_summary。complete、partial、none、mixed 分别统计四项同记录、一至三项同记录、无选值和跨行混合的对象。mixed 应为零。字段 available 统计统一有选值的目标，withheld 是 missing 中仍有其他可用候选的子集，各站 available 仍统计本站可用候选。
 
 ### 四站编目证据 HTTPS 查询
 

@@ -84,25 +84,32 @@ pub(super) fn render(
         let difference = object.difference(key);
         let needs_review = difference.is_some_and(|d| d.needs_review());
         review += usize::from(needs_review);
-        let reason = if index.is_none() {
-            "excluded"
-        } else if field.manual {
-            "manual"
-        } else if difference == Some(spacesafety::catalogue::fusion::Difference::CheckDimensions)
-            && object.fields["length_m"].selected == object.fields["diameter_m"].selected
-        {
-            "paired_dimensions"
-        } else if field
-            .candidates
-            .iter()
-            .filter(|c| c.excluded.is_none())
-            .count()
-            == 1
-        {
-            "single"
-        } else {
-            "priority"
-        };
+        let orbit = spacesafety::catalogue::fusion::ORBIT_SUMMARY_FIELDS.contains(&key);
+        let reason =
+            if index.is_none() && orbit && field.candidates.iter().any(|c| c.excluded.is_none()) {
+                "orbit_withheld"
+            } else if index.is_none() {
+                "excluded"
+            } else if field.manual {
+                "manual"
+            } else if orbit {
+                "orbit_record"
+            } else if difference
+                == Some(spacesafety::catalogue::fusion::Difference::CheckDimensions)
+                && object.fields["length_m"].selected == object.fields["diameter_m"].selected
+            {
+                "paired_dimensions"
+            } else if field
+                .candidates
+                .iter()
+                .filter(|c| c.excluded.is_none())
+                .count()
+                == 1
+            {
+                "single"
+            } else {
+                "priority"
+            };
         fields[key] = json!({"value":object.value(key),"unit":unit,"selected_index":index,"reason":reason,"differs":field.differs,"difference":difference.map(|d|d.code()),"needs_review":needs_review,"evidence":evidence});
     }
     Ok(
