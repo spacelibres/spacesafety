@@ -11,6 +11,7 @@ use spacesafety::catalogue::{
     fusion::{self, Record},
 };
 use std::collections::BTreeMap;
+mod contributions;
 mod scan;
 mod stats;
 #[cfg(test)]
@@ -131,9 +132,10 @@ fn audit(db: &Connection) -> Result<Value> {
                 .entry(reason.to_string())
                 .or_insert(0u64) += 1;
         }
-        all.add(&object, &columns);
+        let views = object.enrichment();
+        all.add(&object, &columns, &views);
         if status == LeoStatus::Included.code() {
-            leo.add(&object, &columns);
+            leo.add(&object, &columns, &views);
         }
     }
     if let Some(raw) = inventory["keeptrack_object"]["unlinked_rows"].as_u64() {

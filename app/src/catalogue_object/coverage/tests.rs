@@ -1,6 +1,7 @@
 use super::*;
 
 fn check_counts(g: &Value) {
+    contributions::tests::verify(g);
     let n = g["objects"].as_u64().unwrap();
     assert_eq!(g["orbit_summary"]["mixed"], 0);
     assert_eq!(

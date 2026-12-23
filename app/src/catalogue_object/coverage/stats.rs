@@ -20,6 +20,7 @@ struct Site {
     absent: u64,
     quarantined: u64,
     field_counts: Counts,
+    enrichment: contributions::Summary,
 }
 #[derive(Default, Serialize)]
 struct Field {
@@ -67,7 +68,12 @@ impl Group {
         }
         group
     }
-    pub(super) fn add(&mut self, o: &Object, columns: &Map<Vec<(&'static str, &'static str)>>) {
+    pub(super) fn add(
+        &mut self,
+        o: &Object,
+        columns: &contributions::Columns,
+        views: &fusion::Enrichment<'_>,
+    ) {
         self.objects += 1;
         let mut indices = spacesafety::catalogue::fusion::ORBIT_SUMMARY_FIELDS
             .into_iter()
@@ -95,6 +101,7 @@ impl Group {
         self.quarantined_objects += u64::from(!o.quarantine.is_empty());
         let sources = o.records.iter().map(Record::provider).collect::<Vec<_>>();
         for (&site, t) in &mut self.providers {
+            t.enrichment.add(site, o, columns, views);
             t.objects += u64::from(sources.contains(&site));
             t.quarantined += u64::from(o.quarantine.contains_key(site));
         }
@@ -134,11 +141,7 @@ impl Group {
             field.cross_source_difference += u64::from(n > 1 && differs);
             for (&site, counts) in &mut field.sites {
                 let pos = PROVIDERS.iter().position(|&p| p == site).unwrap();
-                let verified = !o.quarantine.contains_key(site)
-                    && columns.get(key).is_some_and(|defs| {
-                        defs.iter()
-                            .any(|&(p, t)| p == site && o.records.iter().any(|r| r.table == t))
-                    });
+                let verified = contributions::observed(o, columns, site, key);
                 for c in [
                     counts,
                     &mut self.providers.get_mut(site).unwrap().field_counts,

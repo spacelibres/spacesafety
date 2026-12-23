@@ -147,6 +147,14 @@ fn rank(key: &str, r: &Record) -> (usize, usize, &'static str) {
 }
 fn excluded(r: &Record, key: &str, debris: bool) -> Option<&'static str> {
     let number = |k| r.get(k).and_then(|s| s.parse::<f64>().ok());
+    // A bare question mark is meaningful in GCAT uncertainty flags.
+    if matches!(
+        key,
+        "manufacturer" | "configuration" | "motor" | "purpose" | "bus" | "gcat_dest"
+    ) && r.get(key) == Some("?")
+    {
+        return Some("placeholder");
+    }
     if r.table == "object_physics"
         && key != "norad_id"
         && number("adopted_mass_kg") == Some(5.)
@@ -320,6 +328,58 @@ fn resolve(
     object.keep_dimension_pair();
     object.select_orbit_summary();
     Ok(object)
+}
+
+#[test]
+fn unknown_description_preserves_flags() {
+    let row = |table, values| Record {
+        table,
+        values,
+        ..Record::default()
+    };
+    let obj = fuse(
+        1,
+        vec![
+            row(
+                "keeptrack_object",
+                BTreeMap::from([
+                    ("norad_id", "1".into()),
+                    ("motor", " ? ".into()),
+                    ("manufacturer", "?".into()),
+                    ("purpose", "Science?".into()),
+                    ("configuration", "?".into()),
+                ]),
+            ),
+            row(
+                "object_launch_info",
+                BTreeMap::from([
+                    ("norad_id", "1".into()),
+                    ("motor", "None".into()),
+                    ("bus", "?".into()),
+                ]),
+            ),
+            row(
+                "sb_details",
+                BTreeMap::from([
+                    ("norad_id", "1".into()),
+                    ("gcat_dest", "?".into()),
+                    ("gcat_mass_flag", "?".into()),
+                ]),
+            ),
+        ],
+        &BTreeMap::from([("motor".into(), "keeptrack_object".into())]),
+    )
+    .unwrap();
+    assert_eq!(obj.value("motor"), Some("None"));
+    assert_eq!(obj.value("purpose"), Some("Science?"));
+    assert_eq!(obj.value("gcat_mass_flag"), Some("?"));
+    assert_eq!(
+        obj.enrichment().providers["keeptrack"].filled["motor"].provider,
+        "spacebook"
+    );
+    for k in ["manufacturer", "configuration", "bus", "gcat_dest", "motor"] {
+        assert_eq!(obj.fields[k].candidates[0].excluded, Some("placeholder"));
+    }
 }
 
 #[test]

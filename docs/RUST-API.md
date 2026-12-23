@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.215" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.216" }
 ```
 
 ```rust
@@ -460,6 +460,10 @@ spacesafety sources-download --status --only space-track-decay,discos-orbits
 - `leo.objects` 采用 `SatcatEntry::leo_status` 的 included 判定。仅计入公开 SATCAT 中地心 ORB、无再入日期、近远地点高度有效且远地点低于 2,000 km 的目标。此口径不能证明目标仍在运行。`membership` 给出全部分类和缺失依据，`satcat_only` 单列公开表独有的目标。缺 SATCAT 时 `satcat_present=false`，LEO 数量不可用于判断实际规模。
 - 每个分组的 `fields.<key>.available` 除以该组对象总数即覆盖率，空组无比例。字段仅限已有投影的语义键。`missing` 包含没有有效候选的全部对象。`differing` 按去除首尾空白后的文本比较，`cross_source_difference` 要求至少两站有可用值。时间、单位格式或分类体系可能导致差异。人工偏好不影响这些数量。
 - `fields.<key>.sites` 只列出登记该语义键的站点。各站的 available、filled_by_others、missing_after_merge、unverified 互斥且合计为该组对象数。前者包含仅此站有值的 exclusive。仅当该站对应表有目标行、列存在、身份通过但无有效值时，才区分其他站能否补齐。无对应行、缺列或身份隔离均为不可验证。excluded 表示有候选被排除，可与其他计数重叠。
+- 描述键 manufacturer、configuration、motor、purpose、bus、gcat_dest 的内容去掉两端空白后若仅为问号，保留原候选，排除理由为 placeholder。GCAT 的不确定性标记仍可为问号。
+- `providers.<接收站>.enrichment` 只统计身份通过且存在的本站对象。objects 为这个分母，supplemented_objects 为从其他站取得至少一项补入或扩展的去重目标数。按默认自动选择汇总，不读取个人偏好，不计算独立公开参考。
+- 每个接收站视图的 native 是有统一选值且保留本站合格候选的项数。单体视图的 filled 在此拆为 filled（本站有对应行列但无有效值）和 unverified（本站登记过此键，快照缺对应行或列）。extended 指本站未登记的参数。missing 指统一无选值。五项合计等于 objects 乘投影语义键数。unverified 只统计实际获得的补入，口径小于或等于原 field_counts.unverified。
+- `enrichment.by_provider.<提供站>` 按实际提供值的站点分组。objects 在这一对站点之间去重。filled、unverified、extended 各自列出键和次数。没有贡献的组合省略。示例路径 `leo.providers.space-track.enrichment.by_provider.spacebook.extended`。同一目标可得到多站补充，不能直接相加提供方的目标数。
 - `providers` 中 objects、absent、quarantined 按目标计数，field_counts 按该站的目标与字段组合计数。不可将这些数量相加当作卫星数。unprojected 列出无直接表列的来源路径，不代表等价语义一定缺失。空表和缺表不能证明上游无记录。
 
 ### 解释候选差异
