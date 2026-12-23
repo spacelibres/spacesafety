@@ -36,6 +36,35 @@ pub(crate) fn acquire(db: &Path, root: &Path) -> Result<(File, File)> {
     Ok((ledger, lock(&root.join(".sources-download.lock"))?))
 }
 
+fn catalogue_options(db: &Path) -> Options {
+    Options {
+        db: Some(db.into()),
+        root: Some("data/archive".into()),
+        sweep: true,
+        prune: true,
+        concurrency: Some(1),
+        only: [
+            Extra::CatalogueCsv,
+            Extra::Supplemental,
+            Extra::Details,
+            Extra::DetailsCsv,
+        ]
+        .into_iter()
+        .map(|s| s.id().to_owned())
+        .collect(),
+        ..Default::default()
+    }
+}
+pub(crate) fn catalogue(db: &Path, live: bool) -> Result<Value> {
+    let o = catalogue_options(db);
+    let plan = inspect(&o)?;
+    if live {
+        cycle(&o, plan, archive)
+    } else {
+        Ok(plan)
+    }
+}
+
 pub(crate) fn scheduled(db: &Path, force: bool, preview: bool) -> Result<Value> {
     let o = Options {
         db: Some(db.into()),
@@ -254,6 +283,32 @@ mod tests {
         ] {
             assert!(options(&args).is_err(), "{args:?}");
         }
+        Ok(())
+    }
+    #[test]
+    fn catalogue_limits_archive_selection() -> Result<()> {
+        let o = catalogue_options(Path::new("unused"));
+        let plan = all_due(&o)?;
+        assert_eq!(plan["count"], 4);
+        let result = cycle(&o, plan, |job| {
+            assert_eq!(
+                job.only,
+                BTreeSet::from([
+                    "spacebook-satcat-csv".to_string(),
+                    "spacebook-satcat-details".to_string(),
+                    "spacebook-satcat-supplemental".to_string(),
+                    "spacebook-satcat-details-csv".to_string()
+                ])
+            );
+            assert!(!job.force);
+            let mut rows = json!({});
+            for id in &job.only {
+                rows[id] = json!({"result":{"status":"unchanged","archive_created":false}});
+            }
+            Ok(json!({"rows":rows,"failed":false}))
+        })?;
+        assert_eq!(result["failed"], false);
+        assert_eq!(result["reused"].as_array().unwrap().len(), 4);
         Ok(())
     }
     #[test]

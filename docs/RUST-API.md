@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.223" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.224" }
 ```
 
 ```rust
@@ -626,6 +626,23 @@ CLI `catalogue-object`、MCP `catalogue_object` 与 `fuse_catalogue` 返回 enri
 |archive_gaps|同一提供方原件中有非空值的键，在受检基础表中缺少映射列记为 no_column，有列但均无值记为 empty_column。某站无原件时两项均为空，必须结合 archives 解读|
 
 字段清点不检查同一对象的内容是否匹配，也不统计宽表中的派生值。多个文件可能包含同一颗卫星，禁止把各文件行数直接相加。未映射字段需要补充定义并核实语义后才能参与合并。
+
+### 轻量联合编目调度
+
+在项目根目录运行。写入时必须显式配置已有数据库，优先使用 SPACE_SAFETY_BASE_DB，其次 SPACE_SAFETY_DATA_DIR，最后 SPACE_SAFETY_DB。
+
+```sh
+spacesafety data-schedule --catalogue --status
+spacesafety data-schedule --catalogue --once --dry-run
+spacesafety data-schedule --catalogue --once
+spacesafety data-schedule --catalogue --loop
+```
+
+前两条只读。单轮和循环均遵守既有冷却、禁用、租约和提供方配额，不支持 --force。sources 显示 Space-Track SATCAT、Spacebook 精简 SATCAT、DISCOS Objects、KeepTrack 编目和用于 LEO 分类的 CelesTrak SATCAT，只写直接投影。archives 只选择 Spacebook 编目 CSV、补充状态、明细 JSON 与核验 CSV，单路下载，沿用这些来源的归档保留设置。不调度 GP、轨迹、OCM、事件或环境数据。
+
+book 只执行 Spacebook 五表联合发布，成功后清除该待办。其他站点的归档摘要和已有待办留给完整调度。明细更新需要的宽表、分类、主库重建也留待完整调度。运行轻量模式无需这些库。失败时查看 failed 和 book.pending。单轮失败返回非零。缺凭据以 sync_block 显示，其他可用源继续。partial 为真表示有阻碍或分页未完成，即使退出码为零也不能认定四站均已同步。
+
+DISCOS 每轮最多推进一页。page_pending 为真时循环等待 5 秒后重新检查调度限制，否则等待 SPACE_SAFETY_SCHEDULE_INTERVAL_MINUTES（1 至 1440 分钟，默认 10）。每轮单独获取和释放归档锁，重新读取配置。数据库路径发生变化会停止。--loop 只在当前进程运行，不安装系统任务。
 
 ### 归档刷新与恢复
 

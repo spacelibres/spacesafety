@@ -165,3 +165,40 @@ fn book_upgrade_and_recovery() -> Result<()> {
     assert!(jobs::record(&mut db, false)?.is_empty());
     Ok(())
 }
+
+#[test]
+fn scoped_book_preserves_unrelated_jobs_and_cursors() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    db.execute_batch(include_str!("../ledger.sql"))?;
+    db.execute_batch(
+        "INSERT INTO source_fetches(id,source_id,started_at,status,path,sha256,seq) VALUES
+    ('1','space-track-gp','','ok','gp','a',1),
+    ('2','spacebook-satcat-details','','ok','details','b',2),
+    ('3','spacebook-satcat-csv','','ok','csv','c',3);
+    CREATE TABLE refresh_pending(step TEXT PRIMARY KEY) WITHOUT ROWID;
+    INSERT INTO refresh_pending VALUES('events');",
+    )?;
+    let todo = jobs::record_scope(&mut db, false, true)?;
+    assert!(
+        todo.contains("book")
+            && todo.contains("events")
+            && todo.contains("wide")
+            && !todo.contains("tle")
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM refresh_seen WHERE source='space-track-gp'",
+            [],
+            |r| r.get::<_, u32>(0)
+        )?,
+        0
+    );
+    jobs::process(&db, false, &jobs::Jobs::from(["book".into()]), |s| {
+        assert_eq!(s, "book");
+        Ok(json!(1))
+    })?;
+    let next = jobs::record_scope(&mut db, false, true)?;
+    assert!(!next.contains("book") && next.contains("events") && next.contains("master"));
+    assert!(jobs::plan(&db, false)?.contains("tle"));
+    Ok(())
+}

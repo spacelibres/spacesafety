@@ -77,11 +77,18 @@ pub(super) fn plan(db: &Connection, force: bool) -> Result<Jobs> {
     Ok(jobs)
 }
 pub(super) fn record(db: &mut Connection, force: bool) -> Result<Jobs> {
+    record_scope(db, force, false)
+}
+
+pub(super) fn record_scope(db: &mut Connection, force: bool, book_only: bool) -> Result<Jobs> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     tx.execute_batch("CREATE TABLE IF NOT EXISTS refresh_seen(source TEXT PRIMARY KEY,digest TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS refresh_pending(step TEXT PRIMARY KEY) WITHOUT ROWID")?;
     let mut jobs = pending(&tx)?;
     for (id, digest) in changed(&tx)? {
+        if book_only && !id.starts_with("book:") {
+            continue;
+        }
         include(&mut jobs, &id);
         tx.execute(
             "INSERT OR REPLACE INTO refresh_seen VALUES(?,?)",

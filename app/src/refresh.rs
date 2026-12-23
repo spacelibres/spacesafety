@@ -193,6 +193,23 @@ fn execute(step: &str, settings: &Settings, projected: bool) -> Result<Value> {
         _ => Err("unknown refresh step".into()),
     }
 }
+/// Advance only the Spacebook consumer. Persist derived jobs for the full
+/// scheduler without consuming other feeds or executing the derived jobs.
+pub(crate) fn catalogue_book(settings: &Settings, live: bool) -> Result<Value> {
+    if !live {
+        let db = diagnostics::open(&settings.database())?;
+        return Ok(json!({"pending":jobs::plan(&db,false)?.contains("book")}));
+    }
+    let mut db = writer(settings)?;
+    let todo = jobs::record_scope(&mut db, false, true)?;
+    if !todo.contains("book") {
+        return Ok(json!({"pending":false,"failed":false,"state":"unchanged"}));
+    }
+    let report = jobs::process(&db, false, &jobs::Jobs::from(["book".into()]), |s| {
+        execute(s, settings, false)
+    })?;
+    Ok(json!({"pending":report["failed"],"failed":report["failed"],"step":report["steps"]["book"]}))
+}
 fn writer(settings: &Settings) -> Result<Connection> {
     let db = Connection::open_with_flags(settings.database(), OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     db.busy_timeout(Duration::from_secs(5))?;

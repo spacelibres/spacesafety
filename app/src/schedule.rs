@@ -1,4 +1,5 @@
 //! Refresh decisions shared by the read-only planner and the transactional claims.
+pub(crate) mod catalogue;
 pub(crate) mod download;
 pub(crate) mod lease;
 mod pipeline;
@@ -274,9 +275,13 @@ enum Lane {
     All,
     Observations,
     Remaining,
+    Catalogue,
 }
 impl Lane {
     fn accepts(self, e: Endpoint) -> bool {
+        if self == Self::Catalogue {
+            return catalogue::selected(e);
+        }
         self == Self::All
             || (self == Self::Observations) == matches!(e,Endpoint::Public(s) if s.observation())
     }
@@ -311,24 +316,27 @@ impl Cycle {
         let groups = Group::FEEDS
             .into_iter()
             .chain([Group::Catalogue])
-            .filter(|_| auth.keeptrack.is_some())
+            .filter(|_| lane == Lane::Catalogue || auth.keeptrack.is_some())
             .map(Endpoint::KeepTrack);
         let esa = discos::Group::ALL
             .into_iter()
-            .filter(|_| auth.discos.is_some())
+            .filter(|_| lane == Lane::Catalogue || auth.discos.is_some())
             .map(Endpoint::Discos);
         let track = space_track::Feed::ALL
             .into_iter()
-            .filter(|_| auth.track.is_some())
+            .filter(|_| lane == Lane::Catalogue || auth.track.is_some())
             .map(Endpoint::Track);
         if auth.track.is_some() {
             cycle.scope.push_str("_space_track");
+        }
+        if lane == Lane::Catalogue {
+            cycle.scope = "catalogue".into();
         }
         for endpoint in Endpoint::all()
             .chain(
                 [Source::BookCat, Source::BookOmm]
                     .into_iter()
-                    .filter(|_| auth.pipeline.is_some())
+                    .filter(|_| lane == Lane::Catalogue || auth.pipeline.is_some())
                     .map(Endpoint::Public),
             )
             .chain(groups)
@@ -337,9 +345,13 @@ impl Cycle {
             .filter(|e| lane.accepts(*e))
         {
             match endpoint.plan(&tx, now).and_then(|p| Ok((p.row(&tx)?, p))) {
-                Ok((row, plan)) => {
+                Ok((mut row, plan)) => {
+                    if lane == Lane::Catalogue && !catalogue::configured(endpoint, auth) {
+                        row["sync_block"] = json!("credentials_missing");
+                    } else {
+                        cycle.plans.push(plan);
+                    }
                     cycle.rows.push(row);
-                    cycle.plans.push(plan);
                 }
                 Err(_) => {
                     cycle.failed = true;

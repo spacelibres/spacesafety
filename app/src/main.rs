@@ -201,6 +201,9 @@ fn main() -> Result<()> {
         if cmd == "daily-refresh" {
             return refresh::run(true, rest);
         }
+        if cmd == "data-schedule" && rest.first().is_some_and(|a| a == "--catalogue") {
+            return schedule::catalogue::run(&rest[1..]);
+        }
         if cmd == "data-schedule" && rest.first().is_some_and(|a| a == "--archive") {
             return refresh::run(false, &rest[1..]);
         }
