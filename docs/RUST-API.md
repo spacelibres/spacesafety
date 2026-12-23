@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.199" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.200" }
 ```
 
 ```rust
@@ -441,6 +441,21 @@ spacesafety sources-download --status --only space-track-decay,discos-orbits
 - rows 中的 id 对应归档目录，sync_id 对应已有 Rust 同步入口。catalogue_minutes 是旧清单周期，interval_minutes 是生效周期。last_success_utc 与 next_allowed_utc 为 UTC 时间。旧 Spacebook OMM 的两个名称和当前公开同步来源共用刷新判断，最低间隔 240 分钟。旧 space-track 刷新记录也约束 GP。
 - due 只描述到期情况。eligible 列出已到期、有直采入口、具备所需本地配置且当前预算未耗尽的候选项。它不验证远端授权，也不预留额度。实际同步前需再取得执行权，实际请求仍逐次扣减预算。Space-Track 配额沿用本机调度配置，--db 仅选择来源账本。
 - sync_block 为 archive_only 代表该项只有历史入口。credentials_missing 和 budget_exhausted 分别表示缺少配置和配额耗尽。只读报告不输出凭据或上游错误原文。
+
+### 四站字段清点
+
+从仓库根目录执行 `spacesafety catalogue-fields`，或直接在纯 Rust 项目引用 `spacesafety::catalogue::{CatalogueField, CATALOGUE_FIELDS}`。每条定义给出 feed、原始字段路径 path、语义键 key 和对应的本地表列 projection。provider() 合并同一站点的不同接口。unit() 仅标注明确的物理单位。KeepTrack 的 norad_id 和 cospar_id 均由 tle1 提取。legacy 表示历史列名。相同语义键仅表示待对照的候选字段，仍需检查编号、时间和质量。
+
+命令只读现有基础库与 data/archive 各编目入口最新文件。按行扫描，输出 result 下的统计，不输出行值、不触发请求或建库。文件以日期目录和文件名排序。单份 JSON 上限 512 MiB，单条 JSON 上限 1 MiB，CSV 文件上限 128 MiB。每份文件最多 1,024 个字段。重复 CSV 表头、损坏文件或空记录集会使审计失败。
+
+|结果|解读|
+|---|---|
+|archives|observed 已读原件，missing 未找到原件，not_archived 不留原件，local_only 仅历史表。unmapped 列出清单外路径。数组整体计作一个字段|
+|tables|按表列计数。empty 表示表存在但没有记录。unmapped 列出未登记的业务列|
+|fields|按语义键列举各站定义。archive_nonempty 和 local_nonempty 分开计非空行，零和 false 有效。null 表示没有对应证据，不能替换成零|
+|archive_gaps|同一提供方原件中有非空值的键，在受检基础表中缺少映射列记为 no_column，有列但均无值记为 empty_column。某站无原件时两项均为空，必须结合 archives 解读|
+
+字段清点不检查同一对象的内容是否匹配，也不统计宽表中的派生值。多个文件可能包含同一颗卫星，禁止把各文件行数直接相加。未映射字段需要补充定义并核实语义后才能参与合并。
 
 ### 归档刷新与恢复
 

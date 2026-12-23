@@ -1,5 +1,7 @@
 //! Descriptive catalogue groups. Never substitute these for a propagated orbit.
 mod classification;
+mod fields;
+pub use fields::{CATALOGUE_FIELDS, CatalogueField};
 mod master;
 pub use master::{MasterClass, OrbitSummary};
 mod reference;
