@@ -1,5 +1,6 @@
 //! GP propagation without I/O.
 #![forbid(unsafe_code)]
+mod differences;
 use chrono::{Datelike, NaiveDateTime};
 pub use sgp4::{Classification, Elements, chrono};
 use sofars::{

@@ -1,5 +1,25 @@
 //! Read structured OMM snapshots only. No TLE, orbit summary or inferred values.
 use super::*;
+#[path = "gp_reference.rs"]
+mod gp_reference;
+fn parameters(
+    row: &rusqlite::Row<'_>,
+    norad_id: u32,
+    epoch: spacesafety_gp::chrono::DateTime<spacesafety_gp::chrono::Utc>,
+) -> rusqlite::Result<MeanElements> {
+    Ok(MeanElements {
+        norad_id: norad_id.into(),
+        epoch,
+        mean_motion_rev_per_day: row.get(1)?,
+        eccentricity: row.get(2)?,
+        inclination_deg: row.get(3)?,
+        raan_deg: row.get(4)?,
+        arg_perigee_deg: row.get(5)?,
+        mean_anomaly_deg: row.get(6)?,
+        ephemeris_type: row.get(7)?,
+        bstar: row.get(8)?,
+    })
+}
 use rusqlite::Statement;
 use serde::Serialize;
 use spacesafety_gp::{EpochComparison, MeanElements, Orbit};
@@ -23,6 +43,8 @@ pub(crate) struct Report {
     pub track: Evidence,
     pub spacebook: Evidence,
     pub selected_provider: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<gp_reference::Conflict>,
     pub reason: &'static str,
 }
 struct Source<'a> {
@@ -129,21 +151,7 @@ impl<'a> Source<'a> {
         if !self.book && anchor.parse().ok() != Some(epoch) {
             return reject("epoch_mismatch");
         }
-        let read = || -> rusqlite::Result<MeanElements> {
-            Ok(MeanElements {
-                norad_id: o.norad_id.into(),
-                epoch,
-                mean_motion_rev_per_day: row.get(1)?,
-                eccentricity: row.get(2)?,
-                inclination_deg: row.get(3)?,
-                raan_deg: row.get(4)?,
-                arg_perigee_deg: row.get(5)?,
-                mean_anomaly_deg: row.get(6)?,
-                ephemeris_type: row.get(7)?,
-                bstar: row.get(8)?,
-            })
-        };
-        let Ok(e) = read() else {
+        let Ok(e) = parameters(row, o.norad_id, epoch) else {
             return reject("invalid_elements");
         };
         if rows.next()?.is_some() {
@@ -164,12 +172,14 @@ impl<'a> Source<'a> {
 pub(crate) struct Reader<'a> {
     track: Source<'a>,
     book: Source<'a>,
+    public: gp_reference::Public<'a>,
 }
 impl<'a> Reader<'a> {
     pub(crate) fn new(db: &'a Connection) -> Result<Self> {
         Ok(Self {
             track: Source::new(db, false)?,
             book: Source::new(db, true)?,
+            public: gp_reference::Public::new(db),
         })
     }
     pub(crate) fn read(&mut self, o: &fusion::Object) -> Result<Report> {
@@ -190,7 +200,14 @@ impl<'a> Reader<'a> {
                 EpochComparison::Conflict => (None, "same_epoch_conflict"),
             },
         };
+        let conflict = match (&track.elements, &spacebook.elements) {
+            (Some(a), Some(b)) if reason == "same_epoch_conflict" => {
+                Some(self.public.compare(o, a, b)?)
+            }
+            _ => None,
+        };
         Ok(Report {
+            conflict,
             track,
             spacebook,
             selected_provider,

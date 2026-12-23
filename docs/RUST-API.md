@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.227" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.228" }
 ```
 
 ```rust
@@ -1209,3 +1209,11 @@ counts.by_field 是逐字段缺口数，with_gaps 是去重目标数，eligible 
 `MeanElements::compare_epoch` 检查目标和参数后比较 UTC 时间，保留纳秒。目录按最新完整一组选择，同历元数值全部相同时选 Space-Track，存在任何差异时保留两份并将 selected_provider 置空。已报告再入的对象同样不选择。调用方检查 reason、selected_provider 和历元适用性，取对应站点的 elements 可原样交给 propagate_gp。不能由此推定当前精度、协方差或碰撞概率。
 
 `spacesafety catalogue-elements` 按联合对象汇总 all、leo 和 satcat_present。reasons 按目标互斥，各站状态另计。没有 SATCAT 时不根据空的 leo 结果推断实际在轨规模。查询与统计都不改变既有传播或筛查输入。
+
+### 同历元根数分歧
+
+`spacesafety_gp::MeanElements::differing_parameters` 比较同一对象、同一 UTC 历元的原始数值，返回不同的结构体字段名。`separation_m(other, offset_ms)` 对两组参数按相同时间偏移分别进行 SGP4 传播，返回 TEME 坐标中的位置差模长，单位米。不同编号、不同历元、超出支持时段或传播失败时返回错误。
+
+`gp_elements.reason` 为 same_epoch_conflict 时，conflict.fields 列出不同参数。conflict.relation 标识公开参考表或包含碎片组的视图。只查本地已有的 CelesTrak GP，核查 NORAD、国际编号、公开 SATCAT 地球在轨状态、公开分类、历元和元素有效性。reference 可能为 matches_track、matches_book、matches_neither、different_epoch、no_match 或缺表、身份和数据异常原因。对照精确到解析后数值和 UTC 纳秒，不假定不同发布者有独立观测。选取仍为空。
+
+`catalogue-elements` 的 conflict_reference 按目标互斥，conflict_fields 按参数计数，一个目标可涉及多项。仅显式追加 --separation 时统计同历元冲突组共同历元 epoch 和 plus_24h 的位置差，分别给出 samples、failed、max_m 和 rms_m。无有效样本时最大值和均方根为空。报告不表示目标间距离、实测位置误差或碰撞风险。

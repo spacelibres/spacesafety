@@ -160,6 +160,30 @@ impl Page<'_> {
                 write!(out,r#"<div class="sky-item"><strong><bdi>{} OMM</bdi> · {label}</strong><p>{} · <bdi>{}</bdi></p><p>{} · <bdi>{}°</bdi></p></div>"#,source(site),self.t("cat.epoch"),esc(epoch),self.t("sky.incl"),e["inclination_deg"]).unwrap();
             }
         }
+        let conflict = &gp["conflict"];
+        if let Some(keys) = conflict["fields"].as_array() {
+            let fields = keys.iter().map(text).collect::<Vec<_>>().join(", ");
+            write!(
+                out,
+                r#"<p>{} · <bdi>{fields}</bdi></p>"#,
+                self.t("cat.diff")
+            )
+            .unwrap();
+            let same = match conflict["reference"].as_str() {
+                Some("matches_track") => Some("space-track"),
+                Some("matches_book") => Some("spacebook"),
+                _ => None,
+            };
+            if let Some(site) = same {
+                write!(
+                    out,
+                    r#"<p><bdi>CelesTrak GP = {} OMM</bdi> · {}</p>"#,
+                    source(site),
+                    self.t("cat.refOnly")
+                )
+                .unwrap();
+            }
+        }
         let reference = &data["public_orbit_reference"];
         if let Some(status) = reference["data_status"].as_str() {
             write!(
