@@ -3,6 +3,7 @@ use super::*;
 use catalogue::{Comparison, Detail, present};
 use std::fmt::Write;
 mod evidence;
+mod search;
 #[cfg(test)]
 mod tests;
 

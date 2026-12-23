@@ -256,6 +256,11 @@ impl<'a> Page<'a> {
                 + &self.comparison.hidden()
                 + &self.population.hidden()
                 + &self.gallery_hidden()
+                + if protected && self.evidence {
+                    r#"<input type="hidden" name="evidence" value="1">"#
+                } else {
+                    ""
+                }
                 + if self.all_gp {
                     r#"<input type="hidden" name="scope" value="all">"#
                 } else {

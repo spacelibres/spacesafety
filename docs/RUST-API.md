@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.219" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.220" }
 ```
 
 ```rust
@@ -515,6 +515,8 @@ Rust `catalogue::fusion::Object::difference(key)` 返回可选的 `Difference`�
 - 独立 Rust 调用方需先核对完整快照中每张表的唯一性，再把 CelesTrak 对照传入 `fusion::fuse_confirmed` 的 ConfirmedIdentity。函数核对输入的 Space-Track、Spacebook 和 KeepTrack 行，拒绝冲突或不完整的国际编号。普通 `fusion::fuse` 和仅有调用方输入的 `fuse_catalogue` 继续拒绝不匹配编号。
 
 ### 四站按对象查询
+
+客户端证书认证通过后，在浏览页选择“四站联合编目”，或打开 `/browse?evidence=1&q=81008`。纯数字精确匹配 NORAD，其他文本按已编号来源记录的名称、别名、载荷名或国际编号做字面子串匹配（ASCII 忽略大小写）。空查询列出全部有效编号，每页 20 项，`page` 从 1 开始。原始值命中只说明有候选，展示值以联合选值为准，隔离记录不能作为身份依据。匿名预览不开放此入口。
 
 在已配置客户端认证的 Rust HTTPS 服务上，从 `/catalogue/25544` 打开“全部字段与来源”，或直接访问 `/catalogue/25544?evidence=1`。展开单项可查看各来源的原值、字段路径、表列、时间与排除代码。分母为全部已投影语义键的数量，包含没有任何候选或候选全部被排除的键。各站卡片按本站已有、其他站补缺和其他站新增字段分组。展开非空分组后，选择字段可定位到该站视图使用的候选。本站有值时可能与统一选值不同。各站共享同一组字段，数量不可跨站相加。缺记录与身份隔离分别提示，仍无可用值的字段在卡片下方单独列出。差异按可用原文比较。沿用下述 CLI 的选择逻辑，常用对照页的公共源显示偏好不会改变四站选择。匿名预览不提供四站明细。单页按编号读取，不触发同步。
 

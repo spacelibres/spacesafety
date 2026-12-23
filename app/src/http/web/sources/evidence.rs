@@ -126,8 +126,8 @@ impl Page<'_> {
             )
         });
         let mut out = format!(
-            r#"<section class="sky-wrap sky-sources"><nav class="sky-switch"><a href="/browse">← {}</a><a href="/catalogue/{n}">{}</a></nav><h1><bdi>{}</bdi> · NORAD {n}</h1><h2>{}</h2><p>{}</p><div class="sky-toolbar"><strong>{} · {} / {}</strong><strong>{} · {} / {} · {}</strong></div>"#,
-            self.t("sky.browse"),
+            r#"<section class="sky-wrap sky-sources"><nav class="sky-switch"><a href="/browse?evidence=1">← {}</a><a href="/catalogue/{n}">{}</a></nav><h1><bdi>{}</bdi> · NORAD {n}</h1><h2>{}</h2><p>{}</p><div class="sky-toolbar"><strong>{} · {} / {}</strong><strong>{} · {} / {} · {}</strong></div>"#,
+            self.t("cat.union"),
             self.t("cat.sources"),
             text(&data["fields"]["name"]["value"]),
             self.t("cat.evidence"),

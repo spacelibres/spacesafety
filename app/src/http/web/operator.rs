@@ -99,6 +99,9 @@ impl Page<'_> {
         if self.path == "/models" {
             return self.gallery(db, true);
         }
+        if self.path == "/browse" && self.evidence {
+            return self.catalogue_search(db);
+        }
         if matches!(self.path, "/statistics" | "/browse") {
             return self.population_page(db, catalogue::authorized_wide()?.as_ref(), true);
         }

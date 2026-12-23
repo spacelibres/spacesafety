@@ -273,3 +273,73 @@ fn confirmed_link_is_operator_only() {
         assert!(html.contains(s) && !public.contains(s), "{s}");
     }
 }
+
+#[test]
+fn union_search() {
+    let db = super::super::tests::fixture();
+    db.execute_batch("CREATE TABLE sb_reference(norad_id,name,cospar_id);
+CREATE TABLE keeptrack_object(norad_id,name,cospar_id);
+WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<21)
+INSERT INTO sb_reference SELECT i,'A&B<script>', '2025-123A' FROM n;
+INSERT INTO keeptrack_object VALUES(1,'UNKNOWN','2025-123A'),(2,'disputed','2024-002A'),(0,'pending',NULL),(99,'Only KT',NULL);
+PRAGMA query_only=ON;").unwrap();
+    let show = |q: &str, p: &str, lang: &str| {
+        let args = Words::from([
+            ("q".into(), q.into()),
+            ("page".into(), p.into()),
+            ("evidence".into(), "1".into()),
+            ("lang".into(), lang.into()),
+        ]);
+        let page = Page::parse("/browse", &args, "").unwrap();
+        page.workspace(&db, "owner").unwrap()
+    };
+    let first = show("a&b", "1", "zh-CN");
+    assert!(
+        first.contains("四站联合编目 · 21")
+            && first.contains("page=2&amp;q=a%26b")
+            && first.contains("身份待核，未合并")
+    );
+    assert_eq!(first.matches("<article ").count(), 20);
+    assert!(first.contains("A&amp;B&lt;script&gt;") && !first.contains("<script>"));
+    assert_eq!(show("A&B", "2", "en").matches("<article ").count(), 1);
+    assert_eq!(show("", "1", "en").matches("/catalogue/1?").count(), 1);
+    assert!(show("2025-123a", "1", "en").contains("NORAD 1 ·"));
+    assert!(show("99", "1", "en").contains("Only KT"));
+    let literal = show("<script>", "1", "en");
+    assert!(literal.contains("&lt;script&gt;") && !literal.contains("<script>"));
+    for q in ["0", "pending", "%", "<missing>"] {
+        assert!(!show(q, "1", "en").contains("<article "));
+    }
+    for lang in LANGS.keys() {
+        let html = show("1", "1", lang);
+        assert!(
+            html.contains("/catalogue/1?evidence=1")
+                && !html.contains("UNKNOWN")
+                && !html.contains("cat.union")
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires local four-source projections"]
+fn observed_union() {
+    let db = database(false).unwrap();
+    let args = Words::from([
+        ("evidence".into(), "1".into()),
+        ("q".into(), "81008".into()),
+    ]);
+    for path in ["/browse", "/catalogue/81008"] {
+        let page = Page::parse(path, &args, "").unwrap();
+        let html = page.workspace(&db, "owner").unwrap();
+        assert!(html.contains("81008 - Analyst Sat"));
+        if path == "/browse" {
+            assert!(html.contains("/catalogue/81008?evidence=1"));
+            assert!(!page.render(&db).unwrap().contains("81008 - Analyst Sat"));
+        } else {
+            assert_eq!(page.render(&db).unwrap_err().0, 404);
+        }
+    }
+    let (total, items) = crate::catalogue_object::search::search(&db, None, "", 1).unwrap();
+    assert_eq!(items.len(), 20);
+    eprintln!("Union {total} objects");
+}

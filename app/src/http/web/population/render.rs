@@ -242,6 +242,15 @@ impl Page<'_> {
         )
         .unwrap();
         out.push_str(r#"<nav class="sky-switch">"#);
+        if protected && !stats {
+            write!(
+                out,
+                r#"<a href="/browse?evidence=1&amp;q={}">{}</a>"#,
+                utf8_percent_encode(self.q, NON_ALPHANUMERIC),
+                self.t("cat.union")
+            )
+            .unwrap();
+        }
         if !self.q.is_empty() {
             write!(out, "<b>{}</b>", esc(self.q)).unwrap()
         }
