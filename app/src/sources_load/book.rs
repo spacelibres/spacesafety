@@ -10,14 +10,13 @@ const STATUS: &str = "spacebook-satcat-supplemental";
 fn file(root: &Path, feed: &str, ext: &str) -> Result<PathBuf> {
     latest(&root.join(feed), ext)?.ok_or_else(|| format!("missing {feed}").into())
 }
-fn import(db: &Connection, root: &Path, feed: &str, table: &str) -> Result<(i64, i64)> {
-    let path = file(root, feed, if feed == CSV { "csv" } else { "json" })?;
-    let f = fs::File::open(&path)?;
+fn import(db: &Connection, path: &Path, feed: &str, table: &str) -> Result<(i64, i64)> {
+    let f = fs::File::open(path)?;
     let meta = f.metadata()?;
     if !meta.is_file() || meta.len() > 128 * 1024 * 1024 {
         return Err("invalid catalogue size".into());
     }
-    let ms = captured(&path, &meta)?;
+    let ms = captured(path, &meta)?;
     let fields = CATALOGUE_FIELDS
         .iter()
         .filter(|v| v.feed == feed)
@@ -86,14 +85,85 @@ fn import(db: &Connection, root: &Path, feed: &str, table: &str) -> Result<(i64,
 }
 
 pub(super) fn execute(db: &mut Connection, root: &Path, check: bool) -> Result<Value> {
+    replay(
+        db,
+        &file(root, Source::Details.id(), "json")?,
+        &file(root, CSV, "csv")?,
+        &file(root, STATUS, "json")?,
+        check,
+    )
+}
+
+pub(crate) fn consumer(feed: &str) -> Option<String> {
+    (matches!(feed, CSV | STATUS) || feed == Source::Details.id()).then(|| format!("book:{feed}"))
+}
+
+/// Resolve only inside the configured archive. Never open a ledger-supplied path.
+/// A recorded digest without its file must stay pending for the next retry.
+fn input(db: &Connection, root: &Path, feed: &str, ext: &str) -> Result<Option<PathBuf>> {
+    use rusqlite::OptionalExtension;
+    let path = latest(&root.join(feed), ext)?;
+    if db.table_exists(Some("main"), "refresh_seen")?
+        && let Some(expected) = db
+            .query_row(
+                "SELECT digest FROM main.refresh_seen WHERE source=?",
+                [consumer(feed).ok_or("unknown book feed")?],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()?
+    {
+        let file = path
+            .as_deref()
+            .ok_or("missing scheduled Spacebook capture")?;
+        if fs::metadata(file)?.len() > 512 * 1024 * 1024
+            || crate::archive_dedupe::digest(file)?.1 != expected
+        {
+            return Err("Spacebook capture does not match scheduled digest".into());
+        }
+    }
+    Ok(path)
+}
+
+pub(crate) fn scheduled(db: &mut Connection, root: &Path) -> Result<Value> {
+    let details = input(db, root, Source::Details.id(), "json")?;
+    let csv = input(db, root, CSV, "csv")?;
+    let status = input(db, root, STATUS, "json")?;
+    let managed = csv.is_some()
+        || status.is_some()
+        || db.table_exists(Some("main"), "sb_reference")?
+        || db.table_exists(Some("main"), "sb_status")?;
+    if !managed {
+        let Some(path) = details else {
+            return Ok(json!({"mode":"no_inputs"}));
+        };
+        let opts = Options {
+            sources: vec![Source::Details],
+            path: Some(path),
+            scheduled: true,
+            check: false,
+        };
+        let result = super::execute(db, &opts, root)?;
+        return Ok(json!({"mode":"details_only","result":result}));
+    }
+    let (Some(details), Some(csv), Some(status)) = (details, csv, status) else {
+        return Err("incomplete Spacebook archive set".into());
+    };
+    let mut result = replay(db, &details, &csv, &status, false)?;
+    result["mode"] = json!("joint");
+    Ok(result)
+}
+
+fn replay(
+    db: &mut Connection,
+    details_path: &Path,
+    csv_path: &Path,
+    status_path: &Path,
+    check: bool,
+) -> Result<Value> {
     db.busy_timeout(Duration::from_secs(5))?;
     db.execute_batch("PRAGMA trusted_schema=OFF;PRAGMA temp_store=FILE;PRAGMA cache_size=-4096;PRAGMA temp.cache_size=-2048")?;
     let stage_tx = db.transaction()?;
-    let (details_at, details) = stage(
-        &stage_tx,
-        Source::Details,
-        &file(root, Source::Details.id(), "json")?,
-    )?;
+    let (details_at, details) = stage(&stage_tx, Source::Details, details_path)?;
     if details["skippedNoNorad"] != 0 {
         return Err("missing detail identifier".into());
     }
@@ -102,11 +172,19 @@ pub(super) fn execute(db: &mut Connection, root: &Path, check: bool) -> Result<V
     )?;
     stage_tx
         .execute_batch(&DDL.replace("CREATE TABLE IF NOT EXISTS ", "CREATE TEMP TABLE replay_"))?;
-    let (csv_at, refs) = import(&stage_tx, root, CSV, "sb_reference")?;
-    let (status_at, status) = import(&stage_tx, root, STATUS, "sb_status")?;
+    let (csv_at, refs) = import(&stage_tx, csv_path, CSV, "sb_reference")?;
+    let (status_at, status) = import(&stage_tx, status_path, STATUS, "sb_status")?;
     let unmatched:i64=stage_tx.query_row("SELECT count(*) FROM temp.replay_sb_reference r LEFT JOIN temp.replay_sb_status s ON s.spacebook_id=r.comspoc_id WHERE s.spacebook_id IS NULL",[],|r|r.get(0))?;
     let conflicts:i64=stage_tx.query_row("SELECT count(*) FROM temp.replay_sb_details d LEFT JOIN temp.replay_sb_reference r USING(norad_id) WHERE r.comspoc_id IS NULL OR d.spacebook_id IS NOT r.comspoc_id OR (r.cospar_id IS NOT NULL AND d.cospar_id IS NOT NULL AND r.cospar_id<>d.cospar_id)",[],|r|r.get(0))?;
-    if status != refs || unmatched != 0 || conflicts != 0 {
+    // The status feed refreshes faster than the numbered reference. Both
+    // identifiers are unique by schema. Never publish if any reference lacks
+    // its status. Surplus IDs stay source-only until a later reference.
+    let pending_status = status - refs;
+    if pending_status < 0
+        || (pending_status > 0 && status_at < csv_at)
+        || unmatched != 0
+        || conflicts != 0
+    {
         return Err(format!("identity mismatch: references {refs}, statuses {status}, unmatched {unmatched}, conflicting details {conflicts}").into());
     }
     stage_tx.commit()?;
@@ -123,7 +201,7 @@ pub(super) fn execute(db: &mut Connection, root: &Path, check: bool) -> Result<V
     publish_tables(&tx, &["sb_status"], status_at, check)?;
     tx.commit()?;
     Ok(
-        json!({"check":check,"reference":refs,"status":status,"details":details,"unmatched":unmatched,"conflicts":conflicts}),
+        json!({"check":check,"reference":refs,"status":status,"pending_status":pending_status,"details":details,"unmatched":unmatched,"conflicts":conflicts}),
     )
 }
 
@@ -175,6 +253,20 @@ fn snapshot_is_atomic_and_preserves_flags() -> Result<()> {
         Ok(db.query_row("SELECT EXISTS(SELECT 1 FROM sb_details d JOIN sb_reference r USING(norad_id) JOIN sb_status s ON s.spacebook_id=r.comspoc_id JOIN object_physics p USING(norad_id) WHERE d.gcat_satcat='00042' AND d.total_mass_kg=30 AND d.gcat_mass_flag='?' AND d.gcat_orbit_quality='X' AND p.adopted_mass_kg=20 AND r.inclination_deg='0' AND s.has_covariance_plot=0 AND s.has_sp_covariance_plot IS NULL)",[],|r|r.get(0))?)
     };
     assert!(verify(&db)?);
+    let surplus = r#"[{"id":"uid","hasCovariancePlotly":false},{"id":"later","status":"new"}]"#;
+    save(STATUS, "json", surplus)?;
+    assert_eq!(execute(&mut db, root, false)?["pending_status"], 1);
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM sb_status", [], |r| r.get::<_, u32>(0))?,
+        2
+    );
+    let newer = root.join(CSV).join("2025-01-01/020000-reference.csv");
+    fs::write(&newer, format!("{names}\n{row}"))?;
+    assert!(execute(&mut db, root, false).is_err());
+    fs::remove_file(newer)?;
+    save(STATUS, "json", &surplus.replace("later", "uid"))?;
+    assert!(execute(&mut db, root, false).is_err());
+    db.execute("DELETE FROM sb_status WHERE spacebook_id='later'", [])?;
     save(STATUS, "json", &status.replace("uid", "wrong"))?;
     assert!(execute(&mut db, root, false).is_err());
     save(STATUS, "json", status)?;

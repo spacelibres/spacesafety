@@ -273,6 +273,7 @@ fn current(db: &Connection, source: Source, path: &Path) -> Result<bool> {
 }
 pub(crate) fn scheduled(db: &mut Connection) -> Result<Value> {
     let mut opts = Options::parse(&[])?;
+    opts.sources.retain(|source| *source != Source::Details);
     opts.scheduled = true;
     execute(db, &opts, Path::new("data/archive"))
 }

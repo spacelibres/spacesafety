@@ -80,6 +80,9 @@ fn counts(db: &Connection, wide: &Path) -> Result<Value> {
         "space_track_satcat",
         "satcat",
         "discos_objects",
+        "sb_reference",
+        "sb_status",
+        "sb_details",
         "object_physics",
         "object_launch_info",
         "keeptrack_object",
@@ -146,7 +149,7 @@ fn preview(settings: &Settings, o: &Mode) -> Result<Value> {
         sources[ep.id()] = row;
     }
     Ok(
-        json!({"read_only":true,"daily":o.daily,"projected":o.projected,"force":o.force,"archive":downloads,"additional":sources,"counts":counts(&db,&crate::wide_build::path())?,"pending":jobs::plan(&db,o.force)?,"order":if o.daily{&jobs::ORDER[..4]}else{&jobs::ORDER[..]}}),
+        json!({"read_only":true,"daily":o.daily,"projected":o.projected,"force":o.force,"archive":downloads,"additional":sources,"counts":counts(&db,&crate::wide_build::path())?,"pending":jobs::plan(&db,o.force)?,"order":if o.daily{&jobs::ORDER[..jobs::DAILY]}else{&jobs::ORDER[..]}}),
     )
 }
 
@@ -178,6 +181,9 @@ fn execute(step: &str, settings: &Settings, projected: bool) -> Result<Value> {
     }
     match step {
         "load" => crate::sources_load::scheduled(&mut writer(settings)?),
+        "book" => {
+            crate::sources_load::book::scheduled(&mut writer(settings)?, Path::new("data/archive"))
+        }
         "wide" if projected => crate::wide_build::run(&["--projected".into()]),
         "wide" => crate::wide_build::run(&[]),
         "classify" => crate::classify::run(&["--wide".into(), "--apply".into()]),

@@ -7,7 +7,7 @@ pub(crate) fn run(args: &[String]) -> Result<Value> {
     let (site, offset) = match args {
         [site] => (site.as_str(), 0),
         [site, offset] => (site.as_str(), offset.parse::<usize>()?),
-        _ => return Err("expected catalogue-pending keeptrack|discos [OFFSET]".into()),
+        _ => return Err("expected catalogue-pending keeptrack|discos|spacebook [OFFSET]".into()),
     };
     let mut db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
     let tx = db.transaction()?;
@@ -19,6 +19,7 @@ fn list(db: &Connection, site: &str, offset: usize) -> Result<Value> {
     let (table, key) = match site {
         "keeptrack" => ("keeptrack_object", "cospar_id"),
         "discos" => ("discos_objects", "discos_id"),
+        "spacebook" => ("sb_status", "spacebook_id"),
         _ => return Err("unsupported pending provider".into()),
     };
     if !db.table_exists(None, table)? {
@@ -28,9 +29,21 @@ fn list(db: &Connection, site: &str, offset: usize) -> Result<Value> {
     if site == "keeptrack" {
         scan_objects(db, None, Some(&mut attached))?;
     }
+    let filter = if site == "spacebook" {
+        if !db.table_exists(None, "sb_reference")?
+            || db
+                .prepare("SELECT comspoc_id,norad_id FROM main.sb_reference LIMIT 0")
+                .is_err()
+        {
+            return Ok(json!({"provider":site,"state":"missing_reference"}));
+        }
+        "NOT EXISTS(SELECT 1 FROM main.sb_reference r WHERE r.comspoc_id=sb_status.spacebook_id AND typeof(r.norad_id)='integer' AND r.norad_id BETWEEN 1 AND 999999999)"
+    } else {
+        "typeof(norad_id)<>'integer' OR norad_id NOT BETWEEN 1 AND 999999999"
+    };
     let sql = format!(
         "SELECT {key},count(*) FROM main.{table}
-        WHERE typeof(norad_id)<>'integer' OR norad_id NOT BETWEEN 1 AND 999999999
+        WHERE {filter}
         GROUP BY {key} COLLATE BINARY ORDER BY {key} COLLATE BINARY"
     );
     let mut stmt = db.prepare(&sql)?;
@@ -69,6 +82,23 @@ fn list(db: &Connection, site: &str, offset: usize) -> Result<Value> {
     )
 }
 
+#[test]
+fn status_awaits_reference() -> Result<()> {
+    let db = Connection::open_in_memory()?;
+    db.execute_batch(
+        "CREATE TABLE sb_status(spacebook_id);INSERT INTO sb_status VALUES('current'),('later')",
+    )?;
+    assert_eq!(list(&db, "spacebook", 0)?["state"], "missing_reference");
+    db.execute_batch("CREATE TABLE sb_reference(norad_id,comspoc_id);INSERT INTO sb_reference VALUES(42,'current'),(0,'later')")?;
+    let pending = list(&db, "spacebook", 0)?;
+    assert_eq!(
+        pending["items"],
+        json!([{"source_key":"later","pending_rows":1}])
+    );
+    db.execute_batch("UPDATE sb_reference SET norad_id=43 WHERE comspoc_id='later'")?;
+    assert_eq!(list(&db, "spacebook", 0)?["pending_rows"], 0);
+    Ok(())
+}
 #[test]
 fn review_keeps_only_unlinked() -> Result<()> {
     let db = Connection::open_in_memory()?;

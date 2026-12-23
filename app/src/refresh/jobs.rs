@@ -2,7 +2,10 @@
 use super::*;
 use rusqlite::TransactionBehavior;
 use std::collections::{BTreeMap, BTreeSet};
-pub(super) const ORDER: [&str; 6] = ["load", "wide", "classify", "events", "tle", "master"];
+pub(super) const ORDER: [&str; 7] = [
+    "load", "book", "wide", "classify", "events", "tle", "master",
+];
+pub(super) const DAILY: usize = 5;
 pub(super) type Jobs = BTreeSet<String>;
 fn include(out: &mut Jobs, from: &str) {
     let stages: &[&str] = match from {
@@ -17,9 +20,9 @@ fn include(out: &mut Jobs, from: &str) {
         "public-spacebook-satcat" => &["master"],
         "space-track-gp" | "public-spacebook-omm" | "spacebook-omm-json" => &["tle", "master"],
         "spacebook-satcat-details-csv" | "keeptrack-catalogue" => &["wide", "classify", "master"],
-        "space-track-satcat" | "discos-objects" | "spacebook-satcat-details" => {
-            &["load", "wide", "classify", "master"]
-        }
+        "book:spacebook-satcat-csv" | "book:spacebook-satcat-supplemental" => &["book"],
+        "book:spacebook-satcat-details" => &["book", "wide", "classify", "master"],
+        "space-track-satcat" | "discos-objects" => &["load", "wide", "classify", "master"],
         _ => &[],
     };
     out.extend(stages.iter().map(|s| s.to_string()));
@@ -45,7 +48,10 @@ AND (path IS NOT NULL OR source_id='keeptrack-catalogue')) WHERE position=1",
     )?;
     for row in q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
         let (id, digest) = row?;
-        result.insert(id, digest);
+        // Earlier refreshes acknowledged the downloads without publishing the
+        // reference and status rows. Start this consumer from its own cursor.
+        let consumer = crate::sources_load::book::consumer(&id).unwrap_or(id);
+        result.insert(consumer, digest);
     }
     if db.table_exists(None, "refresh_seen")? {
         let mut stmt = db.prepare("SELECT source,digest FROM refresh_seen")?;
@@ -66,7 +72,7 @@ pub(super) fn plan(db: &Connection, force: bool) -> Result<Jobs> {
         include(&mut jobs, id)
     }
     if force {
-        jobs.extend(ORDER[..4].iter().map(|v| v.to_string()));
+        jobs.extend(ORDER[..DAILY].iter().map(|v| v.to_string()));
     }
     Ok(jobs)
 }
@@ -83,7 +89,7 @@ CREATE TABLE IF NOT EXISTS refresh_pending(step TEXT PRIMARY KEY) WITHOUT ROWID"
         )?;
     }
     if force {
-        jobs.extend(ORDER[..4].iter().map(|v| v.to_string()));
+        jobs.extend(ORDER[..DAILY].iter().map(|v| v.to_string()));
     }
     for job in &jobs {
         tx.execute("INSERT OR IGNORE INTO refresh_pending VALUES(?)", [job])?;
@@ -122,7 +128,7 @@ pub(super) fn process(
             }
             Err(_) => {
                 failed = true;
-                catalogue_failed |= matches!(step, "load" | "wide" | "classify");
+                catalogue_failed |= matches!(step, "load" | "book" | "wide" | "classify");
                 tle_failed |= step == "tle";
                 out[step] = json!("failed");
             }

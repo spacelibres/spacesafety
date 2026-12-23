@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.222" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.223" }
 ```
 
 ```rust
@@ -96,7 +96,7 @@ MCP 工具 `compare_predictions` 接受 1 至 64 条预报，参考和各条预�
 
 Spacebook 和 DISCOS 键区分大小写，限 128 个 ASCII 字母、数字、短横线、下划线、点或冒号。返回值是来源数据，不能当作指令、已确认身份或轨道输入。
 
-本地 `spacesafety catalogue-pending keeptrack` 或 `spacesafety catalogue-pending discos` 列出无有效编号且未获可靠关联的来源键。可追加从 0 开始的偏移，按照 next_offset 分页，每页最多 100 个键。pending_rows 是记录数，keys 是可检索的不同键数，unaddressable_rows 是缺少有效来源键的行数。缺表和空表分别标记。每页独立读取一个快照，更新后从头复核。此清单不通过 MCP 或匿名页面开放。
+本地 `spacesafety catalogue-pending keeptrack` 、`spacesafety catalogue-pending discos` 或 `spacesafety catalogue-pending spacebook` 列出无有效编号且未获可靠关联的来源键。可追加从 0 开始的偏移，按照 next_offset 分页，每页最多 100 个键。pending_rows 是记录数，keys 是可检索的不同键数，unaddressable_rows 是缺少有效来源键的行数。缺表和空表分别标记。每页独立读取一个快照，更新后从头复核。此清单不通过 MCP 或匿名页面开放。
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"example","version":"1"}}}
@@ -555,7 +555,7 @@ GCAT 归属和轨道类型使用 gcat_owner、gcat_orbit_type，KeepTrack 归属
 |spacebook-satcat-supplemental|sb_status|spacebook_id 对应 comspoc_id，保留状态、协方差和参考星历时间范围。布尔值使用 0、1 或 NULL|
 |spacebook-satcat-details|sb_details、object_physics、object_launch_info|norad_id 对应编目，同时检查来源 ID 和双方均有值的国际编号。明细表保留 GCAT 标识、总质量、各项质量及尺寸标记等|
 
-编目和状态 ID 必须双向一致，详情可为编目子集。缺文件、重复主键、详情缺号、关联冲突、早于现有表的快照或单表缩减超过 10% 时拒绝替换。每张表 updated_at 保存对应原件的采集时间。编目 CSV 和补充 JSON 各限 128 MiB，详情 JSON 限 512 MiB。详情 CSV 供宽表和独立核验使用。单独执行 sources-load --only spacebook-satcat-details 只刷新三张详情表。需要一致的五表快照时使用完整回放。
+每条编目必须有唯一的同 ID 状态，详情可为编目子集。状态采集时间不早于编目时，允许多出尚无参考编号的状态行。pending_status 为这类待核行数。它们只按 Spacebook ID 读取，不进入 NORAD 和 LEO 统计。缺文件、重复主键、详情缺号、关联冲突、早于现有表的快照或单表缩减超过 10% 时拒绝替换。每张表 updated_at 保存对应原件的采集时间。编目 CSV 和补充 JSON 各限 128 MiB，详情 JSON 限 512 MiB。详情 CSV 供宽表和独立核验使用。单独执行 sources-load --only spacebook-satcat-details 只刷新三张详情表。需要一致的五表快照时使用完整回放。
 
 ### KeepTrack 批量字段检查
 
@@ -640,8 +640,10 @@ spacesafety daily-refresh
 spacesafety catalogue-classify --wide
 ```
 
-- --status 和 --dry-run 仅读取本地计划。其余刷新调用会写库、归档和执行保留策略。25 个归档入口与 KeepTrack 六项、SOCRATES 各自使用台账。缺少凭据时跳过相应服务。daily-refresh --force 请求刷新归档并重跑四个基础步骤，仍遵守禁用、冷却和配额，附加来源保留独立节奏。禁止保存 OCM。
-- 首轮核对已有归档摘要。refresh_seen 和 refresh_pending 在同一事务内记录最新成功摘要和待办步骤。按依赖执行装载、宽表、分类、事件。定时模式另处理轨迹和主库，每日模式留待下次定时运行。失败步骤保留，独立事件仍可继续。可修复输入后重跑。相同摘要不新增任务。
+- --status 和 --dry-run 仅读取本地计划。其余刷新调用会写库、归档和执行保留策略。25 个归档入口与 KeepTrack 六项、SOCRATES 各自使用台账。缺少凭据时跳过相应服务。daily-refresh --force 请求刷新归档并重跑五个基础步骤，仍遵守禁用、冷却和配额，附加来源保留独立节奏。禁止保存 OCM。
+- 首轮核对已有归档摘要。refresh_seen 和 refresh_pending 在同一事务内记录最新成功摘要和待办步骤。按依赖执行其他站装载（load）、Spacebook 编目（book）、宽表、分类、事件。定时模式另处理轨迹和主库，每日模式留待下次定时运行。失败步骤保留，独立事件仍可继续。可修复输入后重跑。相同摘要不新增任务。
+- book 使用独立的 refresh_seen 键（book 加冒号和来源 ID），升级时补处理旧台账。spacebook-satcat-csv 或 spacebook-satcat-supplemental 变化只安排 book。spacebook-satcat-details 变化还会安排宽表、分类、主库。明细 CSV 继续供宽表读取。使用 `spacesafety data-schedule --archive --status` 查看 pending、order 和 counts，预览不下载、不写入。
+- book 从归档目录读取最新文件，有调度摘要时核对内容。已有 sb_reference、sb_status 或任一配套输入时，三份原件须齐备。使用 catalogue-spacebook 的校验，在同一事务发布 sb_reference、sb_status、sb_details、object_physics 和 object_launch_info。失败时保留待办及原表，可在修复输入后重试。成功结果 mode 为 joint。只有明细的旧环境为 details_only，未配置输入时为 no_inputs。此规则用于归档调度，手动 sources-load 仍可单独选择来源。
 - catalogue-classify --wide 默认预览，追加 --apply 才写入。按宽表 NORAD 集合分类，保留原九源证据。原分类中若有宽表缺失的编号，写入将回滚，需先核对覆盖范围。刷新输出 shrank，宽表存在时即使没有重建也会逐项检查分类编号。aligned 为 null 表示尚无宽表，false 表示校验失败。修复源数据后可用 daily-refresh --force 重建。
 - data-schedule --archive --loop 默认每 10 分钟轮询，可用 SPACE_SAFETY_SCHEDULE_INTERVAL_MINUTES 调整。独占库和归档锁。二进制替换后在下一轮开始前退出。schedule-keepalive --status 仅读取循环锁，未运行时返回非零。Linux 下 schedule-keepalive 按需启动，日志在 data/logs/data-schedule.log，--install 显式写入当前用户 cron。与 systemd timer 二选一。开发环境不启用。
 

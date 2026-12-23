@@ -83,7 +83,10 @@ fn real_book() -> Result<()> {
     let mut db = Connection::open(&path)?;
     let a = book::execute(&mut db, &root, false)?;
     let size = fs::metadata(&path)?.len();
-    assert_eq!(a, book::execute(&mut db, &root, false)?);
+    let mut scheduled = book::scheduled(&mut db, &root)?;
+    assert_eq!(scheduled["mode"], "joint");
+    scheduled.as_object_mut().unwrap().remove("mode");
+    assert_eq!(a, scheduled);
     let mut n = 0;
     for table in Source::Details.tables() {
         n += compare_json(
