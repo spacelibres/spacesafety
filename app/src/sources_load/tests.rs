@@ -99,6 +99,12 @@ fn compare_physics_and_replay() -> Result<()> {
         ),
         1
     );
+    let merged = spacesafety_catalogue::query::lookup(&db, None, 44714)?;
+    let area = &merged["fields"]["cross_section_min_m2"];
+    assert_eq!(area["value"], "0");
+    assert_eq!(area["unit"], "m²");
+    assert_eq!(area["evidence"][0]["path"], "attributes.xSectMin");
+    assert_eq!(merged["fields"]["cross_section_avg_m2"]["value"], "3");
     fixture(d.path(), Source::Details, &BOOK.replace("44714", "44715"))?;
     execute(&mut db, &opts, d.path())?;
     assert_eq!(count(&db, "object_physics WHERE norad_id=44714"), 0);

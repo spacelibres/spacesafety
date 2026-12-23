@@ -2,6 +2,8 @@
 //! Descriptive only. Never construct an orbit from individually selected values.
 mod difference;
 mod enrichment;
+#[cfg(test)]
+mod measurements;
 mod orbit;
 mod radius;
 use super::CATALOGUE_FIELDS;
@@ -166,6 +168,11 @@ fn rank(key: &str, r: &Record) -> (usize, usize, &'static str) {
         r.table,
     )
 }
+/// DISCOS xSectMin permits zero. This is not a mean area, RCS or radius.
+pub fn valid_min_cross_section_m2(value: f64) -> bool {
+    value.is_finite() && value >= 0.
+}
+
 fn excluded(r: &Record, key: &str, debris: bool) -> Option<&'static str> {
     let number = |k| r.get(k).and_then(|s| s.parse::<f64>().ok());
     if r.table == "keeptrack_object"
@@ -213,6 +220,10 @@ fn excluded(r: &Record, key: &str, debris: bool) -> Option<&'static str> {
         {
             return Some("inverted_heights");
         }
+    }
+    if key == "cross_section_min_m2" {
+        return (!number(key).is_some_and(valid_min_cross_section_m2))
+            .then_some("invalid_measurement");
     }
     if key.ends_with("_kg") || key.ends_with("_m") || key.ends_with("_m2") || key == "period_min" {
         if !number(key).is_some_and(|v| v.is_finite() && v > 0.) {

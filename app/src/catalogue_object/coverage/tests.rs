@@ -1,5 +1,28 @@
 use super::*;
 
+#[test]
+fn zero_minimum_in_leo_and_all() -> Result<()> {
+    let db = Connection::open_in_memory()?;
+    db.execute_batch(
+        "CREATE TABLE discos_objects(norad_id INTEGER,x_sect_min REAL);
+      INSERT INTO discos_objects VALUES(42,0),(43,-1),(44,NULL);
+      CREATE TABLE space_track_satcat(norad_id INTEGER,sat_name);
+      INSERT INTO space_track_satcat VALUES(42,'fixture');
+      CREATE TABLE ct_satcat(norad INTEGER,center,orbit_type,decay,perigee,apogee);
+      INSERT INTO ct_satcat VALUES(42,'EA','ORB',NULL,400,420);
+      PRAGMA query_only=ON;",
+    )?;
+    let report = audit(&db)?;
+    for (scope, missing) in [("leo", 0), ("all", 2)] {
+        let field = &report[scope]["fields"]["cross_section_min_m2"];
+        assert_eq!(field["available"], 1);
+        assert_eq!(field["missing"], missing);
+        assert_eq!(field["sites"]["discos"]["exclusive"], 1);
+        check_counts(&report[scope]);
+    }
+    Ok(())
+}
+
 fn check_counts(g: &Value) {
     contributions::tests::verify(g);
     for k in ["source_sets", "accepted_sets"] {

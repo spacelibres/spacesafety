@@ -7,6 +7,32 @@ fn item(id: &str) -> Value {
     json!({"id":id,"attributes":{"name":" A ","satno":"123","mass":2.5,"xSectAvg":"3.1","width":-1,"diameter":0}})
 }
 #[test]
+fn numbered_minimum_area_is_available_in_catalogue() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    let mut first = item("min");
+    first["attributes"]["xSectMin"] = json!(0);
+    let r = crawl(&mut db, Group::Objects, 1, |_, n| {
+        Ok(page(
+            n,
+            1,
+            json!([first,{"id":"negative","attributes":{"satno":124,"xSectMin":-1}}]),
+        ))
+    })?;
+    assert_eq!(
+        r["field_audit"]["known"]["attributes.xSectMin"]["parsed_empty"],
+        1
+    );
+    let obj = spacesafety_catalogue::query::lookup(&db, None, 123)?;
+    let area = &obj["fields"]["cross_section_min_m2"];
+    assert_eq!(area["value"], "0");
+    assert_eq!(area["unit"], "m²");
+    assert!(area["evidence"][0]["excluded"].is_null());
+    assert_eq!(obj["fields"]["cross_section_avg_m2"]["value"], "3.1");
+    let other = spacesafety_catalogue::query::lookup(&db, None, 124)?;
+    assert!(other["fields"]["cross_section_min_m2"]["value"].is_null());
+    Ok(())
+}
+#[test]
 fn resume_projects_objects() -> Result<()> {
     let mut db = Connection::open_in_memory()?;
     let group = Group::Objects;

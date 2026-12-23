@@ -131,7 +131,13 @@ impl Identity {
             "shape_number",
         ] {
             for source in [ESA, PHYS, LAUNCH] {
-                if let Some(n) = v.number(source, field).filter(|n| *n > 0.) {
+                if let Some(n) = v.number(source, field).filter(|n| {
+                    if field == "cross_section_min_m2" {
+                        spacesafety::catalogue::fusion::valid_min_cross_section_m2(*n)
+                    } else {
+                        *n > 0.
+                    }
+                }) {
                     out.set(field, source, Cell::Real(n));
                     break;
                 }

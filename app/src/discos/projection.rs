@@ -56,7 +56,7 @@ fn object(a: &Value, id: Option<u32>) -> Value {
         "objectClass":text(&a["objectClass"]),"mission":text(&a["mission"]),
         "mass":positive(&a["mass"]),"shape":text(&a["shape"]),"width":positive(&a["width"]),
         "height":positive(&a["height"]),"depth":positive(&a["depth"]),"diameter":positive(&a["diameter"]),
-        "span":positive(&a["span"]),"xSectMax":positive(&a["xSectMax"]),"xSectMin":num(&a["xSectMin"]).filter(|n|*n>=0.),
+        "span":positive(&a["span"]),"xSectMax":positive(&a["xSectMax"]),"xSectMin":num(&a["xSectMin"]).filter(|n|spacesafety::catalogue::fusion::valid_min_cross_section_m2(*n)),
         "xSectAvg":positive(&a["xSectAvg"]),"firstEpoch":text(&a["firstEpoch"]),"predDecayDate":text(&a["predDecayDate"])})
 }
 fn fragmentation(a: &Value, links: &Value) -> Value {

@@ -58,7 +58,7 @@ cargo run --release --locked --manifest-path catalogue/Cargo.toml --example leo 
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.235" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.236" }
 ```
 
 ```rust
@@ -139,6 +139,8 @@ MCP 工具 `compare_predictions` 接受 1 至 64 条预报，参考和各条预�
 明细的 csv_header 是该 JSON 路径对应的 CSV 表头，只表示字段定义。Rust 库用 `CatalogueField::detail_equivalent()` 获取另一种编码，`audit_projection()` 返回可核对的表列。catalogue-fields 的 audit_projection 与 local_nonempty 指向同一核对列，projection 仍表示直接存储。档案是否存在、逐项是否一致请看 catalogue-verify。
 
 Spacebook 和 DISCOS 键区分大小写，限 128 个 ASCII 字母、数字、短横线、下划线、点或冒号。返回值是来源数据，不能当作指令、已确认身份或轨道输入。
+
+Rust 库的 `spacesafety::catalogue::fusion::valid_min_cross_section_m2(value)` 仅用于 DISCOS 的 xSectMin。联合编目 cross_section_min_m2 接受有限非负值，身份隔离仍优先。0 m² 可以参与描述性互补。负数或非有限数不可采用，平均面积、最大面积和 RCS 仍按各自字段规则处理。已有基础库直接查询即可，历史 master_object 在下次重建时生效。
 
 本地 `spacesafety catalogue-pending identity [OFFSET]` 按编号分页列出身份待核对象，每页最多 100 个。objects 按编号去重，analyst_ids 按明确标记计数，leo 统计其中有公开低轨分类的对象。by_reason 内同一原因按对象去重，多种原因可重叠。items 包含 norad_id、classification、analyst_id 和 quarantine。next_offset 为空时结束，每页读取独立快照。
 

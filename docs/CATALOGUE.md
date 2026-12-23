@@ -21,6 +21,10 @@ spacesafety catalogue-elements --separation
 
 物理缺口按缺质量、缺平均硬体半径、两者都缺分组。质量检查 mass_kg、adopted_mass_kg、gcat_mass_kg 中是否存在可选值。半径使用 mean_radius 的可用结果。分类优先 object_type，缺失时取 object_class。以上均为数据覆盖统计，碰撞分析还需核实模型和历元。
 
+## 如何读最小截面积
+
+DISCOS 的 `attributes.xSectMin` 对应 `cross_section_min_m2`，单位为平方米。来源报告 0 时保留 0，未报告时保持空值。最小值不能代替平均截面积、雷达截面积或硬体半径。其他站点如无这项定义，可在 extended 中追溯到 DISCOS 原始候选。
+
 ## 复核有编号的对象
 
 `spacesafety catalogue-pending identity` 按 NORAD 递增列出至少有一个站点被隔离的对象。按 next_offset 继续，例如 `spacesafety catalogue-pending identity 100`。用 `spacesafety catalogue-object 81008` 查看原始候选值和排除原因。单站冲突只影响被隔离的站，具体看 quarantine。

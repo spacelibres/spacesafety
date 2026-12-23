@@ -25,6 +25,32 @@ fn build(db: &mut Connection) -> Result<Value> {
 }
 
 #[test]
+fn minimum_area_survives_rebuild() -> Result<()> {
+    let mut db = fixture()?;
+    db.execute_batch(
+        "UPDATE discos_objects SET x_sect_min=CASE norad_id WHEN 5 THEN 0 ELSE -1 END;",
+    )?;
+    for _ in 0..2 {
+        build(&mut db)?;
+        assert_eq!(
+            n(
+                &db,
+                "SELECT count(*) FROM master_object WHERE norad_id=5 AND cross_section_min_m2=0 AND cross_section_avg_m2=2.5 AND json_extract(value_sources,'$.cross_section_min_m2')='discos'"
+            ),
+            1
+        );
+        assert_eq!(
+            n(
+                &db,
+                "SELECT count(*) FROM master_object WHERE norad_id=7 AND cross_section_min_m2 IS NULL"
+            ),
+            1
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn layers_report_and_repeat() -> Result<()> {
     let mut db = fixture()?;
     let r = execute(
