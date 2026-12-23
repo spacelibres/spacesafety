@@ -18,6 +18,14 @@ fn main() -> Result<(), spacesafety::Error> {
     assert_eq!(object.value("name"), Some("Example"));
     assert_eq!(object.value("purpose"), Some("science"));
     assert_eq!(object.difference("purpose"), None);
+    let enriched = object.enrichment();
+    let kt = &enriched.providers["keeptrack"];
+    assert_eq!(kt.native["purpose"].value, "science");
+    assert_eq!(kt.filled["name"].provider, "space-track");
+    assert_eq!(
+        enriched.providers["space-track"].extended["purpose"].value,
+        "science"
+    );
     println!("{} catalogue fields", object.fields.len());
     // In a real application, check both directions in all three reference catalogues first.
     use spacesafety::catalogue::fusion::{ConfirmedIdentity, fuse_confirmed};
@@ -40,5 +48,9 @@ fn main() -> Result<(), spacesafety::Error> {
     };
     let confirmed = fuse_confirmed(reference, rows, &BTreeMap::new())?;
     assert_eq!(confirmed.value("norad_id"), Some("100001"));
+    assert_eq!(
+        confirmed.enrichment().providers["keeptrack"].filled["norad_id"].value,
+        "100001"
+    );
     Ok(())
 }

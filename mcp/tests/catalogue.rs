@@ -76,6 +76,13 @@ fn supplied_only_and_conflicts() {
     let data = &out[3]["result"]["structuredContent"];
     assert_eq!(data["selected_providers"].as_array().unwrap().len(), 4);
     assert_eq!(data["fields"]["name"]["value"], "KT");
+    let providers = &data["enrichment"]["providers"];
+    assert_eq!(
+        providers["discos"]["filled"]["name"],
+        data["fields"]["name"]["selected_index"]
+    );
+    assert_eq!(providers["keeptrack"]["extended"]["mass_kg"], 0);
+    assert_eq!(providers["space-track"]["native"]["name"], 0);
     assert_eq!(data["fields"]["launch_date"]["difference"], "same_day");
     assert_eq!(data["fields"]["launch_date"]["needs_review"], false);
     assert_eq!(data["fields"]["name"]["difference"], "different_value");

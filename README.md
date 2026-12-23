@@ -4,7 +4,7 @@
 
 **A pure Rust library for orbit propagation, covariance transport and conjunction screening.**
 
-[![Version](https://img.shields.io/badge/version-0.1.209-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.210-blue)](CHANGELOG.md)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](docs/RUST-API.md)
 
 [中文](README.zh-CN.md) · **English**

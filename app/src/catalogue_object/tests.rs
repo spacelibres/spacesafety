@@ -31,6 +31,18 @@ fn combines_without_conflating() -> Result<()> {
     assert_eq!(out["selected_providers"].as_array().unwrap().len(), 4);
     assert_eq!(out["unused_preferences"]["mass_kg"], "keeptrack");
     let f = &out["fields"];
+    let views = &out["enrichment"]["providers"];
+    let original = views["space-track"]["native"]["name"].as_u64().unwrap() as usize;
+    assert_eq!(f["name"]["evidence"][original]["value"], "TRACK");
+    assert_eq!(views["spacebook"]["filled"]["inclination_deg"], 0);
+    assert_eq!(views["spacebook"]["native"]["has_covariance_plot"], 0);
+    assert_eq!(views["keeptrack"]["extended"]["mass_kg"], 0);
+    assert!(
+        out["enrichment"]["missing"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("adopted_mass_kg"))
+    );
     for (key, value) in [
         ("inclination_deg", "0"),
         ("has_covariance_plot", "0"),
@@ -78,6 +90,12 @@ fn ambiguity_is_retained_and_never_selected() -> Result<()> {
         2
     );
     assert_eq!(v["fields"]["mass_kg"]["reason"], "excluded");
+    for site in ["discos", "spacebook", "keeptrack"] {
+        assert_eq!(
+            v["enrichment"]["providers"][site],
+            json!({"state":"quarantined","native":{},"filled":{},"extended":{}})
+        );
+    }
     assert_eq!(v["fields"]["name"]["value"], "TRACK");
     assert_eq!(v["unused_preferences"]["name"], "keeptrack");
     db.execute_batch("DELETE FROM space_track_satcat;UPDATE sb_details SET spacebook_id='uid'")?;

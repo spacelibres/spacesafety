@@ -8,6 +8,7 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 ## 按编号查卫星参数
 
 - 解释差异时，区分 differing_fields 原文差异和 review_fields 待核项。same_day 只确认日历日相同，same_number 只表示同单位十进制相等。check_dimensions 需同时核对两站的长度和直径，禁止自动交换或拼接。unknown_epoch 不能用采集时间代替轨道历元。check_codes、unparsed 和 different_value 均保留待核。没有差异不证明资料完整。
+- 按站解释编目补全时查看 enrichment.providers。present 下 native 是本站值，filled 是登记字段补缺，extended 是本站未登记的扩展值。每个键的整数指向 fields 同键的 evidence 数组，下标 0 有效。引用实际来源，说明差异和缺口。absent 和 quarantined 不得补造记录。enrichment.missing 是本对象在全部来源仍未选出的登记键。
 - 当 `catalogue_object` 返回 identity_link 时，说明该行是按唯一国际编号核对 Space-Track、Spacebook 和 CelesTrak 后关联。原始 KeepTrack 的 0 仅为占位。未通过核对的行保留待核，不要用名称、猜测编号或手工改写原值来补齐。
 - 检查 KeepTrack 批量样本可用 `spacesafety sync-keeptrack --dry-run --input sample.json`。解读 catalogue.field_audit 时区分未知摘要、无身份跳过和解析后为空。该统计含重复行，不能当作去重覆盖率。
 - 核对编目原件是否正确入库时，在项目根目录运行只读 `spacesafety catalogue-verify`，按 feeds 的状态分别说明相符、差异、缺档、不留档和核验失败。先查主键与缺行，再查单元格。空值一致不能算作已补齐。用 `catalogue-fields` 核实新增路径与未映射列。

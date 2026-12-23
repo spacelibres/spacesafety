@@ -1,9 +1,11 @@
 //! Field-level catalogue evidence, independent of databases and transport.
 //! Descriptive only. Never construct an orbit from individually selected values.
 mod difference;
+mod enrichment;
 use super::CATALOGUE_FIELDS;
 use crate::Error;
 pub use difference::Difference;
+pub use enrichment::{Enrichment, ProviderView, ViewField, ViewState};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// One projected row. Keys are CatalogueField::key, values are source text or

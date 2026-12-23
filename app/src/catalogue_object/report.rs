@@ -14,6 +14,28 @@ pub(super) fn tables() -> BTreeMap<&'static str, Fields> {
     out
 }
 
+fn enrichment(object: &Object) -> Value {
+    use spacesafety::catalogue::fusion::{ViewField, ViewState};
+    let views = object.enrichment();
+    let indices = |group: &BTreeMap<&'static str, ViewField<'_>>| {
+        group
+            .iter()
+            .map(|(&key, f)| (key, f.candidate))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let mut providers = json!({});
+    for (site, view) in views.providers {
+        let state = match view.state {
+            ViewState::Present => "present",
+            ViewState::Absent => "absent",
+            ViewState::Quarantined => "quarantined",
+        };
+        providers[site] = json!({"state":state,"native":indices(&view.native),
+            "filled":indices(&view.filled),"extended":indices(&view.extended)});
+    }
+    json!({"providers":providers,"missing":views.missing})
+}
+
 pub(super) fn render(
     object: Object,
     inventory: Value,
@@ -73,6 +95,6 @@ pub(super) fn render(
         fields[key] = json!({"value":object.value(key),"unit":unit,"selected_index":index,"reason":reason,"differs":field.differs,"difference":difference.map(|d|d.code()),"needs_review":needs_review,"evidence":evidence});
     }
     Ok(
-        json!({"norad_id":id,"selected_fields":selected,"differing_fields":differing,"review_fields":review,"selected_providers":providers,"quarantine":object.quarantine,"unused_preferences":unused,"tables":inventory,"fields":fields}),
+        json!({"norad_id":id,"enrichment":enrichment(&object),"selected_fields":selected,"differing_fields":differing,"review_fields":review,"selected_providers":providers,"quarantine":object.quarantine,"unused_preferences":unused,"tables":inventory,"fields":fields}),
     )
 }

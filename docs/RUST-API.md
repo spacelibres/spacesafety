@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.209" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.210" }
 ```
 
 ```rust
@@ -525,6 +525,19 @@ GCAT 归属和轨道类型使用 gcat_owner、gcat_orbit_type，KeepTrack 归属
 - known 按登记的顶层输入键计数。seen 为含此键的行数，nonempty 排除 null、空白字符串和空容器。数字零与 false 计入非空。非空且无法识别对象计入 skipped_identity，有身份但解析后该字段无值计入 parsed_empty。后者包括格式不合法、无有效 URL 或被物理量正值规则排除的值。
 - tle1 虽用于两个标识，原始行只计一次。tle2 单列 orbital_tle2。未知顶层键按原名 UTF-8 的 SHA-256 十六进制摘要统计 seen 和 nonempty，最多保留先出现的 128 个摘要，其余出现次数记入 overflow_occurrences。这些计数不检查嵌套结构或部分解析损失。
 - 重复行与无身份行参与输入统计。去重后投影覆盖率仍读 catalogue.coverage。报告不保存输入原文，不能用于重建或补证历史快照。
+
+### 按来源查看补全结果
+
+对 `fusion::fuse` 或 `fusion::fuse_confirmed` 的返回值调用 `Object::enrichment()`。Enrichment 按四站返回 ProviderView。ViewField 借用原对象的文本，提供 provider 和 candidate，后者是该语义键 Resolution.candidates 中的下标。Rust 示例见 [catalogue.rs](../examples/catalogue.rs)。
+
+CLI `catalogue-object`、MCP `catalogue_object` 与 `fuse_catalogue` 返回 enrichment.providers。每站状态 present、absent、quarantined 分别表示有记录、无记录、身份隔离。仅 present 有补全视图。三个映射都以语义键为键，以该字段 evidence 的零基下标为值。下标 0 有效，不能用真假判断。
+
+- native 保留本站有效候选。多表按本站优先级选择，统一选值也在本站时直接采用该选值。全库人工选择另一站时，本站已有值仍保留。
+- filled 由全库选值补入本站登记范围内无可用候选的键。原因可能是没有对应子表、列或记录、值为空、候选被排除。不能仅凭此项判断上游漏报。
+- extended 由全库补入本站未登记的键。保留原语义及其真实来源，包括其他站的专用字段。禁止改写成本站实测。
+- enrichment.missing 为所有站都没有有效选值的已投影键，按对象共享。present 的三类合计等于 selected_fields。缺站或隔离站的三类始终为空。
+
+例如读取 enrichment.providers.keeptrack.filled.name 得到 i 时，从 fields.name.evidence[i] 取来源和值，单位及差异见 fields.name。复核证据需结合 tables 和 identity_link。视图只能作描述性查询，禁止拼接不同历元的轨道。
 
 ### 编目原件核验
 
