@@ -44,7 +44,7 @@ fn compare_physics_and_replay() -> Result<()> {
     assert_eq!(execute(&mut db, &opts, d.path())?, r);
     for s in Source::ALL {
         for t in s.tables() {
-            assert_eq!(count(&db, t), 2)
+            assert_eq!(count(&db, t), if *t == "sb_details" { 3 } else { 2 })
         }
     }
     let fields=db.query_row("SELECT adopted_mass_kg,hbr_mean_m,hbr_median_m,hbr_lo_m,hbr_hi_m,hbr_encap_m,ballistic_coefficient,cross_section_median_m2 FROM object_physics WHERE norad_id=44714",[],|r|(0..8).map(|i|r.get::<_,f64>(i)).collect::<rusqlite::Result<Vec<_>>>())?;

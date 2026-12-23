@@ -110,6 +110,31 @@ impl Rows<'_> {
                 {
                     return Err("invalid detail".into());
                 }
+                self.statements[2].execute(params![
+                    n,
+                    text(&r["id"])?,
+                    text(&r["name"])?,
+                    text(&r["intlId"])?,
+                    text(&j["id"])?,
+                    text(&j["satcat"])?,
+                    text(&j["name"])?,
+                    text(&j["parent"])?,
+                    text(&j["primary"])?,
+                    text(&j["status"])?,
+                    text(&j["dest"])?,
+                    text(&j["massFlag"])?,
+                    text(&j["dryFlag"])?,
+                    number(&j["totalMass"])?,
+                    text(&j["totalMassFlag"])?,
+                    text(&j["lengthFlag"])?,
+                    text(&j["diameterFlag"])?,
+                    text(&j["spanFlag"])?,
+                    text(&j["epochDate"])?,
+                    text(&j["perigeeFlag"])?,
+                    text(&j["apogeeFlag"])?,
+                    text(&j["inclinationFlag"])?,
+                    text(&j["orbitQuality"])?
+                ])?;
                 if d.is_object() {
                     let f = |k: &str| number(&d[k]);
                     self.statements[0].execute(params![

@@ -42,3 +42,29 @@ CREATE TABLE IF NOT EXISTS object_launch_info (
   alt_names TEXT,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sb_details (
+  norad_id INTEGER PRIMARY KEY CHECK(norad_id BETWEEN 1 AND 999999999),
+  spacebook_id TEXT,
+  name TEXT,
+  cospar_id TEXT,
+  gcat_id TEXT,
+  gcat_satcat TEXT,
+  gcat_name TEXT,
+  gcat_parent TEXT,
+  gcat_primary TEXT,
+  gcat_status TEXT,
+  gcat_dest TEXT,
+  gcat_mass_flag TEXT,
+  gcat_dry_flag TEXT,
+  total_mass_kg REAL,
+  gcat_total_mass_flag TEXT,
+  gcat_length_flag TEXT,
+  gcat_diameter_flag TEXT,
+  gcat_span_flag TEXT,
+  gcat_epoch TEXT,
+  gcat_perigee_flag TEXT,
+  gcat_apogee_flag TEXT,
+  gcat_inclination_flag TEXT,
+  gcat_orbit_quality TEXT,
+  updated_at TEXT NOT NULL
+);

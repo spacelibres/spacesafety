@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.200" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.201" }
 ```
 
 ```rust
@@ -441,6 +441,18 @@ spacesafety sources-download --status --only space-track-decay,discos-orbits
 - rows 中的 id 对应归档目录，sync_id 对应已有 Rust 同步入口。catalogue_minutes 是旧清单周期，interval_minutes 是生效周期。last_success_utc 与 next_allowed_utc 为 UTC 时间。旧 Spacebook OMM 的两个名称和当前公开同步来源共用刷新判断，最低间隔 240 分钟。旧 space-track 刷新记录也约束 GP。
 - due 只描述到期情况。eligible 列出已到期、有直采入口、具备所需本地配置且当前预算未耗尽的候选项。它不验证远端授权，也不预留额度。实际同步前需再取得执行权，实际请求仍逐次扣减预算。Space-Track 配额沿用本机调度配置，--db 仅选择来源账本。
 - sync_block 为 archive_only 代表该项只有历史入口。credentials_missing 和 budget_exhausted 分别表示缺少配置和配额耗尽。只读报告不输出凭据或上游错误原文。
+
+### Spacebook 编目离线回放
+
+在项目根目录指定已有基础库。先执行 `spacesafety catalogue-spacebook --check` 核对关联、时序和目标列，再显式执行 `spacesafety catalogue-spacebook --apply`。最后运行 `spacesafety catalogue-fields` 核对基础表字段。三条命令均不请求上游。--check 使用只读连接和临时表，不执行写入触发器。--apply 会在一个事务内替换下表五张来源表，保留旧 satcat、sb_catalogue 和其他站点的数据。
+
+|最新归档|来源表|关联方式|
+|---|---|---|
+|spacebook-satcat-csv|sb_reference|norad_id 主键和唯一 comspoc_id。保留来源日期、轨道参数原文及单位定义|
+|spacebook-satcat-supplemental|sb_status|spacebook_id 对应 comspoc_id，保留状态、协方差和参考星历时间范围。布尔值使用 0、1 或 NULL|
+|spacebook-satcat-details|sb_details、object_physics、object_launch_info|norad_id 对应编目，同时检查来源 ID 和双方均有值的国际编号。明细表保留 GCAT 标识、总质量、各项质量及尺寸标记等|
+
+编目和状态 ID 必须双向一致，详情可为编目子集。缺文件、重复主键、详情缺号、关联冲突、早于现有表的快照或单表缩减超过 10% 时拒绝替换。每张表 updated_at 保存对应原件的采集时间。编目 CSV 和补充 JSON 各限 128 MiB，详情 JSON 限 512 MiB。详情 CSV 供宽表和独立核验使用。单独执行 sources-load --only spacebook-satcat-details 只刷新三张详情表。需要一致的五表快照时使用完整回放。
 
 ### 四站字段清点
 

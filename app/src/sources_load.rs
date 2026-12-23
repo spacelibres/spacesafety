@@ -7,6 +7,9 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, UNIX_EPOCH},
 };
+pub(crate) mod book;
+#[cfg(test)]
+mod observed;
 mod rows;
 #[cfg(test)]
 mod tests;
@@ -29,7 +32,7 @@ impl Source {
     fn tables(self) -> &'static [&'static str] {
         match self {
             Self::Discos => &["discos_objects"],
-            Self::Details => &["object_physics", "object_launch_info"],
+            Self::Details => &["object_physics", "object_launch_info", "sb_details"],
             Self::Satcat => &["space_track_satcat"],
         }
     }
@@ -176,7 +179,10 @@ fn publish(db: &Connection, source: Source, ms: i64, check: bool) -> Result<()> 
     if !check {
         db.execute_batch(source.schema())?
     }
-    for table in source.tables() {
+    publish_tables(db, source.tables(), ms, check)
+}
+fn publish_tables(db: &Connection, tables: &[&str], ms: i64, check: bool) -> Result<()> {
+    for table in tables {
         let count: i64 = db.query_row(
             &format!("SELECT count(*) FROM temp.replay_{table}"),
             [],

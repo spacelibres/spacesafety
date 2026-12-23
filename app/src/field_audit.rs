@@ -156,7 +156,7 @@ fn table(db: &Connection, name: &str) -> Result<Value> {
         json!({"state":if rows==0{"empty"}else{"observed"},"rows":rows,"nonempty":counts,"unmapped":unknown}),
     )
 }
-fn report(db: &Connection, root: &Path) -> Result<Value> {
+pub(crate) fn report(db: &Connection, root: &Path) -> Result<Value> {
     let mut captures = json!({});
     let mut tables = json!({});
     let mut keys = BTreeMap::<&str, Vec<Value>>::new();
