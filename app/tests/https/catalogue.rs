@@ -101,6 +101,11 @@ fn catalogue_modes() {
     .unwrap();
     let content = request(&ro, &pki, true, evidence, None, 200).1;
     assert!(content.contains("&lt;private&gt;") && !content.contains("<private>"));
+    assert!(content.contains(r##"href="#claim-gcat_parent-0""##));
+    assert!(content.contains(r#"id="claim-gcat_parent-0""#));
+    assert!(content.contains("How sources complement each other"));
+    assert_eq!(content.matches("No record</p>").count(), 3);
+    request(&ro, &pki, false, evidence, None, 401);
     assert!(
         request(&ro, &pki, true, "/catalogue/43", None, 200)
             .1

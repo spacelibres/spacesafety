@@ -129,6 +129,14 @@ fn operator_evidence() {
             &p.t("cat.evidence"),
             &p.t("cat.priority"),
             &p.t("cat.review"),
+            &p.t("cat.native"),
+            &p.t("cat.filled"),
+            &p.t("cat.extended"),
+            &p.t("cat.bySite"),
+            &p.t("cat.viewHint"),
+            &p.t("cat.missing"),
+            r##"href="#claim-name-1""##,
+            r##"href="#claim-inclination_deg-0""##,
             &p.t("cat.day"),
             &p.t("cat.number"),
         ] {
@@ -137,11 +145,32 @@ fn operator_evidence() {
         assert!(!html.contains("<script>"));
         assert!(html.find("≠ ").unwrap() < html.find("Research").unwrap());
         assert!(html.find("≠ ").unwrap() < html.find("≈ ").unwrap());
-        assert!(!public.contains("≈ "));
+        assert!(
+            !public.contains("≈ ")
+                && !public.contains("catalogue-sites")
+                && !public.contains("#claim-")
+        );
     }
     assert!(!tx.is_autocommit());
 }
 
+#[test]
+fn isolated_site() {
+    let db = super::super::tests::fixture();
+    db.execute_batch(
+        "CREATE TABLE keeptrack_object(norad_id,name);
+        INSERT INTO keeptrack_object VALUES(42,'A'),(42,'B');
+        CREATE TABLE space_track_satcat(norad_id,sat_name);
+        INSERT INTO space_track_satcat VALUES(42,'C');",
+    )
+    .unwrap();
+    let args = Words::from([("evidence".into(), "1".into())]);
+    let page = Page::parse("/catalogue/42", &args, "").unwrap();
+    let html = page.workspace(&db, "owner").unwrap();
+    assert!(html.contains(&page.t("cat.isolated")));
+    assert_eq!(html.matches(&page.t("cat.absent")).count(), 2);
+    assert_eq!(html.matches("href=\"#claim-").count(), 2);
+}
 #[test]
 #[ignore = "requires local four-source projections"]
 fn observed_evidence() {
@@ -153,7 +182,38 @@ fn observed_evidence() {
         let html = page.workspace(&db, "owner").unwrap();
         let report = crate::catalogue_object::run(&[id.to_string()]).unwrap();
         let fields = report["fields"].as_object().unwrap();
-        assert_eq!(html.matches("<details ").count(), fields.len());
+        assert_eq!(
+            html.matches(r#"<details class="sky-item">"#).count(),
+            fields.len()
+        );
+        let mut expected = std::collections::BTreeMap::new();
+        for site in report["enrichment"]["providers"]
+            .as_object()
+            .unwrap()
+            .values()
+        {
+            for group in ["native", "filled", "extended"] {
+                for (key, index) in site[group].as_object().unwrap() {
+                    let target = format!("claim-{key}-{index}");
+                    assert_eq!(html.matches(&format!(r#"id="{target}""#)).count(), 1);
+                    *expected.entry(target).or_insert(0usize) += 1;
+                }
+            }
+        }
+        assert_eq!(
+            html.matches("href=\"#claim-").count(),
+            expected.values().sum::<usize>()
+        );
+        for (target, n) in expected {
+            assert_eq!(html.matches(&format!(r##"href="#{target}""##)).count(), n);
+        }
+        assert!(html.contains(&page.t("cat.absent")));
+        assert!(html.contains(&format!(
+            "{} / {}",
+            report["selected_fields"],
+            report["selected_fields"].as_u64().unwrap()
+                + report["enrichment"]["missing"].as_array().unwrap().len() as u64
+        )));
         let mut count = 0;
         for (key, f) in fields {
             assert!(html.contains(&format!("<bdi>{key}</bdi>")));

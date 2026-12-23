@@ -1,5 +1,13 @@
 {
   "zh-CN": {
+    "cat.bySite": "各站如何补全参数",
+    "cat.native": "本站已有",
+    "cat.filled": "其他站补缺",
+    "cat.extended": "其他站新增字段",
+    "cat.absent": "暂无记录",
+    "cat.isolated": "身份待核，未合并",
+    "cat.missing": "仍无可用值",
+    "cat.viewHint": "各站展示同一组参数，数量不能相加。展开分类，选择参数查看原始来源。",
     "cat.review": "待核字段",
     "cat.day": "日期相同",
     "cat.number": "数值相同",
@@ -270,6 +278,14 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "cat.bySite": "各站如何補齊參數",
+    "cat.native": "本站已有",
+    "cat.filled": "其他站補缺",
+    "cat.extended": "其他站新增欄位",
+    "cat.absent": "暫無紀錄",
+    "cat.isolated": "身分待核，未合併",
+    "cat.missing": "仍無可用值",
+    "cat.viewHint": "各站顯示同一組參數，數量不可相加。展開分類，選擇參數查看原始來源。",
     "cat.review": "待核欄位",
     "cat.day": "日期相同",
     "cat.number": "數值相同",
@@ -540,6 +556,14 @@
     "launch.status": "狀態"
   },
   "en": {
+    "cat.bySite": "How sources complement each other",
+    "cat.native": "From this source",
+    "cat.filled": "Gaps filled by others",
+    "cat.extended": "Extra fields from others",
+    "cat.absent": "No record",
+    "cat.isolated": "Identity unresolved, kept separate",
+    "cat.missing": "No usable value",
+    "cat.viewHint": "Each source shows the same set of fields. Do not add the counts across sources. Expand a group and select a field to see its source.",
     "cat.review": "Fields to review",
     "cat.day": "Same calendar day",
     "cat.number": "Same number",
@@ -810,6 +834,14 @@
     "launch.status": "Status"
   },
   "ja": {
+    "cat.bySite": "提供元ごとの補完状況",
+    "cat.native": "この提供元の値",
+    "cat.filled": "他の提供元で補完",
+    "cat.extended": "他の提供元から追加",
+    "cat.absent": "記録なし",
+    "cat.isolated": "識別情報を確認中のため未統合",
+    "cat.missing": "利用可能な値なし",
+    "cat.viewHint": "各提供元に同じ項目を表示するため、件数は合算できません。分類を開き、項目を選ぶと出典を確認できます。",
     "cat.review": "要確認の項目",
     "cat.day": "同じ日付",
     "cat.number": "同じ数値",
@@ -1080,6 +1112,14 @@
     "launch.status": "状態"
   },
   "ko": {
+    "cat.bySite": "출처별 보완 현황",
+    "cat.native": "해당 출처의 값",
+    "cat.filled": "다른 출처로 보완",
+    "cat.extended": "다른 출처의 추가 항목",
+    "cat.absent": "기록 없음",
+    "cat.isolated": "식별 정보 미확인으로 병합 보류",
+    "cat.missing": "사용 가능한 값 없음",
+    "cat.viewHint": "각 출처에 같은 항목이 표시되므로 개수를 합산하지 마세요. 그룹을 펼치고 항목을 선택하면 출처를 볼 수 있습니다.",
     "cat.review": "확인할 항목",
     "cat.day": "같은 날짜",
     "cat.number": "같은 수치",
@@ -1350,6 +1390,14 @@
     "launch.status": "상태"
   },
   "es": {
+    "cat.bySite": "Cómo se complementan las fuentes",
+    "cat.native": "De esta fuente",
+    "cat.filled": "Vacíos cubiertos por otras",
+    "cat.extended": "Campos adicionales de otras",
+    "cat.absent": "Sin registro",
+    "cat.isolated": "Identidad sin confirmar, sin combinar",
+    "cat.missing": "Sin valor utilizable",
+    "cat.viewHint": "Cada fuente muestra los mismos campos. No sume los recuentos entre fuentes. Despliegue un grupo y elija un campo para ver su origen.",
     "cat.review": "Campos por revisar",
     "cat.day": "Misma fecha",
     "cat.number": "Mismo valor numérico",
@@ -1620,6 +1668,14 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "cat.bySite": "Como as fontes se complementam",
+    "cat.native": "Desta fonte",
+    "cat.filled": "Lacunas preenchidas por outras",
+    "cat.extended": "Campos extras de outras fontes",
+    "cat.absent": "Sem registro",
+    "cat.isolated": "Identidade pendente, sem mesclagem",
+    "cat.missing": "Sem valor utilizável",
+    "cat.viewHint": "As fontes mostram os mesmos campos. Não some as contagens entre fontes. Abra um grupo e escolha um campo para ver a origem.",
     "cat.review": "Campos a rever",
     "cat.day": "Mesma data",
     "cat.number": "Mesmo valor numérico",
@@ -1890,6 +1946,14 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "cat.bySite": "Complémentarité des sources",
+    "cat.native": "De cette source",
+    "cat.filled": "Lacunes comblées par les autres",
+    "cat.extended": "Champs ajoutés par les autres",
+    "cat.absent": "Aucune fiche",
+    "cat.isolated": "Identité à vérifier, fiche séparée",
+    "cat.missing": "Aucune valeur exploitable",
+    "cat.viewHint": "Chaque source affiche les mêmes champs. Ne cumulez pas les totaux des sources. Dépliez un groupe puis choisissez un champ pour voir son origine.",
     "cat.review": "Champs à vérifier",
     "cat.day": "Même date",
     "cat.number": "Même valeur numérique",
@@ -2160,6 +2224,14 @@
     "launch.status": "État"
   },
   "de": {
+    "cat.bySite": "So ergänzen sich die Quellen",
+    "cat.native": "Aus dieser Quelle",
+    "cat.filled": "Von anderen ergänzt",
+    "cat.extended": "Zusatzfelder anderer Quellen",
+    "cat.absent": "Kein Eintrag",
+    "cat.isolated": "Identität ungeklärt, getrennt geführt",
+    "cat.missing": "Kein nutzbarer Wert",
+    "cat.viewHint": "Alle Quellen zeigen dieselben Felder. Zählen Sie die Quellen nicht zusammen. Öffnen Sie eine Gruppe und wählen Sie ein Feld, um die Herkunft zu sehen.",
     "cat.review": "Zu prüfende Felder",
     "cat.day": "Gleiches Datum",
     "cat.number": "Gleicher Zahlenwert",
@@ -2430,6 +2502,14 @@
     "launch.status": "Status"
   },
   "it": {
+    "cat.bySite": "Come si completano le fonti",
+    "cat.native": "Da questa fonte",
+    "cat.filled": "Lacune colmate da altre",
+    "cat.extended": "Campi aggiunti da altre fonti",
+    "cat.absent": "Nessun dato",
+    "cat.isolated": "Identità da verificare, dati separati",
+    "cat.missing": "Nessun valore utilizzabile",
+    "cat.viewHint": "Ogni fonte mostra gli stessi campi. Non sommare i conteggi delle fonti. Apri un gruppo e seleziona un campo per vederne l’origine.",
     "cat.review": "Campi da verificare",
     "cat.day": "Stessa data",
     "cat.number": "Stesso valore numerico",
@@ -2700,6 +2780,14 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "cat.bySite": "Как источники дополняют друг друга",
+    "cat.native": "Из этого источника",
+    "cat.filled": "Пробелы заполнены из других",
+    "cat.extended": "Дополнительные поля из других",
+    "cat.absent": "Нет записи",
+    "cat.isolated": "Объект не подтверждён, запись отдельно",
+    "cat.missing": "Нет пригодного значения",
+    "cat.viewHint": "Источники показывают одни и те же поля. Не складывайте их показатели. Раскройте группу и выберите поле, чтобы увидеть источник.",
     "cat.review": "Поля для проверки",
     "cat.day": "Одна дата",
     "cat.number": "Одинаковое число",
@@ -2970,6 +3058,14 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "cat.bySite": "كيف تتكامل المصادر",
+    "cat.native": "من هذا المصدر",
+    "cat.filled": "قيم استُكملت من مصادر أخرى",
+    "cat.extended": "حقول إضافية من مصادر أخرى",
+    "cat.absent": "لا يوجد سجل",
+    "cat.isolated": "الهوية غير مؤكدة، لم يُدمج السجل",
+    "cat.missing": "لا توجد قيمة صالحة",
+    "cat.viewHint": "تعرض المصادر الحقول نفسها، فلا تجمع أعدادها. افتح مجموعة واختر حقلاً للاطلاع على مصدره.",
     "cat.review": "حقول للمراجعة",
     "cat.day": "التاريخ نفسه",
     "cat.number": "القيمة العددية نفسها",
@@ -3240,6 +3336,14 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "cat.bySite": "स्रोत एक-दूसरे की पूर्ति कैसे करते हैं",
+    "cat.native": "इस स्रोत से",
+    "cat.filled": "अन्य स्रोतों से भरी रिक्तियाँ",
+    "cat.extended": "अन्य स्रोतों के अतिरिक्त फ़ील्ड",
+    "cat.absent": "कोई रिकॉर्ड नहीं",
+    "cat.isolated": "पहचान अपुष्ट, अलग रखा गया",
+    "cat.missing": "उपयोग योग्य मान नहीं",
+    "cat.viewHint": "हर स्रोत में वही फ़ील्ड दिखते हैं। स्रोतों की गिनती न जोड़ें। स्रोत देखने के लिए समूह खोलें और फ़ील्ड चुनें।",
     "cat.review": "जाँच के लिए फ़ील्ड",
     "cat.day": "एक ही तारीख",
     "cat.number": "समान संख्यात्मक मान",
@@ -3510,6 +3614,14 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "cat.bySite": "Cara sumber saling melengkapi",
+    "cat.native": "Dari sumber ini",
+    "cat.filled": "Kekosongan diisi sumber lain",
+    "cat.extended": "Kolom tambahan dari sumber lain",
+    "cat.absent": "Tidak ada catatan",
+    "cat.isolated": "Identitas belum pasti, tetap terpisah",
+    "cat.missing": "Tidak ada nilai yang dapat dipakai",
+    "cat.viewHint": "Setiap sumber menampilkan kolom yang sama. Jangan jumlahkan hitungan antarsumber. Buka grup dan pilih kolom untuk melihat asalnya.",
     "cat.review": "Kolom yang perlu ditinjau",
     "cat.day": "Tanggal sama",
     "cat.number": "Angka sama",
@@ -3780,6 +3892,14 @@
     "launch.status": "Status"
   },
   "vi": {
+    "cat.bySite": "Cách các nguồn bổ sung cho nhau",
+    "cat.native": "Từ nguồn này",
+    "cat.filled": "Nguồn khác điền chỗ thiếu",
+    "cat.extended": "Trường thêm từ nguồn khác",
+    "cat.absent": "Không có bản ghi",
+    "cat.isolated": "Chưa xác thực danh tính, giữ riêng",
+    "cat.missing": "Không có giá trị dùng được",
+    "cat.viewHint": "Các nguồn hiển thị cùng một bộ trường. Không cộng số lượng giữa các nguồn. Mở nhóm và chọn trường để xem nguồn gốc.",
     "cat.review": "Trường cần kiểm tra",
     "cat.day": "Cùng ngày",
     "cat.number": "Cùng giá trị số",
@@ -4050,6 +4170,14 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "cat.bySite": "การเติมข้อมูลระหว่างแหล่ง",
+    "cat.native": "จากแหล่งนี้",
+    "cat.filled": "เติมช่องว่างจากแหล่งอื่น",
+    "cat.extended": "ฟิลด์เพิ่มเติมจากแหล่งอื่น",
+    "cat.absent": "ไม่มีระเบียน",
+    "cat.isolated": "ยังไม่ยืนยันตัวตน จึงแยกไว้",
+    "cat.missing": "ไม่มีค่าที่ใช้ได้",
+    "cat.viewHint": "แต่ละแหล่งแสดงฟิลด์ชุดเดียวกัน อย่ารวมจำนวนข้ามแหล่ง เปิดกลุ่มแล้วเลือกฟิลด์เพื่อดูที่มา",
     "cat.review": "ฟิลด์ที่ต้องตรวจสอบ",
     "cat.day": "วันที่เดียวกัน",
     "cat.number": "ค่าตัวเลขเท่ากัน",
@@ -4320,6 +4448,14 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "cat.bySite": "Kaynaklar birbirini nasıl tamamlıyor",
+    "cat.native": "Bu kaynaktan",
+    "cat.filled": "Diğerlerinin tamamladığı eksikler",
+    "cat.extended": "Diğer kaynakların ek alanları",
+    "cat.absent": "Kayıt yok",
+    "cat.isolated": "Kimlik belirsiz, ayrı tutuldu",
+    "cat.missing": "Kullanılabilir değer yok",
+    "cat.viewHint": "Kaynaklar aynı alanları gösterir. Kaynakların sayılarını toplamayın. Kaynağı görmek için grubu açıp bir alan seçin.",
     "cat.review": "İncelenecek alanlar",
     "cat.day": "Aynı tarih",
     "cat.number": "Aynı sayısal değer",
@@ -4590,6 +4726,14 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "cat.bySite": "Hoe bronnen elkaar aanvullen",
+    "cat.native": "Uit deze bron",
+    "cat.filled": "Hiaten aangevuld door andere bronnen",
+    "cat.extended": "Extra velden uit andere bronnen",
+    "cat.absent": "Geen vermelding",
+    "cat.isolated": "Identiteit onzeker, apart gehouden",
+    "cat.missing": "Geen bruikbare waarde",
+    "cat.viewHint": "Elke bron toont dezelfde velden. Tel de aantallen van de bronnen niet bij elkaar op. Open een groep en kies een veld om de herkomst te zien.",
     "cat.review": "Te controleren velden",
     "cat.day": "Zelfde datum",
     "cat.number": "Zelfde getal",
@@ -4860,6 +5004,14 @@
     "launch.status": "Status"
   },
   "pl": {
+    "cat.bySite": "Jak źródła się uzupełniają",
+    "cat.native": "Z tego źródła",
+    "cat.filled": "Braki uzupełnione z innych źródeł",
+    "cat.extended": "Dodatkowe pola z innych źródeł",
+    "cat.absent": "Brak wpisu",
+    "cat.isolated": "Niepewna tożsamość, wpis oddzielny",
+    "cat.missing": "Brak użytecznej wartości",
+    "cat.viewHint": "Źródła pokazują te same pola. Nie sumuj liczników różnych źródeł. Rozwiń grupę i wybierz pole, aby zobaczyć źródło.",
     "cat.review": "Pola do sprawdzenia",
     "cat.day": "Ta sama data",
     "cat.number": "Ta sama liczba",
@@ -5130,6 +5282,14 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "cat.bySite": "چگونگی تکمیل اطلاعات بین منابع",
+    "cat.native": "از این منبع",
+    "cat.filled": "کمبودهای رفع‌شده با منابع دیگر",
+    "cat.extended": "فیلدهای افزوده از منابع دیگر",
+    "cat.absent": "بدون رکورد",
+    "cat.isolated": "هویت تأیید نشده، جدا نگه داشته شد",
+    "cat.missing": "بدون مقدار قابل استفاده",
+    "cat.viewHint": "منابع فیلدهای یکسانی را نمایش می‌دهند. تعداد آن‌ها را با هم جمع نکنید. گروه را باز کنید و برای دیدن منبع، فیلد را انتخاب کنید.",
     "cat.review": "فیلدهای نیازمند بررسی",
     "cat.day": "تاریخ یکسان",
     "cat.number": "مقدار عددی یکسان",
@@ -5400,6 +5560,14 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "cat.bySite": "Як джерела доповнюють одне одного",
+    "cat.native": "З цього джерела",
+    "cat.filled": "Прогалини заповнено з інших",
+    "cat.extended": "Додаткові поля з інших джерел",
+    "cat.absent": "Немає запису",
+    "cat.isolated": "Ідентичність не підтверджено, запис окремо",
+    "cat.missing": "Немає придатного значення",
+    "cat.viewHint": "Джерела показують однакові поля. Не додавайте кількості з різних джерел. Розгорніть групу й виберіть поле, щоб побачити джерело.",
     "cat.review": "Поля для перевірки",
     "cat.day": "Одна дата",
     "cat.number": "Однакове число",
@@ -5670,6 +5838,14 @@
     "launch.status": "Стан"
   },
   "he": {
+    "cat.bySite": "איך המקורות משלימים זה את זה",
+    "cat.native": "ממקור זה",
+    "cat.filled": "פערים שהושלמו ממקורות אחרים",
+    "cat.extended": "שדות נוספים ממקורות אחרים",
+    "cat.absent": "אין רשומה",
+    "cat.isolated": "הזהות לא אומתה, הרשומה נשמרה בנפרד",
+    "cat.missing": "אין ערך מתאים",
+    "cat.viewHint": "כל המקורות מציגים אותם שדות. אין לחבר את הספירות של המקורות. פתחו קבוצה ובחרו שדה כדי לראות את מקורו.",
     "cat.review": "שדות לבדיקה",
     "cat.day": "אותו תאריך",
     "cat.number": "אותו ערך מספרי",

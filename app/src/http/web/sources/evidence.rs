@@ -26,6 +26,94 @@ impl Page<'_> {
         };
         self.evidence_html(&report)
     }
+    fn field_label(&self, key: &str) -> String {
+        SECTIONS
+            .iter()
+            .flat_map(|(_, items)| items.iter())
+            .find(|(k, _, _)| *k == key)
+            .map_or_else(|| esc(key), |(_, label, _)| self.source_label(label))
+    }
+
+    fn by_site(&self, data: &Value, out: &mut String) -> Api<()> {
+        let enrichment = &data["enrichment"];
+        let missing = enrichment["missing"]
+            .as_array()
+            .ok_or_else(Failure::internal)?;
+        write!(
+            out,
+            r#"<h2>{}</h2><p>{}</p><div class="sky-cards" id="catalogue-sites">"#,
+            self.t("cat.bySite"),
+            self.t("cat.viewHint")
+        )
+        .unwrap();
+        for key in ["space-track", "spacebook", "discos", "keeptrack"] {
+            let site = &enrichment["providers"][key];
+            write!(out,r#"<div class="sky-item"><div class="sky-item-title"><strong><bdi>{}</bdi></strong></div>"#,source(key)).unwrap();
+            match site["state"].as_str() {
+                Some("present") => {
+                    for (group, label) in [
+                        ("native", "cat.native"),
+                        ("filled", "cat.filled"),
+                        ("extended", "cat.extended"),
+                    ] {
+                        let fields = site[group].as_object().ok_or_else(Failure::internal)?;
+                        let label = self.t(label);
+                        if fields.is_empty() {
+                            write!(out, "<small>{label} · 0</small>").unwrap();
+                            continue;
+                        }
+                        write!(out,r#"<details class="site-fields"><summary>{label} · <strong>{}</strong></summary><ul>"#,fields.len()).unwrap();
+                        for (name, index) in fields {
+                            let i = index.as_u64().ok_or_else(Failure::internal)? as usize;
+                            let row = &data["fields"][name]["evidence"][i];
+                            if !row.is_object() || !row["excluded"].is_null() {
+                                return Err(Failure::internal());
+                            }
+                            write!(
+                                out,
+                                r##"<li><a href="#claim-{}-{i}"><bdi>{}</bdi>"##,
+                                esc(name),
+                                self.field_label(name)
+                            )
+                            .unwrap();
+                            if group != "native" {
+                                write!(out, " · <bdi>{}</bdi>", provider(row)).unwrap();
+                            }
+                            out.push_str("</a></li>");
+                        }
+                        out.push_str("</ul></details>");
+                    }
+                }
+                Some("absent") => write!(out, "<p>{}</p>", self.t("cat.absent")).unwrap(),
+                Some("quarantined") => write!(out, "<p>{}</p>", self.t("cat.isolated")).unwrap(),
+                _ => return Err(Failure::internal()),
+            }
+            out.push_str("</div>");
+        }
+        out.push_str("</div>");
+        if !missing.is_empty() {
+            write!(
+                out,
+                r#"<details class="site-missing"><summary>{} · {}</summary>"#,
+                self.t("cat.missing"),
+                missing.len()
+            )
+            .unwrap();
+            for (i, key) in missing.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(" · ");
+                }
+                write!(
+                    out,
+                    "<bdi>{}</bdi>",
+                    self.field_label(key.as_str().ok_or_else(Failure::internal)?)
+                )
+                .unwrap();
+            }
+            out.push_str("</details>");
+        }
+        Ok(())
+    }
     fn evidence_html(&self, data: &Value) -> Api<String> {
         let fields = data["fields"].as_object().ok_or_else(Failure::internal)?;
         let n = data["norad_id"].as_u64().ok_or_else(Failure::internal)?;
@@ -46,7 +134,13 @@ impl Page<'_> {
             self.t("cat.note"),
             self.t("cat.used"),
             data["selected_fields"],
-            rows.len(),
+            data["selected_fields"]
+                .as_u64()
+                .ok_or_else(Failure::internal)?
+                + data["enrichment"]["missing"]
+                    .as_array()
+                    .ok_or_else(Failure::internal)?
+                    .len() as u64,
             self.t("cat.review"),
             data["review_fields"],
             self.t("cat.diff"),
@@ -72,6 +166,7 @@ impl Page<'_> {
                 }
             }
         }
+        self.by_site(data, &mut out)?;
         for (key, f) in rows {
             let entries = f["evidence"].as_array().ok_or_else(Failure::internal)?;
             let selected = f["selected_index"].as_u64().map(|i| i as usize);
@@ -81,11 +176,7 @@ impl Page<'_> {
                 Some("priority") => "cat.priority",
                 _ => "cat.excluded",
             };
-            let name = SECTIONS
-                .iter()
-                .flat_map(|(_, items)| items.iter())
-                .find(|(k, _, _)| *k == key)
-                .map_or_else(|| esc(key), |(_, label, _)| self.source_label(label));
+            let name = self.field_label(key);
             let unit = esc(f["unit"].as_str().unwrap_or_default());
             let chosen = selected.and_then(|i| entries.get(i)).map_or("—", provider);
             let label = match f["difference"].as_str() {
@@ -118,8 +209,8 @@ impl Page<'_> {
                 } else {
                     String::new()
                 };
-                write!(out,r#"<article class="sky-item"><div class="sky-item-title"><strong>{}</strong><small>{status}</small></div><p><bdi>{}</bdi></p><small><bdi>{} · {}</bdi><br><bdi>{}.{}</bdi><br>{} · <bdi>{}</bdi></small></article>"#,
-                    provider(e),text(&e["value"]),text(&e["feed"]),text(&e["path"]),text(&e["table"]),text(&e["column"]),self.t("sky.sync"),text(&e["observed_at"])).unwrap();
+                write!(out,r#"<article class="sky-item" id="claim-{}-{i}" tabindex="-1"><div class="sky-item-title"><strong>{}</strong><small>{status}</small></div><p><bdi>{}</bdi></p><small><bdi>{} · {}</bdi><br><bdi>{}.{}</bdi><br>{} · <bdi>{}</bdi></small></article>"#,
+                    esc(key),provider(e),text(&e["value"]),text(&e["feed"]),text(&e["path"]),text(&e["table"]),text(&e["column"]),self.t("sky.sync"),text(&e["observed_at"])).unwrap();
             }
             out.push_str("</div></details>");
             if out.len() > 2 * 1024 * 1024 {

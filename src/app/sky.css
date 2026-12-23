@@ -101,6 +101,16 @@ a.sky-item:hover,.sky-summary>a:hover {outline:1px solid var(--blue);color:var(-
 .sky-gallery summary {cursor:pointer}
 .sky-sources details {margin-block:24px}
 .sky-sources summary {cursor:pointer}
+#catalogue-sites {align-items:start}
+#catalogue-sites .sky-item {gap:8px}
+#catalogue-sites details {margin:0}
+#catalogue-sites summary,#catalogue-sites .sky-item>small {display:list-item;padding-block:8px;font-size:14px;line-height:1.5}
+#catalogue-sites .sky-item>small {list-style:none}
+#catalogue-sites summary {list-style-position:inside;color:var(--navy)}
+#catalogue-sites summary::marker,#catalogue-sites summary strong {color:var(--primary)}
+#catalogue-sites ul {padding-inline-start:16px;max-height:16rem;overflow:auto}
+#catalogue-sites li a {display:block;padding-block:6px}
+.sky-sources article:target {outline:2px solid var(--primary);scroll-margin-block:48px}
 .sky-sources details[open]>summary {margin-bottom:16px}
 .sky-sources .sky-metrics {margin-top:0}
 .sky-sources .sky-item-link {margin-top:auto}
