@@ -4,7 +4,7 @@
 
 **纯 Rust 低轨传播、协方差与交会筛查库。**
 
-[![Version](https://img.shields.io/badge/version-0.1.233-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.234-blue)](CHANGELOG.md)
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](docs/RUST-API.md)
 
 **中文** · [English](README.md)
@@ -82,7 +82,7 @@ KeepTrack 35 224 · 解体事件 673。
 | UNKNOWN  |    520 | 对地观测 |   338 |
 
 > **缺口不做猜测**：轨道类型 UNKNOWN 520 个、在轨对象刚体半径缺失 1 539 个，
-> 保持为空而不是按名称推断。见 [`docs/CATALOGUE-GAPS.md`](docs/CATALOGUE-GAPS.md)。
+> 保持为空而不是按名称推断。见 [`docs/CATALOGUE-GAPS.md`](docs/CATALOGUE-GAPS.md)。[四站编目配置检查和临时输入](docs/CATALOGUE.md#同步前检查)可在同步前定位缺项。
 
 ---
 

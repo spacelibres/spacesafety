@@ -58,7 +58,7 @@ cargo run --release --locked --manifest-path catalogue/Cargo.toml --example leo 
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.233" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.234" }
 ```
 
 ```rust
@@ -701,7 +701,11 @@ spacesafety data-schedule --catalogue --once
 spacesafety data-schedule --catalogue --loop
 ```
 
-前两条只读。单轮和循环均遵守既有冷却、禁用、租约和提供方配额，不支持 --force。sources 显示 Space-Track SATCAT、Spacebook 精简 SATCAT、DISCOS Objects、KeepTrack 编目和用于 LEO 分类的 CelesTrak SATCAT，只写直接投影。archives 只选择 Spacebook 编目 CSV、补充状态、明细 JSON 与核验 CSV，单路下载，沿用这些来源的归档保留设置。不调度 GP、轨迹、OCM、事件或环境数据。
+前两条只读。credential_status 只表示配置情况，认证结果以实际同步为准。process 优先于当前目录 .env.local 中的首个同名项 file。missing、empty_file、empty_process 表示缺失或空白，empty_process_shadows_file 表示空环境变量遮蔽了文件中已填的值。temporary 仅在当前进程生效。
+
+--dry-run、--once 和 --loop 可附加 --prompt。本机终端隐藏输入，仅补齐缺项，空行跳过。用户名缺失时必须同时输入配套口令。循环使用启动时的文件配置，修改配置后需重启，库路径变化仍会中止。--status 和无人值守任务不使用 --prompt。演练退出后不会带入下一次运行。
+
+单轮和循环均遵守既有冷却、禁用、租约和提供方配额，不支持 --force。sources 显示 Space-Track SATCAT、Spacebook 精简 SATCAT、DISCOS Objects、KeepTrack 编目和用于 LEO 分类的 CelesTrak SATCAT，只写直接投影。archives 只选择 Spacebook 编目 CSV、补充状态、明细 JSON 与核验 CSV，单路下载，沿用这些来源的归档保留设置。不调度 GP、轨迹、OCM、事件或环境数据。
 
 book 只执行 Spacebook 五表联合发布，成功后清除该待办。其他站点的归档摘要和已有待办留给完整调度。明细更新需要的宽表、分类、主库重建也留待完整调度。运行轻量模式无需这些库。失败时查看 failed 和 book.pending。单轮失败返回非零。缺凭据以 sync_block 显示，其他可用源继续。partial 为真表示有阻碍或分页未完成，即使退出码为零也不能认定四站均已同步。
 

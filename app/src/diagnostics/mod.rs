@@ -11,26 +11,53 @@ mod health;
 mod inventory;
 #[cfg(test)]
 mod tests;
-pub(crate) struct Settings(String);
+#[derive(Default)]
+pub(crate) struct Settings {
+    file: String,
+    temporary: std::collections::BTreeMap<&'static str, String>,
+}
 impl Settings {
     pub(crate) fn load() -> Result<Self> {
         match fs::read_to_string(".env.local") {
-            Ok(s) => Ok(Self(s)),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self(String::new())),
+            Ok(s) => Ok(Self {
+                file: s,
+                ..Self::default()
+            }),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(e.into()),
         }
     }
     pub(crate) fn get(&self, key: &str) -> Option<String> {
-        std::env::var(key)
-            .ok()
-            .or_else(|| {
-                self.0
-                    .lines()
-                    .filter_map(|l| l.split_once('='))
-                    .find(|(k, _)| k.trim() == key)
-                    .map(|(_, v)| v.trim().trim_matches(['"', char::from(39)]).to_string())
-            })
+        self.temporary
+            .get(key)
+            .cloned()
+            .or_else(|| std::env::var(key).ok())
+            .or_else(|| self.file_value(key).map(str::to_owned))
             .filter(|v| !v.is_empty())
+    }
+    fn file_value(&self, key: &str) -> Option<&str> {
+        self.file
+            .trim_start_matches('\u{feff}')
+            .lines()
+            .filter_map(|l| l.split_once('='))
+            .find(|(k, _)| k.trim() == key)
+            .map(|(_, v)| v.trim().trim_matches(['"', char::from(39)]))
+    }
+    pub(crate) fn temporary(&mut self, key: &'static str, value: String) {
+        self.temporary.insert(key, value);
+    }
+    pub(crate) fn origin(&self, key: &str) -> &'static str {
+        if self.temporary.contains_key(key) {
+            return "temporary";
+        }
+        match (std::env::var(key).ok(), self.file_value(key)) {
+            (Some(v), _) if !v.trim().is_empty() => "process",
+            (Some(_), Some(v)) if !v.trim().is_empty() => "empty_process_shadows_file",
+            (Some(_), _) => "empty_process",
+            (None, Some(v)) if !v.trim().is_empty() => "file",
+            (None, Some(_)) => "empty_file",
+            _ => "missing",
+        }
     }
     pub(crate) fn database(&self) -> PathBuf {
         if let Some(p) = self.get("SPACE_SAFETY_BASE_DB") {

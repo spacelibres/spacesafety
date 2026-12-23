@@ -2,6 +2,12 @@
 
 Space-Track、Spacebook、ESA DISCOS 和 KeepTrack 各保留自己的字段。按 NORAD 合并，保留原始来源、不同说法和待核原因。CelesTrak 提供轨道分类与核查依据，不算第五个互补站点。日常查询直接访问本地基础库，无需先导出、更新旧主表或保存 OCM。
 
+## 同步前检查
+
+在项目目录执行 `spacesafety data-schedule --catalogue --status`。先看 credential_status 中 Space-Track、KeepTrack 和 DISCOS 是否已配置，再看 sources 的到期状态和 sync_block。Spacebook 走公开编目和归档。缺少认证的站点可保留原有记录，不能据此认定数据已经更新。
+
+在本机交互终端可执行 `spacesafety data-schedule --catalogue --once --prompt`。先指定现有基础库路径 SPACE_SAFETY_DB。按提示补齐缺失的账号、口令或令牌，回车跳过。临时输入不写入配置，命令退出后失效。仅检查时把 --once 换成 --dry-run。需要定时刷新时参照 [.env.example](../.env.example) 在运行环境中配置，避免将真实值写入命令、提交或聊天记录。
+
 ## 查看缺口
 
 ```sh

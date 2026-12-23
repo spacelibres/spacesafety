@@ -1,6 +1,7 @@
 //! Opt-in catalogue refresh. No orbit, screening, environment or wide-table work.
 use super::*;
 use download::sweep;
+mod access;
 
 pub(super) fn selected(endpoint: Endpoint) -> bool {
     matches!(
@@ -83,12 +84,24 @@ fn round(settings: &Settings, live: bool) -> Result<Value> {
         .unwrap_or_else(|_| json!({"failed":true,"reason":"archive_error"}));
     let book = crate::refresh::catalogue_book(settings, live)
         .unwrap_or_else(|_| json!({"failed":true,"reason":"projection_error"}));
-    Ok(summarize(&cycle, live, archives, book))
+    let mut report = summarize(&cycle, live, archives, book);
+    report["credential_status"] = access::status(settings);
+    Ok(report)
 }
 
 pub(crate) fn run(args: &[String]) -> Result<()> {
-    let initial = Settings::load()?;
-    let mode = Mode::parse(args, &initial)?;
+    let mut initial = Settings::load()?;
+    let mut args = args.to_vec();
+    let prompt = if let Some(pos) = args.iter().position(|a| a == "--prompt") {
+        args.remove(pos);
+        if args.iter().any(|a| a == "--status") {
+            return Err("use --dry-run with --prompt".into());
+        }
+        true
+    } else {
+        false
+    };
+    let mode = Mode::parse(&args, &initial)?;
     let live = !matches!(mode, Mode::Preview);
     if live
         && [
@@ -103,6 +116,9 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
     }
     let path = initial.database();
     drop(diagnostics::open(&path)?);
+    if prompt {
+        access::prompt(&mut initial)?;
+    }
     let exe = std::env::current_exe()?;
     let started = exe.metadata()?.modified()?;
     loop {
@@ -113,7 +129,9 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
         if exe.metadata()?.modified()? != started {
             return Ok(());
         }
-        let report = match round(&settings, live) {
+        // Keep a prompted account and password together even if the file changes.
+        let active = if prompt { &initial } else { &settings };
+        let report = match round(active, live) {
             Ok(r) => r,
             Err(_) if matches!(mode, Mode::Loop(_)) => {
                 json!({"scope":"catalogue","failed":true,"reason":"round_unavailable"})

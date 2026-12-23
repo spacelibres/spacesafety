@@ -146,7 +146,8 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
     }
     Ok(())
 }
-const USER: &str = "SPACE_SAFETY_SPACETRACK_USER";
+pub(crate) const PASS: &str = "SPACE_SAFETY_SPACETRACK_PASS";
+pub(crate) const USER: &str = "SPACE_SAFETY_SPACETRACK_USER";
 pub(crate) struct Session {
     user: String,
     password: String,
@@ -158,7 +159,7 @@ pub(crate) struct Session {
     base: String,
 }
 pub(crate) fn configured(config: &Settings) -> bool {
-    [USER, "SPACE_SAFETY_SPACETRACK_PASS"].iter().all(|key| {
+    [USER, PASS].iter().all(|key| {
         config
             .get(key)
             .is_some_and(|value| !value.trim().is_empty())
@@ -167,7 +168,7 @@ pub(crate) fn configured(config: &Settings) -> bool {
 impl Session {
     pub(crate) fn new(config: &Settings) -> Option<Self> {
         let user = config.get(USER)?.trim().to_owned();
-        let password = config.get("SPACE_SAFETY_SPACETRACK_PASS")?;
+        let password = config.get(PASS)?;
         if user.is_empty() || password.trim().is_empty() {
             return None;
         }
