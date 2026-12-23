@@ -27,7 +27,7 @@ fn list(db: &Connection, site: &str, offset: usize) -> Result<Value> {
     }
     let mut attached = BTreeSet::new();
     if site == "keeptrack" {
-        scan_objects(db, None, Some(&mut attached))?;
+        scan_objects(db, None, Some(&mut attached), false)?;
     }
     let filter = if site == "spacebook" {
         if !db.table_exists(None, "sb_reference")?

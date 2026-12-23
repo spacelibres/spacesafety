@@ -83,6 +83,42 @@ fn merged_and_missing() -> Result<()> {
     CREATE TABLE sb_status(spacebook_id,has_covariance_plot);
     INSERT INTO sb_status VALUES('s',0),('orphan',1);
     PRAGMA query_only=ON;")?;
+    for leo in [false, true] {
+        let report = pairs::report(&db, leo)?;
+        check_counts(&report);
+        assert_eq!(report["universe"], 5);
+        assert_eq!(report["objects"], if leo { 1 } else { 5 });
+        let pair = |key: &str, a: &str, b: &str| {
+            report["fields"][key]["pairs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|p| p["left"] == a && p["right"] == b)
+                .unwrap()
+        };
+        assert_eq!(pair("name", "space-track", "spacebook")["identical"], 1);
+        assert_eq!(pair("name", "keeptrack", "space-track")["needs_review"], 1);
+        assert_eq!(pair("name", "discos", "spacebook")["common"], 0);
+        assert_eq!(pair("country", "keeptrack", "space-track")["common"], 0);
+        for field in report["fields"].as_object().unwrap().values() {
+            for p in field["pairs"].as_array().into_iter().flatten() {
+                let n = p["common"].as_u64().unwrap();
+                assert_eq!(
+                    n,
+                    p["same"].as_u64().unwrap() + p["needs_review"].as_u64().unwrap()
+                );
+                assert_eq!(p["fraction"].is_null(), n == 0);
+                for side in ["left", "right"] {
+                    assert!(
+                        field["sites"][p[side].as_str().unwrap()]["available"]
+                            .as_u64()
+                            .unwrap()
+                            >= n
+                    );
+                }
+            }
+        }
+    }
     let a = audit(&db)?;
     assert_eq!(a, audit(&db)?);
     assert!(!a.to_string().contains("hidden"));

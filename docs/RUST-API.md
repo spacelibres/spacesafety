@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.224" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.225" }
 ```
 
 ```rust
@@ -1181,3 +1181,11 @@ assert_eq!((group.regime, group.basis), (Regime::Leo, RegimeBasis::Computed));
 ```
 
 保留接收时间（UTC Unix 毫秒）及缺失编号。每条返回历史高度分组 regime、依据 regime_basis、名称家族、目标类别和 leo_status。示例有一条 included 碎片，编号 2 未找到。空 decay_date 表示来源未报告衰减。缺日期字段会报错，缺高度保留未知。接收时刻无法证明轨道历元或工作状态。classify_satcat 不读取路径、凭据、数据库或网络。核心接口为 `spacesafety::catalogue::SatcatEntry::classify` 与 `leo_status`，判定结果使用 LeoStatus 枚举。
+
+### 四站逐字段核对
+
+Rust 库的 `Object::agreement(key, left, right)` 接收该字段的两个候选下标。无效、排除或同站的候选返回 None。其余返回 `Agreement::Identical` 或 `Agreement::Classified(Difference)`。整组差异仍使用 `Object::difference`。
+
+`spacesafety catalogue-compare --union [--leo]` 输出 JSON。universe 为联合编目对象数，objects 为本范围对象数。fields 的 pairs 仅列双方都支持的语义字段。common = same + needs_review，same = identical + equivalent。equivalent 包括同日及十进制等值。difference_counts 汇总所有文本差异。fraction = same / common，无共同样本时为 null。review 仅在共同样本至少 100 且一致率低于 95% 时标记。历元未知时轨道参数差异仍需核查。
+
+`npm run --silent catalogue:compare -- --union --leo` 是同一命令的兼容入口。不加 --union 时使用十表诊断模式，保留原 Rust 表级范围。旧六表文本输出已退役。

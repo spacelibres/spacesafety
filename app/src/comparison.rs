@@ -12,7 +12,11 @@ pub fn run(args: &[String]) -> Result<Value> {
     let leo = match args {
         [] => false,
         [flag] if flag == "--leo" => true,
-        _ => return Err("expected catalogue-compare [--leo]".into()),
+        [flag] if flag == "--union" => return crate::catalogue_object::coverage::compare(false),
+        [a, b] if (a == "--leo" && b == "--union") || (a == "--union" && b == "--leo") => {
+            return crate::catalogue_object::coverage::compare(true);
+        }
+        _ => return Err("expected catalogue-compare [--union] [--leo]".into()),
     };
     let mut db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
     compare(&mut db, leo)

@@ -13,6 +13,7 @@ use spacesafety::catalogue::{
 use std::collections::BTreeMap;
 mod contributions;
 pub(crate) mod hbr;
+mod pairs;
 pub(crate) mod pending;
 mod scan;
 mod stats;
@@ -46,19 +47,29 @@ fn next_status(rows: &mut Rows<'_>) -> Result<Option<(u32, LeoStatus)>> {
     Ok(Some((r.get(0)?, entry.leo_status())))
 }
 pub(crate) fn run() -> Result<Value> {
+    read(None)
+}
+pub(crate) fn compare(leo: bool) -> Result<Value> {
+    read(Some(leo))
+}
+fn read(scope: Option<bool>) -> Result<Value> {
     let mut db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
     let tx = db.transaction()?;
-    let result = audit(&tx)?;
+    let result = match scope {
+        None => audit(&tx)?,
+        Some(leo) => pairs::report(&tx, leo)?,
+    };
     tx.commit()?;
     Ok(result)
 }
 fn audit(db: &Connection) -> Result<Value> {
-    scan_objects(db, None, None)
+    scan_objects(db, None, None, false)
 }
 fn scan_objects(
     db: &Connection,
     mut radius: Option<&mut hbr::Audit<'_>>,
     mut pending: Option<&mut std::collections::BTreeSet<String>>,
+    compare: bool,
 ) -> Result<Value> {
     let mut inventory = json!({});
     let links = super::query::links::candidates(db, None)?;
@@ -86,8 +97,8 @@ fn scan_objects(
     }else{"SELECT NULL WHERE 0"})?;
     let mut sat_rows = sat.query([])?;
     let mut head = next_status(&mut sat_rows)?;
-    let mut all = stats::Group::new();
-    let mut leo = stats::Group::new();
+    let mut all = stats::Group::new(compare);
+    let mut leo = stats::Group::new(compare);
     let mut membership = BTreeMap::new();
     let mut outside = BTreeMap::new();
     let preferences = BTreeMap::new();

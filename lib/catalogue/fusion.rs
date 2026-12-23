@@ -6,7 +6,7 @@ mod orbit;
 mod radius;
 use super::CATALOGUE_FIELDS;
 use crate::Error;
-pub use difference::Difference;
+pub use difference::{Agreement, Difference};
 pub use enrichment::{Enrichment, ProviderView, ViewField, ViewState};
 pub use orbit::ORBIT_SUMMARY_FIELDS;
 pub use radius::MeanRadius;

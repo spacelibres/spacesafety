@@ -32,6 +32,8 @@ struct Field {
     review: u64,
     cross_source_difference: u64,
     sites: Map<Counts>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pairs: Vec<pairs::Pair>,
 }
 
 #[derive(Default, Serialize)]
@@ -53,7 +55,7 @@ pub(super) struct Group {
 }
 
 impl Group {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(compare: bool) -> Self {
         let mut group = Self {
             membership_order: PROVIDERS,
             ..Default::default()
@@ -72,6 +74,15 @@ impl Group {
                 .sites
                 .entry(f.provider())
                 .or_default();
+        }
+        if compare {
+            for f in group.fields.values_mut() {
+                for (i, &left) in f.sites.keys().enumerate() {
+                    for &right in f.sites.keys().skip(i + 1) {
+                        f.pairs.push(pairs::Pair::new(left, right));
+                    }
+                }
+            }
         }
         group
     }
@@ -144,6 +155,11 @@ impl Group {
             let n = eligible.iter().filter(|e| **e).count();
             let differs = result.is_some_and(|r| r.differs);
             let selected = result.is_some_and(|r| r.selected.is_some());
+            if selected && n > 1 {
+                for pair in &mut field.pairs {
+                    pair.add(o, views, key);
+                }
+            }
             field.available += u64::from(selected);
             field.withheld += u64::from(!selected && n > 0);
             field.differing += u64::from(differs);
@@ -194,6 +210,9 @@ impl Group {
             s.absent = self.objects - s.objects;
         }
         for f in self.fields.values_mut() {
+            for pair in &mut f.pairs {
+                pair.finish();
+            }
             f.missing = self.objects - f.available;
         }
     }

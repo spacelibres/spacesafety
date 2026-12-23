@@ -1,6 +1,13 @@
 //! Describe evidence without altering choices or eligibility.
 use super::Object;
 
+/// One pair of eligible values from distinct providers.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Agreement {
+    Identical,
+    Classified(Difference),
+}
+
 /// Classification of a raw text difference among eligible candidates.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Difference {
@@ -167,7 +174,6 @@ impl Object {
     /// None means no eligible text difference, including absent or excluded-only fields.
     /// Calendar agreement says nothing about the precise instant of an event.
     pub fn difference(&self, key: &str) -> Option<Difference> {
-        use Difference::*;
         let field = self.fields.get(key)?;
         if !field.differs {
             return None;
@@ -177,7 +183,41 @@ impl Object {
             .iter()
             .filter(|c| c.excluded.is_none())
             .map(|c| &self.records[c.record]);
-        let result = match key {
+        Some(self.classify(key, inputs, None))
+    }
+
+    /// Compare indices in this field's candidates. Invalid, excluded and
+    /// same-provider pairs supply no independent evidence.
+    pub fn agreement(&self, key: &str, left: usize, right: usize) -> Option<Agreement> {
+        let field = self.fields.get(key)?;
+        let eligible = |index: usize| {
+            field
+                .candidates
+                .get(index)
+                .filter(|c| c.excluded.is_none())
+                .map(|c| c.record)
+        };
+        let indices = [eligible(left)?, eligible(right)?];
+        let a = self.records.get(indices[0])?;
+        let b = self.records.get(indices[1])?;
+        if a.provider() == b.provider() {
+            return None;
+        }
+        Some(if a.get(key)? == b.get(key)? {
+            Agreement::Identical
+        } else {
+            Agreement::Classified(self.classify(key, [a, b].into_iter(), Some(indices)))
+        })
+    }
+
+    fn classify<'a>(
+        &self,
+        key: &str,
+        inputs: impl Iterator<Item = &'a super::Record>,
+        pair: Option<[usize; 2]>,
+    ) -> Difference {
+        use Difference::*;
+        match key {
             "launch_date" | "decay_date" => {
                 let dates = inputs
                     .map(|r| day(r.table, r.get(key)?))
@@ -189,7 +229,13 @@ impl Object {
                 }
             }
             "country" | "launch_site" | "object_type" | "rcs_size" | "orbit_type" => CheckCodes,
-            "length_m" | "diameter_m" if self.crossed_rows().is_some() => CheckDimensions,
+            "length_m" | "diameter_m"
+                if self.crossed_rows().is_some_and(|rows| {
+                    pair.is_none_or(|p| p.iter().all(|i| rows.contains(i)))
+                }) =>
+            {
+                CheckDimensions
+            }
             _ if ["_kg", "_m", "_m2", "_km", "_min", "_deg"]
                 .iter()
                 .any(|suffix| key.ends_with(suffix)) =>
@@ -211,8 +257,7 @@ impl Object {
                 }
             }
             _ => DifferentValue,
-        };
-        Some(result)
+        }
     }
 }
 #[cfg(test)]

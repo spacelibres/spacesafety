@@ -1,6 +1,6 @@
 # 四源编目合并规则
 
-实测时间：2026-10-30　｜　工具：`npx tsx tools/catalogue-comparison.ts`
+以下为 2026-10-30 旧六表工具的实测记录。当前使用 `spacesafety catalogue-compare` 复核扩展表级统计。四站独立证据请使用 `spacesafety catalogue-compare --union`，只看低轨可追加 `--leo`。各范围分母不同。
 
 ---
 

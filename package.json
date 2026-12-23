@@ -1,6 +1,6 @@
 {
   "name": "spacesafety",
-  "version": "0.1.224",
+  "version": "0.1.225",
   "private": true,
   "description": "Space Safety — satellite orbit safety & conjunction assessment dashboard",
   "scripts": {
@@ -97,7 +97,7 @@
     "keeptrack:probe": "node --conditions=react-server --import tsx tools/keeptrack-probe.ts",
     "spacebook:probe": "node --conditions=react-server --import tsx tools/spacebook-auth-probe.ts",
     "spacebook:models": "node --conditions=react-server --import tsx tools/spacebook-models-sync.ts",
-    "catalogue:compare": "node --conditions=react-server --import tsx tools/catalogue-comparison.ts",
+    "catalogue:compare": "cargo run --quiet --locked --release --manifest-path app/Cargo.toml -- catalogue-compare",
     "spacebook:auto": "node --conditions=react-server --import tsx tools/spacebook-auto-login.ts",
     "models:sync": "node --conditions=react-server --import tsx tools/models-sync.ts",
     "catalogue:classify": "cargo run --locked --release --manifest-path app/Cargo.toml -- catalogue-classify --wide --apply",

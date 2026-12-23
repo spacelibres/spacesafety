@@ -24,6 +24,7 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 - DISCOS 的 numbered、unlinked 按来源行计数。用 catalogue-coverage 的 tables.discos_objects.unlinked_rows 查看待核量。待核行没有有效 NORAD，不按名称或国际编号猜测归属，也不计入在轨 LEO。未同步与零待核分开说明。
 - 审核平均硬体半径时执行只读 `spacesafety catalogue-hbr`。分别报告 all、leo 的 available、missing 和 missing_reasons，按 samples 的编号复核来源。no_decay_report 不等于仍在轨。几何线索、其他半径统计或雷达截面均不能直接填为平均硬体半径。
 - 分析对象重叠时，按 catalogue-coverage 的 membership_order 解读 source_sets 和 accepted_sets。按站点顺序把 1、2、4、8 相加得到组合下标。前者包含身份隔离，后者剔除隔离站。复核旧口径才用 catalogue-overlap --wide 或 --legacy。不要把旧表的单源记录直接当作新发现目标。
+- 比较提供方原生证据时用 `spacesafety catalogue-compare --union`，低轨追加 `--leo`。以 fields 下各字段的 pairs.common 为分母。fraction 为空表示没有共同样本。先核对 tables 与 difference_counts，不把同站多表、跨站补值或相同字段值当作独立观测。
 - 核查全量与在轨 LEO 数据完整性时，在项目根目录执行只读 `spacesafety catalogue-coverage`。分别引用 all 与 leo 的 objects、字段 available 和提供方 field_counts。查看 providers 下各接收站的 enrichment.by_provider 判断哪一站补了什么。用 supplemented_objects 报告受益目标数。区分实有行列的补入 filled、缺行列的补入 unverified 和扩展 extended。把未关联行、身份隔离、不可验证和空表分列。按目标与字段组合统计的补齐次数不能当作卫星数。缺少公开 SATCAT 时不报告实际 LEO 规模。
 - 查询某颗卫星的编目、质量、尺寸、发射信息或来源冲突时，先查看当前 MCP 工具清单。若有 `catalogue_object`，只传 `{"norad_id":25544}` 这类正整数参数。查询本地快照，不触发下载。没有该工具时，使用主机已有的 `spacesafety catalogue-object 25544`。没有快照时明确说明缺口。
 - 用户提供各站记录时，调用 `fuse_catalogue`。示例为 `{"norad_id":42,"records":[{"table":"space_track_satcat","values":{"norad_id":42,"name":"Example"}},{"table":"keeptrack_object","values":{"norad_id":42,"purpose":"science"}}]}`。传 1 至 64 行。按 Rust CATALOGUE_FIELDS 的语义键填值。重复行保留，sb_status 需搭配 sb_reference。可用 preferences 按字段指定优先表。
