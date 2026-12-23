@@ -52,13 +52,13 @@ impl Object {
 }
 
 type Issues = BTreeMap<&'static str, &'static str>;
-fn identity(id: u32, records: &[Record]) -> Result<Issues, Error> {
+fn identity(id: u32, records: &[Record], linked: Option<usize>) -> Result<Issues, Error> {
     let mut issues = Issues::new();
     let mut seen = BTreeSet::new();
     let mut ids = BTreeMap::<_, BTreeSet<_>>::new();
     let mut book = BTreeSet::new();
     let mut reference = None;
-    for r in records {
+    for (index, r) in records.iter().enumerate() {
         let provider = r.provider();
         if provider == "unknown"
             || r.values.keys().any(|key| {
@@ -72,7 +72,10 @@ fn identity(id: u32, records: &[Record]) -> Result<Issues, Error> {
         if !seen.insert(r.table) {
             issues.insert(provider, "duplicate_rows");
         }
-        if r.table != "sb_status" && r.get("norad_id").and_then(|s| s.parse().ok()) != Some(id) {
+        if linked != Some(index)
+            && r.table != "sb_status"
+            && r.get("norad_id").and_then(|s| s.parse().ok()) != Some(id)
+        {
             return Err(Error::Invalid("different NORAD number"));
         }
         if let Some(value) = r.get("cospar_id") {
@@ -172,10 +175,74 @@ pub fn fuse(
     records: Vec<Record>,
     preferences: &BTreeMap<String, String>,
 ) -> Result<Object, Error> {
+    resolve(norad_id, records, preferences, None)
+}
+
+/// A unique CelesTrak SATCAT mapping checked in the same snapshot as the source rows.
+/// Callers must verify uniqueness in both directions across the full catalogues.
+#[derive(Debug, Clone, Copy)]
+pub struct ConfirmedIdentity<'a> {
+    pub norad_id: u32,
+    pub cospar_id: &'a str,
+}
+
+/// Link exactly one provisional KeepTrack row. Never accept the zero identifier as evidence.
+/// Space-Track and Spacebook must independently agree with the supplied public reference.
+pub fn fuse_confirmed(
+    reference: ConfirmedIdentity<'_>,
+    records: Vec<Record>,
+    preferences: &BTreeMap<String, String>,
+) -> Result<Object, Error> {
+    let key = reference.cospar_id;
+    if !(9..=11).contains(&key.len())
+        || !key.is_ascii()
+        || key.as_bytes()[4] != b'-'
+        || !key[..4]
+            .bytes()
+            .chain(key[5..8].bytes())
+            .all(|b| b.is_ascii_digit())
+        || &key[..4] < "1957"
+        || &key[5..8] == "000"
+        || !key[8..].bytes().all(|b| b.is_ascii_uppercase())
+    {
+        return Err(Error::Invalid("incomplete COSPAR identifier"));
+    }
+    let mut linked = None;
+    for table in ["space_track_satcat", "sb_reference", "keeptrack_object"] {
+        let mut rows = records.iter().enumerate().filter(|(_, r)| r.table == table);
+        let Some((index, r)) = rows.next() else {
+            return Err(Error::Invalid("missing identity source"));
+        };
+        if rows.next().is_some() || r.get("cospar_id") != Some(key) {
+            return Err(Error::Invalid("ambiguous identity"));
+        }
+        if table == "keeptrack_object" {
+            if r.get("norad_id") != Some("0") {
+                return Err(Error::Invalid("expected provisional row"));
+            }
+            linked = Some(index);
+        }
+    }
+    let object = resolve(reference.norad_id, records, preferences, linked)?;
+    if ["space-track", "spacebook", "keeptrack"]
+        .iter()
+        .any(|p| object.quarantine.contains_key(*p))
+    {
+        return Err(Error::Invalid("conflicting identity"));
+    }
+    Ok(object)
+}
+
+fn resolve(
+    norad_id: u32,
+    records: Vec<Record>,
+    preferences: &BTreeMap<String, String>,
+    linked: Option<usize>,
+) -> Result<Object, Error> {
     if !(1..=999999999).contains(&norad_id) || records.is_empty() {
         return Err(Error::Invalid("invalid or missing object"));
     }
-    let quarantine = identity(norad_id, &records)?;
+    let quarantine = identity(norad_id, &records, linked)?;
     let debris = records
         .iter()
         .any(|r| !quarantine.contains_key(r.provider()) && r.get("object_type") == Some("DEBRIS"));
@@ -185,10 +252,14 @@ pub fn fuse(
             if r.get(key).is_none() {
                 continue;
             }
-            let reason = quarantine
-                .get(r.provider())
-                .copied()
-                .or_else(|| excluded(r, key, debris));
+            let reason = if linked == Some(index) && key == "norad_id" {
+                Some("provisional_id")
+            } else {
+                quarantine
+                    .get(r.provider())
+                    .copied()
+                    .or_else(|| excluded(r, key, debris))
+            };
             fields.entry(key).or_default().candidates.push(Candidate {
                 record: index,
                 excluded: reason,

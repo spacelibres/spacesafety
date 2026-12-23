@@ -51,6 +51,11 @@ pub(crate) fn run() -> Result<Value> {
 }
 fn audit(db: &Connection) -> Result<Value> {
     let mut inventory = json!({});
+    let links = super::query::links::candidates(db, None)?;
+    let defs = tables();
+    let mut linked = 0u64;
+    let mut linked_leo = 0u64;
+    let mut reasons = BTreeMap::new();
     let mut plans = scan::plan(db, &mut inventory)?;
     let mut columns = BTreeMap::<_, Vec<_>>::new();
     for plan in &plans {
@@ -104,11 +109,38 @@ fn audit(db: &Connection) -> Result<Value> {
             continue;
         }
         *membership.entry(status).or_insert(0_u64) += 1;
-        let object = fusion::fuse(id, records, &preferences)?;
+        let mut object = fusion::fuse(id, records, &preferences)?;
+        if let Some(key) = links.get(&id) {
+            let (combined, attached) = super::query::links::attach(
+                db,
+                object,
+                key,
+                &preferences,
+                &defs["keeptrack_object"],
+            )?;
+            object = combined;
+            if attached {
+                linked += 1;
+                linked_leo += u64::from(status == LeoStatus::Included.code());
+            }
+        }
+        for (site, reason) in &object.quarantine {
+            *reasons
+                .entry(site.to_string())
+                .or_insert_with(BTreeMap::new)
+                .entry(reason.to_string())
+                .or_insert(0u64) += 1;
+        }
         all.add(&object, &columns);
         if status == LeoStatus::Included.code() {
             leo.add(&object, &columns);
         }
+    }
+    if let Some(raw) = inventory["keeptrack_object"]["unlinked_rows"].as_u64() {
+        inventory["keeptrack_object"]["linked_by_cospar"] = json!(linked);
+        inventory["keeptrack_object"]["linked_leo"] = json!(linked_leo);
+        inventory["keeptrack_object"]["unlinked_rows"] =
+            json!(raw.checked_sub(linked).ok_or("invalid identity count")?);
     }
     all.finish();
     leo.finish();
@@ -119,6 +151,6 @@ fn audit(db: &Connection) -> Result<Value> {
         .collect::<Vec<_>>();
     Ok(
         json!({"all":all,"leo":leo,"satcat_present":has_satcat,"membership":membership,
-        "satcat_only":outside,"tables":inventory,"unprojected":unprojected}),
+        "satcat_only":outside,"quarantine_reasons":reasons,"tables":inventory,"unprojected":unprojected}),
     )
 }

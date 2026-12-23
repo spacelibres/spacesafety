@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.205" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.206" }
 ```
 
 ```rust
@@ -461,6 +461,12 @@ spacesafety sources-download --status --only space-track-decay,discos-orbits
 - 每个分组的 `fields.<key>.available` 除以该组对象总数即覆盖率，空组无比例。字段仅限已有投影的语义键。`missing` 包含没有有效候选的全部对象。`differing` 按去除首尾空白后的文本比较，`cross_source_difference` 要求至少两站有可用值。时间、单位格式或分类体系可能导致差异。人工偏好不影响这些数量。
 - `fields.<key>.sites` 只列出登记该语义键的站点。各站的 available、filled_by_others、missing_after_merge、unverified 互斥且合计为该组对象数。前者包含仅此站有值的 exclusive。仅当该站对应表有目标行、列存在、身份通过但无有效值时，才区分其他站能否补齐。无对应行、缺列或身份隔离均为不可验证。excluded 表示有候选被排除，可与其他计数重叠。
 - `providers` 中 objects、absent、quarantined 按目标计数，field_counts 按该站的目标与字段组合计数。不可将这些数量相加当作卫星数。unprojected 列出无直接表列的来源路径，不代表等价语义一定缺失。空表和缺表不能证明上游无记录。
+
+### KeepTrack 身份关联
+
+- 导入使用 [Space-Track 的 Alpha-5](https://www.space-track.org/documentation) 固定宽度编号。旧表中无可用原始 TLE 的零编号仅在三张独立编目投影与 KeepTrack 的关联都唯一且一致时使用。详见 [关联规则](CATALOGUE-FINAL.md#keeptrack-无编号关联规则)。
+- `catalogue-object`、MCP `catalogue_object` 和授权全字段页共享只读查询。identity_link 返回原始编号 0、国际编号和三个核验来源。原始编号的排除代码为 provisional_id。不得由此构造轨道。覆盖报告 tables.keeptrack_object 下的 linked_by_cospar 和 linked_leo 分别表示全量和在轨 LEO 的关联数，unlinked_rows 只计剩余未关联行。quarantine_reasons 按站汇总已编号来源的隔离原因。
+- 独立 Rust 调用方需先核对完整快照中每张表的唯一性，再把 CelesTrak 对照传入 `fusion::fuse_confirmed` 的 ConfirmedIdentity。函数核对输入的 Space-Track、Spacebook 和 KeepTrack 行，拒绝冲突或不完整的国际编号。普通 `fusion::fuse` 和仅有调用方输入的 `fuse_catalogue` 继续拒绝不匹配编号。
 
 ### 四站按对象查询
 

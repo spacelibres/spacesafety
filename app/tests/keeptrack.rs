@@ -51,7 +51,7 @@ fn auth_is_optional_for_public_schedule_and_required_before_writes() {
             .status
             .success()
     );
-    fs::write(dir.join("sample.json"),br#"[{"tle1":"1 00001U 57001A  ","source":"example"},{"tle1":"1 A0000U 26001ABC","name":"sample"}]"#).unwrap();
+    fs::write(dir.join("sample.json"),br#"[{"tle1":"1 00001U 57001A  ","source":"example"},{"tle1":"1 A0000U 26001ABC","name":"sample"},{"tle1":"1 00000U 26001XYZ","name":"pending"}]"#).unwrap();
     let out = run(
         &[
             "sync-keeptrack",
@@ -64,7 +64,7 @@ fn auth_is_optional_for_public_schedule_and_required_before_writes() {
     );
     assert!(out.status.success());
     let report: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(report["catalogue"]["numbered"], 1);
+    assert_eq!(report["catalogue"]["numbered"], 2);
     assert_eq!(report["catalogue"]["provisional"], 1);
     assert_eq!(report["meets_initial_minimum"], false);
     assert!(!file.exists());

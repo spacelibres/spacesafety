@@ -44,6 +44,9 @@ impl Page<'_> {
             self.t("cat.diff"),
             data["differing_fields"]
         );
+        if let Some(key) = data["identity_link"]["cospar_id"].as_str() {
+            write!(out,r#"<p><bdi>KeepTrack · NORAD 0 → {n}</bdi> · <bdi>COSPAR {}</bdi> · Space-Track + Spacebook + CelesTrak SATCAT</p>"#,esc(key)).unwrap();
+        }
         for (k, label) in [
             ("quarantine", "cat.excluded"),
             ("unused_preferences", "cat.unused"),

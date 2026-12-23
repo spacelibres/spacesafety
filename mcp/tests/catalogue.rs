@@ -109,7 +109,15 @@ fn host_database_only() {
     assert_eq!(absent[1]["result"]["isError"], true);
     assert!(!absent[1].to_string().contains("private.sqlite"));
     assert!(!path.exists());
-    rusqlite::Connection::open(&path).unwrap().execute_batch("CREATE TABLE space_track_satcat(norad_id INTEGER PRIMARY KEY,sat_name TEXT,private TEXT);INSERT INTO space_track_satcat VALUES(42,'Example','never-print')").unwrap();
+    rusqlite::Connection::open(&path).unwrap().execute_batch("CREATE TABLE space_track_satcat(norad_id INTEGER PRIMARY KEY,sat_name TEXT,private TEXT);INSERT INTO space_track_satcat VALUES(42,'Example','never-print');
+        ALTER TABLE space_track_satcat ADD COLUMN intl_des;
+        UPDATE space_track_satcat SET intl_des='2000-001A';
+        CREATE TABLE keeptrack_object(norad_id,cospar_id,purpose);
+        INSERT INTO keeptrack_object VALUES(0,'2000-001A','Science');
+        CREATE TABLE sb_reference(norad_id,cospar_id);
+        INSERT INTO sb_reference VALUES(42,'2000-001A');
+        CREATE TABLE ct_satcat(norad,intl);
+        INSERT INTO ct_satcat VALUES(42,'2000-001A')").unwrap();
     let before = std::fs::read(&path).unwrap();
     let out = rpc(
         Some(&path),
@@ -131,6 +139,9 @@ fn host_database_only() {
         "Example"
     );
     assert!(!out[5].to_string().contains("never-print"));
+    let linked = &out[5]["result"]["structuredContent"];
+    assert_eq!(linked["identity_link"]["original_norad_id"], 0);
+    assert_eq!(linked["fields"]["purpose"]["value"], "Science");
     assert_eq!(std::fs::read(&path).unwrap(), before);
     std::fs::remove_file(path).unwrap();
     std::fs::remove_dir(dir).unwrap();

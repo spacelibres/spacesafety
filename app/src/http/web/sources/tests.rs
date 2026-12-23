@@ -164,3 +164,30 @@ fn observed_evidence() {
         );
     }
 }
+#[test]
+fn confirmed_link_is_operator_only() {
+    let db = super::super::tests::fixture();
+    db.execute_batch(
+        "INSERT INTO ct_satcat(norad,name,intl) VALUES(100001,'Example','2025-123A');
+    CREATE TABLE keeptrack_object(norad_id,cospar_id,purpose);
+    INSERT INTO keeptrack_object VALUES(0,'2025-123A','science');
+    CREATE TABLE space_track_satcat(norad_id,intl_des);
+    INSERT INTO space_track_satcat VALUES(100001,'2025-123A');
+    CREATE TABLE sb_reference(norad_id,cospar_id);
+    INSERT INTO sb_reference VALUES(100001,'2025-123A');
+    PRAGMA query_only=ON;",
+    )
+    .unwrap();
+    let args = Words::from([("evidence".into(), "1".into())]);
+    let page = Page::parse("/catalogue/100001", &args, "").unwrap();
+    let html = page.workspace(&db, "owner").unwrap();
+    let public = page.render(&db).unwrap();
+    for s in [
+        "NORAD 0 → 100001",
+        "provisional_id",
+        "science",
+        "Space-Track + Spacebook + CelesTrak SATCAT",
+    ] {
+        assert!(html.contains(s) && !public.contains(s), "{s}");
+    }
+}

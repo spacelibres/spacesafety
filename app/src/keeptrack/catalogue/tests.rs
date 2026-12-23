@@ -24,6 +24,26 @@ fn fields_identity_and_fallback() -> Result<()> {
     assert!(Record::parse(&json!({"tle1":"invalid"}), None, false)?.is_none());
     Ok(())
 }
+#[test]
+fn alpha_five_identity() -> Result<()> {
+    for (field, id) in [
+        ("A0000", 100000),
+        ("H9999", 179999),
+        ("J0000", 180000),
+        ("P0123", 230123),
+        ("Z9999", 339999),
+        ("  123", 123),
+    ] {
+        let row = json!({"tle1":format!("1 {field}U 26001A")});
+        assert_eq!(Record::parse(&row, None, false)?.unwrap().norad_id, id);
+    }
+    for field in ["I0000", "O1234", "z0123", "A0+01", "A0 01", "00000"] {
+        let row = json!({"tle1":format!("1 {field}U 26001A")});
+        assert_eq!(Record::parse(&row, None, false)?.unwrap().norad_id, 0);
+    }
+    assert!(Record::parse(&json!({"TLE_LINE_1":"1 A0000U 26001A"}), Some(100001), true).is_err());
+    Ok(())
+}
 fn sample(n: i64) -> Vec<u8> {
     use std::io::Write;
     let mut v = Vec::new();
@@ -31,7 +51,7 @@ fn sample(n: i64) -> Vec<u8> {
     for i in 1..=n {
         write!(v,r#"{{"tle1":"1 {i:05}U 26001A  ","name":"N{i}","manufacturer":"M","launchMass":"2","span":0,"sources":"https://a"}},"#).unwrap();
     }
-    v.extend_from_slice(br#"{"tle1":"1 A0000U 26067CY ","name":"first"},{"tle1":"1 A0000U 26067CY ","name":"last"},{"name":"none"}]"#);
+    v.extend_from_slice(br#"{"tle1":"1 00000U 26067CY ","name":"first"},{"tle1":"1 00000U 26067CY ","name":"last"},{"name":"none"}]"#);
     v
 }
 fn response(db: &mut Connection, input: &[u8], archive: bool) -> Result<Response<Snapshot>> {

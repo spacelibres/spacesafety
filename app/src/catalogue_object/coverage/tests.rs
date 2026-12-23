@@ -130,3 +130,56 @@ fn independent_totals() -> Result<()> {
     }
     Ok(())
 }
+#[test]
+fn historical_links_require_unique_references() -> Result<()> {
+    let db = Connection::open_in_memory()?;
+    db.execute_batch(
+        "CREATE TABLE keeptrack_object(norad_id,cospar_id,purpose);
+    INSERT INTO keeptrack_object VALUES(0,'2025-123A','science');
+    CREATE TABLE space_track_satcat(norad_id,intl_des);
+    INSERT INTO space_track_satcat VALUES(100001,'2025-123A');
+    CREATE TABLE sb_reference(norad_id,cospar_id);
+    INSERT INTO sb_reference VALUES(100001,'2025-123A');",
+    )?;
+    let find = || super::super::lookup(&db, None, 100001);
+    assert!(find()?["identity_link"].is_null());
+    db.execute_batch(
+        "CREATE TABLE ct_satcat(norad,intl,center,orbit_type,decay,perigee,apogee);
+    INSERT INTO ct_satcat VALUES(100001,'2025-123A','EA','ORB',NULL,500,550);",
+    )?;
+    let out = find()?;
+    assert_eq!(out["identity_link"]["original_norad_id"], 0);
+    assert_eq!(out["fields"]["purpose"]["value"], "science");
+    assert_eq!(out["fields"]["norad_id"]["value"], "100001");
+    assert!(
+        out["fields"]["norad_id"]["evidence"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["excluded"] == "provisional_id" && e["value"] == "0")
+    );
+    let a = audit(&db)?;
+    assert_eq!(a["tables"]["keeptrack_object"]["unlinked_rows"], 0);
+    assert_eq!(a["tables"]["keeptrack_object"]["linked_leo"], 1);
+    assert_eq!(a["leo"]["fields"]["purpose"]["available"], 1);
+    for sql in [
+        "UPDATE ct_satcat SET intl='2025-123B'",
+        "INSERT INTO keeptrack_object VALUES(99999,'2025-123A','overlap')",
+        "INSERT INTO keeptrack_object VALUES(100001,'2025-123B','other')",
+        "INSERT INTO sb_reference VALUES(99999,'2025-123A')",
+        "INSERT INTO space_track_satcat VALUES(100001,'2025-123B')",
+        "UPDATE ct_satcat SET intl='2025-123';UPDATE keeptrack_object SET cospar_id='2025-123';UPDATE sb_reference SET cospar_id='2025-123';UPDATE space_track_satcat SET intl_des='2025-123'",
+        "DROP TABLE sb_reference",
+    ] {
+        db.execute_batch("SAVEPOINT conflict")?;
+        db.execute_batch(sql)?;
+        assert!(find()?["identity_link"].is_null(), "{sql}");
+        assert_eq!(
+            audit(&db)?["tables"]["keeptrack_object"]["unlinked_rows"],
+            1,
+            "{sql}"
+        );
+        db.execute_batch("ROLLBACK TO conflict;RELEASE conflict")?;
+    }
+    Ok(())
+}

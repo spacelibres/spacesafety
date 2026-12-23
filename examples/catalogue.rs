@@ -18,5 +18,26 @@ fn main() -> Result<(), spacesafety::Error> {
     assert_eq!(object.value("name"), Some("Example"));
     assert_eq!(object.value("purpose"), Some("science"));
     println!("{} catalogue fields", object.fields.len());
+    // In a real application, check both directions in all three reference catalogues first.
+    use spacesafety::catalogue::fusion::{ConfirmedIdentity, fuse_confirmed};
+    let key = "2025-001A";
+    let rows = [
+        ("space_track_satcat", "100001"),
+        ("sb_reference", "100001"),
+        ("keeptrack_object", "0"),
+    ]
+    .into_iter()
+    .map(|(table, id)| Record {
+        table,
+        values: BTreeMap::from([("norad_id", id.into()), ("cospar_id", key.into())]),
+        ..Record::default()
+    })
+    .collect();
+    let reference = ConfirmedIdentity {
+        norad_id: 100001,
+        cospar_id: key,
+    };
+    let confirmed = fuse_confirmed(reference, rows, &BTreeMap::new())?;
+    assert_eq!(confirmed.value("norad_id"), Some("100001"));
     Ok(())
 }

@@ -17,10 +17,13 @@ pub(super) fn text(value: ValueRef<'_>) -> Result<Option<String>> {
     })
 }
 
+#[path = "links.rs"]
+pub(crate) mod links;
 fn read(
     db: &Connection,
     id: u32,
     columns: &BTreeMap<&'static str, Fields>,
+    pending: Option<&str>,
 ) -> Result<(Vec<Record>, Value)> {
     let mut rows = Vec::new();
     let mut inventory = json!({});
@@ -52,6 +55,7 @@ fn read(
             "sb_status" => {
                 "spacebook_id IN (SELECT comspoc_id FROM main.sb_reference WHERE norad_id=?)"
             }
+            "keeptrack_object" if pending.is_some() => "norad_id=0 AND cospar_id=?",
             "sb_catalogue" => "norad=?",
             _ => "norad_id=?",
         };
@@ -60,7 +64,11 @@ fn read(
             names.join(",")
         );
         let mut stmt = db.prepare(&sql)?;
-        let mut cursor = stmt.query([id])?;
+        let mut cursor = if let Some(key) = pending {
+            stmt.query([key])?
+        } else {
+            stmt.query([id])?
+        };
         let mut count = 0;
         while let Some(row) = cursor.next()? {
             count += 1;
@@ -123,10 +131,7 @@ pub(crate) fn find(db: &Connection, wide: Option<&Connection>, id: u32) -> Resul
         .is_autocommit()
         .then(|| db.unchecked_transaction())
         .transpose()?;
-    let (records, inventory) = read(db, id, &columns)?;
-    if let Some(tx) = tx {
-        tx.commit()?;
-    }
+    let (records, mut inventory) = read(db, id, &columns, None)?;
     if records.is_empty() {
         return Ok(None);
     }
@@ -137,5 +142,26 @@ pub(crate) fn find(db: &Connection, wide: Option<&Connection>, id: u32) -> Resul
         .collect();
     let object = fusion::fuse(id, records, &preferences)?;
 
-    report::render(object, inventory, choices, &columns).map(Some)
+    let mut link = Value::Null;
+    let mut object = object;
+    if !object.records.iter().any(|r| r.table == "keeptrack_object")
+        && let Some(key) = links::candidates(db, Some(id))?.get(&id)
+    {
+        let (combined, attached) =
+            links::attach(db, object, key, &preferences, &columns["keeptrack_object"])?;
+        object = combined;
+        if attached {
+            inventory["keeptrack_object"]["state"] = json!("linked");
+            inventory["keeptrack_object"]["rows"] = json!(1);
+            link = json!({"provider":"keeptrack","original_norad_id":0,"cospar_id":key,"confirmed_by":["space_track_satcat","sb_reference","ct_satcat"]});
+        }
+    }
+    if let Some(tx) = tx {
+        tx.commit()?;
+    }
+    let mut output = report::render(object, inventory, choices, &columns)?;
+    if !link.is_null() {
+        output["identity_link"] = link;
+    }
+    Ok(Some(output))
 }

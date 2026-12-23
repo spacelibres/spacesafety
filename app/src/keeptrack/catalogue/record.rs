@@ -52,16 +52,30 @@ fn urls(value: &Value, out: &mut Vec<String>) {
         _ => {}
     }
 }
+// Space-Track Alpha-5 uses a five-character field and omits I and O.
+fn catalogue_number(field: &str) -> Option<u32> {
+    if let [prefix, tail @ ..] = field.as_bytes()
+        && prefix.is_ascii_uppercase()
+        && tail.len() == 4
+        && tail.iter().all(u8::is_ascii_digit)
+    {
+        let offset = b"ABCDEFGHJKLMNPQRSTUVWXYZ"
+            .iter()
+            .position(|b| b == prefix)?;
+        return Some((offset as u32 + 10) * 10_000 + field[1..].parse::<u32>().ok()?);
+    }
+    let n = field.trim();
+    n.bytes()
+        .all(|b| b.is_ascii_digit())
+        .then(|| n.parse().ok())
+        .flatten()
+        .filter(|n| *n > 0)
+}
 fn identity(line: &str) -> (Option<u32>, Option<String>) {
     if !line.is_ascii() || !line.starts_with("1 ") {
         return (None, None);
     }
-    let id = line
-        .get(2..7)
-        .map(str::trim)
-        .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
-        .and_then(|s| s.parse::<u32>().ok())
-        .filter(|n| *n > 0);
+    let id = line.get(2..7).and_then(catalogue_number);
     let cospar = line
         .get(9..line.len().min(17))
         .map(str::trim)
