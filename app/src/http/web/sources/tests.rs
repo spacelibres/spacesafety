@@ -94,6 +94,11 @@ fn operator_evidence() {
         INSERT INTO discos_objects VALUES(42,80,'Research');
         CREATE TABLE sb_reference(norad_id,comspoc_id,name);
         INSERT INTO sb_reference VALUES(42,'uid','C');
+        ALTER TABLE space_track_satcat ADD COLUMN launch;
+        UPDATE space_track_satcat SET launch='2020-02-29';
+        ALTER TABLE sb_reference ADD COLUMN launch_date;
+        ALTER TABLE sb_reference ADD COLUMN inclination_deg;
+        UPDATE sb_reference SET launch_date='2/29/2020 12:00:00 AM',inclination_deg='0.00';
         CREATE TABLE object_physics(norad_id,adopted_mass_kg,hbr_mean_m);
         INSERT INTO object_physics VALUES(42,5,5);
         PRAGMA query_only=ON;",
@@ -123,11 +128,16 @@ fn operator_evidence() {
             "space_track_satcat.sat_name",
             &p.t("cat.evidence"),
             &p.t("cat.priority"),
+            &p.t("cat.review"),
+            &p.t("cat.day"),
+            &p.t("cat.number"),
         ] {
             assert!(html.contains(needle), "{lang} {needle}");
         }
         assert!(!html.contains("<script>"));
         assert!(html.find("≠ ").unwrap() < html.find("Research").unwrap());
+        assert!(html.find("≠ ").unwrap() < html.find("≈ ").unwrap());
+        assert!(!public.contains("≈ "));
     }
     assert!(!tx.is_autocommit());
 }

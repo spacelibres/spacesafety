@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.206" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.207" }
 ```
 
 ```rust
@@ -461,6 +461,22 @@ spacesafety sources-download --status --only space-track-decay,discos-orbits
 - 每个分组的 `fields.<key>.available` 除以该组对象总数即覆盖率，空组无比例。字段仅限已有投影的语义键。`missing` 包含没有有效候选的全部对象。`differing` 按去除首尾空白后的文本比较，`cross_source_difference` 要求至少两站有可用值。时间、单位格式或分类体系可能导致差异。人工偏好不影响这些数量。
 - `fields.<key>.sites` 只列出登记该语义键的站点。各站的 available、filled_by_others、missing_after_merge、unverified 互斥且合计为该组对象数。前者包含仅此站有值的 exclusive。仅当该站对应表有目标行、列存在、身份通过但无有效值时，才区分其他站能否补齐。无对应行、缺列或身份隔离均为不可验证。excluded 表示有候选被排除，可与其他计数重叠。
 - `providers` 中 objects、absent、quarantined 按目标计数，field_counts 按该站的目标与字段组合计数。不可将这些数量相加当作卫星数。unprojected 列出无直接表列的来源路径，不代表等价语义一定缺失。空表和缺表不能证明上游无记录。
+
+### 解释候选差异
+
+Rust `catalogue::fusion::Object::difference(key)` 返回可选的 `Difference`。CLI 和 MCP 的 `fields.<key>.difference` 对应下表，`needs_review` 表示有待复核的差异。原有 differs 与 differing_fields 始终按去除首尾空白后的文本比较。review_fields 统计其中需要核对的字段数，不代表测量错误数。没有可用候选、只有一条可用候选或原文一致时 difference 为空，不能据此推断来源齐全。
+
+| 代码 | 解释 |
+|---|---|
+| same_day | 发射或再入的公历日期相同。只识别 ISO 日期、UTC Z 时间和 Spacebook 参考表的月／日／年午夜格式。未证明时刻相同 |
+| same_number | 已标明同一单位的数值在十进制下完全相等，允许科学计数法，不作近似或单位换算 |
+| check_dimensions | 两条合格记录的长度和直径交叉相等，需要核对尺寸轴，不得自动交换或拼成一个几何模型 |
+| check_codes | 国家、发射场、类型等编码待核，不自动把历史国家或不同体系的代码合并 |
+| unknown_epoch | 轨道参数数值不同，缺乏共同历元依据。采集时间不能替代轨道历元 |
+| unparsed | 日期或数值格式不能按上述规则解析 |
+| different_value | 其余值不一致，保留全部证据 |
+
+仅前两类不计入待核差异。授权网页先列待核字段。全量与 LEO 的 difference_counts 分别按目标和字段组合计数，含同站多表差异。review_objects 和 dimension_check_objects 按目标去重。尺寸轴提示通常涉及长度与直径两项。
 
 ### KeepTrack 身份关联
 

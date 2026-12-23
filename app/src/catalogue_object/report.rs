@@ -25,6 +25,7 @@ pub(super) fn render(
     let mut unused = choices;
     let mut selected = 0;
     let mut differing = 0;
+    let mut review = 0;
     let mut providers = BTreeSet::new();
     for (&key, field) in &object.fields {
         if field.manual {
@@ -51,6 +52,9 @@ pub(super) fn render(
         if field.differs {
             differing += 1;
         }
+        let difference = object.difference(key);
+        let needs_review = difference.is_some_and(|d| d.needs_review());
+        review += usize::from(needs_review);
         let reason = if index.is_none() {
             "excluded"
         } else if field.manual {
@@ -66,9 +70,9 @@ pub(super) fn render(
         } else {
             "priority"
         };
-        fields[key] = json!({"value":object.value(key),"unit":unit,"selected_index":index,"reason":reason,"differs":field.differs,"evidence":evidence});
+        fields[key] = json!({"value":object.value(key),"unit":unit,"selected_index":index,"reason":reason,"differs":field.differs,"difference":difference.map(|d|d.code()),"needs_review":needs_review,"evidence":evidence});
     }
     Ok(
-        json!({"norad_id":id,"selected_fields":selected,"differing_fields":differing,"selected_providers":providers,"quarantine":object.quarantine,"unused_preferences":unused,"tables":inventory,"fields":fields}),
+        json!({"norad_id":id,"selected_fields":selected,"differing_fields":differing,"review_fields":review,"selected_providers":providers,"quarantine":object.quarantine,"unused_preferences":unused,"tables":inventory,"fields":fields}),
     )
 }

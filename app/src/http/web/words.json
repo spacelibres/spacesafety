@@ -1,5 +1,12 @@
 {
   "zh-CN": {
+    "cat.review": "待核字段",
+    "cat.day": "日期相同",
+    "cat.number": "数值相同",
+    "cat.axes": "核对长度与直径",
+    "cat.codes": "核对代码体系",
+    "cat.epochUnknown": "共同历元未确认",
+    "cat.format": "格式待核",
     "cat.evidence": "全部字段与来源",
     "cat.single": "唯一可用记录",
     "cat.priority": "按来源优先级采用",
@@ -263,6 +270,13 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "cat.review": "待核欄位",
+    "cat.day": "日期相同",
+    "cat.number": "數值相同",
+    "cat.axes": "核對長度與直徑",
+    "cat.codes": "核對代碼體系",
+    "cat.epochUnknown": "共同曆元未確認",
+    "cat.format": "格式待核",
     "cat.evidence": "所有欄位與來源",
     "cat.single": "唯一可用記錄",
     "cat.priority": "依來源優先順序採用",
@@ -526,6 +540,13 @@
     "launch.status": "狀態"
   },
   "en": {
+    "cat.review": "Fields to review",
+    "cat.day": "Same calendar day",
+    "cat.number": "Same number",
+    "cat.axes": "Check length and diameter",
+    "cat.codes": "Check code systems",
+    "cat.epochUnknown": "Common epoch unconfirmed",
+    "cat.format": "Check format",
     "cat.evidence": "All fields and sources",
     "cat.single": "Only eligible record",
     "cat.priority": "Selected by source priority",
@@ -789,6 +810,13 @@
     "launch.status": "Status"
   },
   "ja": {
+    "cat.review": "要確認の項目",
+    "cat.day": "同じ日付",
+    "cat.number": "同じ数値",
+    "cat.axes": "長さと直径を確認",
+    "cat.codes": "コード体系を確認",
+    "cat.epochUnknown": "共通の元期は未確認",
+    "cat.format": "形式を確認",
     "cat.evidence": "全項目と出典",
     "cat.single": "唯一の有効な記録",
     "cat.priority": "出典の優先順で選択",
@@ -1052,6 +1080,13 @@
     "launch.status": "状態"
   },
   "ko": {
+    "cat.review": "확인할 항목",
+    "cat.day": "같은 날짜",
+    "cat.number": "같은 수치",
+    "cat.axes": "길이와 직경 확인",
+    "cat.codes": "코드 체계 확인",
+    "cat.epochUnknown": "공통 기준 시점 미확인",
+    "cat.format": "형식 확인",
     "cat.evidence": "전체 항목 및 출처",
     "cat.single": "유일한 유효 기록",
     "cat.priority": "출처 우선순위로 선택",
@@ -1315,6 +1350,13 @@
     "launch.status": "상태"
   },
   "es": {
+    "cat.review": "Campos por revisar",
+    "cat.day": "Misma fecha",
+    "cat.number": "Mismo valor numérico",
+    "cat.axes": "Revisar longitud y diámetro",
+    "cat.codes": "Revisar sistemas de códigos",
+    "cat.epochUnknown": "Época común sin confirmar",
+    "cat.format": "Revisar formato",
     "cat.evidence": "Todos los campos y fuentes",
     "cat.single": "Único registro válido",
     "cat.priority": "Selección por prioridad de fuente",
@@ -1578,6 +1620,13 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "cat.review": "Campos a rever",
+    "cat.day": "Mesma data",
+    "cat.number": "Mesmo valor numérico",
+    "cat.axes": "Verificar comprimento e diâmetro",
+    "cat.codes": "Verificar sistemas de códigos",
+    "cat.epochUnknown": "Época comum por confirmar",
+    "cat.format": "Verificar formato",
     "cat.evidence": "Todos os campos e fontes",
     "cat.single": "Único registo válido",
     "cat.priority": "Seleção por prioridade da fonte",
@@ -1841,6 +1890,13 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "cat.review": "Champs à vérifier",
+    "cat.day": "Même date",
+    "cat.number": "Même valeur numérique",
+    "cat.axes": "Vérifier longueur et diamètre",
+    "cat.codes": "Vérifier les systèmes de codes",
+    "cat.epochUnknown": "Époque commune non confirmée",
+    "cat.format": "Vérifier le format",
     "cat.evidence": "Tous les champs et sources",
     "cat.single": "Seul enregistrement valide",
     "cat.priority": "Choix selon la priorité des sources",
@@ -2104,6 +2160,13 @@
     "launch.status": "État"
   },
   "de": {
+    "cat.review": "Zu prüfende Felder",
+    "cat.day": "Gleiches Datum",
+    "cat.number": "Gleicher Zahlenwert",
+    "cat.axes": "Länge und Durchmesser prüfen",
+    "cat.codes": "Codesysteme prüfen",
+    "cat.epochUnknown": "Gemeinsame Epoche unbestätigt",
+    "cat.format": "Format prüfen",
     "cat.evidence": "Alle Felder und Quellen",
     "cat.single": "Einziger gültiger Eintrag",
     "cat.priority": "Nach Quellenpriorität ausgewählt",
@@ -2367,6 +2430,13 @@
     "launch.status": "Status"
   },
   "it": {
+    "cat.review": "Campi da verificare",
+    "cat.day": "Stessa data",
+    "cat.number": "Stesso valore numerico",
+    "cat.axes": "Verificare lunghezza e diametro",
+    "cat.codes": "Verificare i sistemi di codici",
+    "cat.epochUnknown": "Epoca comune non confermata",
+    "cat.format": "Verificare il formato",
     "cat.evidence": "Tutti i campi e le fonti",
     "cat.single": "Unico dato valido",
     "cat.priority": "Scelta per priorità della fonte",
@@ -2630,6 +2700,13 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "cat.review": "Поля для проверки",
+    "cat.day": "Одна дата",
+    "cat.number": "Одинаковое число",
+    "cat.axes": "Проверить длину и диаметр",
+    "cat.codes": "Проверить системы кодов",
+    "cat.epochUnknown": "Общая эпоха не подтверждена",
+    "cat.format": "Проверить формат",
     "cat.evidence": "Все поля и источники",
     "cat.single": "Единственная подходящая запись",
     "cat.priority": "Выбрано по приоритету источника",
@@ -2893,6 +2970,13 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "cat.review": "حقول للمراجعة",
+    "cat.day": "التاريخ نفسه",
+    "cat.number": "القيمة العددية نفسها",
+    "cat.axes": "تحقق من الطول والقطر",
+    "cat.codes": "تحقق من أنظمة الرموز",
+    "cat.epochUnknown": "الحقبة المشتركة غير مؤكدة",
+    "cat.format": "تحقق من التنسيق",
     "cat.evidence": "كل الحقول والمصادر",
     "cat.single": "السجل الصالح الوحيد",
     "cat.priority": "اختيار حسب أولوية المصدر",
@@ -3156,6 +3240,13 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "cat.review": "जाँच के लिए फ़ील्ड",
+    "cat.day": "एक ही तारीख",
+    "cat.number": "समान संख्यात्मक मान",
+    "cat.axes": "लंबाई और व्यास जाँचें",
+    "cat.codes": "कोड प्रणालियाँ जाँचें",
+    "cat.epochUnknown": "साझा संदर्भ समय अपुष्ट",
+    "cat.format": "प्रारूप जाँचें",
     "cat.evidence": "सभी फ़ील्ड और स्रोत",
     "cat.single": "एकमात्र मान्य रिकॉर्ड",
     "cat.priority": "स्रोत की प्राथमिकता से चयन",
@@ -3419,6 +3510,13 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "cat.review": "Kolom yang perlu ditinjau",
+    "cat.day": "Tanggal sama",
+    "cat.number": "Angka sama",
+    "cat.axes": "Periksa panjang dan diameter",
+    "cat.codes": "Periksa sistem kode",
+    "cat.epochUnknown": "Epok bersama belum dikonfirmasi",
+    "cat.format": "Periksa format",
     "cat.evidence": "Semua kolom dan sumber",
     "cat.single": "Satu-satunya catatan valid",
     "cat.priority": "Dipilih menurut prioritas sumber",
@@ -3682,6 +3780,13 @@
     "launch.status": "Status"
   },
   "vi": {
+    "cat.review": "Trường cần kiểm tra",
+    "cat.day": "Cùng ngày",
+    "cat.number": "Cùng giá trị số",
+    "cat.axes": "Kiểm tra chiều dài và đường kính",
+    "cat.codes": "Kiểm tra hệ mã",
+    "cat.epochUnknown": "Chưa xác nhận cùng thời điểm tham chiếu",
+    "cat.format": "Kiểm tra định dạng",
     "cat.evidence": "Tất cả các trường và nguồn",
     "cat.single": "Bản ghi hợp lệ duy nhất",
     "cat.priority": "Chọn theo ưu tiên nguồn",
@@ -3945,6 +4050,13 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "cat.review": "ฟิลด์ที่ต้องตรวจสอบ",
+    "cat.day": "วันที่เดียวกัน",
+    "cat.number": "ค่าตัวเลขเท่ากัน",
+    "cat.axes": "ตรวจสอบความยาวและเส้นผ่านศูนย์กลาง",
+    "cat.codes": "ตรวจสอบระบบรหัส",
+    "cat.epochUnknown": "ยังไม่ยืนยันเวลาอ้างอิงร่วม",
+    "cat.format": "ตรวจสอบรูปแบบ",
     "cat.evidence": "ทุกฟิลด์และแหล่งข้อมูล",
     "cat.single": "ระเบียนเดียวที่ใช้ได้",
     "cat.priority": "เลือกตามลำดับความสำคัญของแหล่งข้อมูล",
@@ -4208,6 +4320,13 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "cat.review": "İncelenecek alanlar",
+    "cat.day": "Aynı tarih",
+    "cat.number": "Aynı sayısal değer",
+    "cat.axes": "Uzunluğu ve çapı kontrol edin",
+    "cat.codes": "Kod sistemlerini kontrol edin",
+    "cat.epochUnknown": "Ortak referans zamanı doğrulanmadı",
+    "cat.format": "Biçimi kontrol edin",
     "cat.evidence": "Tüm alanlar ve kaynaklar",
     "cat.single": "Tek geçerli kayıt",
     "cat.priority": "Kaynak önceliğine göre seçildi",
@@ -4471,6 +4590,13 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "cat.review": "Te controleren velden",
+    "cat.day": "Zelfde datum",
+    "cat.number": "Zelfde getal",
+    "cat.axes": "Controleer lengte en diameter",
+    "cat.codes": "Controleer codesystemen",
+    "cat.epochUnknown": "Gemeenschappelijke epoch onbevestigd",
+    "cat.format": "Controleer opmaak",
     "cat.evidence": "Alle velden en bronnen",
     "cat.single": "Enige geldige vermelding",
     "cat.priority": "Gekozen op bronprioriteit",
@@ -4734,6 +4860,13 @@
     "launch.status": "Status"
   },
   "pl": {
+    "cat.review": "Pola do sprawdzenia",
+    "cat.day": "Ta sama data",
+    "cat.number": "Ta sama liczba",
+    "cat.axes": "Sprawdź długość i średnicę",
+    "cat.codes": "Sprawdź systemy kodów",
+    "cat.epochUnknown": "Wspólna epoka niepotwierdzona",
+    "cat.format": "Sprawdź format",
     "cat.evidence": "Wszystkie pola i źródła",
     "cat.single": "Jedyny prawidłowy wpis",
     "cat.priority": "Wybór według priorytetu źródła",
@@ -4997,6 +5130,13 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "cat.review": "فیلدهای نیازمند بررسی",
+    "cat.day": "تاریخ یکسان",
+    "cat.number": "مقدار عددی یکسان",
+    "cat.axes": "طول و قطر را بررسی کنید",
+    "cat.codes": "سامانه‌های کد را بررسی کنید",
+    "cat.epochUnknown": "زمان مرجع مشترک تأیید نشده",
+    "cat.format": "قالب را بررسی کنید",
     "cat.evidence": "همه فیلدها و منابع",
     "cat.single": "تنها رکورد معتبر",
     "cat.priority": "انتخاب بر اساس اولویت منبع",
@@ -5260,6 +5400,13 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "cat.review": "Поля для перевірки",
+    "cat.day": "Одна дата",
+    "cat.number": "Однакове число",
+    "cat.axes": "Перевірте довжину й діаметр",
+    "cat.codes": "Перевірте системи кодів",
+    "cat.epochUnknown": "Спільну епоху не підтверджено",
+    "cat.format": "Перевірте формат",
     "cat.evidence": "Усі поля та джерела",
     "cat.single": "Єдиний придатний запис",
     "cat.priority": "Вибір за пріоритетом джерела",
@@ -5523,6 +5670,13 @@
     "launch.status": "Стан"
   },
   "he": {
+    "cat.review": "שדות לבדיקה",
+    "cat.day": "אותו תאריך",
+    "cat.number": "אותו ערך מספרי",
+    "cat.axes": "בדיקת אורך וקוטר",
+    "cat.codes": "בדיקת מערכות הקודים",
+    "cat.epochUnknown": "זמן ייחוס משותף לא אושר",
+    "cat.format": "בדיקת תבנית",
     "cat.evidence": "כל השדות והמקורות",
     "cat.single": "רשומה תקפה יחידה",
     "cat.priority": "נבחר לפי עדיפות המקור",

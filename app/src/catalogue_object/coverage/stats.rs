@@ -26,6 +26,8 @@ struct Field {
     available: u64,
     missing: u64,
     differing: u64,
+    difference_counts: Map<u64>,
+    review: u64,
     cross_source_difference: u64,
     sites: Map<Counts>,
 }
@@ -34,6 +36,10 @@ struct Field {
 pub(super) struct Group {
     pub(super) objects: u64,
     quarantined_objects: u64,
+    difference_counts: Map<u64>,
+    review_fields: u64,
+    review_objects: u64,
+    dimension_check_objects: u64,
     providers: Map<Site>,
     fields: Map<Field>,
 }
@@ -57,6 +63,8 @@ impl Group {
     }
     pub(super) fn add(&mut self, o: &Object, columns: &Map<Vec<(&'static str, &'static str)>>) {
         self.objects += 1;
+        let mut review = false;
+        let mut dimensions = false;
         self.quarantined_objects += u64::from(!o.quarantine.is_empty());
         let sources = o.records.iter().map(Record::provider).collect::<Vec<_>>();
         for (&site, t) in &mut self.providers {
@@ -84,6 +92,16 @@ impl Group {
             let differs = result.is_some_and(|r| r.differs);
             field.available += u64::from(n > 0);
             field.differing += u64::from(differs);
+            if differs && let Some(kind) = o.difference(key) {
+                *field.difference_counts.entry(kind.code()).or_default() += 1;
+                *self.difference_counts.entry(kind.code()).or_default() += 1;
+                if kind.needs_review() {
+                    review = true;
+                    field.review += 1;
+                    self.review_fields += 1;
+                }
+                dimensions |= kind == spacesafety::catalogue::fusion::Difference::CheckDimensions;
+            }
             field.cross_source_difference += u64::from(n > 1 && differs);
             for (&site, counts) in &mut field.sites {
                 let pos = PROVIDERS.iter().position(|&p| p == site).unwrap();
@@ -111,6 +129,8 @@ impl Group {
                 }
             }
         }
+        self.review_objects += u64::from(review);
+        self.dimension_check_objects += u64::from(dimensions);
     }
     pub(super) fn finish(&mut self) {
         for s in self.providers.values_mut() {

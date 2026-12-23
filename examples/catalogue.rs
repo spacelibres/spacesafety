@@ -17,6 +17,7 @@ fn main() -> Result<(), spacesafety::Error> {
     let object = fuse(42, rows, &BTreeMap::new())?;
     assert_eq!(object.value("name"), Some("Example"));
     assert_eq!(object.value("purpose"), Some("science"));
+    assert_eq!(object.difference("purpose"), None);
     println!("{} catalogue fields", object.fields.len());
     // In a real application, check both directions in all three reference catalogues first.
     use spacesafety::catalogue::fusion::{ConfirmedIdentity, fuse_confirmed};

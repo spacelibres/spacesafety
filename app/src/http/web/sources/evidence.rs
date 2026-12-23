@@ -30,9 +30,15 @@ impl Page<'_> {
         let fields = data["fields"].as_object().ok_or_else(Failure::internal)?;
         let n = data["norad_id"].as_u64().ok_or_else(Failure::internal)?;
         let mut rows = fields.iter().collect::<Vec<_>>();
-        rows.sort_by_key(|(_, v)| (v["differs"] != true, v["selected_index"].is_null()));
+        rows.sort_by_key(|(_, v)| {
+            (
+                v["needs_review"] != true,
+                v["differs"] != true,
+                v["selected_index"].is_null(),
+            )
+        });
         let mut out = format!(
-            r#"<section class="sky-wrap sky-sources"><nav class="sky-switch"><a href="/browse">← {}</a><a href="/catalogue/{n}">{}</a></nav><h1><bdi>{}</bdi> · NORAD {n}</h1><h2>{}</h2><p>{}</p><div class="sky-toolbar"><strong>{} · {} / {}</strong><strong>≠ {} · {}</strong></div>"#,
+            r#"<section class="sky-wrap sky-sources"><nav class="sky-switch"><a href="/browse">← {}</a><a href="/catalogue/{n}">{}</a></nav><h1><bdi>{}</bdi> · NORAD {n}</h1><h2>{}</h2><p>{}</p><div class="sky-toolbar"><strong>{} · {} / {}</strong><strong>{} · {} / {} · {}</strong></div>"#,
             self.t("sky.browse"),
             self.t("cat.sources"),
             text(&data["fields"]["name"]["value"]),
@@ -41,6 +47,8 @@ impl Page<'_> {
             self.t("cat.used"),
             data["selected_fields"],
             rows.len(),
+            self.t("cat.review"),
+            data["review_fields"],
             self.t("cat.diff"),
             data["differing_fields"]
         );
@@ -80,11 +88,27 @@ impl Page<'_> {
                 .map_or_else(|| esc(key), |(_, label, _)| self.source_label(label));
             let unit = esc(f["unit"].as_str().unwrap_or_default());
             let chosen = selected.and_then(|i| entries.get(i)).map_or("—", provider);
-            let flag = if f["differs"] == true {
-                format!("≠ {} · ", self.t("cat.diff"))
-            } else {
-                String::new()
+            let label = match f["difference"].as_str() {
+                Some("same_day") => Some("cat.day"),
+                Some("same_number") => Some("cat.number"),
+                Some("check_dimensions") => Some("cat.axes"),
+                Some("check_codes") => Some("cat.codes"),
+                Some("unknown_epoch") => Some("cat.epochUnknown"),
+                Some("unparsed") => Some("cat.format"),
+                Some(_) => Some("cat.diff"),
+                None => None,
             };
+            let flag = label.map_or_else(String::new, |label| {
+                format!(
+                    "{} {} · ",
+                    if f["needs_review"] == true {
+                        "≠"
+                    } else {
+                        "≈"
+                    },
+                    self.t(label)
+                )
+            });
             write!(out,r#"<details class="sky-item"><summary>{flag}<strong><bdi>{name}</bdi></strong> · <bdi>{} {unit}</bdi> · <bdi>{chosen}</bdi></summary><p><bdi>{}</bdi> · {}</p><div class="sky-cards">"#,text(&f["value"]),esc(key),self.t(reason)).unwrap();
             for (i, e) in entries.iter().enumerate() {
                 let status = if selected == Some(i) {

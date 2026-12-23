@@ -7,6 +7,13 @@ fn check_counts(g: &Value) {
             n,
             f["available"].as_u64().unwrap() + f["missing"].as_u64().unwrap()
         );
+        let counts = f["difference_counts"].as_object().unwrap();
+        let total = counts.values().map(|x| x.as_u64().unwrap()).sum::<u64>();
+        assert_eq!(f["differing"], total);
+        let review = total
+            - f["difference_counts"]["same_day"].as_u64().unwrap_or(0)
+            - f["difference_counts"]["same_number"].as_u64().unwrap_or(0);
+        assert_eq!(f["review"], review);
         for site in f["sites"].as_object().unwrap().values() {
             let parts = [
                 "available",
