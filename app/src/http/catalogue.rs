@@ -1,5 +1,6 @@
 //! Catalogue display preferences. Never use a chosen field as a screening input.
 use super::*;
+pub(super) mod evidence;
 mod joined;
 pub(super) use joined::Joined;
 use rusqlite::{OptionalExtension, TransactionBehavior, params};

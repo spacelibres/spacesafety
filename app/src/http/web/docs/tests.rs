@@ -36,7 +36,7 @@ fn all_topics() {
         }
         assert_eq!(count, 14);
         let index = render("/docs/api", lang).unwrap();
-        assert_eq!(API.endpoints.len(), 27);
+        assert_eq!(API.endpoints.len(), 28);
         let mut methods = std::collections::BTreeSet::new();
         for e in &API.endpoints {
             assert!(methods.insert((&e.method, &e.path)));

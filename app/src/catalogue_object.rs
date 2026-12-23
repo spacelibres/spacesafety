@@ -5,9 +5,9 @@ use {rusqlite::Connection, serde_json::json};
 pub(crate) mod coverage;
 mod query;
 mod report;
-#[cfg(feature = "http")]
-pub(crate) use query::find;
 use query::lookup;
+#[cfg(feature = "http")]
+pub(crate) use query::{find, find_filtered};
 pub(crate) fn run(args: &[String]) -> Result<Value> {
     let [raw] = args else {
         return Err("expected catalogue-object NORAD".into());

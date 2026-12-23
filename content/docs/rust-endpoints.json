@@ -100,6 +100,152 @@
       ]
     },
     {
+      "slug": "catalogue-evidence",
+      "path": "/api/v1/catalogue/:norad_id/evidence",
+      "title": {
+        "en": "Read four-source catalogue evidence",
+        "zh-CN": "读取四站编目证据"
+      },
+      "summary": {
+        "en": "Read one object's resolved fields, source candidates and per-site enrichment from the local snapshot. This extension does not fetch data or compute an orbit.",
+        "zh-CN": "从本地快照读取单个目标的统一选值、各站候选和补全结果。本扩展不下载数据或计算轨道。"
+      },
+      "method": "GET",
+      "extension": true,
+      "section": "extension",
+      "auth": "client-certificate",
+      "params": [
+        {
+          "in": "path",
+          "name": "norad_id",
+          "type": "integer",
+          "required": true,
+          "desc": {
+            "en": "NORAD number from 1 to 999999999.",
+            "zh-CN": "1 至 999999999 的 NORAD 编号。"
+          }
+        },
+        {
+          "in": "query",
+          "name": "fields",
+          "type": "string",
+          "required": false,
+          "desc": {
+            "en": "Comma-separated registered semantic keys, for example name,length_m,mass_kg. Omit for the full report. No duplicate keys.",
+            "zh-CN": "以逗号分隔的已登记投影语义键，如 name,length_m,mass_kg。省略时返回完整报告，不接受重复键。"
+          }
+        }
+      ],
+      "body": [],
+      "responses": [
+        {
+          "status": 200,
+          "meaning": {
+            "en": "Success",
+            "zh-CN": "成功"
+          },
+          "fields": [
+            [
+              "norad_id",
+              "integer"
+            ],
+            [
+              "selected_fields",
+              "integer"
+            ],
+            [
+              "differing_fields",
+              "integer"
+            ],
+            [
+              "review_fields",
+              "integer"
+            ],
+            [
+              "selected_providers",
+              "array"
+            ],
+            [
+              "fields",
+              "object"
+            ],
+            [
+              "enrichment",
+              "object"
+            ],
+            [
+              "quarantine",
+              "object"
+            ],
+            [
+              "unused_preferences",
+              "object"
+            ],
+            [
+              "tables",
+              "object"
+            ],
+            [
+              "identity_link",
+              "object (optional)"
+            ]
+          ]
+        },
+        {
+          "status": 400,
+          "meaning": {
+            "en": "Invalid identifier or query",
+            "zh-CN": "编号或查询参数无效"
+          }
+        },
+        {
+          "status": 401,
+          "meaning": {
+            "en": "Client certificate required",
+            "zh-CN": "需要客户端证书"
+          }
+        },
+        {
+          "status": 403,
+          "meaning": {
+            "en": "Access denied",
+            "zh-CN": "访问被拒绝"
+          }
+        },
+        {
+          "status": 404,
+          "meaning": {
+            "en": "No matching four-source record",
+            "zh-CN": "四站中没有匹配记录"
+          }
+        },
+        {
+          "status": 422,
+          "meaning": {
+            "en": "Response exceeds 384 KiB. Request fewer fields.",
+            "zh-CN": "响应超过 384 KiB，请减少字段数。"
+          }
+        },
+        {
+          "status": 503,
+          "meaning": {
+            "en": "Configured catalogue unavailable",
+            "zh-CN": "指定编目库不可用"
+          }
+        }
+      ],
+      "notes": [
+        {
+          "en": "Field counters and enrichment groups apply to the requested keys. Site groups native, filled and extended map to zero-based indices in the corresponding field's evidence array. Quarantined and absent sites have no selections.",
+          "zh-CN": "字段计数及补全分组只涵盖所请求的键。各站 native、filled、extended 映射到相应字段 evidence 数组的零基下标。隔离或无记录的站点无选值。"
+        },
+        {
+          "en": "Identity checks use the complete object. Values are descriptive and may have different epochs. Never combine these fields into an orbit.",
+          "zh-CN": "身份核验始终基于完整对象。参数仅供描述，历元可能不同，不得拼接为轨道。"
+        }
+      ]
+    },
+    {
       "slug": "catalogue-detail",
       "path": "/api/v1/catalogue/:norad_id",
       "title": {

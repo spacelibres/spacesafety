@@ -1,0 +1,150 @@
+//! Single-object evidence. Resolve identity and differences before filtering the output.
+use super::*;
+use spacesafety::catalogue::CATALOGUE_FIELDS;
+use std::collections::BTreeSet;
+
+fn projection(query: Option<&str>) -> Api<BTreeSet<String>> {
+    let mut keys = BTreeSet::new();
+    let Some(raw) = query.filter(|s| !s.is_empty()) else {
+        return Ok(keys);
+    };
+    if raw.contains('&') || raw.len() > 8192 {
+        return Err(lists::bad("fields"));
+    }
+    let parsed = lists::Query::parse(raw)?;
+    let fields = parsed.0.get("fields").ok_or_else(|| lists::bad("fields"))?;
+    for key in fields.split(',') {
+        if !CATALOGUE_FIELDS
+            .iter()
+            .any(|f| f.projection.is_some() && f.key == key)
+            || !keys.insert(key.to_owned())
+        {
+            return Err(lists::bad("fields"));
+        }
+    }
+    Ok(keys)
+}
+
+pub(in crate::http) fn get(db: &Connection, id: &str, query: Option<&str>) -> Api<Reply> {
+    let n = id
+        .parse::<u32>()
+        .ok()
+        .filter(|n| (1..=999999999).contains(n) && id.bytes().all(|b| b.is_ascii_digit()))
+        .ok_or_else(|| lists::bad("norad_id"))?;
+    let keys = projection(query)?;
+    let wide = authorized_wide()?;
+    let report = crate::catalogue_object::find_filtered(db, wide.as_ref(), n, &|key| {
+        keys.is_empty() || keys.contains(key)
+    })
+    .map_err(|_| Failure::internal())?
+    .ok_or_else(missing)?;
+    let bytes = serde_json::to_vec(&report).map_err(|_| Failure::internal())?;
+    if bytes.len() > 384 * 1024 {
+        return Err(Failure(
+            422,
+            "response_too_large",
+            "request fewer catalogue fields".into(),
+            json!({"parameter":"fields"}),
+        ));
+    }
+    Ok(Response::builder()
+        .status(200)
+        .header("content-type", "application/json")
+        .body(Full::new(Bytes::from(bytes)))
+        .unwrap())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn read(db: &Connection, id: &str, q: Option<&str>) -> (Value, usize) {
+        let body = get(db, id, q).unwrap().into_body();
+        let data = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(body.collect())
+            .unwrap()
+            .to_bytes();
+        (serde_json::from_slice(&data).unwrap(), data.len())
+    }
+    #[test]
+    fn inputs() {
+        for query in [
+            "fields=",
+            "fields=name,name",
+            "fields=name,",
+            "fields=name&fields=mass_kg",
+            "fields=unknown",
+            "token=private",
+            "fields=%FF",
+        ] {
+            assert_eq!(projection(Some(query)).unwrap_err().0, 400);
+        }
+        assert_eq!(projection(Some("fields=name%2Cmass_kg")).unwrap().len(), 2);
+    }
+    #[test]
+    fn limits_and_quarantine() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE space_track_satcat(norad_id,sat_name,intl_des,inclination_deg);
+        INSERT INTO space_track_satcat VALUES(1,'one','2000-001A',0);
+        CREATE TABLE keeptrack_object(norad_id,cospar_id,purpose);
+        INSERT INTO keeptrack_object VALUES(1,'2000-001B','private')",
+        )
+        .unwrap();
+        db.execute(
+            "UPDATE space_track_satcat SET sat_name=?",
+            ["X".repeat(400000)],
+        )
+        .unwrap();
+        assert_eq!(get(&db, "1", None).unwrap_err().0, 422);
+        let (v, _) = read(&db, "1", Some("fields=inclination_deg,mass_kg"));
+        assert_eq!(v["selected_fields"], 1);
+        assert_eq!(v["fields"]["inclination_deg"]["value"], "0");
+        assert_eq!(v["enrichment"]["missing"], json!(["mass_kg"]));
+        assert_eq!(
+            v["enrichment"]["providers"]["keeptrack"]["state"],
+            "quarantined"
+        );
+        assert!(!v.to_string().contains("private"));
+    }
+    #[test]
+    #[ignore = "requires projected catalogue"]
+    fn observed() {
+        let db = database(false).unwrap();
+        let mut totals = (0, 0);
+        for id in ["25544", "20580", "44714", "1", "50185", "59629", "88780"] {
+            let (full, n) = read(&db, id, None);
+            assert_eq!(
+                full,
+                crate::catalogue_object::run(&[id.to_string()]).unwrap()
+            );
+            let (subset, m) = read(&db, id, Some("fields=name,length_m,mass_kg"));
+            totals.0 += n;
+            totals.1 += m;
+            assert!(m < n);
+            for k in ["quarantine", "identity_link", "tables"] {
+                assert_eq!(subset[k], full[k])
+            }
+            for k in ["name", "length_m", "mass_kg"] {
+                assert_eq!(subset["fields"][k], full["fields"][k]);
+                for site in ["discos", "space-track", "spacebook", "keeptrack"] {
+                    for group in ["native", "filled", "extended"] {
+                        let a = &subset["enrichment"]["providers"][site][group];
+                        assert_eq!(a[k], full["enrichment"]["providers"][site][group][k]);
+                        assert!(
+                            a.as_object()
+                                .unwrap()
+                                .keys()
+                                .all(|x| matches!(x.as_str(), "name" | "length_m" | "mass_kg"))
+                        );
+                    }
+                }
+            }
+        }
+        eprintln!(
+            "catalogue evidence bytes {} projected {}",
+            totals.0, totals.1
+        );
+    }
+}

@@ -30,6 +30,12 @@ fn combines_without_conflating() -> Result<()> {
     assert_eq!(out, lookup(&db, Some(&w), 42)?);
     assert_eq!(out["selected_providers"].as_array().unwrap().len(), 4);
     assert_eq!(out["unused_preferences"]["mass_kg"], "keeptrack");
+    let filtered = query::find_filtered(&db, Some(&w), 42, &|key| key == "name")?.unwrap();
+    assert_eq!(filtered["fields"]["name"], out["fields"]["name"]);
+    assert_eq!(filtered["selected_providers"], json!(["keeptrack"]));
+    assert_eq!(filtered["unused_preferences"], json!({}));
+    assert_eq!(filtered["differing_fields"], 1);
+    assert_eq!(filtered["review_fields"], 1);
     let f = &out["fields"];
     let views = &out["enrichment"]["providers"];
     let original = views["space-track"]["native"]["name"].as_u64().unwrap() as usize;

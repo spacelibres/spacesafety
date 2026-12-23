@@ -14,12 +14,14 @@ pub(super) fn tables() -> BTreeMap<&'static str, Fields> {
     out
 }
 
-fn enrichment(object: &Object) -> Value {
+fn enrichment(object: &Object, include: &dyn Fn(&str) -> bool) -> Value {
     use spacesafety::catalogue::fusion::{ViewField, ViewState};
-    let views = object.enrichment();
+    let mut views = object.enrichment();
+    views.missing.retain(|key| include(key));
     let indices = |group: &BTreeMap<&'static str, ViewField<'_>>| {
         group
             .iter()
+            .filter(|(key, _)| include(key))
             .map(|(&key, f)| (key, f.candidate))
             .collect::<BTreeMap<_, _>>()
     };
@@ -41,15 +43,20 @@ pub(super) fn render(
     inventory: Value,
     choices: BTreeMap<String, String>,
     columns: &BTreeMap<&'static str, Fields>,
+    include: &dyn Fn(&str) -> bool,
 ) -> Result<Value> {
     let id = object.norad_id;
     let mut fields = json!({});
     let mut unused = choices;
+    unused.retain(|key, _| include(key));
     let mut selected = 0;
     let mut differing = 0;
     let mut review = 0;
     let mut providers = BTreeSet::new();
     for (&key, field) in &object.fields {
+        if !include(key) {
+            continue;
+        }
         if field.manual {
             unused.remove(key);
         }
@@ -95,6 +102,6 @@ pub(super) fn render(
         fields[key] = json!({"value":object.value(key),"unit":unit,"selected_index":index,"reason":reason,"differs":field.differs,"difference":difference.map(|d|d.code()),"needs_review":needs_review,"evidence":evidence});
     }
     Ok(
-        json!({"norad_id":id,"enrichment":enrichment(&object),"selected_fields":selected,"differing_fields":differing,"review_fields":review,"selected_providers":providers,"quarantine":object.quarantine,"unused_preferences":unused,"tables":inventory,"fields":fields}),
+        json!({"norad_id":id,"enrichment":enrichment(&object,include),"selected_fields":selected,"differing_fields":differing,"review_fields":review,"selected_providers":providers,"quarantine":object.quarantine,"unused_preferences":unused,"tables":inventory,"fields":fields}),
     )
 }

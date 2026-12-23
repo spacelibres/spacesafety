@@ -87,6 +87,7 @@ pub(super) fn fuse(args: Value) -> Result<Value> {
         Value::Object(inventory),
         input.preferences,
         &columns,
+        &|_| true,
     )?)
 }
 

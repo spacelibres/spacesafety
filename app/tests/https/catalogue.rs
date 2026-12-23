@@ -86,6 +86,21 @@ fn catalogue_modes() {
     );
     let page = |s: &Server, code| request(s, &pki, true, "/catalogue/42?lang=en", None, code).1;
     request(&ro, &pki, false, "/catalogue/42", None, 401);
+    let api = "catalogue/42/evidence";
+    request(&ro, &pki, false, api, None, 401);
+    request(&ro, &pki, true, api, None, 404);
+    for bad in [
+        "catalogue/0/evidence",
+        "catalogue/+42/evidence",
+        "catalogue/1000000000/evidence",
+        "catalogue/42/evidence?fields=name,name",
+        "catalogue/42/evidence?unknown=private",
+    ] {
+        let (_, text) = request(&ro, &pki, true, bad, None, 400);
+        assert!(!text.contains("private"));
+    }
+    request(&ro, &pki, true, "catalogue/42/evidence/more", None, 404);
+    assert_eq!(exchange(&ro, &pki, true, api, "POST", "{}").0, 405);
     let evidence = "/catalogue/42?evidence=1&lang=en";
     request(&ro, &pki, false, evidence, None, 401);
     assert!(page(&ro, 200).contains("/catalogue/42?evidence=1"));
@@ -99,6 +114,30 @@ fn catalogue_modes() {
         INSERT INTO sb_details VALUES(42,'s','<private>'),(43,'t','only-here');",
     )
     .unwrap();
+    let (headers, text) = request(&ro, &pki, true, api, None, 200);
+    assert!(
+        headers.contains("cache-control: no-store")
+            && headers.contains("content-type: application/json")
+    );
+    let full: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(full["fields"]["gcat_parent"]["value"], "<private>");
+    assert_eq!(
+        full["enrichment"]["providers"]["spacebook"]["native"]["gcat_parent"],
+        0
+    );
+    let (_, partial) = request(
+        &ro,
+        &pki,
+        true,
+        "catalogue/42/evidence?fields=norad_id%2Cmass_kg",
+        None,
+        200,
+    );
+    assert!(!partial.contains("<private>"));
+    let v: Value = serde_json::from_str(&partial).unwrap();
+    assert_eq!(v["selected_fields"], 1);
+    assert_eq!(v["fields"]["norad_id"], full["fields"]["norad_id"]);
+    assert_eq!(v["enrichment"]["missing"], json!(["mass_kg"]));
     let content = request(&ro, &pki, true, evidence, None, 200).1;
     assert!(content.contains("&lt;private&gt;") && !content.contains("<private>"));
     assert!(content.contains(r##"href="#claim-gcat_parent-0""##));
@@ -228,6 +267,7 @@ fn catalogue_modes() {
     let legacy = json!({"norad_id":"42","field":"name","source":"discos"});
     patch(&s, legacy.clone(), 503);
     page(&s, 503);
+    request(&s, &pki, true, api, None, 503);
     request(&s, &pki, true, "/statistics", None, 503);
     assert!(!wide.exists());
     let other = Connection::open(&wide).unwrap();
@@ -316,6 +356,7 @@ fn catalogue_modes() {
         .unwrap();
     patch(&s, legacy, 403);
     page(&s, 403);
+    request(&s, &pki, true, api, None, 403);
     request(&s, &pki, true, "/globe", None, 403);
     request(&s, &pki, true, "catalogue/export", None, 403);
     request(&s, &pki, true, "/browse", None, 403);

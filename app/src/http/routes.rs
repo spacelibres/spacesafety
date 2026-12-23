@@ -34,6 +34,7 @@ pub(super) fn get(
     }
     match parts.as_slice() {
         ["catalogue", "export"] => export::authenticated_catalogue(db, uri),
+        ["catalogue", _, "evidence"] => catalogue::evidence::get(db, id, uri.query()),
         ["catalogue", _] => catalogue::get(db, id),
         ["trajectory", _, "screening"] => screening::progress(db, id, owner),
         ["event", _, "cdms"] => conjunctions::history(db, id, false),

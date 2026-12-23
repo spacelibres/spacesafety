@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.211" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.212" }
 ```
 
 ```rust
@@ -525,6 +525,20 @@ GCAT 归属和轨道类型使用 gcat_owner、gcat_orbit_type，KeepTrack 归属
 - known 按登记的顶层输入键计数。seen 为含此键的行数，nonempty 排除 null、空白字符串和空容器。数字零与 false 计入非空。非空且无法识别对象计入 skipped_identity，有身份但解析后该字段无值计入 parsed_empty。后者包括格式不合法、无有效 URL 或被物理量正值规则排除的值。
 - tle1 虽用于两个标识，原始行只计一次。tle2 单列 orbital_tle2。未知顶层键按原名 UTF-8 的 SHA-256 十六进制摘要统计 seen 和 nonempty，最多保留先出现的 128 个摘要，其余出现次数记入 overflow_occurrences。这些计数不检查嵌套结构或部分解析损失。
 - 重复行与无身份行参与输入统计。去重后投影覆盖率仍读 catalogue.coverage。报告不保存输入原文，不能用于重建或补证历史快照。
+
+### 四站编目证据 HTTPS 查询
+
+`GET /api/v1/catalogue/{norad_id}/evidence` 是 SpaceSafety 的只读扩展。使用与运营方工作区相同的双向 TLS、证书登记、吊销和限流。例子使用本机 Rust HTTPS 服务，调用端需配置自己的证书。
+
+```http
+GET /api/v1/catalogue/25544/evidence?fields=name,length_m,mass_kg HTTP/1.1
+Host: localhost:3443
+```
+
+- NORAD 编号为 1 至 999999999 的十进制数字。省略查询参数时，成功响应直接对应同一快照下 `catalogue-object` 的 result。仅有公共 SATCAT、GP 或旧宽表记录时返回 404。原 `GET /api/v1/catalogue/{norad_id}` 保留原有来源对照契约。
+- 仅接受一个 fields 参数，使用逗号分隔已投影的语义键，区分大小写。不接受空键、重复键、未知键和其他参数。按完整对象核对身份、占位、人工偏好和差异后再投影。fields 下保留所请求键的完整候选，缺项仍见 enrichment.missing。已排除候选仍可能保留在 fields，选值为空。
+- selected_fields、selected_providers、differing_fields、review_fields、unused_preferences 及各站补全引用仅针对所请求字段。quarantine、identity_link 和 tables 是对象级证据，按原样保留。字段选择可减少传输量，不能作为字段级权限控制。授权仅适用于有权查阅各站证据的客户端。
+- 状态码包括 400 参数错误、401 缺认证、403 拒绝访问、404 无对象、422 响应超过 384 KiB、429 限流、503 指定宽表不可用。响应禁止缓存。不会请求外站、写库或处理轨迹。未认证预览不提供此接口。
 
 ### 按来源查看补全结果
 

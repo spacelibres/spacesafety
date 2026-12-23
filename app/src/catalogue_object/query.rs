@@ -123,6 +123,14 @@ pub(crate) fn lookup(db: &Connection, wide: Option<&Connection>, id: u32) -> Res
     find(db, wide, id)?.ok_or_else(|| "catalogue object not found".into())
 }
 pub(crate) fn find(db: &Connection, wide: Option<&Connection>, id: u32) -> Result<Option<Value>> {
+    find_filtered(db, wide, id, &|_| true)
+}
+pub(crate) fn find_filtered(
+    db: &Connection,
+    wide: Option<&Connection>,
+    id: u32,
+    include: &dyn Fn(&str) -> bool,
+) -> Result<Option<Value>> {
     if !(1..=999999999).contains(&id) {
         return Err("invalid NORAD number".into());
     }
@@ -159,7 +167,7 @@ pub(crate) fn find(db: &Connection, wide: Option<&Connection>, id: u32) -> Resul
     if let Some(tx) = tx {
         tx.commit()?;
     }
-    let mut output = report::render(object, inventory, choices, &columns)?;
+    let mut output = report::render(object, inventory, choices, &columns, include)?;
     if !link.is_null() {
         output["identity_link"] = link;
     }
