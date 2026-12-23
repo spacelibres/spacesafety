@@ -128,7 +128,13 @@ pub(super) fn forbidden(v: &Value) -> bool {
         _ => false,
     }
 }
-pub(super) fn stage(tx: &Transaction, group: Group, resource: &str, rows: &[Value]) -> Result<()> {
+pub(super) fn stage(
+    tx: &Transaction,
+    group: Group,
+    resource: &str,
+    rows: &[Value],
+    mut audit: Option<&mut crate::field_audit::input::Input>,
+) -> Result<()> {
     let mut insert = tx.prepare(
         "INSERT INTO discos_stage(source,resource,id,kind,attrs,relations) VALUES(?,?,?,?,?,?)",
     )?;
@@ -146,6 +152,9 @@ pub(super) fn stage(tx: &Transaction, group: Group, resource: &str, rows: &[Valu
             Group::Fragmentations => (fragmentation(a, links), Value::Null),
             _ => (a.clone(), relation_ids(links)),
         };
+        if let Some(stats) = audit.as_deref_mut() {
+            stats.discos(row, &attrs);
+        }
         insert.execute(params![
             source,
             resource,

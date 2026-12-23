@@ -452,6 +452,13 @@ fn bulk_http_and_sqlite() -> Result<()> {
         assert_eq!(report["processed"], n);
         if feed == Feed::Gp {
             assert_eq!(report["tle_unavailable"], n);
+        } else {
+            assert_eq!(report["field_audit"]["rows"], 72000);
+            assert_eq!(
+                report["field_audit"]["known"]["RCSVALUE"]["nonempty"],
+                72000
+            );
+            assert_eq!(report["field_audit"]["known"]["COMMENTCODE"]["nonempty"], 0);
         }
         assert_eq!(s.poll(&mut db, feed)?["status"], "not_due");
         assert!(!db.query_row(
@@ -486,6 +493,13 @@ fn bulk_http_and_sqlite() -> Result<()> {
         [],
     )?;
     assert_eq!(s.poll(&mut db, Feed::Satcat)?["status"], "failed");
+    let audit: String = db.query_row(
+        "SELECT stats FROM catalogue_input_audit WHERE feed='space-track-satcat'",
+        [],
+        |r| r.get(0),
+    )?;
+    assert_eq!(serde_json::from_str::<Value>(&audit)?["rows"], 72000);
+    eprintln!("SATCAT input audit {} bytes", audit.len());
     assert_eq!(
         db.query_row("SELECT count(*) FROM space_track_satcat", [], |r| r
             .get::<_, i64>(0))?,

@@ -58,7 +58,7 @@ cargo run --release --locked --manifest-path catalogue/Cargo.toml --example leo 
 ```toml
 [dependencies]
 spacesafety = { path = "../spacesafety" }
-# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.232" }
+# spacesafety = { git = "https://github.com/spacelibres/spacesafety.git", tag = "v0.1.233" }
 ```
 
 ```rust
@@ -600,6 +600,22 @@ GCAT 归属和轨道类型使用 gcat_owner、gcat_orbit_type，KeepTrack 归属
 |spacebook-satcat-details|sb_details、object_physics、object_launch_info|norad_id 对应编目，同时检查来源 ID 和双方均有值的国际编号。明细表保留 GCAT 标识、总质量、各项质量及尺寸标记等|
 
 每条编目必须有唯一的同 ID 状态，详情可为编目子集。状态采集时间不早于编目时，允许多出尚无参考编号的状态行。pending_status 为这类待核行数。它们只按 Spacebook ID 读取，不进入 NORAD 和 LEO 统计。缺文件、重复主键、详情缺号、关联冲突、早于现有表的快照或单表缩减超过 10% 时拒绝替换。每张表 updated_at 保存对应原件的采集时间。编目 CSV 和补充 JSON 各限 128 MiB，详情 JSON 限 512 MiB。详情 CSV 供宽表和独立核验使用。单独执行 sources-load --only spacebook-satcat-details 只刷新三张详情表。需要一致的五表快照时使用完整回放。
+
+### 直接同步的输入字段统计
+
+`spacesafety catalogue-fields` 的 latest_input 按 space-track-satcat、discos-objects、keeptrack-catalogue 分开报告。仅直接同步成功后才写入 catalogue_input_audit，每站只保留最近一份聚合记录，与来源表同事务。失败、跳过、预览均不替换记录。Spacebook 的 JSON 和 CSV 使用 catalogue-verify 按原件核对。
+
+|state|含义|
+|---|---|
+|not_recorded|没有本功能写入的成功记录，旧库不会自动推造统计|
+|same_batch|当前投影行数、各行写入时间与记录一致，未发现统计截断|
+|partial|上述批次条件满足，但缺少旧检查点的早期输入或未知字段超限|
+|stale|当前表缺失、行数或写入时间不符，不能将旧输入与当前投影直接对照|
+|invalid|统计记录不可解析、超限或与登记结构不符|
+
+same_batch 不证明来源最新或值逐项相同。更新后仍需查看调度状态。projected_rows 记录当次写入行数。仅在批次条件满足时，projected_nonempty 按统一字段名给出当前表的非空数，含待关联或未采用值。input.rows 为已统计输入行数，KeepTrack 包括去重前和无身份行。input.known 按来源路径列出 seen、nonempty、parsed_empty 和 skipped_identity。数字 0 和 false 算非空。parsed_empty 表示原有输入在转换后为空，包括无效测量、占位和文字 null。计数差不直接等于缺失目标数。
+
+Space-Track 检查 SATCAT 顶层键，DISCOS 检查 id 和 attributes 直接子键，KeepTrack 检查批量对象顶层键。未登记键以 feed 下的 unknown_sha256 表示，对完整路径取 UTF-8 SHA-256，DISCOS 带 attributes. 前缀。仅保留前 128 个不同摘要，超出部分计入 overflow_occurrences。未保存未知键名或值，不展开子结构，也不能从这些计数恢复来源参数。需取得实际响应确认语义和单位后再登记。DISCOS 部分进度只存检查点，全部分页成功后再发布。
 
 ### KeepTrack 批量字段检查
 

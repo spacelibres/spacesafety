@@ -29,6 +29,22 @@ fn resume_projects_objects() -> Result<()> {
     assert_eq!(end["unlinked"], 1);
     assert!(db.query_row("SELECT norad_id IS NULL AND name='Pending' AND mass=12 AND x_sect_min=0 FROM discos_objects WHERE discos_id='b'",[],|r|r.get::<_,bool>(0))?);
     assert_eq!(end["received"], 2);
+    assert_eq!(end["field_audit"]["rows"], 2);
+    assert_eq!(
+        end["field_audit"]["known"]["attributes.width"]["parsed_empty"],
+        1
+    );
+    assert_eq!(
+        end["field_audit"]["known"]["attributes.xSectMin"]["nonempty"],
+        1
+    );
+    let root = tempfile::tempdir()?;
+    let latest =
+        crate::field_audit::report(&db, root.path())?["latest_input"]["discos-objects"].clone();
+    assert_eq!(latest["state"], "same_batch");
+    assert_eq!(latest["projected_nonempty"]["cross_section_min_m2"], 1);
+    assert_eq!(latest["projected_nonempty"]["norad_id"], 1);
+    assert_eq!(latest["input"], end["field_audit"]);
     assert!(db.query_row("SELECT name='A' AND mass=2.5 AND x_sect_avg=3.1 AND width IS NULL AND diameter IS NULL AND norad_id=123 FROM discos_objects WHERE discos_id='a'",[],|r|r.get::<_,bool>(0))?);
     assert_eq!(
         crawl(&mut db, group, 1, |_, _| panic!())?["status"],
@@ -561,5 +577,71 @@ fn archive_expired_cursor_restarts_and_preserves_unprojected_records() -> Result
         )?,
         1
     );
+    Ok(())
+}
+
+#[test]
+fn old_checkpoint_and_unknown_keys_remain_distinct() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    let root = tempfile::tempdir()?;
+    let g = Group::Objects;
+    let first = crawl(&mut db, g, 1, |_, n| Ok(page(n, 2, json!([item("a")]))))?;
+    assert_eq!(first["status"], "partial");
+    assert!(!db.table_exists(None, "catalogue_input_audit")?);
+    db.execute(
+        "UPDATE discos_work SET cursor=json_remove(cursor,'$.audit')",
+        [],
+    )?;
+    let end = crawl(&mut db, g, 1, |_, n| {
+        Ok(page(
+            n,
+            2,
+            json!([{"id":"b","attributes":{"satno":124,"privateFutureField":"privateValue"}}]),
+        ))
+    })?;
+    assert_eq!(end["status"], "ok");
+    let read = |db: &Connection| -> Result<Value> {
+        Ok(crate::field_audit::report(db, root.path())?["latest_input"]["discos-objects"].clone())
+    };
+    let partial = read(&db)?;
+    assert_eq!(partial["state"], "partial");
+    assert_eq!(partial["input"]["rows"], 1);
+    assert_eq!(partial["projected_rows"], 2);
+    assert_eq!(
+        partial["input"]["unknown_sha256"]
+            .as_object()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(!partial.to_string().contains("private"));
+    due(&db)?;
+    let failed = crawl(&mut db, g, 1, |_, n| {
+        Ok(page(n, 1, json!([item("dup"), item("dup")])))
+    })?;
+    assert_eq!(failed["status"], "failed");
+    assert_eq!(read(&db)?, partial);
+    due(&db)?;
+    let next = crawl(&mut db, g, 1, |_, n| {
+        Ok(page(
+            n,
+            1,
+            json!([item("c"),{"id":"d","attributes":{"satno":124}}]),
+        ))
+    })?;
+    assert_eq!(next["status"], "ok");
+    assert_eq!(read(&db)?["state"], "same_batch");
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM catalogue_input_audit", [], |r| r
+            .get::<_, i64>(0))?,
+        1
+    );
+    db.execute(
+        "UPDATE discos_objects SET updated_at='later' WHERE discos_id='d'",
+        [],
+    )?;
+    let stale = read(&db)?;
+    assert_eq!(stale["state"], "stale");
+    assert!(stale["projected_nonempty"].is_null());
     Ok(())
 }

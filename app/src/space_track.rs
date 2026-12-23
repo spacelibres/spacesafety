@@ -369,6 +369,9 @@ impl Session {
         if feed == Feed::Gp {
             report["tle_unavailable"] = json!(missing)
         }
+        if let Some(audit) = batch.audit {
+            report["field_audit"] = json!(audit);
+        }
         if let Some(precision) = precision {
             report["decay_precision"] = json!(precision);
         }

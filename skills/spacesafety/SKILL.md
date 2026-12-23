@@ -9,6 +9,10 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 - 对比单目标与批量报告前先确认偏好文件一致。用 catalogue-report --base-only 复核默认基线，独立库需显式 --preferences PATH。MCP 使用主机端 SPACE_SAFETY_MCP_WIDE_DB。检查 unused_preferences、missing_object 和 evidence 的排除原因。由用户确定目标、字段和来源后，才用 catalogue-preferences --out 新文件 NORAD 字段 表名 创建完整选择文件，不自动替换既有配置。偏好只用于编目描述。
 
+## 来源字段核查
+
+- 读取 catalogue-fields 的 latest_input 和 catalogue-verify。只有 same_batch 代表输入统计与投影行数、时间相符，不能证明新鲜度或值一致。partial 单列未覆盖部分。not_recorded、invalid 和 stale 均不能用于证明当前覆盖。识别 unknown_sha256 或 overflow_occurrences 时列入待映射，不能从摘要猜测字段含义。Spacebook 按归档复核。
+
 ## KeepTrack 历元
 
 - 先查 tle_epoch 的来源证据。只把它解释为通过双行校验的根数历元，不能单独用于传播，也不能用抓取时间或别站历元补值。用 sync-keeptrack --dry-run --input 本地样本 查看 catalogue.field_audit.tle_epoch 和去重后 coverage.tle_epoch。遇到 duplicate_identity_conflict 时说明本批未发布，避免把上次快照说成最新数据。

@@ -92,6 +92,13 @@ fn migrate_and_protect_current_snapshot() -> Result<()> {
     assert_eq!(stats["missing_id"], 1);
     assert_eq!(stats["provisional"], 1);
     assert_eq!(stats["duplicates"], 1);
+    let latest =
+        crate::field_audit::report(&db, &root)?["latest_input"]["keeptrack-catalogue"].clone();
+    assert_eq!(latest["state"], "same_batch");
+    assert_eq!(latest["input"]["rows"], 12003);
+    assert_eq!(latest["input"]["tle_epoch"]["missing_pair"], 12002);
+    assert_eq!(latest["projected_rows"], 12001);
+    assert_eq!(latest["projected_nonempty"]["launch_mass_kg"], 12000);
     assert_eq!(stats["coverage"]["manufacturer"]["n"], 12000);
     assert_eq!(stats["coverage"]["span_m"]["n"], 0);
     assert!(db.query_row(

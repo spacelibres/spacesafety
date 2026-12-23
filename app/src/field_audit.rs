@@ -14,6 +14,7 @@ use std::{
     path::Path,
 };
 
+pub(crate) mod input;
 pub(crate) mod verify;
 type Counts = BTreeMap<String, u64>;
 fn add(counts: &mut Counts, name: &str, present: bool) -> Result<()> {
@@ -198,6 +199,7 @@ pub(crate) fn report(db: &Connection, root: &Path) -> Result<Value> {
     for name in names {
         tables[name] = table(&tx, name)?;
     }
+    let direct = input::latest(&tx, &tables)?;
     tx.commit()?;
     let mut providers = BTreeMap::<_, BTreeMap<_, [bool; 3]>>::new();
     for f in CATALOGUE_FIELDS {
@@ -231,7 +233,7 @@ pub(crate) fn report(db: &Connection, root: &Path) -> Result<Value> {
         gaps[provider] = json!({"no_column":absent,"empty_column":empty});
     }
     Ok(
-        json!({"read_only":true,"archive_gaps":gaps,"archives":captures,"tables":tables,"fields":keys,"definitions":CATALOGUE_FIELDS.len()}),
+        json!({"read_only":true,"latest_input":direct,"archive_gaps":gaps,"archives":captures,"tables":tables,"fields":keys,"definitions":CATALOGUE_FIELDS.len()}),
     )
 }
 pub(crate) fn run() -> Result<Value> {

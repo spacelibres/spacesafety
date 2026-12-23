@@ -4,7 +4,11 @@ use super::{
     events::Dataset,
     fault::{Field, Location},
 };
-use crate::{Result, public::Hashed};
+use crate::{
+    Result,
+    field_audit::input::{Input, TRACK},
+    public::Hashed,
+};
 use rusqlite::{Connection, Transaction, params};
 use serde::{
     Deserializer,
@@ -24,6 +28,7 @@ pub(super) struct Snapshot {
     feed: Feed,
     pub(super) count: usize,
     pub digest: String,
+    pub(super) audit: Option<Input>,
 }
 impl Snapshot {
     pub fn read(db: &mut Connection, feed: Feed, reader: &mut dyn Read) -> Result<Self> {
@@ -57,6 +62,7 @@ impl Snapshot {
             hash: Sha256::new(),
         };
         let mut input = BufReader::with_capacity(65536, &mut hashed);
+        let mut audit = None;
         let count = if feed == Feed::Gp {
             while input
                 .fill_buf()?
@@ -76,7 +82,8 @@ impl Snapshot {
         } else {
             let mut parser = serde_json::Deserializer::from_reader(input);
             let n = if feed == Feed::Satcat {
-                (&mut parser).deserialize_seq(Satcat(&tx))?
+                let stats = audit.insert(Input::new(TRACK));
+                (&mut parser).deserialize_seq(Satcat(&tx, stats))?
             } else {
                 Dataset::for_feed(feed)?.read(&tx, &mut parser)?
             };
@@ -90,6 +97,7 @@ impl Snapshot {
         Ok(Self {
             feed,
             count,
+            audit,
             digest: format!("{:x}", hashed.hash.finalize()),
         })
     }
@@ -127,6 +135,9 @@ impl Snapshot {
         })?;
         if usize::try_from(n)? != self.count {
             return Err("publication count mismatch".into());
+        }
+        if let Some(stats) = &self.audit {
+            stats.save(tx, TRACK, at, self.count)?;
         }
         Ok(self.count)
     }
@@ -187,7 +198,7 @@ fn read_gp(db: &Connection, reader: &mut impl BufRead) -> Result<usize> {
     }
     Ok(count)
 }
-struct Satcat<'a>(&'a Connection);
+struct Satcat<'a>(&'a Connection, &'a mut Input);
 #[cfg(test)]
 #[test]
 fn protect_newer_epochs_and_reject_large_losses() -> Result<()> {
@@ -200,6 +211,7 @@ fn protect_newer_epochs_and_reject_large_losses() -> Result<()> {
         feed: Feed::Gp,
         count: 2,
         digest: String::new(),
+        audit: None,
     };
     assert!(batch.publish(&db.transaction()?, "now").is_err());
     db.execute(
@@ -228,11 +240,17 @@ fn protect_newer_epochs_and_reject_large_losses() -> Result<()> {
 }
 use super::cdm::text as scalar;
 pub(crate) fn insert_satcat(row: &Value, stmt: &mut rusqlite::Statement) -> Result<()> {
-    let text = |k: &str| scalar(&row[k]);
+    let text = |k: &str| -> Result<Option<String>> {
+        let value = scalar(&row[k])?;
+        if let Some(v) = &value {
+            crate::feeds::upload::reject_ocm(v)?;
+        }
+        Ok(value)
+    };
     let number = |k: &str| text(k)?.map(|v| crate::number(&v)).transpose();
     let integer = |k: &str| -> Result<Option<u32>> { Ok(text(k)?.map(|v| v.parse()).transpose()?) };
     let id = integer("NORAD_CAT_ID")?
-        .filter(|i| *i != 0)
+        .filter(|i| (1..=999_999_999).contains(i))
         .ok_or("invalid id")?;
     let inc = number("INCLINATION")?;
     if inc.is_some_and(|n| !(0.0..=180.).contains(&n)) {
@@ -281,6 +299,7 @@ impl<'de> Visitor<'de> for Satcat<'_> {
         let mut n = 0;
         while let Some(row) = seq.next_element::<Value>()? {
             insert_satcat(&row, &mut insert).map_err(Error::custom)?;
+            self.1.track(&row);
             n += 1;
         }
         Ok(n)

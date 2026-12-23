@@ -90,7 +90,14 @@ fn refresh(
             ..
         }) => {
             match lease.publish(db, bytes, &snapshot.digest, |tx, at| {
-                replace(tx, at, &snapshot)
+                let written = replace(tx, at, &snapshot)?;
+                crate::field_audit::input::Input::keeptrack(&snapshot.report)?.save(
+                    tx,
+                    crate::field_audit::input::KEEP,
+                    at,
+                    written,
+                )?;
+                Ok(written)
             }) {
                 Ok(mut report) => {
                     report["catalogue"] = snapshot.report;

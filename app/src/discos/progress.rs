@@ -1,4 +1,5 @@
 use super::*;
+use crate::field_audit::input::{DISCOS, Input};
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Cursor {
@@ -14,6 +15,8 @@ pub(super) struct Cursor {
     hash: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     archive: Option<Box<archive::State>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    audit: Option<Box<Input>>,
 }
 impl Cursor {
     fn new(now: i64) -> Self {
@@ -29,6 +32,7 @@ impl Cursor {
             expanded: 0,
             hash: String::new(),
             archive: None,
+            audit: None,
         }
     }
 }
@@ -239,7 +243,16 @@ impl Job {
         )? {
             return Err("superseded".into());
         }
-        projection::stage(&tx, self.group, resource, rows)?;
+        let audit = if self.group == Group::Objects {
+            Some(
+                c.audit
+                    .get_or_insert_with(|| Box::new(Input::new(DISCOS)))
+                    .as_mut(),
+            )
+        } else {
+            None
+        };
+        projection::stage(&tx, self.group, resource, rows, audit)?;
         if let Some(a) = &mut c.archive {
             a.stage(&tx, &self.source, resource, rows)?;
         }
@@ -265,6 +278,10 @@ impl Job {
                     .transpose()?;
                 let count = projection::publish(&tx, self.group, &at, c.records)?;
                 let numbered = if self.group == Group::Objects {
+                    c.audit
+                        .as_ref()
+                        .ok_or("missing object audit")?
+                        .save(&tx, DISCOS, &at, count)?;
                     Some(
                         tx.query_row("SELECT count(norad_id) FROM discos_objects", [], |r| {
                             r.get::<_, i64>(0)
@@ -295,6 +312,7 @@ impl Job {
                 }
                 report["received"] = json!(c.records);
                 if let Some(n) = numbered {
+                    report["field_audit"] = json!(c.audit);
                     report["numbered"] = json!(n);
                     report["unlinked"] = json!(c.records - n);
                 }
