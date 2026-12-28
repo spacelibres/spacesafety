@@ -1,5 +1,11 @@
 # SpaceSafety Rust 库与调用入口
 
+## 单组双行根数
+
+在 Rust 中调用 `spacesafety_gp::tle::inspect(line1, line2)`，两行均保留 69 个 ASCII 字符，不含换行。返回的 `tle::Record<'_>` 借用原行中的三个模型字段。列号从 1 开始，包含两端。fields_34_43、fields_45_52 和 fields_54_61 保留符号与空格，不跨模型转换。其余字段包含 NORAD、可空 COSPAR、分类、UTC 历元、模型编号、根数组号、角度、偏心率、日均圈数和圈次。只需提取候选身份时可用 `tle::identity`，它不验证校验位和第二行。
+
+MCP `inspect_tle` 输入只有 line1、line2。输出 record、model 和 propagated。类型 0 的 sgp4 标签表示模型类型，未执行初始化。类型 4 标为 unsupported_xp。任一行校验失败会拒绝整组。成功解析不代表目标身份已经跨站确认，也不能证明根数新鲜。
+
 ## Spacebook TLE 归档
 
 通过 `spacesafety sources-download --status --only spacebook-entity-tle,spacebook-xp-tle` 核对可用时间。按授权将 --status 换成 --sweep --concurrency 1 更新到期来源。`spacesafety sources-compare --spacebook-tle --leo --all` 只读 data/archive 下已发布的最新两份归档，按原有入选编号追加对照，不增加主目录记录。单目标使用 --norad 替代 --leo --all。缺档、摘要前缀不符、重复编号、格式与模型错配、校验位错误或记录少于 20,000 组时整份拒绝。每份上限 32 MiB、120,000 组，只保留选中编号的必要参数。

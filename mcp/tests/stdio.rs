@@ -25,7 +25,14 @@ fn stdio_process() {
     send(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}));
     let list = receive();
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 14);
+    assert_eq!(tools.len(), 15);
+    let inspect = tools.iter().find(|t| t["name"] == "inspect_tle").unwrap();
+    assert_eq!(
+        inspect["inputSchema"]["required"],
+        json!(["line1", "line2"])
+    );
+    assert_eq!(inspect["inputSchema"]["additionalProperties"], false);
+    assert_eq!(inspect["annotations"]["readOnlyHint"], true);
     assert!(
         tools
             .iter()
@@ -118,6 +125,16 @@ fn stdio_process() {
     assert_eq!(data["comparison"]["separation_m"], 0.);
     assert!(data["comparison"]["separation_km_per_day"].is_null());
     assert_eq!(data["same_epoch_differences"], json!([]));
+    let mut xp = json!({"line1":"1 00005U 58002B   26361.23922388 +.00000000 -17124-1  11816 0 4 00016","line2":"2 00005  34.2562  78.4009 1835409 289.1086  81.7478 10.85587406000000"});
+    let info = invoke("inspect_tle", xp.clone());
+    assert_eq!(info["structuredContent"]["model"], "unsupported_xp");
+    assert_eq!(info["structuredContent"]["record"]["norad_id"], 5);
+    assert_eq!(
+        invoke("propagate_gp", json!({"elements":xp}))["isError"],
+        true
+    );
+    xp["extra"] = json!(true);
+    assert_eq!(invoke("inspect_tle", xp)["isError"], true);
     let first = json!({"norad_id":42,"epoch":"2026-04-03T00:00:00.123456789Z","ephemeris_type":0,
         "inclination_deg":53.,"raan_deg":15.,"arg_perigee_deg":50.,"mean_anomaly_deg":22.,
         "mean_motion_rev_per_day":15.5,"eccentricity":0.001,"bstar":0.0001});

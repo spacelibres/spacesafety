@@ -1,11 +1,8 @@
 //! Read published Spacebook TLE files for an existing selection, without
 //! creating an extra spacecraft, trajectory, identity or catalogue vote.
 use super::*;
-use crate::{archive_capture, public::book_archive, schedule::download::Extra, tle_identity};
-use spacesafety_gp::{
-    Elements, MeanElements, Orbit,
-    chrono::{Duration, NaiveDate},
-};
+use crate::{archive_capture, public::book_archive, schedule::download::Extra};
+use spacesafety_gp::{Elements, MeanElements, Orbit, chrono::Duration};
 use std::{fs::File, io::Read, path::Path};
 
 #[derive(Clone)]
@@ -24,25 +21,17 @@ pub(super) struct Archives {
     xp: FileSet,
 }
 
+#[cfg(test)]
 fn pair(xp: bool, a: &str, b: &str) -> Result<(u32, Record)> {
-    // Called only after fixed-width checks, checksums and model validation.
-    let (id, cospar) = tle_identity::identity(a);
-    let id = id.ok_or("invalid Spacebook NORAD")?;
-    let raw = &a[18..32];
-    if raw.as_bytes()[5] != b'.'
-        || !raw[..5]
-            .bytes()
-            .chain(raw[6..].bytes())
-            .all(|x| x.is_ascii_digit())
-    {
-        return Err("invalid fixed-width TLE epoch".into());
+    let r = spacesafety_gp::tle::inspect(a, b).map_err(|_| "invalid TLE")?;
+    if xp != (r.ephemeris_type == 4) {
+        return Err("wrong model".into());
     }
-    let yy = raw[..2].parse::<i32>()?;
-    let date = NaiveDate::from_yo_opt(yy + if yy < 57 { 2000 } else { 1900 }, raw[2..5].parse()?)
-        .ok_or("invalid TLE day")?;
-    let epoch = date.and_hms_opt(0, 0, 0).unwrap().and_utc()
-        + Duration::microseconds(raw[6..].parse::<i64>()? * 864);
-    let gp = if xp {
+    Ok(convert(a, b, r))
+}
+fn convert(a: &str, b: &str, r: spacesafety_gp::tle::Record<'_>) -> (u32, Record) {
+    let (id, cospar, epoch) = (r.norad_id, r.cospar_id, r.epoch);
+    let gp = if r.ephemeris_type == 4 {
         None
     } else {
         Elements::from_tle(None, a.as_bytes(), b.as_bytes())
@@ -56,7 +45,7 @@ fn pair(xp: bool, a: &str, b: &str) -> Result<(u32, Record)> {
                     .then_some(g)
             })
     };
-    Ok((id, Record { cospar, epoch, gp }))
+    (id, Record { cospar, epoch, gp })
 }
 
 impl FileSet {
@@ -67,7 +56,7 @@ impl FileSet {
         let mut input = File::open(&path)?.take(LIMIT + 1);
         let xp = feed == Extra::Xp;
         let mut records = BTreeMap::new();
-        let mut seen = BTreeSet::new();
+
         let (mut earliest, mut latest) = (None, None);
         let mut invalid = 0;
         let mut missing_identity = 0;
@@ -88,11 +77,8 @@ impl FileSet {
         .and_utc();
         let mut later = 0usize;
         let mut older = 0usize;
-        let (count, digest) = book_archive::visit_tle(feed, &mut input, |a, b| {
-            let (id, r) = pair(xp, a, b)?;
-            if !seen.insert(id) || seen.len() > 120000 {
-                return Err("ambiguous or oversized TLE snapshot".into());
-            }
+        let (count, digest) = book_archive::visit_tle(feed, &mut input, |a, b, record| {
+            let (id, r) = convert(a, b, record);
             earliest = Some(earliest.map_or(r.epoch, |t: DateTime<Utc>| t.min(r.epoch)));
             latest = Some(latest.map_or(r.epoch, |t: DateTime<Utc>| t.max(r.epoch)));
             invalid += usize::from(!xp && r.gp.is_none());

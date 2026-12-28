@@ -32,6 +32,18 @@ pub fn checked_tle_epoch(
     if norad == 0 || first[2..7] != second[2..7] {
         return Err(Identity);
     }
+    let epoch = exact_epoch(first)?;
+    let elements =
+        Elements::from_tle(None, first.as_bytes(), second.as_bytes()).map_err(|_| Format)?;
+    if elements.norad_id != u64::from(norad) {
+        return Err(Identity);
+    }
+    super::Orbit::new(&elements).map_err(|_| Orbit)?;
+    Ok(epoch)
+}
+
+pub(crate) fn exact_epoch(first: &str) -> Result<DateTime<Utc>, TleEpochError> {
+    use TleEpochError::Date;
     let raw = &first[18..32];
     if raw.as_bytes()[5] != b'.'
         || !raw[..5]
@@ -46,12 +58,6 @@ pub fn checked_tle_epoch(
     let fraction = raw[6..].parse::<u64>().map_err(|_| Date)?;
     let year = if yy < 57 { 2000 + yy } else { 1900 + yy };
     let date = NaiveDate::from_yo_opt(year, day).ok_or(Date)?;
-    let elements =
-        Elements::from_tle(None, first.as_bytes(), second.as_bytes()).map_err(|_| Format)?;
-    if elements.norad_id != u64::from(norad) {
-        return Err(Identity);
-    }
-    super::Orbit::new(&elements).map_err(|_| Orbit)?;
     let midnight = date.and_hms_opt(0, 0, 0).ok_or(Date)?;
     Ok((midnight + super::chrono::Duration::microseconds((fraction * 864) as i64)).and_utc())
 }

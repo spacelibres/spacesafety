@@ -9,6 +9,15 @@ use spacesafety_gp::{
 const MAX_POINTS: usize = 1024;
 const WEEK: i64 = 604_800_000;
 
+pub fn inspect(args: Value) -> super::tools::Result<Value> {
+    let t: Tle = serde_json::from_value(args).map_err(|_| "expected line1 and line2")?;
+    let r =
+        spacesafety_gp::tle::inspect(&t.line1, &t.line2).map_err(|_| "invalid type 0 or 4 TLE")?;
+    Ok(
+        json!({"record":r,"model":if r.ephemeris_type==4 {"unsupported_xp"} else {"sgp4"},"propagated":false}),
+    )
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Tle {

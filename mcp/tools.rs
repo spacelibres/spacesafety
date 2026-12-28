@@ -108,6 +108,9 @@ fn compare_predictions(args: Value) -> Result<Value> {
 }
 
 pub fn call(name: &str, args: Value) -> Result<Value> {
+    if name == "inspect_tle" {
+        return crate::gp::inspect(args);
+    }
     if name == "compare_arc" {
         return crate::gp::arc(args);
     }
@@ -324,6 +327,7 @@ pub fn list() -> Value {
     };
     let mut list = json!({"tools":[
     tool("compare_gp","Compare two complete TLE or GP sets for one NORAD id at their newer epoch in EME2000. Signed differences are second minus first. Seven-day maximum gap. This measures disagreement between models, not accuracy or collision risk.",&crate::gp::comparison_schema()),
+    tool("inspect_tle","Inspect a type 0 or 4 TLE without propagation. Coefficients are raw one-based inclusive columns. XP propagation is unsupported.",&crate::gp::schema()["properties"]["elements"]["anyOf"][0]),
     tool("compare_arc","Compare 1 to 1024 EME2000 operator positions in km with a single GP or TLE estimate for the same object. UTC Unix ms. Returns sample counts and distance statistics only.",&crate::gp::arc_schema()),
     tool("compare_sources","Compare 2 to 16 named GP or TLE estimates for a single object at the latest usable epoch. EME2000 distances in km. Heuristic consistency only. Review unavailable sources separately.",&crate::gp::sources_schema()),
     tool("screen_batch","Screen all unordered pairs of 2–16 supplied EME2000 tracks. Provide unique ids, individual radii in m and only independent object-specific covariances. Max 4096 points total, 256 events. No file, catalogue or network access. No overlap means no assessment.",&batch::schema(&track)),

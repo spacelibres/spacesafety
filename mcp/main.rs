@@ -66,6 +66,7 @@ impl Session {
                         | "compare_gp"
                         | "compare_sources"
                         | "compare_arc"
+                        | "inspect_tle"
                         | "classify_pc"
                         | "classify_satcat"
                         | "fuse_catalogue"
@@ -157,7 +158,7 @@ mod tests {
         assert_eq!(rows[3]["result"]["protocolVersion"], "2025-11-25");
         assert_eq!(
             rows[4]["result"]["tools"].as_array().unwrap().len(),
-            14 + 2 * usize::from(catalogue::enabled())
+            15 + 2 * usize::from(catalogue::enabled())
         );
         assert!(
             (rows[5]["result"]["structuredContent"]["position_km"][0]

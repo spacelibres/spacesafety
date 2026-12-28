@@ -7,6 +7,8 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 ## 同一目标的根数差异
 
+- 单组普通或 XP 根数用 MCP `inspect_tle` 读取。传入不带换行的 line1 和 line2，各 69 字符。查看 record.epoch、record.norad_id、record.cospar_id、record.ephemeris_type 和模型专用的原始列。遇到 unsupported_xp 停止传播，不得改写模型编号。
+
 - 运营方轨迹与 GP 根数比较使用 `spacesafety sources-compare --operator-arcs --leo --all`。按各轨迹本身的时间取点，查看 operator_arcs 内的可用点、失败数、峰值时间和不同模型数。MCP compare_arc 接收 elements、operator_norad_id、frame=EME2000 和 1 至 1,024 个 points，每点提供 epoch_ms 和 position_km。区分预测时段和实测观测，禁止将模型差值解释为碰撞风险。
 - 对照 Spacebook 两份 TLE 归档时使用 `spacesafety sources-compare --spacebook-tle --leo --all`。用 source_status 确认可用性，查看归档时间与历元分布。XP 只核查编号与时间，不能用普通 SGP4 代算。
 - 本机库核对使用 `spacesafety sources-compare --leo --all`，单目标用 `spacesafety sources-compare --norad 25544 --verbose`。分别解释 shared、compared、with_positions 和 source_status。先复核 suspects，再看 largest_separations。不能把超出弧段的轨迹算成零距离。

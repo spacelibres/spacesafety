@@ -190,13 +190,13 @@ fn observed(feed: Extra, lines: &mut Lines<'_>) -> Result<usize> {
 }
 
 fn tle(feed: Extra, lines: &mut Lines<'_>) -> Result<usize> {
-    pairs(feed, lines, |_, _| Ok(()))
+    pairs(feed, lines, |_, _, _| Ok(()))
 }
 
 pub(crate) fn visit_tle(
     feed: Extra,
     input: &mut dyn Read,
-    visit: impl FnMut(&str, &str) -> Result<()>,
+    visit: impl FnMut(&str, &str, spacesafety_gp::tle::Record<'_>) -> Result<()>,
 ) -> Result<(usize, String)> {
     if !matches!(feed, Extra::Tle | Extra::Xp) {
         return Err("expected TLE archive".into());
@@ -219,7 +219,7 @@ pub(crate) fn visit_tle(
 fn pairs(
     feed: Extra,
     lines: &mut Lines<'_>,
-    mut visit: impl FnMut(&str, &str) -> Result<()>,
+    mut visit: impl FnMut(&str, &str, spacesafety_gp::tle::Record<'_>) -> Result<()>,
 ) -> Result<usize> {
     let mut ids = BTreeSet::new();
     let mut first = None;
@@ -227,48 +227,18 @@ fn pairs(
         if line.trim().is_empty() {
             continue;
         }
-        if !line.is_ascii()
-            || line.len() != 69
-            || !line[2..7].trim().bytes().all(|b| b.is_ascii_alphanumeric())
-            || line[2..7].trim().is_empty()
-        {
-            return Err("invalid element line".into());
-        }
-        let checksum = line.as_bytes()[..68]
-            .iter()
-            .map(|&b| match b {
-                b'0'..=b'9' => u32::from(b - b'0'),
-                b'-' => 1,
-                _ => 0,
-            })
-            .sum::<u32>()
-            % 10;
-        if line.as_bytes()[68] != b'0' + checksum as u8 {
-            return Err("invalid TLE checksum".into());
-        }
-        let id = &line[2..7];
         if line.starts_with("1 ") && first.is_none() {
-            let expected = if feed == Extra::Xp { b'4' } else { b'0' };
-            if line.as_bytes()[62] != expected {
+            first = Some(line.to_owned());
+        } else {
+            let a = first.take().ok_or("unpaired element set")?;
+            let r = spacesafety_gp::tle::inspect(&a, line).map_err(|_| "invalid element pair")?;
+            if (feed == Extra::Xp) != (r.ephemeris_type == 4) {
                 return Err("incorrect TLE model".into());
             }
-            let d = crate::number(&line[20..32])?;
-            if !(1.0..367.0).contains(&d) || !line[18..20].bytes().all(|b| b.is_ascii_digit()) {
-                return Err("invalid element epoch".into());
+            if !ids.insert(r.norad_id) || ids.len() > 120000 {
+                return Err("duplicate or oversized element set".into());
             }
-            first = Some(line.to_owned())
-        } else if line.starts_with("2 ") && first.as_ref().is_some_and(|a| &a[2..7] == id) {
-            if !(0.0..=180.).contains(&crate::number(line[8..16].trim())?)
-                || crate::number(line[52..63].trim())? <= 0.
-            {
-                return Err("invalid element pair".into());
-            }
-            if !ids.insert(id.to_owned()) {
-                return Err("duplicate element pair".into());
-            }
-            visit(&first.take().unwrap(), line)?;
-        } else {
-            return Err("unpaired element set".into());
+            visit(&a, line, r)?;
         }
     }
     if first.is_some() {

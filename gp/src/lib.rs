@@ -5,6 +5,7 @@ pub mod arc;
 mod differences;
 mod joint;
 pub use joint::JointComparison;
+pub mod tle;
 mod tle_epoch;
 use chrono::{Datelike, NaiveDateTime};
 pub use sgp4::{Classification, Elements, chrono};
