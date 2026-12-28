@@ -1,6 +1,6 @@
 {
   "name": "spacesafety",
-  "version": "0.1.248",
+  "version": "0.1.249",
   "private": true,
   "description": "Space Safety — satellite orbit safety & conjunction assessment dashboard",
   "scripts": {
@@ -38,7 +38,7 @@
     "test:tle": "node --conditions=react-server --import tsx tests/tle-sgp4.test.ts",
     "test:ocm-source": "node --conditions=react-server --import tsx tests/ocm-source.test.ts",
     "test:policy": "node --conditions=react-server --import tsx tests/source-policy.test.ts",
-    "ingest:starlink": "node --conditions=react-server --import tsx scripts/ingest-starlink.ts",
+    "ingest:starlink": "cargo run --locked --release --manifest-path app/Cargo.toml -- itc-batch",
     "migrate:trajectories": "cargo run --locked --release --manifest-path app/Cargo.toml -- migrate-trajectories",
     "test:dual-feed": "node --conditions=react-server --import tsx tests/dual-feed.test.ts",
     "test:feed": "node --conditions=react-server --import tsx tests/feed-combination.test.ts",
@@ -60,7 +60,7 @@
     "fetch:ephemeris": "node --conditions=react-server --import tsx tools/fetch-ephemeris.ts",
     "fetch:docs": "node --conditions=react-server --import tsx tools/fetch-docs.ts",
     "fetch:screenshots": "node --conditions=react-server --import tsx tools/fetch-screenshots.ts",
-    "ingest:all": "node --conditions=react-server --import tsx tools/ingest-all.ts",
+    "ingest:all": "cargo run --locked --release --manifest-path app/Cargo.toml -- itc-cache",
     "probe:manifest": "cargo run --locked --release --manifest-path app/Cargo.toml -- probe-manifest",
     "probe:screen": "cargo run --locked --release --manifest-path app/Cargo.toml --features worker -- probe-screen",
     "fetch:geo": "node --conditions=react-server --import tsx tools/fetch-geo.ts",

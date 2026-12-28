@@ -1025,11 +1025,18 @@ spacesafety probe-manifest --local-only
 spacesafety itc-batch --objects STARLINK-1,STARLINK-2 --local-only
 spacesafety itc-batch --manifest 2
 spacesafety itc-batch --all-local --apply
+spacesafety itc-cache --batch 150
+spacesafety itc-cache --after STARLINK-12345 --batch 200 --apply
 ```
 
 - 清单下载复用公开同步台账和两小时刷新间隔。公开库优先使用 SPACE_SAFETY_BASE_DB，业务库使用 SPACE_SAFETY_DB。旧库缺少交付索引时需等下一次到期刷新。fetch-ephemeris 和联网 probe-manifest 只导出 MANIFEST.txt 到 SPACE_SAFETY_CACHE_DIR（默认 data/ephemeris-cache）。诊断只对照前十项已有历史文件的 OBJECT_DESIGNATOR，缺失时不下载 OCM。
 - 三种批量选择互斥。--all-local 按业务库已有对象选取，仍可联网。--local-only 才会完全离线，读取同目录清单和按名称存放的 .itc。默认预览不写入业务轨迹，联网会更新公开索引。--apply 逐项提交，部分失败返回非零，已成功项保留。按 items 检查结果。清单交付时标不能用作轨迹起始时间。
 - Rust 调用示例见 examples/manifest.rs。MCP inspect_starlink_manifest 只解析传入的清单文本，请求整行上限为 1 MiB。
+
+### 离线批量恢复
+
+- itc-cache 对应 ingest:all。只读取 SPACE_SAFETY_CACHE_DIR 中已有的 STARLINK-数字.itc 常规文件和 MANIFEST.txt，按文件名字典序处理。itc-batch 对应 ingest:starlink。两个命令的目录和业务库配置均优先读取进程环境，再读 .env.local，默认使用 data/ephemeris-cache 和 data/spacesafety.sqlite。业务库必须已存在。
+- 两个命令默认预览。itc-cache 使用 --apply 时逐条提交，--batch 是进度报告间隔，默认 150。进度写到标准错误，汇总 JSON 写到标准输出。遇错立即停止并返回非零，failure 列出首个失败项，remaining 包含失败项。恢复时使用上次正式执行的 last_completed 作为 --after 的值，空值从头开始。没有找到起始名称时拒绝执行。若目录或清单发生变化，从头核对，避免遗漏排序靠前的新增项。
 
 ## B1 离线资源与恢复验收
 

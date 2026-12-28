@@ -21,7 +21,9 @@ struct Delivery {
 }
 
 mod batch;
+mod cached;
 pub(crate) use batch::{fetch_manifest, ingest, probe_manifest};
+pub(crate) use cached::run as ingest_cache;
 
 fn local(path: &Path) -> Result<String> {
     const LIMIT: u64 = 4 * 1024 * 1024;

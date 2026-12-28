@@ -20,7 +20,7 @@ const RSS: u64 = 384 * MIB;
 const DISK: u64 = 16 * MIB;
 const ROUND_MS: u128 = 15000;
 
-fn database(dir: &Path) -> Result<Connection> {
+pub(super) fn database(dir: &Path) -> Result<Connection> {
     let db = Connection::open(dir.join("base.sqlite"))?;
     db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA temp_store=MEMORY;")?;
     db.execute_batch(crate::screening_schema::SCHEMA)?;
@@ -31,7 +31,7 @@ fn database(dir: &Path) -> Result<Connection> {
     Ok(db)
 }
 
-fn fixture(index: i64, hour: i64) -> String {
+pub(super) fn fixture(index: i64, hour: i64) -> String {
     let mut body = format!(
         "created:2032-01-01 {hour:02}:00:00 UTC\nephemeris_start:2032-01-01 {hour:02}:00:00 UTC ephemeris_stop:2032-01-01 {:02}:00:00 UTC step_size:60\nephemeris_source:blend\nUVW\n",
         hour + 3

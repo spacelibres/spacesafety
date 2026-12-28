@@ -5,6 +5,10 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 # SpaceSafety
 
+## 本机 ITC 批次
+
+- 用 itc-cache --batch 150 离线预览已有 .itc，或 itc-batch --objects NAME --local-only 预览指定对象。只有获得导入授权后才追加 --apply。恢复 itc-cache 时按正式执行返回的 last_completed 传入 --after，先修复 failure。若目录变动或没有已完成项，从头核对。预览位置不能当作正式导入进度。不要获取或缓存 OCM。
+
 ## 多目标筛查
 
 - 已有 2 至 16 条 EME2000 轨迹时可调用 screen_batch。传 frame、tracks 和可选 window_ms。每条包含唯一 id、samples 和可选的本目标半径 radius_m。仅使用本目标独立可信的协方差。每条 2 至 2048 点，总计最多 4096 点。最多返回 256 个事件，拆批必须覆盖跨组配对。

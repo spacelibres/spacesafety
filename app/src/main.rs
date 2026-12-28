@@ -149,6 +149,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("export-3le", options) => export_3le::run(options)?,
         ("itc-import", options) => itc::archive::run(options)?,
         ("itc-batch", options) => itc::archive::ingest(options)?,
+        ("itc-cache", options) => itc::archive::ingest_cache(options)?,
         ("norad-backfill", options) => norad::run(options)?,
         ("migrate-trajectories", options) => feeds::repair::run(options)?,
         ("fetch-ephemeris", options) => itc::archive::fetch_manifest(options)?,
@@ -306,7 +307,11 @@ fn main() -> Result<()> {
 fn execute(args: &[String]) -> Result<()> {
     let response = run(args)?;
     println!("{}", serde_json::to_string_pretty(&response)?);
-    if response["command"] == "itc-batch" && response["result"]["failed"] != 0 {
+    if matches!(
+        response["command"].as_str(),
+        Some("itc-batch" | "itc-cache")
+    ) && response["result"]["failed"] != 0
+    {
         return Err("one or more ITC deliveries failed".into());
     }
     if response["command"] == "probe-manifest" && response["result"]["verified"] != true {

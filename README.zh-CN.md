@@ -114,7 +114,7 @@ KeepTrack 35 224 · 解体事件 673。
 每轮改动先查阅[轻量化实施与验收计划书](docs/LIGHTWEIGHT-PLAN.md)，再按编号更新[候选版本验收记录](docs/LIGHTWEIGHT-ACCEPTANCE.md)。
 
 - 保留历史 OCM 读取和内存解析。上传接口 `POST /api/v1/trajectory` 对新 OCM 返回 HTTP 400。需保存并按 ID 取回的轨迹可使用 CCSDS OEM 或 Modified ITC。
-- `npm run fetch:ephemeris -- --manifest` 只保存公开清单。按需运行 `npm run ingest:starlink -- --objects STARLINK-38128` 导入指定目标的 ITC。旧 OCM 下载参数和 `--ocm-only` 已停用。`ingest:all` 仅读取已有的 .itc 文件和本地 MANIFEST.txt。
+- `spacesafety fetch-ephemeris --manifest` 只导出公开清单。`spacesafety itc-batch --objects STARLINK-38128` 预览指定目标的 Modified ITC。`spacesafety itc-cache --batch 150` 离线预览已有 .itc 和 MANIFEST.txt。兼容入口 ingest:starlink、ingest:all 同样默认预览，追加 `--apply` 才提交业务轨迹。OCM 下载和 `--ocm-only` 已停用。
 - ITC 覆盖时间可能较短。缺少可用协方差时 Pc 保持未知。升级不会删除历史 OCM。
 - 先按 [Rust B2 验收说明](docs/RUST-API.md) 将 SS_TEST_PKI 指向隔离测试证书目录。完成 `npm run build` 后，依次运行 `npm run accept:resources`、`npm run accept:contracts`、`cargo test --locked --offline --release --lib encounter::numerics -- --nocapture --test-threads=1`。最后一项是离线 Rust 测试，保留 `npm run accept:numerics` 兼容入口。三项分别使用隔离小样本、本机回环服务和解析算例。正式发布另需 `npm run check:release` 和远端验证。
 - 使用同一 Space-Track 账号的进程应共享可写计数目录，默认是 `data`，可用 `SPACE_SAFETY_ST_BUDGET_DIR` 指定。升级前停止旧进程，首次启动时 SQLite 计数器继承旧 JSON 计数。

@@ -6,7 +6,7 @@ use crate::{
     store,
     transport::{Client, Validators},
 };
-use rusqlite::{Connection, OpenFlags, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
 use std::{
     collections::HashSet,
@@ -18,10 +18,15 @@ use std::{
 const LIMIT: u64 = 4 * 1024 * 1024;
 const MANIFEST: &str = "MANIFEST.txt";
 
-fn cache() -> PathBuf {
-    std::env::var_os("SPACE_SAFETY_CACHE_DIR")
+pub(super) fn cache() -> Result<PathBuf> {
+    let dir = crate::diagnostics::Settings::load()?
+        .get("SPACE_SAFETY_CACHE_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|| "data/ephemeris-cache".into())
+        .unwrap_or_else(|| "data/ephemeris-cache".into());
+    if dir.as_os_str().is_empty() {
+        return Err("empty cache directory".into());
+    }
+    Ok(dir)
 }
 use spacesafety::manifest::{Entry, Manifest, valid_name as valid};
 fn snapshot(db: &Connection) -> Result<String> {
@@ -84,7 +89,7 @@ pub(crate) fn fetch_manifest(args: &[String]) -> Result<Value> {
     if args != ["--manifest"] {
         return Err("expected fetch-ephemeris --manifest; OCM downloads disabled".into());
     }
-    export(&cache(), &current()?)
+    export(&cache()?, &current()?)
 }
 fn probe(dir: &Path, raw: &str) -> Result<Value> {
     let parsed = Manifest::parse(raw)?;
@@ -114,7 +119,7 @@ fn probe(dir: &Path, raw: &str) -> Result<Value> {
     )
 }
 pub(crate) fn probe_manifest(args: &[String]) -> Result<Value> {
-    let dir = cache();
+    let dir = cache()?;
     let raw = match args {
         [] => {
             let raw = current()?;
@@ -204,6 +209,22 @@ fn previously_imported(db: &Connection, entry: &Entry<'_>) -> Result<Option<Stri
  AND t.upload_type='definitive' AND t.state_source='operator_ephemeris' AND c.state_source=t.state_source",
  rusqlite::params![entry.norad,entry.file,entry.name],|r|r.get(0)).optional()?)
 }
+pub(super) fn one(
+    db: &mut Connection,
+    manifest: &Manifest<'_>,
+    name: &str,
+    apply: bool,
+    load: impl FnOnce(&Connection, &Entry<'_>) -> Result<String>,
+) -> std::result::Result<Value, &'static str> {
+    let entry = manifest.get(name).ok_or("not_in_manifest")?;
+    if entry.norad > 339999 {
+        return Err("unsupported_id");
+    }
+    let body = load(db, entry).map_err(|_| "unavailable")?;
+    let delivery =
+        Delivery::parse(name, entry.norad, entry.file, body).map_err(|_| "invalid_itc")?;
+    delivery.import(db, apply).map_err(|_| "import_rejected")
+}
 fn batch(
     db: &mut Connection,
     select: Select,
@@ -235,16 +256,7 @@ fn batch(
     let mut failed = 0;
     let mut results = Vec::new();
     for name in names {
-        let item = (|| -> std::result::Result<Value, &'static str> {
-            let entry = manifest.get(&name).ok_or("not_in_manifest")?;
-            if entry.norad > 339999 {
-                return Err("unsupported_id");
-            }
-            let body = load(db, entry).map_err(|_| "unavailable")?;
-            let delivery =
-                Delivery::parse(&name, entry.norad, entry.file, body).map_err(|_| "invalid_itc")?;
-            delivery.import(db, apply).map_err(|_| "import_rejected")
-        })();
+        let item = one(db, &manifest, &name, apply, &mut load);
         results.push(item.unwrap_or_else(|reason| {
             failed += 1;
             json!({"name":name,"status":"failed","reason":reason})
@@ -254,12 +266,8 @@ fn batch(
 }
 pub(crate) fn ingest(args: &[String]) -> Result<Value> {
     let options = Options::parse(args)?;
-    let mut db = if options.apply {
-        store::open()?
-    } else {
-        store::connect(OpenFlags::SQLITE_OPEN_READ_ONLY)?
-    };
-    let dir = cache();
+    let mut db = store::maintenance(options.apply)?;
+    let dir = cache()?;
     if options.local {
         let raw = local(&dir.join(MANIFEST))?;
         batch(&mut db, options.select, &raw, options.apply, |_, entry| {
