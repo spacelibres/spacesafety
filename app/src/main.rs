@@ -41,6 +41,7 @@ mod schedule;
 mod screening_fault;
 #[cfg(any(test, feature = "worker"))]
 mod screening_schema;
+mod sources_compare;
 mod space_track;
 mod store;
 mod sync;
@@ -91,6 +92,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("catalogue-pending", args) => catalogue_object::coverage::pending::run(args)?,
         ("catalogue-overlap", args) => overlap::run(args)?,
         ("catalogue-elements", args) => catalogue_object::coverage::elements::run(args)?,
+        ("sources-compare", args) => sources_compare::run(args)?,
         ("catalogue-hbr", []) => catalogue_object::coverage::hbr::run()?,
         ("catalogue-coverage", []) => catalogue_object::coverage::run()?,
         ("catalogue-verify", []) => field_audit::verify::run()?,

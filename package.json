@@ -1,6 +1,6 @@
 {
   "name": "spacesafety",
-  "version": "0.1.254",
+  "version": "0.1.255",
   "private": true,
   "description": "Space Safety — satellite orbit safety & conjunction assessment dashboard",
   "scripts": {
@@ -69,7 +69,7 @@
     "spacebook:refresh": "node --conditions=react-server --import tsx scripts/spacebook-refresh.ts",
     "test:spacebook": "node --conditions=react-server --import tsx tests/spacebook.test.ts",
     "sources:refresh": "node --conditions=react-server --import tsx scripts/sources-refresh.ts",
-    "sources:compare": "node --conditions=react-server --import tsx scripts/sources-compare.ts",
+    "sources:compare": "cargo run --locked --release --manifest-path app/Cargo.toml -- sources-compare",
     "test:sources": "node --conditions=react-server --import tsx tests/sources.test.ts",
     "spacebook:login": "node --conditions=react-server --import tsx scripts/spacebook-login.ts",
     "test:spacebook-auth": "node --conditions=react-server --import tsx tests/spacebook-auth.test.ts",

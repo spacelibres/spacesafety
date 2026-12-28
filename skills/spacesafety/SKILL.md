@@ -7,6 +7,7 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 ## 同一目标的根数差异
 
+- 本机库核对使用 `spacesafety sources-compare --leo --all`，单目标用 `spacesafety sources-compare --norad 25544 --verbose`。分别解释 shared、compared、with_positions 和 source_status。先复核 suspects，再看 largest_separations。不能把超出弧段的轨迹算成零距离。
 - 多来源对照调用 compare_sources，sources 提供 2 至 16 个带唯一 id 和完整 elements 的同目标来源。查看 entries 的 status、worst_delta_km、exceeds_five_km 和历元差。agree 是兼容旧脚本的时间折算分类，大距离分歧仍需核实。禁止据此判断安全。
 - 两个来源给出同一目标的完整 GP 或 TLE 时，调用 compare_gp，参数 first 和 second。核对 NORAD、原始历元和 joint_epoch。差值是第二组减第一组。超过七日不可比较。相同时刻还要查看 same_epoch_differences，禁止按差值自动覆盖冲突字段。
 - 全库用 catalogue-elements --joint 查看 all 和 leo 的覆盖、遗漏原因和历元间隔分布。不要把不同来源对同一卫星的位置分歧解读成两颗卫星的交会或实测偏差。

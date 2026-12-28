@@ -1,0 +1,218 @@
+//! Streaming read-only source comparison, with bounded detail retention.
+use crate::{Result, diagnostics};
+use rusqlite::{Connection, OptionalExtension, Transaction};
+use serde_json::{Value, json};
+use spacesafety_catalogue::{
+    Options, fusion,
+    query::{
+        self,
+        elements::{Evidence, Reader},
+    },
+    scan_snapshot,
+};
+use spacesafety_gp::{
+    agreement::{self, Comparison, Context, Input, Verdict},
+    chrono::{DateTime, Utc},
+};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ops::ControlFlow,
+};
+mod historical;
+mod summary;
+#[cfg(test)]
+mod tests;
+
+#[derive(Default)]
+struct Selection {
+    ids: Option<Vec<u32>>,
+    sample: Option<usize>,
+    verbose: bool,
+    leo: bool,
+}
+impl Selection {
+    fn parse(args: &[String]) -> Result<Self> {
+        let mut out = Self::default();
+        let mut args = args.iter();
+        while let Some(s) = args.next() {
+            let free = out.ids.is_none() && out.sample.is_none();
+            match s.as_str() {
+                "--verbose" if !out.verbose => out.verbose = true,
+                "--leo" if !out.leo && out.ids.is_none() => out.leo = true,
+                "--all" if free => out.sample = Some(usize::MAX),
+                "--sample" if free => {
+                    let count = args.next().ok_or("missing sample")?.parse()?;
+                    if count == 0 {
+                        return Err("positive sample size required".into());
+                    }
+                    out.sample = Some(count);
+                }
+                "--norad" if free && !out.leo => {
+                    let mut ids = Vec::new();
+                    let mut seen = BTreeSet::new();
+                    for x in args.next().ok_or("missing ids")?.split(',') {
+                        let n = x.trim().parse::<u32>()?;
+                        if !(1..=999999999).contains(&n) || !seen.insert(n) {
+                            return Err("expected distinct NORAD numbers".into());
+                        }
+                        ids.push(n);
+                    }
+                    out.ids = Some(ids);
+                }
+                _ => {
+                    return Err(
+                        "expected sources-compare [--norad IDs | [--leo] [--all | --sample N]] [--verbose]"
+                            .into(),
+                    );
+                }
+            }
+        }
+        Ok(out)
+    }
+}
+
+fn shared(db: &Connection) -> Result<Vec<u32>> {
+    let mut sets = Vec::new();
+    for (table, key, label) in [
+        ("space_track_omm", "norad_id", "'space-track'"),
+        ("sb_omm", "norad", "'spacebook-omm'"),
+        ("ct_gp", "norad", "'celestrak'"),
+        ("object_sources", "norad_id", "source_id"),
+    ] {
+        if db.table_exists(None, table)? {
+            let table=if table=="ct_gp" && db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='view' AND name='ct_all_gp')",[],|r|r.get(0))?{"ct_all_gp"}else{table};
+            sets.push(format!(
+                "SELECT {key} AS n,{label} AS provider FROM main.{table}"
+            ));
+        }
+    }
+    if historical::has_selected(db)? {
+        sets.push("SELECT o.norad_id,'operator_ephemeris' FROM main.objects o JOIN main.catalog c ON c.object_id=o.id WHERE c.state_source='operator_ephemeris'".into());
+    }
+    if sets.is_empty() {
+        return Ok(Vec::new());
+    }
+    let sql = format!(
+        "SELECT n FROM ({}) WHERE n BETWEEN 1 AND 999999999 GROUP BY n HAVING COUNT(DISTINCT provider)>1 ORDER BY n",
+        sets.join(" UNION ALL ")
+    );
+    Ok(db
+        .prepare(&sql)?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+#[derive(Default)]
+struct Sources {
+    items: BTreeMap<String, Input>,
+    rejected: BTreeMap<String, &'static str>,
+}
+impl Sources {
+    fn evidence(&mut self, name: &str, e: Evidence) {
+        if let Some(g) = e.elements {
+            self.items.insert(name.into(), Input::Elements(g));
+        } else if !matches!(e.state, "no_match" | "missing_table") {
+            self.reject(name, e.state)
+        }
+    }
+    fn reject(&mut self, name: &str, why: &'static str) {
+        self.rejected.insert(name.into(), why);
+        self.items.insert(name.into(), Input::Unavailable);
+    }
+    fn inputs(&self) -> Vec<(&str, Input)> {
+        self.items.iter().map(|(n, x)| (n.as_str(), *x)).collect()
+    }
+}
+
+fn process(
+    db: &Transaction<'_>,
+    reader: &mut Reader<'_>,
+    id: u32,
+    object: Option<&fusion::Object>,
+    out: &mut summary::Summary,
+) -> Result<()> {
+    let mut sources = Sources::default();
+    let (context, decay) = historical::context(db, id)?;
+    if decay || object.is_some_and(|o| o.value("decay_date").is_some()) {
+        sources.rejected.insert("object".into(), "decay_reported");
+    } else {
+        if let Some(o) = object {
+            let gp = reader.read(o)?;
+            sources.evidence("space-track", gp.track);
+            sources.evidence("spacebook-omm", gp.spacebook);
+            sources.evidence("celestrak", reader.public_reference(o)?);
+        }
+        historical::append(db, id, &mut sources)?;
+    }
+    let mut report = agreement::compare(id.into(), &sources.inputs(), context)
+        .map_err(|_| "invalid source comparison")?;
+    for entry in &mut report.entries {
+        if let Some(reason) = sources.rejected.get(&entry.source_id) {
+            entry.status = reason;
+        }
+    }
+    out.add(report, sources.rejected.get("object").copied());
+    Ok(())
+}
+
+fn audit(tx: &Transaction<'_>, opt: Selection) -> Result<Value> {
+    let mut all = shared(tx)?;
+    if opt.leo {
+        let ids = spacesafety_catalogue::leo_ids(tx)?;
+        all.retain(|n| ids.contains(n));
+    }
+    let stride = all.len().div_ceil(opt.sample.unwrap_or(2000)).max(1);
+    let ids = opt
+        .ids
+        .unwrap_or_else(|| all.iter().copied().step_by(stride).collect());
+    if ids.is_empty() {
+        return Err("no shared objects in the local source snapshot".into());
+    }
+    let mut reader = Reader::new(tx)?;
+    let mut out = summary::Summary::new(opt.verbose);
+    if ids.len() > 256
+        && (tx.table_exists(None, "space_track_satcat")?
+            || tx.table_exists(None, "sb_catalogue")?)
+    {
+        let mut remaining = ids.iter().copied().collect::<BTreeSet<_>>();
+        let options = Options {
+            scope: if opt.leo {
+                spacesafety_catalogue::Scope::Leo
+            } else {
+                spacesafety_catalogue::Scope::All
+            },
+            ..Default::default()
+        };
+        scan_snapshot(tx, options, |entry| {
+            let id = entry.object.norad_id;
+            if remaining.remove(&id) {
+                process(tx, &mut reader, id, Some(entry.object), &mut out)?;
+            }
+            Ok(if remaining.is_empty() {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            })
+        })?;
+        for id in remaining {
+            process(tx, &mut reader, id, None, &mut out)?;
+        }
+    } else {
+        for &id in &ids {
+            let object = query::identity(tx, id)?;
+            process(tx, &mut reader, id, object.as_ref(), &mut out)?;
+        }
+    }
+    let mut result = out.finish(all.len());
+    result["scope"] = json!(if opt.leo { "leo" } else { "all" });
+    Ok(result)
+}
+
+pub(crate) fn run(args: &[String]) -> Result<Value> {
+    let opt = Selection::parse(args)?;
+    let mut db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
+    let tx = db.transaction()?;
+    let result = audit(&tx, opt)?;
+    tx.commit()?;
+    Ok(result)
+}

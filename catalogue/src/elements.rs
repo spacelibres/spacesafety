@@ -183,6 +183,11 @@ impl<'a> Reader<'a> {
             public: gp_reference::Public::new(db),
         })
     }
+    /// Read the public reference independently of provider selection.
+    /// A matching reference cannot resolve a conflict by majority vote.
+    pub fn public_reference(&mut self, o: &fusion::Object) -> Result<Evidence> {
+        self.public.read(o)
+    }
     pub fn read(&mut self, o: &fusion::Object) -> Result<Report> {
         let track = self.track.read(o)?;
         let spacebook = self.book.read(o)?;

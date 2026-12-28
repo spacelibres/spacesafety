@@ -51,6 +51,17 @@ impl<'a> Public<'a> {
         self.relation = Some(table);
         Ok(None)
     }
+    pub(super) fn read(&mut self, o: &fusion::Object) -> Result<Evidence> {
+        if self.query.is_none() && self.unavailable.is_none() {
+            self.unavailable = self.prepare()?;
+        }
+        match self.query.as_mut() {
+            Some(query) => check(query, o),
+            None => Ok(Evidence::reject(
+                self.unavailable.ok_or("missing reference state")?,
+            )),
+        }
+    }
     pub(super) fn compare(
         &mut self,
         o: &fusion::Object,
@@ -60,13 +71,13 @@ impl<'a> Public<'a> {
         let fields = a
             .differing_parameters(b)
             .map_err(|_| "invalid same-epoch pair")?;
-        if self.query.is_none() && self.unavailable.is_none() {
-            self.unavailable = self.prepare()?
-        }
-        let reference = if let Some(query) = self.query.as_mut() {
-            check(query, o, a, b)?
-        } else {
-            self.unavailable.ok_or("missing reference state")?
+        let r = self.read(o)?;
+        let reference = match r.elements {
+            None => r.state,
+            Some(e) if e.epoch != a.epoch => "different_epoch",
+            Some(e) if e == *a => "matches_track",
+            Some(e) if e == *b => "matches_book",
+            _ => "matches_neither",
         };
         Ok(Conflict {
             fields,
@@ -76,49 +87,39 @@ impl<'a> Public<'a> {
     }
 }
 
-fn check(
-    q: &mut Statement<'_>,
-    o: &fusion::Object,
-    a: &MeanElements,
-    b: &MeanElements,
-) -> Result<&'static str> {
+fn check(q: &mut Statement<'_>, o: &fusion::Object) -> Result<Evidence> {
     let mut rows = q.query([o.norad_id])?;
     let Some(row) = rows.next()? else {
-        return Ok("no_match");
+        return Ok(Evidence::reject("no_match"));
     };
     let text = |i: usize| row.get_ref(i).ok()?.as_str().ok().map(str::trim);
     let Some(id) = o.value("cospar_id").filter(|s| fusion::complete_cospar(s)) else {
-        return Ok("unconfirmed_identity");
+        return Ok(Evidence::reject("unconfirmed_identity"));
     };
     if text(9) != Some(id) || text(11) != Some(id) {
-        return Ok("identity_conflict");
+        return Ok(Evidence::reject("identity_conflict"));
     }
     if text(10) != Some("U")
         || text(12) != Some("EA")
         || text(13) != Some("ORB")
         || !(matches!(row.get_ref(14)?, ValueRef::Null) || text(14) == Some(""))
     {
-        return Ok("ineligible_reference");
+        return Ok(Evidence::reject("ineligible_reference"));
     }
     let Some(epoch) = text(0).and_then(|s| s.parse().ok()) else {
-        return Ok("invalid_epoch");
+        return Ok(Evidence::reject("invalid_epoch"));
     };
     let Ok(e) = parameters(row, o.norad_id, epoch) else {
-        return Ok("invalid_elements");
+        return Ok(Evidence::reject("invalid_elements"));
     };
     if rows.next()?.is_some() {
-        return Ok("ambiguous");
+        return Ok(Evidence::reject("ambiguous"));
     }
     if e.ephemeris_type != 0 || Orbit::from_gp(&e).is_err() {
-        return Ok("invalid_elements");
+        return Ok(Evidence::reject("invalid_elements"));
     }
-    Ok(if e.epoch != a.epoch {
-        "different_epoch"
-    } else if e == *a {
-        "matches_track"
-    } else if e == *b {
-        "matches_book"
-    } else {
-        "matches_neither"
+    Ok(Evidence {
+        state: "available",
+        elements: Some(e),
     })
 }

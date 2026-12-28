@@ -136,6 +136,10 @@ pub fn find_filtered(
     Ok(Some(output))
 }
 
+/// Look up the fused identity only, inside the caller's existing snapshot.
+pub fn identity(tx: &rusqlite::Transaction<'_>, id: u32) -> Result<Option<fusion::Object>> {
+    Ok(resolve(tx, None, id, &|_| false)?.map(|r| r.object))
+}
 pub(crate) struct Resolved {
     pub object: fusion::Object,
     inventory: Value,

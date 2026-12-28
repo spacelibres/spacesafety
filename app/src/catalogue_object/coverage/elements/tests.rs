@@ -1,7 +1,7 @@
 use super::*;
 use crate::catalogue_object::query::lookup;
 
-pub(super) fn sample() -> Result<Connection> {
+pub(crate) fn sample() -> Result<Connection> {
     let db = Connection::open_in_memory()?;
     db.execute_batch("CREATE TABLE ct_satcat(norad,center,orbit_type,decay,perigee,apogee);
     INSERT INTO ct_satcat VALUES(42,'EA','ORB',NULL,400,410);

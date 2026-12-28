@@ -1,11 +1,15 @@
 [package]
 name = "spacesafety-catalogue"
-version = "0.1.254"
+version = "0.1.255"
 edition = "2024"
 publish = false
 
 [[example]]
 name = "leo"
+required-features = ["sqlite"]
+
+[[example]]
+name = "source_check"
 required-features = ["sqlite"]
 
 [features]

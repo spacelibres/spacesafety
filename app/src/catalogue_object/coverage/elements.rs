@@ -110,4 +110,4 @@ pub(crate) fn run(args: &[String]) -> Result<Value> {
     Ok(value)
 }
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

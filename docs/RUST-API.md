@@ -2,6 +2,14 @@
 
 ## 多来源轨道一致性
 
+运行 `spacesafety sources-compare --leo --all` 对低轨目标比较当前快照。省略 --leo 覆盖全部轨道。默认按 NORAD 升序每隔 ceil(候选数 / 2000) 项取一个，--sample N 更改样本上限，--all 不抽样。--leo 先用 SATCAT 的严格低轨分类筛选再抽样，缺失 SATCAT 时失败。精确查询使用 `spacesafety sources-compare --norad 44714,25544 --verbose`，与抽样、--all、--leo 互斥。--verbose 返回前 20 项明细，三个排行上限从 15 提高到 50。
+
+shared 为至少两个来源提供候选的编号数，compared 为实际检查的编号数，with_positions 才是至少两处有效位置的数量。最大位置差排序见 largest_separations，按天折算见 worst。单独检查 suspects 和 source_status，不能只看总数。中位数和 P95 使用升序下标 floor(q × n)，无样本时为空。
+
+优先使用 Space-Track、Spacebook 和 CelesTrak 的整组快照。公开参考经国际编号、天体中心、轨道类型、衰减、保密等级和唯一性检查，只作对照。原有来源选择不变。历史 object_sources 根据供应方匹配完整 TLE，要求同一 NORAD、唯一正式记录以及历元相差小于一毫秒。已由新快照提供或已被拒绝的来源不得回退到历史数据。
+
+运营方轨迹从当前目录读取正式记录，要求对象和运营方一致。只读解码并在 EME2000 下按两端位置、速度做三次 Hermite 插值。恰好落在样本点时直接使用原值。弧外或间隔超过 120 秒时不插值，不沿用其他交付。历史 OCM 不下载、不导出、不写库。外部调用示例见 gp/examples/compare_sources.rs 和 catalogue/examples/source_check.rs。
+
 Rust 调用 `spacesafety_gp::agreement::compare(norad_id, &sources, context)`，最多 64 个不同来源。通过 reference 取得最新可传播根数的历元，同历元按来源名升序选参考。外部轨迹必须先采样到该时刻并转换为 EME2000 公里，再传入 Input::Sample。样本没有根数历元，不参与按天折算。Input::Unavailable 保留缺失来源。
 
 MCP 工具 compare_sources 接收 sources 数组，每项提供 id 与 elements（沿用 propagate_gp 的 TLE 或 GP），限制 2 至 16 项。可选 uncontrolled 和 semi_major_axis_km 用于分类。返回每个来源相对于参考值的字段差、位置和状态。参考值只用于计算，不决定选源。相同编号不能证明各源独立。

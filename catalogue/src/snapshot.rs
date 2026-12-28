@@ -98,6 +98,24 @@ pub struct Summary {
     pub tables: Value,
 }
 
+/// Strict LEO membership for sampling, before a caller applies its stride.
+pub fn leo_ids(tx: &rusqlite::Transaction<'_>) -> Result<std::collections::BTreeSet<u32>> {
+    let mut q=tx.prepare("SELECT norad,center,orbit_type,decay,perigee,apogee FROM main.ct_satcat WHERE typeof(norad)='integer' AND norad BETWEEN 1 AND 999999999 ORDER BY norad")?;
+    let mut rows = q.query([])?;
+    let mut result = std::collections::BTreeSet::new();
+    let mut last = None;
+    while let Some((id, status)) = next_status(&mut rows)? {
+        if last == Some(id) {
+            return Err("ambiguous SATCAT identity".into());
+        }
+        last = Some(id);
+        if status == LeoStatus::Included {
+            result.insert(id);
+        }
+    }
+    Ok(result)
+}
+
 fn next_status(rows: &mut Rows<'_>) -> Result<Option<(u32, LeoStatus)>> {
     let Some(r) = rows.next()? else {
         return Ok(None);

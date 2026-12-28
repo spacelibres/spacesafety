@@ -14,6 +14,6 @@ pub use preferences::PreferenceCounts;
 mod snapshot;
 #[cfg(feature = "sqlite")]
 pub use snapshot::{
-    Catalogue, Columns, Entry, Options, Scope, Summary, Target, scan_snapshot,
+    Catalogue, Columns, Entry, Options, Scope, Summary, Target, leo_ids, scan_snapshot,
     scan_with_preferences,
 };
