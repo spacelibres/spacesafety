@@ -2,6 +2,7 @@
 use super::*;
 use crate::worker::wire::CloseApproach;
 use std::sync::atomic::Ordering;
+mod blocks;
 mod engine;
 pub mod probe;
 mod publish;
@@ -161,7 +162,7 @@ fn execute(db: &mut Connection, opt: &Options, cancel: &AtomicBool) -> Result<Va
         "time_coverage":time_coverage(targets,as_of),
         "excluded":selected.excluded,"pairs":scan.pairs,"no_overlap":scan.disjoint,"screened":scan.pairs-scan.disjoint,
         "pairs_with_events":scan.hits.len(),"events":events,"cdms_written":written,
-        "peak_loaded_tracks":scan.peak_tracks,"peak_loaded_states":scan.peak_points,
+        "block_track_loads":scan.loads,"peak_loaded_tracks":scan.peak_tracks,"peak_loaded_states":scan.peak_points,
         "window_ms":opt.window_ms,"pruned":scan.pruned,
         "chunk":opt.chunk,"threads":opt.threads,"confirmation":(targets.len()>=2).then_some(fingerprint)});
     check()?;

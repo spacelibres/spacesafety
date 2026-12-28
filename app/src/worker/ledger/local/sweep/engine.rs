@@ -5,6 +5,7 @@ use std::thread;
 #[derive(Default)]
 pub(super) struct Scan {
     pub pairs: usize,
+    pub loads: usize,
     pub disjoint: usize,
     pub pruned: usize,
     pub peak_tracks: usize,
@@ -58,24 +59,24 @@ impl Scan {
             .try_fold(0usize, |s, i| s.checked_add(n - i - 1))
             .ok_or("pair count overflow")?;
         let k = opt.chunk;
-        for i in range.clone().step_by(k) {
-            let left = targets::load(tx, &targets[i..n.min(i + k)], check)?;
-            let a_boxes = windows::build(&left, opt.window_ms);
-            for j in (i..n).step_by(k) {
-                let next = if i == j {
-                    None
-                } else {
-                    Some(targets::load(tx, &targets[j..n.min(j + k)], check)?)
-                };
-                let right = next.as_ref().unwrap_or(&left);
-                let next_boxes = next.as_ref().map(|t| windows::build(t, opt.window_ms));
-                let b_boxes = next_boxes.as_ref().unwrap_or(&a_boxes);
-                scan.peak_tracks = scan
-                    .peak_tracks
-                    .max(left.len() + next.as_ref().map_or(0, Vec::len));
+        blocks::visit(
+            &mut scan,
+            range.clone(),
+            n,
+            k,
+            |scan, i| {
+                let tracks = targets::load(tx, &targets[i..n.min(i + k)], check)?;
+                scan.loads += tracks.len();
+                let boxes = windows::build(&tracks, opt.window_ms);
+                Ok((tracks, boxes))
+            },
+            |scan, i, (left, a_boxes), j, (right, b_boxes)| {
+                check()?;
+                let next = (i != j).then_some(right);
+                scan.peak_tracks = scan.peak_tracks.max(left.len() + next.map_or(0, Vec::len));
                 scan.peak_points = scan.peak_points.max(
                     left.iter()
-                        .chain(next.iter().flatten())
+                        .chain(next.into_iter().flatten())
                         .map(|t| t.samples.len())
                         .sum(),
                 );
@@ -99,7 +100,7 @@ impl Scan {
                     }
                 }
                 if pairs.is_empty() {
-                    continue;
+                    return Ok(());
                 }
                 let remaining = std::sync::atomic::AtomicUsize::new(4096 - scan.events);
                 let compute = |batch: &[(usize, usize, &Track, &Track)]| {
@@ -151,8 +152,9 @@ impl Scan {
                         }
                     }
                 }
-            }
-        }
+                Ok(())
+            },
+        )?;
         if count != scan.pairs {
             return Err("incomplete pair coverage".into());
         }

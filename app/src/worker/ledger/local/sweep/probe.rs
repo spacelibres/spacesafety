@@ -158,15 +158,15 @@ pub fn run(args: &[String]) -> Result<Value> {
     }
     let mut stats = Stats::default();
     let k = opt.chunk;
-    for (i, left) in targets.chunks(k).enumerate() {
-        let a = stats.load(&tx, left, &opt, &check)?;
-        for (j, right) in targets.chunks(k).enumerate().skip(i) {
-            let other = if i == j {
-                None
-            } else {
-                Some(stats.load(&tx, right, &opt, &check)?)
-            };
-            let b = other.as_ref().unwrap_or(&a);
+    blocks::visit(
+        &mut stats,
+        0..n,
+        n,
+        k,
+        |stats, i| stats.load(&tx, &targets[i..n.min(i + k)], &opt, &check),
+        |stats, i, a, j, b| {
+            let left = &targets[i..n.min(i + k)];
+            let right = &targets[j..n.min(j + k)];
             stats.peak_tracks = stats
                 .peak_tracks
                 .max(left.len() + if i == j { 0 } else { right.len() });
@@ -186,7 +186,7 @@ pub fn run(args: &[String]) -> Result<Value> {
                         stats.pruned += 1
                     } else {
                         // Preserve the production primary even when visiting pairs out of order.
-                        let (p, q, r, s) = if order[i * k + u] < order[j * k + v] {
+                        let (p, q, r, s) = if order[i + u] < order[j + v] {
                             (x, y, left[u].radius, right[v].radius)
                         } else {
                             (y, x, right[v].radius, left[u].radius)
@@ -204,8 +204,9 @@ pub fn run(args: &[String]) -> Result<Value> {
                     }
                 }
             }
-        }
-    }
+            Ok(())
+        },
+    )?;
     check()?;
     let pairs = stats.times.len();
     if pairs != n * (n - 1) / 2 {

@@ -37,6 +37,7 @@ fn coverage_and_worker_parity() -> Result<()> {
     let (mut db, path) = fixture(5)?;
     let baseline = preview(&mut db, 1, 1)?;
     assert_eq!(baseline["pairs"], 10, "{baseline}");
+    assert_eq!(baseline["block_track_loads"], 11);
     assert_eq!(baseline["screened"], 10);
     let clock = &baseline["time_coverage"];
     assert_eq!(
@@ -74,6 +75,7 @@ fn coverage_and_worker_parity() -> Result<()> {
     }
     for (chunk, threads) in [(2, 3), (3, 2), (5, 4), (8, 1)] {
         let next = preview(&mut db, chunk, threads)?;
+        assert_eq!(next["block_track_loads"], if chunk == 2 { 6 } else { 5 });
         assert_eq!(next["confirmation"], baseline["confirmation"]);
         assert_eq!(next["events"], baseline["events"]);
         assert!(next["peak_loaded_tracks"].as_u64().unwrap() <= 2 * chunk as u64);

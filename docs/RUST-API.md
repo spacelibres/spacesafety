@@ -1352,6 +1352,8 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features worker --
 
 ### 只读筛查测量
 
+screen-catalog 和 screen-parallel 的 block_track_loads 与探针的 loads 都统计分块阶段实际加载的轨迹条数，含重读，不含初次选择。每行先处理本块，再按块号降序处理后续块，最后处理的相邻块直接作为下一行首块。复用范围限于同一事务中的一次分片计算。输出按原始目标对排序。
+
 ```text
 spacesafety probe-screen 300 --block 8 --window 120000 --shuffle
 ```

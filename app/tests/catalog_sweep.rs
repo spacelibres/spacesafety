@@ -71,6 +71,12 @@ fn cli_preview_approval_and_retry() -> Result<(), Box<dyn std::error::Error>> {
         let v = &p["result"];
         assert_eq!(v["read_only"], true);
         assert_eq!(v["pairs"], 3);
+        let size = v["block"].as_u64().unwrap().to_string();
+        let scan = run(&["--block", &size, "--dry-run"])?;
+        assert!(scan.status.success());
+        let report = serde_json::from_slice::<Value>(&scan.stdout)?;
+        assert_eq!(v["loads"], report["result"]["block_track_loads"]);
+        assert_eq!(v["loads"], if size == "1" { 4 } else { 3 });
         assert_eq!(v["event_count"], r["events"].as_array().unwrap().len());
         assert_eq!(v["overlap_segments_screened"], 15);
         assert_eq!(
