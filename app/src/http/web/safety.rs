@@ -73,8 +73,8 @@ impl Page<'_> {
                         self.t("safety.horizon"),
                         c.events
                     );
-                    self.review_map(&mut badge, c);
                 }
+                self.review_map(&mut badge, &r);
                 (badge, self.safety_report(&r))
             }
             Err(_) => (
@@ -87,58 +87,125 @@ impl Page<'_> {
             ),
         }
     }
-    fn review_map(&self, html: &mut String, review: &Review) {
-        if review.shortlist.is_empty() {
+    fn review_map(&self, html: &mut String, report: &Assessment) {
+        let cdm = report
+            .cdm
+            .as_ref()
+            .map_or(&[][..], |c| c.shortlist.as_slice());
+        let local = report
+            .local_sweep
+            .as_ref()
+            .map_or(&[][..], |s| s.map_events.as_slice());
+        if cdm.is_empty() && local.is_empty() {
             return;
         }
         let t = |key| self.t(key);
         let _ = write!(
             html,
-            r#"<section id="review-map" hidden><div><strong>◎ {}</strong> · {} <bdi>{} / {}</bdi><small>{}</small></div><select aria-label="CDM · {}" dir="ltr">"#,
+            r#"<section id="review-map" hidden><div><strong>◎ {}</strong><small>{}</small></div><div class="map-layers">"#,
             t("safety.map"),
-            t("safety.horizon"),
-            review.shortlist.len(),
-            review.events,
             t("safety.mapNote"),
+        );
+        if let Some(c) = &report.cdm
+            && !cdm.is_empty()
+        {
+            let _ = write!(
+                html,
+                r#"<button data-layer-start="0" title="{}">CDM · {} / {}</button>"#,
+                t("safety.horizon"),
+                cdm.len(),
+                c.events
+            );
+        }
+        if !local.is_empty() {
+            let _ = write!(
+                html,
+                r#"<button data-layer-start="{}">{} · {}</button>"#,
+                cdm.len(),
+                t("safety.sweep"),
+                local.len()
+            );
+        }
+        let _ = write!(
+            html,
+            r#"</div><select aria-label="{}" dir="ltr">"#,
             t("ops.events")
         );
-        for (i, e) in review.shortlist.iter().enumerate() {
-            let name = |j: usize| {
-                if e.names[j].trim().is_empty() {
-                    format!("NORAD {}", e.ids[j])
+        let mut rows = String::new();
+        for (kind, label, n) in [
+            (
+                "cdm",
+                format!(
+                    "CDM · {} · {} / {}",
+                    t("safety.horizon"),
+                    cdm.len(),
+                    report.cdm.as_ref().map_or(0, |r| r.events)
+                ),
+                cdm.len(),
+            ),
+            (
+                "gp",
+                format!("{} · {}", t("safety.sweep"), local.len()),
+                local.len(),
+            ),
+        ] {
+            if n == 0 {
+                continue;
+            }
+            let _ = write!(html, r#"<optgroup label="{}">"#, esc(&label));
+            for k in 0..n {
+                let (i, ids, names, tca, miss) = if kind == "cdm" {
+                    let e = &cdm[k];
+                    (k, e.ids, &e.names, e.tca, e.miss_km)
                 } else {
-                    esc(&e.names[j])
-                }
-            };
-            let _ = write!(
-                html,
-                r#"<option value="{i}">{} UTC · {} × {}</option>"#,
-                e.tca.format("%m-%d %H:%M"),
-                name(0),
-                name(1)
-            );
-        }
-        html.push_str("</select>");
-        for (i, e) in review.shortlist.iter().enumerate() {
-            let _ = write!(html, r#"<div hidden data-review="{i}">"#);
-            for j in 0..2 {
+                    let e = &local[k].approach;
+                    (
+                        cdm.len() + k,
+                        e.ids,
+                        &local[k].names,
+                        e.tca,
+                        Some(e.miss_km),
+                    )
+                };
+                let name = |j: usize| {
+                    if names[j].trim().is_empty() {
+                        format!("NORAD {}", ids[j])
+                    } else {
+                        esc(&names[j])
+                    }
+                };
                 let _ = write!(
                     html,
-                    r#"<button disabled data-point="{}" title="{}"><bdi>#{} </bdi><span>{}</span></button>"#,
-                    e.ids[j],
-                    esc(&e.names[j]),
-                    e.ids[j],
-                    t("sky.unavailable")
+                    r#"<option value="{i}">{} UTC · {} × {}</option>"#,
+                    tca.format("%m-%d %H:%M:%S"),
+                    name(0),
+                    name(1)
+                );
+                let _ = write!(
+                    rows,
+                    r#"<div hidden data-review="{i}" data-source="{kind}">"#
+                );
+                for j in 0..2 {
+                    let _ = write!(
+                        rows,
+                        r#"<button disabled data-point="{}" title="{}"><bdi>#{} </bdi><span>{}</span></button>"#,
+                        ids[j],
+                        esc(&names[j]),
+                        ids[j],
+                        t("sky.unavailable")
+                    );
+                }
+                let _ = write!(
+                    rows,
+                    r##"<a href="#{kind}-{k}">{} <bdi>{}</bdi> ↘</a></div>"##,
+                    t("sky.distance"),
+                    miss.map_or("—".into(), |v| format!("{:.1} m", 1000. * v))
                 );
             }
-            let _ = write!(
-                html,
-                r##"<a href="#cdm-{i}">{} <bdi>{}</bdi> ↘</a></div>"##,
-                t("sky.distance"),
-                e.miss_km
-                    .map_or("—".into(), |v| format!("{:.1} m", 1000. * v))
-            );
+            html.push_str("</optgroup>");
         }
+        html.push_str("</select>");
+        html.push_str(&rows);
         html.push_str("</section>");
     }
     fn safety_report(&self, r: &Assessment) -> String {
@@ -235,16 +302,40 @@ impl Page<'_> {
                 count(s.socrates),
                 t("safety.distanceNote")
             );
-            for e in &s.closest {
+            let offset = r.cdm.as_ref().map_or(0, |c| c.shortlist.len());
+            for (k, event) in s.map_events.iter().enumerate() {
+                let e = &event.approach;
                 let [a, b] = e.ids;
+                let provenance = |j: usize| {
+                    if e.sources[j] == "ct_gp" {
+                        "CelesTrak"
+                    } else {
+                        "Spacebook"
+                    }
+                };
+                let matched = match (e.cdm, e.socrates) {
+                    (true, true) => "CDM + SOCRATES".into(),
+                    (true, false) => "CDM".into(),
+                    (false, true) => "SOCRATES".into(),
+                    (false, false) if s.either.is_some() => t("safety.unmatched"),
+                    _ => t("sky.unavailable"),
+                };
                 let _ = write!(
                     html,
-                    r#"<div><a href="/catalogue/{a}">#{a}</a> × <a href="/catalogue/{b}">#{b}</a> · {} · <bdi>{}</bdi> · <bdi>{}</bdi> {} {}</div>"#,
-                    stamp(e.tca),
-                    distance(Some(e.miss_km)),
+                    r#"<div class="gp-event" id="gp-{k}"><button hidden data-locate="{}">◎ {} ↑</button> <a href="/catalogue/{a}">{} #{a}</a> × <a href="/catalogue/{b}">{} #{b}</a> · <bdi>{} UTC</bdi> · <bdi>{:.1} m</bdi> · <bdi>{}</bdi> · {}<small>{} · #{a} {} · {}　/　#{b} {} · {}</small></div>"#,
+                    offset + k,
+                    t("safety.locate"),
+                    esc(&event.names[0]),
+                    esc(&event.names[1]),
+                    e.tca.format("%m-%d %H:%M:%S"),
+                    e.miss_km * 1000.,
                     relative_speed(e.speed_km_s),
-                    if e.cdm { "CDM" } else { "" },
-                    if e.socrates { "SOCRATES" } else { "" }
+                    matched,
+                    t("cat.epoch"),
+                    provenance(0),
+                    stamp(e.epochs[0]),
+                    provenance(1),
+                    stamp(e.epochs[1])
                 );
             }
             html.push_str("</details>");

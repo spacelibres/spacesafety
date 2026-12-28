@@ -349,8 +349,17 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         &objects,
         cdm.iter_mut().chain(screens.iter_mut()).collect(),
     )?;
+    let mut local_sweep = sweep::read(db, at)?;
+    if let Some(s) = &mut local_sweep {
+        for event in &mut s.map_events {
+            event.names = event
+                .approach
+                .ids
+                .map(|id| objects.get(&id).cloned().unwrap_or_default());
+        }
+    }
     Ok(Assessment {
-        local_sweep: sweep::read(db, at)?,
+        local_sweep,
         operator_coverage,
         pod_validation: pod::read(db, at)?,
         as_of: at,

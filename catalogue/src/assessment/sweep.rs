@@ -36,6 +36,11 @@ pub struct Batch {
     pub events: Vec<Approach>,
 }
 #[derive(Debug, Serialize)]
+pub struct MapEvent {
+    pub approach: Approach,
+    pub names: [String; 2],
+}
+#[derive(Debug, Serialize)]
 pub struct Summary {
     pub start: Time,
     pub until: Time,
@@ -47,6 +52,9 @@ pub struct Summary {
     pub socrates: Option<usize>,
     pub either: Option<usize>,
     pub closest: Vec<Approach>,
+    /// Full local map layer. Keep the CLI and MCP wire format bounded.
+    #[serde(skip)]
+    pub map_events: Vec<MapEvent>,
 }
 impl Batch {
     fn valid(&self) -> bool {
@@ -99,7 +107,14 @@ impl Batch {
                 .then(|| events.iter().filter(|e| e.socrates).count()),
             either: (self.cdm_available || self.socrates_available)
                 .then(|| events.iter().filter(|e| e.cdm || e.socrates).count()),
-            closest: events.into_iter().take(10).cloned().collect(),
+            closest: events.iter().take(10).map(|e| (*e).clone()).collect(),
+            map_events: events
+                .into_iter()
+                .map(|e| MapEvent {
+                    approach: e.clone(),
+                    names: Default::default(),
+                })
+                .collect(),
         })
     }
     pub fn save(&self, db: &mut Connection) -> Result<()> {
@@ -173,5 +188,24 @@ mod tests {
         v.coverage.screened = 1;
         assert!(v.save(&mut db).is_err());
         assert_eq!(read(&db, t).unwrap().unwrap().fast, 1);
+        v.coverage.screened = 2;
+        for i in 1..=12 {
+            let mut e = v.events[0].clone();
+            e.tca += Duration::minutes(i);
+            e.miss_km = 1. - i as f64 / 20.;
+            v.events.push(e);
+        }
+        let s = v.summary(t).unwrap();
+        assert_eq!(
+            (s.events, s.map_events.len(), s.closest.len()),
+            (13, 13, 10)
+        );
+        assert_eq!(s.map_events[0].approach.tca, v.events[12].tca);
+        assert!(
+            serde_json::to_value(&s)
+                .unwrap()
+                .get("map_events")
+                .is_none()
+        );
     }
 }

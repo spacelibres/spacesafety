@@ -109,8 +109,18 @@
       const index = b => slots.get(b.dataset.point);
       ctx.fillStyle = style.getPropertyValue("--warning").trim();
       ctx.fillRect(0,0,1,1);
-      scene.mark_review(Uint32Array.from(located,index),new Uint8Array(ctx.getImageData(0,0,1,1).data.slice(0,3)));
+      const warning = new Uint8Array(ctx.getImageData(0,0,1,1).data.slice(0,3));
+      const layers = review.querySelectorAll("[data-layer-start]");
+      const sourceOf = b => b.parentElement.dataset.source;
+      let layer;
       const show = i => {
+        const source = rows[i].dataset.source;
+        if (layer !== source) {
+          layer = source;
+          scene.mark_review(Uint32Array.from(located.filter(b => sourceOf(b) === source),index),warning);
+          for (const b of layers) b.setAttribute("aria-pressed",String(rows[b.dataset.layerStart].dataset.source === source));
+          request();
+        }
         menu.selectedIndex = i;
         rows.forEach((row,k) => row.hidden = k !== i);
       };
@@ -124,8 +134,9 @@
         rows[i].querySelector("button:enabled")?.click();
       };
       menu.onchange = () => focusRow(menu.selectedIndex);
+      for (const b of layers) b.onclick = () => focusRow(Number(b.dataset.layerStart));
       document.addEventListener("spaceeyes-focus",e => {
-        const matches = located.filter(b => b.dataset.point === String(e.detail));
+        const matches = located.filter(b => sourceOf(b) === layer && b.dataset.point === String(e.detail));
         if (matches.length && matches.every(b => b.parentElement.hidden)) {
           show(Number(matches[0].parentElement.dataset.review));
         }

@@ -72,10 +72,10 @@ impl Globe {
         self.pitch = (self.pitch + dy).clamp(-1.57, 1.57);
         self.zoom = (self.zoom * scale).clamp(0.02, 6.);
     }
-    /// Only actual fleet indices can be marked. Repeated CDMs share one symbol.
+    /// Mark one source at a time, bounded by the 2048-pair local sweep.
     pub fn mark_review(&mut self, indices: &[u32], warning: &[u8]) -> Result<(), String> {
         if !self.fleet
-            || indices.len() > 200
+            || indices.len() > 4096
             || warning.len() != 3
             || indices.iter().any(|&i| i as usize >= self.points.len())
         {
@@ -279,7 +279,10 @@ mod tests {
         g.mark_review(&[1, 1, 2], &[225, 175, 75]).unwrap();
         assert_eq!(g.review, [1, 2]);
         assert!(g.mark_review(&[4], &[1, 2, 3]).is_err());
-        assert!(g.mark_review(&[1; 201], &[1, 2, 3]).is_err());
+        assert!(g.mark_review(&[1; 4097], &[1, 2, 3]).is_err());
+        g.mark_review(&[1; 4096], &[1, 2, 3]).unwrap();
+        assert_eq!(g.review, [1]);
+        g.mark_review(&[1, 2], &[225, 175, 75]).unwrap();
         let pixels = g.render(320, 200, 3).unwrap();
         assert!(g.screen[2].is_none());
         assert_eq!(g.pick(160, 100), 1);

@@ -2,6 +2,8 @@
 
 ## 低轨安全总览
 
+Rust 调用方通过 `assessment::read` 的 `local_sweep.map_events` 读取完整的未发生近距事件，最多 2048 项。每个 `MapEvent` 包含双方 SATCAT 名称及 `approach`，编号、来源和历元按同一下标对应。名称缺失时使用编号。序列化跳过地图列表，`closest` 仍限十项。网页分组展示 CDM 与 GP，同一目标可出现在多个事件里。
+
 `spacesafety_gp::sweep::one_hour(&elements, start, || false)` 接受唯一 NORAD 的整组根数和 UTC 起点，返回相对于输入的索引。排除项见 `excluded_indices`。应用层运行 `spacesafety leo-sweep --dry-run` 只读试算，`--once` 写入唯一批次，`--loop` 每轮结束后等待半小时再算。内核每 512 个对象检查取消条件，90 秒为协作式预算。
 
 `leo-assessment` 与 MCP `leo_assessment` 的 `local_sweep` 只返回批次内仍未发生的事件数量及最近距离最小的十项。覆盖缺口按缺根数、身份、历元、传播或参数错误分列。匹配使用计算时库中任一公开 CDM 和 SOCRATES 记录，含修订，CDM 排除未来发布。比较不额外限制上游预测距离或速度。缺表返回空匹配统计，有表时的零只表示本地未匹配，另核对来源更新时间。

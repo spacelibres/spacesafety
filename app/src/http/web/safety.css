@@ -2,6 +2,10 @@
 #review-map:not([hidden]) {display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px;background:var(--bg-elev);border-block:1px solid var(--line);padding:12px 3vw;font-size:14px}
 #review-map>div:first-child {flex:1 1 250px}
 #review-map strong {color:var(--warning)}
+.map-layers {display:flex;gap:6px;flex-wrap:wrap}
+.map-layers button {font:inherit;padding:7px 10px;cursor:pointer;border:1px solid var(--line);background:var(--bg);border-radius:var(--control-radius);color:var(--text)}
+.map-layers [aria-pressed="true"] {color:var(--bg);background:var(--text)}
+.gp-event:target {outline:2px solid var(--warning);scroll-margin-top:160px}
 #review-map small {display:block;color:var(--muted);margin-top:4px}
 #review-map select,[data-review] button,[data-locate] {color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:var(--control-radius);cursor:pointer;font-family:var(--sans)}
 #review-map select {flex:1 1 300px;min-width:0;max-width:100%;text-overflow:ellipsis;padding:9px;font-size:14px}

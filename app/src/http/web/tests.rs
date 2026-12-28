@@ -30,6 +30,59 @@ fn safety_missing_data_and_html() {
     }
 }
 #[test]
+fn local_map_all_languages_and_offsets() {
+    use spacesafety_catalogue::assessment::sweep::{Approach, Batch, Coverage};
+    use spacesafety_gp::chrono::{DateTime, Duration, Utc};
+    let mut db = Connection::open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE ct_satcat(norad INTEGER PRIMARY KEY,name,kind,center,orbit_type,decay,perigee,apogee,intl);
+    INSERT INTO ct_satcat VALUES(1,'<one>','PAY','EA','ORB',NULL,400,410,'2020-001A'),(2,'two','PAY','EA','ORB',NULL,405,410,'2020-001B');").unwrap();
+    let t = DateTime::<Utc>::from_timestamp_millis(store::now_ms().unwrap()).unwrap();
+    Batch {
+        start: t,
+        until: t + Duration::hours(1),
+        coverage: Coverage {
+            total: 2,
+            screened: 2,
+            celestrak: 1,
+            spacebook: 1,
+            ..Default::default()
+        },
+        cdm_available: false,
+        socrates_available: true,
+        events: (1..=11)
+            .map(|i| Approach {
+                ids: [1, 2],
+                epochs: [t; 2],
+                sources: ["ct_gp".into(), "sb_omm".into()],
+                tca: t + Duration::minutes(i),
+                miss_km: 0.9,
+                speed_km_s: 3.,
+                altitude_km: 402.,
+                cdm: false,
+                socrates: i == 1,
+            })
+            .collect(),
+    }
+    .save(&mut db)
+    .unwrap();
+    for lang in LANGS.keys() {
+        let args = Words::from([("lang".into(), lang.clone())]);
+        let page = Page::parse("/", &args, "").unwrap();
+        let (badge, html) = page.safety(&db);
+        assert_eq!(badge.matches("data-point=").count(), 22);
+        assert!(badge.contains("href=\"#gp-10\"") && badge.contains("data-layer-start=\"0\""));
+        assert!(html.contains("id=\"gp-10\"") && html.contains("data-locate=\"10\""));
+        assert!(html.contains("&lt;one&gt;") && !badge.contains("<one>"));
+        assert!(html.contains(&page.t("cat.epoch")) && html.contains(&page.t("safety.unmatched")));
+    }
+    db.execute_batch("CREATE TABLE space_track_cdm_public(cdm_id,sat1_norad,sat2_norad,tca,min_range_km,created,pc,emergency);
+    INSERT INTO space_track_cdm_public VALUES(1,1,2,strftime('%Y-%m-%dT%H:%M:%SZ','now','+1 hour'),0.5,strftime('%Y-%m-%dT%H:%M:%SZ','now','-1 hour'),0.00001,1);").unwrap();
+    let (badge, html) = Page::parse("/", &Words::new(), "").unwrap().safety(&db);
+    assert!(badge.contains("data-layer-start=\"1\"") && badge.contains("href=\"#cdm-0\""));
+    assert_eq!(html.matches("data-locate=").count(), 12);
+    assert!(html.contains("data-locate=\"11\""));
+}
+#[test]
 fn complete_locales() {
     let db = fixture();
     assert_eq!(LANGS.len(), 22);

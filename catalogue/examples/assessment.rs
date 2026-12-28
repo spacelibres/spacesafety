@@ -11,6 +11,14 @@ fn main() -> spacesafety_catalogue::Result<()> {
     let tx = db.transaction()?;
     let report = spacesafety_catalogue::assessment::read(&tx, ms.try_into()?)?;
     if let Some(s) = &report.local_sweep {
+        for event in s.map_events.iter().take(1) {
+            eprintln!(
+                "Nearest pair {:?} at {} UTC, GP sources {:?}",
+                event.approach.ids,
+                event.approach.tca.naive_utc(),
+                event.approach.sources
+            );
+        }
         eprintln!(
             "{} / {} LEO screened, {} approaches remaining until {}",
             s.coverage.screened, s.coverage.total, s.events, s.until
