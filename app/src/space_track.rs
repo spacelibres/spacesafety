@@ -104,9 +104,34 @@ fn selection(args: &[String]) -> Result<(bool, Vec<Feed>)> {
     }
 }
 
-pub(crate) fn run(args: &[String]) -> Result<()> {
-    let (live, feeds) = selection(args)?;
+fn options(args: &[String]) -> Result<(bool, Vec<Feed>, bool)> {
+    let mut flags = args.to_vec();
+    let vault = if let Some(pos) = flags.iter().position(|s| s == "--windows-vault") {
+        flags.remove(pos);
+        true
+    } else {
+        false
+    };
+    let (live, feeds) = selection(&flags)?;
+    Ok((live, feeds, vault))
+}
+fn configured_settings(vault: bool) -> Result<Settings> {
     let settings = Settings::load()?;
+    if !vault {
+        return Ok(settings);
+    }
+    #[cfg(windows)]
+    {
+        let mut settings = settings;
+        crate::schedule::catalogue::load_track(&mut settings)?;
+        Ok(settings)
+    }
+    #[cfg(not(windows))]
+    Err("--windows-vault requires Windows".into())
+}
+pub(crate) fn run(args: &[String]) -> Result<()> {
+    let (live, feeds, vault) = options(args)?;
+    let settings = configured_settings(vault)?;
     let path = settings.database();
     let (mut db, session) = if live {
         if [
@@ -136,6 +161,9 @@ pub(crate) fn run(args: &[String]) -> Result<()> {
             None => Value::Null,
         };
         let mut plan = endpoint.plan(&db, crate::store::now_ms()?)?.row(&db)?;
+        if vault {
+            plan["credential_status"] = json!({"configured":configured(&settings),"user":settings.origin(USER),"password":settings.origin(PASS)});
+        }
         failed |= matches!(result["status"].as_str(), Some("failed" | "retry_later"));
         plan["result"] = result;
         report[feed.id()] = plan;

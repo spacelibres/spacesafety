@@ -4,8 +4,9 @@ use keyring_core::{Entry, Error, api::CredentialStoreApi};
 use std::collections::HashMap;
 use windows_native_keyring_store::Store;
 
+const TRACK: (&str, &[&str]) = ("space-track", &[space_track::USER, space_track::PASS]);
 const GROUPS: [(&str, &[&str]); 3] = [
-    ("space-track", &[space_track::USER, space_track::PASS]),
+    TRACK,
     ("keeptrack", &[keeptrack::KEY]),
     ("discos", &[discos::KEY]),
 ];
@@ -68,6 +69,12 @@ fn write(e: &Entry, keys: &[&'static str], s: &Settings) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn load_track(settings: &mut Settings) -> Result<()> {
+    if !TRACK.1.iter().any(|key| access::present(settings, key)) {
+        read(&entry(TRACK.0)?, TRACK.1, settings)?;
+    }
+    Ok(())
+}
 pub(super) fn load(settings: &mut Settings) -> Result<()> {
     for (name, keys) in GROUPS {
         read(&entry(name)?, keys, settings)?;

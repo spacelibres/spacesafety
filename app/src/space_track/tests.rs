@@ -16,6 +16,29 @@ fn budget() -> Budget {
     }
 }
 #[test]
+fn vault_flag_is_explicit_and_unique() -> Result<()> {
+    let parse = |s: &str| options(&s.split_whitespace().map(str::to_owned).collect::<Vec<_>>());
+    assert_eq!(
+        parse("--only gp --windows-vault")?,
+        (true, vec![Feed::Gp], true)
+    );
+    assert_eq!(
+        parse("--windows-vault --status")?,
+        (false, Feed::ALL.to_vec(), true)
+    );
+    assert_eq!(parse("--only gp")?, (true, vec![Feed::Gp], false));
+    for args in [
+        "--windows-vault",
+        "--windows-vault --once --windows-vault",
+        "--only --windows-vault",
+        "--only ocm --windows-vault",
+        "--windows-vault --prompt --once",
+    ] {
+        assert!(parse(args).is_err())
+    }
+    Ok(())
+}
+#[test]
 fn selected_feeds_are_closed_and_unique() -> Result<()> {
     let args = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
     assert_eq!(

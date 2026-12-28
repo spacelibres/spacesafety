@@ -5,6 +5,11 @@ mod access;
 #[cfg(windows)]
 mod vault;
 
+#[cfg(windows)]
+pub(crate) fn load_track(settings: &mut Settings) -> Result<()> {
+    vault::load_track(settings)
+}
+
 pub(super) fn selected(endpoint: Endpoint) -> bool {
     matches!(
         endpoint,

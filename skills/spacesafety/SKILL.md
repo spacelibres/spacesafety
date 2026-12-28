@@ -80,6 +80,7 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 - 已编号对象的身份隔离用本机 `spacesafety catalogue-pending identity` 按 next_offset 查。analyst_id 表示临时编号，同号不能作为跨站认定依据，保留候选证据，不得强制补入。单个目标用 catalogue_object 核对 quarantine。
 - 使用 `spacesafety catalogue-pending spacebook` 列出补充状态里尚无参考编号的 ID。按来源键核查，不能将待核状态计入新增卫星或在轨 LEO。
 - 用户已启用 Windows 本机凭据管理器时，使用 `spacesafety data-schedule --catalogue --status --windows-vault` 只读查看是否配置。已配置的站点在授权同步时直接使用 --windows-vault，无需重复输入。--prompt 由用户在交互终端运行。带 --windows-vault 的正式交互运行会在登录前保存新输入。禁止打印凭据内容。
+- 独立刷新 Space-Track 轨道时，先通过 `spacesafety sync-space-track --windows-vault --status` 核对来源和到期时间，再按授权用 `--only gp` 替换 `--status`。该命令不写入凭据，编目循环不会代为刷新 GP。
 - 查询来源专属字段时，保留 space_track_object_number 的前导零。keeptrack_mass_raw 单位未核实，禁止直接换算。discos_active 为 0 与缺失含义不同。历史快照缺列时先核对刷新批次，避免将字段登记误报成实库已有值。
 - 编目 credential_status 只报告配置来源，不能证明远端认证成功。遇到 empty_process_shadows_file 先排查进程空值。用户可在自己的终端用 --dry-run --prompt 做临时检查，自动任务不加 --prompt，不索取或转发明文。
 - 核对轻量联合编目调度用 `spacesafety data-schedule --catalogue --status`。在有同步授权且显式指定数据库时才用 --once。仅执行 book 入库。逐站查看 sync_block、partial、page_pending 与 book.pending。未配置的来源不能报为已刷新，不要改用强制抓取。
