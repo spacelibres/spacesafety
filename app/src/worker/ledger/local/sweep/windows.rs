@@ -59,7 +59,9 @@ pub(super) fn excluded(a: &[Bounds], b: &[Bounds]) -> bool {
         if x.start <= y.end && y.start <= x.end && x.overlaps(y, reach) {
             return false;
         }
-        if x.end < y.end { i += 1 } else { j += 1 }
+        // The common endpoint has already been checked for both segments.
+        i += usize::from(x.end <= y.end);
+        j += usize::from(y.end <= x.end);
     }
     true
 }
@@ -76,6 +78,13 @@ mod tests {
             },
             position_covariance_km2: None,
         }
+    }
+    #[test]
+    fn equal_ends_do_not_compare_stale_boxes_in_one_order() {
+        let a = enclose(&[point(0, 0.), point(10, 100.), point(20, 200.)], 10);
+        let b = enclose(&[point(0, -200.), point(10, -100.), point(20, 0.)], 10);
+        assert!(excluded(&a, &b));
+        assert!(excluded(&b, &a));
     }
     #[test]
     fn segment_straddling_grid_cannot_be_pruned() {

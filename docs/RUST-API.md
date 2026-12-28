@@ -1350,6 +1350,16 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features worker --
 - time_coverage 按启动时刻 as_of_ms 统计覆盖当前时刻、已过期和未开始的目标数。历史弧段也可回放，当前覆盖数为零时不能作为实时监测结果。
 - 经授权写入时，将 --dry-run 替换为 --apply 加本次预览的 confirmation，保持相同输入和目标范围。计算重新读取同一批输入，输入变更或队列被占用则拒绝写入。命中的事件、CDM 和 ss_catalog_screen 回执一并提交。相同目标对和输入重复执行不重复发报。命令不改变筛查任务和候选晋级状态。仅对明确需要发布的业务时间段应用，不应把历史回放当成当前风险。
 
+### 只读筛查测量
+
+```text
+spacesafety probe-screen 300 --block 8 --window 120000 --shuffle
+```
+
+默认取前 300 条合格轨迹，上限 1024，下限 2。单线程，以固定种子改变遍历顺序，保留主次方向。--window 0 关闭窗口预筛。--timeout-ms 默认 120000。只读，不输出原文、凭据、CDM 或写入确认码。
+
+selection_ms 包含首轮读取、解析、坐标转换与指纹计算。load_ms 包含分块重读与核验，loads、loaded_states 和 loaded_covariance_states 包含重读次数。Rust 直接构造状态和协方差，无单独打包阶段。window_build_ms 单列。pair_timing 包括重叠检查、预筛和实际进入精算的逐对耗时，分段下界包含、上界排除，末段上界为空。overlap_segments_screened 和 overlap_segments_pruned 按时间交集内双方采样点的并集分段计数，统计开销只进入 elapsed_ms。event_count 是事件数量。用相同 snapshot 对照不同配置，记录 debug_assertions，禁止从小样本推断整星座性能。
+
 ### 并行预筛与分片恢复
 
 ```text

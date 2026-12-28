@@ -59,6 +59,49 @@ fn cli_preview_approval_and_retry() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(r["coverage"], "full");
     assert_eq!(r["cdms_written"], 0);
     assert_eq!(r["chunk"], 8);
+    let original = std::fs::read(&path)?;
+    let mut snapshot = Value::Null;
+    for args in [
+        vec!["3", "--block", "1", "--window", "0"],
+        vec!["--shuffle", "3", "--block", "2"],
+    ] {
+        let out = command("probe-screen", &args)?;
+        assert!(out.status.success(), "{:?}", out.stderr);
+        let p = serde_json::from_slice::<Value>(&out.stdout)?;
+        let v = &p["result"];
+        assert_eq!(v["read_only"], true);
+        assert_eq!(v["pairs"], 3);
+        assert_eq!(v["event_count"], r["events"].as_array().unwrap().len());
+        assert_eq!(v["overlap_segments_screened"], 15);
+        assert_eq!(
+            v["loaded_states"].as_u64(),
+            v["loads"].as_u64().map(|n| 6 * n)
+        );
+        assert_eq!(
+            v["pair_timing"]["bands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|b| b["pairs"].as_u64().unwrap())
+                .sum::<u64>(),
+            3
+        );
+        if snapshot.is_null() {
+            snapshot = v["snapshot"].clone();
+        }
+        assert!(snapshot.is_string());
+        assert_eq!(v["snapshot"], snapshot);
+    }
+    for args in [
+        vec!["1"],
+        vec!["1025"],
+        vec!["2", "3"],
+        vec!["--shuffle", "--shuffle"],
+        vec!["--apply", &"0".repeat(64)],
+    ] {
+        assert!(!command("probe-screen", &args)?.status.success());
+    }
+    assert_eq!(original, std::fs::read(&path)?);
     assert!(!db.table_exists(None, "ss_catalog_screen")?);
     let parallel = command("screen-parallel", &["--block", "300", "--threads", "3"])?;
     assert!(parallel.status.success());

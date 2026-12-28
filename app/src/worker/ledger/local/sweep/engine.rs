@@ -12,7 +12,7 @@ pub(super) struct Scan {
     pub hits: Vec<(usize, usize, Vec<CloseApproach>)>,
     pub events: usize,
 }
-fn compare(
+pub(super) fn compare(
     a: &Track,
     b: &Track,
     x: f64,

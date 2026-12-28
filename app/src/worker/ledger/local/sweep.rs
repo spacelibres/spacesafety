@@ -3,6 +3,7 @@ use super::*;
 use crate::worker::wire::CloseApproach;
 use std::sync::atomic::Ordering;
 mod engine;
+pub mod probe;
 mod publish;
 pub mod shards;
 mod targets;
