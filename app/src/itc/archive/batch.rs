@@ -58,10 +58,10 @@ fn snapshot(db: &Connection) -> Result<String> {
     tx.commit()?;
     Ok(raw)
 }
-fn current() -> Result<String> {
+fn current(nodes: &[ureq::Proxy]) -> Result<String> {
     let mut db = public::open()?;
     public::prepare(&db)?;
-    let state = public::poll(&mut db, Source::Manifest)?;
+    let state = public::poll_manifest(&mut db, nodes)?;
     if !matches!(
         state["status"].as_str(),
         Some("ok" | "unchanged" | "not_due")
@@ -85,11 +85,63 @@ fn export(dir: &Path, raw: &str) -> Result<Value> {
     }
     Ok(json!({"entries":parsed.entries().len(),"statuses":parsed.statuses(),"changed":!same}))
 }
-pub(crate) fn fetch_manifest(args: &[String]) -> Result<Value> {
-    if args != ["--manifest"] {
+fn manifest_options(args: &[String]) -> Result<Vec<ureq::Proxy>> {
+    let mut args = args.iter();
+    let (mut manifest, mut nodes, mut concurrency) = (false, None, None);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--manifest" if !manifest => manifest = true,
+            "--concurrency" if concurrency.is_none() => {
+                let n = args.next().ok_or("missing concurrency")?.parse::<usize>()?;
+                if n == 0 {
+                    return Err("expected positive concurrency".into());
+                }
+                concurrency = Some(n);
+            }
+            "--nodes" if nodes.is_none() => {
+                let mut proxies = Vec::new();
+                for address in args
+                    .next()
+                    .ok_or("missing SOCKS5 nodes")?
+                    .split(',')
+                    .map(str::trim)
+                {
+                    let error = "expected SOCKS5 host:port without credentials";
+                    let (host, port) = address.split_once(':').ok_or(error)?;
+                    if host.len() > 253
+                        || host.split('.').any(|s| {
+                            s.is_empty()
+                                || s.len() > 63
+                                || s.starts_with('-')
+                                || s.ends_with('-')
+                                || !s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+                        })
+                        || !port.bytes().all(|c| c.is_ascii_digit())
+                        || !matches!(port.parse::<u16>(), Ok(1..))
+                    {
+                        return Err(error.into());
+                    }
+                    proxies.push(
+                        ureq::Proxy::new(&format!("socks5h://{address}")).map_err(|_| error)?,
+                    );
+                }
+                nodes = Some(proxies);
+            }
+            _ => {
+                return Err(
+                    "unsupported or duplicate manifest option; OCM downloads disabled".into(),
+                );
+            }
+        }
+    }
+    if !manifest {
         return Err("expected fetch-ephemeris --manifest; OCM downloads disabled".into());
     }
-    export(&cache()?, &current()?)
+    Ok(nodes.unwrap_or_default())
+}
+pub(crate) fn fetch_manifest(args: &[String]) -> Result<Value> {
+    let nodes = manifest_options(args)?;
+    export(&cache()?, &current(&nodes)?)
 }
 fn probe(dir: &Path, raw: &str) -> Result<Value> {
     let parsed = Manifest::parse(raw)?;
@@ -122,7 +174,7 @@ pub(crate) fn probe_manifest(args: &[String]) -> Result<Value> {
     let dir = cache()?;
     let raw = match args {
         [] => {
-            let raw = current()?;
+            let raw = current(&[])?;
             export(&dir, &raw)?;
             raw
         }
@@ -274,7 +326,7 @@ pub(crate) fn ingest(args: &[String]) -> Result<Value> {
             local(&dir.join(format!("{}.itc", entry.name)))
         })
     } else {
-        let raw = current()?;
+        let raw = current(&[])?;
         let client = Client::new();
         batch(
             &mut db,
@@ -294,6 +346,33 @@ mod tests {
     use super::*;
     const ONE: &str = "MEME_50001_STARLINK-1_1_Operational_1956528000_UNCLASSIFIED.txt";
 
+    #[test]
+    fn manifest_only_options() -> Result<()> {
+        let parse = |s: &str| {
+            manifest_options(&s.split_whitespace().map(str::to_owned).collect::<Vec<_>>())
+        };
+        let nodes =
+            parse("--concurrency 16 --manifest --nodes 127.0.0.1:1080,example.invalid:2222")?;
+        assert_eq!(nodes.len(), 2);
+        assert!(!nodes[0].resolve_target());
+        assert_eq!(nodes[1].port(), 2222);
+        assert!(parse("--manifest")?.is_empty());
+        for s in [
+            "--manifest --count 1",
+            "--objects NAME",
+            "--manifest --manifest",
+            "--manifest --nodes bad:0",
+            "--manifest --nodes secret@node:12",
+            "--manifest --nodes node:12/",
+            "--manifest --nodes node:65536",
+            "--manifest --concurrency 0",
+            "--manifest --ocm-only",
+        ] {
+            let e = parse(s).unwrap_err();
+            assert!(!e.to_string().contains("secret"));
+        }
+        Ok(())
+    }
     #[test]
     fn validated_manifest_preserves_prior_cache() -> Result<()> {
         let dir = tempfile::tempdir()?;

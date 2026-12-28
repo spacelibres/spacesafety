@@ -63,6 +63,20 @@ impl Client {
         Self::bounded(timeout, None)
     }
     pub fn bounded(timeout: Duration, per_read: Option<Duration>) -> Self {
+        Self::configured(timeout, per_read, None)
+    }
+    pub(crate) fn manifest_node(proxy: ureq::Proxy) -> Self {
+        Self::configured(
+            Duration::from_secs(75),
+            Some(Duration::from_secs(20)),
+            Some(proxy),
+        )
+    }
+    fn configured(
+        timeout: Duration,
+        per_read: Option<Duration>,
+        proxy: Option<ureq::Proxy>,
+    ) -> Self {
         #[cfg(test)]
         assert!(
             std::env::var_os("SS_B1_OFFLINE").is_none(),
@@ -72,16 +86,18 @@ impl Client {
             .provider(TlsProvider::NativeTls)
             .root_certs(RootCerts::PlatformVerifier)
             .build();
-        let config = Agent::config_builder()
+        let mut config = Agent::config_builder()
             .tls_config(tls)
             .timeout_global(Some(timeout))
             .timeout_per_read(per_read)
             .timeout_connect(per_read)
             .timeout_recv_response(per_read)
             .max_redirects(0)
-            .user_agent(concat!("SpaceSafety/", env!("CARGO_PKG_VERSION")))
-            .build();
-        Self(Agent::new_with_config(config))
+            .user_agent(concat!("SpaceSafety/", env!("CARGO_PKG_VERSION")));
+        if let Some(node) = proxy {
+            config = config.proxy(Some(node));
+        }
+        Self(Agent::new_with_config(config.build()))
     }
 
     pub(crate) fn agent(&self) -> &Agent {

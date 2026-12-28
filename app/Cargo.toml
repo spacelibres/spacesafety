@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-cli"
-version = "0.1.249"
+version = "0.1.250"
 edition = "2024"
 publish = false
 
@@ -23,7 +23,7 @@ subtle = { version = "2", optional = true }
 serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
 rusqlite = { version = "0.38", default-features = false }
 sha2 = "0.10"
-ureq = {version="3", default-features=false, features=["native-tls"]}
+ureq = {version="3", default-features=false, features=["native-tls","socks-proxy"]}
 flate2 = "1"
 csv = "1"
 httpdate = "1"

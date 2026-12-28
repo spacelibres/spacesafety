@@ -359,6 +359,12 @@ fn finish(
     Ok(report)
 }
 pub(crate) fn poll(db: &mut Connection, source: Source) -> Result<Value> {
+    poll_inner(db, source, &[])
+}
+pub(crate) fn poll_manifest(db: &mut Connection, nodes: &[ureq::Proxy]) -> Result<Value> {
+    poll_inner(db, Source::Manifest, nodes)
+}
+fn poll_inner(db: &mut Connection, source: Source, nodes: &[ureq::Proxy]) -> Result<Value> {
     let Some(lease) = claim(db, source, now()?)? else {
         let (enabled, error): (bool, Option<String>) = db.query_row(
             "SELECT enabled,last_error FROM data_sources WHERE id=?",
@@ -374,13 +380,40 @@ pub(crate) fn poll(db: &mut Connection, source: Source) -> Result<Value> {
         };
         return Ok(json!({"status":status,"last_error":error,"wire_bytes":0}));
     };
-    let result = source
-        .client()
-        .stream(source.url(), &lease.validators, source.limit(), |r| {
-            stage(db, source, r)
+    let result = if nodes.is_empty() {
+        source
+            .client()
+            .stream(source.url(), &lease.validators, source.limit(), |r| {
+                stage(db, source, r)
+            })
+    } else {
+        through_nodes(nodes, |client, started| {
+            client.stream(source.url(), &lease.validators, source.limit(), |r| {
+                *started = true;
+                stage(db, source, r)
+            })
         })
-        .and_then(|response| finish(db, source, &lease, response, None));
+    }
+    .and_then(|response| finish(db, source, &lease, response, None));
     complete(db, source, lease, result)
+}
+fn through_nodes<T>(
+    nodes: &[ureq::Proxy],
+    mut send: impl FnMut(Client, &mut bool) -> Result<T>,
+) -> Result<T> {
+    for node in nodes.iter().take(4) {
+        let mut started = false;
+        match send(Client::manifest_node(node.clone()), &mut started) {
+            Ok(value) => return Ok(value),
+            Err(e) => {
+                let label = crate::transport::failure(e.as_ref());
+                if started || !matches!(label, "transport_failed" | "timeout") {
+                    return Err(label.into());
+                }
+            }
+        }
+    }
+    Err("manifest_proxy_failed".into())
 }
 fn complete(
     db: &mut Connection,
@@ -492,6 +525,100 @@ pub(crate) fn prepare(db: &Connection) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn manifest_proxy_policy() -> Result<()> {
+        let nodes = vec![ureq::Proxy::new("socks5h://node.invalid:1234")?; 6];
+        let mut attempts = 0;
+        let answer = through_nodes(&nodes, |_, _| {
+            attempts += 1;
+            if attempts == 1 {
+                return Err(std::io::Error::other("private node").into());
+            }
+            Ok(42)
+        })?;
+        assert_eq!((answer, attempts), (42, 2));
+        for (started, status, expected) in [
+            (true, None, 1),
+            (false, None, 4),
+            (false, Some(429), 1),
+            (false, Some(403), 1),
+            (false, Some(302), 1),
+        ] {
+            attempts = 0;
+            let e = through_nodes::<()>(&nodes, |_, flag| {
+                *flag = started;
+                attempts += 1;
+                if let Some(code) = status {
+                    return Err(ureq::Error::StatusCode(code).into());
+                }
+                Err(std::io::Error::other("private node").into())
+            })
+            .unwrap_err();
+            assert_eq!(attempts, expected);
+            assert!(!e.to_string().contains("private"));
+        }
+        Ok(())
+    }
+    #[test]
+    fn manifest_proxy_remote_dns() -> Result<()> {
+        use std::{io::Write, net::TcpListener, thread, time::Duration};
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let proxy = ureq::Proxy::new(&format!("socks5h://{}", listener.local_addr()?))?;
+        let server = thread::spawn(move || -> std::io::Result<()> {
+            listener.set_nonblocking(true)?;
+            let start = std::time::Instant::now();
+            let mut s = loop {
+                match listener.accept() {
+                    Ok((s, _)) => break s,
+                    Err(e)
+                        if e.kind() == std::io::ErrorKind::WouldBlock
+                            && start.elapsed() < Duration::from_secs(5) =>
+                    {
+                        thread::sleep(Duration::from_millis(5))
+                    }
+                    Err(e) => return Err(e),
+                }
+            };
+            s.set_nonblocking(false)?;
+            s.set_read_timeout(Some(Duration::from_secs(5)))?;
+            let mut greet = [0; 2];
+            s.read_exact(&mut greet)?;
+            assert_eq!(greet[0], 5);
+            s.read_exact(&mut vec![0; greet[1] as usize])?;
+            s.write_all(&[5, 0])?;
+            let mut header = [0; 5];
+            s.read_exact(&mut header)?;
+            assert_eq!(&header[..4], &[5, 1, 0, 3]);
+            let mut name = vec![0; header[4] as usize];
+            s.read_exact(&mut name)?;
+            assert_eq!(name, b"manifest.invalid");
+            let mut port = [0; 2];
+            s.read_exact(&mut port)?;
+            assert_eq!(u16::from_be_bytes(port), 80);
+            s.write_all(&[5, 0, 0, 1, 127, 0, 0, 1, 0, 80])?;
+            let mut req = String::new();
+            let mut reader = std::io::BufReader::new(&s);
+            while !req.ends_with("\r\n\r\n") {
+                if std::io::BufRead::read_line(&mut reader, &mut req)? == 0 {
+                    break;
+                }
+            }
+            assert!(req.starts_with("GET /MANIFEST.txt "));
+            s.write_all(
+                b"HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            )?;
+            Ok(())
+        });
+        let result = through_nodes(&[proxy], |client, _| {
+            client.fetch(
+                "http://manifest.invalid/MANIFEST.txt",
+                &Validators::default(),
+            )
+        });
+        server.join().unwrap()?;
+        assert_eq!(result.err().unwrap().to_string(), "rate_limited");
+        Ok(())
+    }
     fn db() -> Result<Connection> {
         let db = Connection::open_in_memory()?;
         db.execute_batch(include_str!("public.sql"))?;

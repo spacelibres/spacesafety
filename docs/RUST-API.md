@@ -1021,6 +1021,7 @@ spacesafety itc-import ./data/ephemeris-cache STARLINK-12345
 
 ```text
 spacesafety fetch-ephemeris --manifest
+spacesafety fetch-ephemeris --manifest --nodes 127.0.0.1:1080 --concurrency 1
 spacesafety probe-manifest --local-only
 spacesafety itc-batch --objects STARLINK-1,STARLINK-2 --local-only
 spacesafety itc-batch --manifest 2
@@ -1032,6 +1033,10 @@ spacesafety itc-cache --after STARLINK-12345 --batch 200 --apply
 - 清单下载复用公开同步台账和两小时刷新间隔。公开库优先使用 SPACE_SAFETY_BASE_DB，业务库使用 SPACE_SAFETY_DB。旧库缺少交付索引时需等下一次到期刷新。fetch-ephemeris 和联网 probe-manifest 只导出 MANIFEST.txt 到 SPACE_SAFETY_CACHE_DIR（默认 data/ephemeris-cache）。诊断只对照前十项已有历史文件的 OBJECT_DESIGNATOR，缺失时不下载 OCM。
 - 三种批量选择互斥。--all-local 按业务库已有对象选取，仍可联网。--local-only 才会完全离线，读取同目录清单和按名称存放的 .itc。默认预览不写入业务轨迹，联网会更新公开索引。--apply 逐项提交，部分失败返回非零，已成功项保留。按 items 检查结果。清单交付时标不能用作轨迹起始时间。
 - Rust 调用示例见 examples/manifest.rs。MCP inspect_starlink_manifest 只解析传入的清单文本，请求整行上限为 1 MiB。
+
+### 清单代理与重试
+
+fetch:ephemeris 对应 fetch-ephemeris。可选 --nodes 接受逗号分隔的 SOCKS5 主机名或 IPv4 地址和端口，目标域名由代理解析，不接受代理口令。指定节点后不会回退直连。只访问固定公开清单，最多依次尝试前四个节点，只有接收正文前发生传输失败或超时才切换。HTTP 拒绝、限流、重定向或清单校验失败不换节点。所有节点共用一次刷新记录。--concurrency 接受正整数，单份清单始终只发起一个在途请求。未指定节点沿用系统代理配置。
 
 ### 离线批量恢复
 
