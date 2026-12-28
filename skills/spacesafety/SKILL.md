@@ -1,9 +1,15 @@
 ---
 name: spacesafety
-description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编目互补、字段溯源、公开 SATCAT 编目分类、在轨低轨目标统计、低轨卫星 TLE 或 GP 根数的 SGP4 传播、状态向量短时传播、同目标多次预报的 RTN 误差比较、双目标最近接近和交会筛查。适用于 EME2000 状态、位置协方差、TCA 与 Pc 的计算和 CDM 碰撞概率分级。
+description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编目互补、字段溯源、公开 SATCAT 编目分类、在轨低轨目标统计、低轨卫星 TLE 或 GP 根数的 SGP4 传播、状态向量短时传播、同目标多次预报的 RTN 误差比较、双目标最近接近和多目标交会筛查。适用于 EME2000 状态、位置协方差、TCA 与 Pc 的计算和 CDM 碰撞概率分级。
 ---
 
 # SpaceSafety
+
+## 多目标筛查
+
+- 已有 2 至 16 条 EME2000 轨迹时可调用 screen_batch。传 frame、tracks 和可选 window_ms。每条包含唯一 id、samples 和可选的本目标半径 radius_m。仅使用本目标独立可信的协方差。每条 2 至 2048 点，总计最多 4096 点。最多返回 256 个事件，拆批必须覆盖跨组配对。
+- 只有根数时，先用 propagate_gp 从同一 UTC 起点按相同步长生成 EME2000 预测轨迹，将 states 作为 samples。说明预测区间、根数历元及协方差缺失，不能将预测标为观测。
+- 检查 no_overlap、excluded、screened 三类总数与所有无序对数一致。时间不重合的配对无法评估。要获取每一对的最近距离，使用 window_ms=0。零事件不能证明没有风险。
 
 ## 业务轨迹目录筛查
 

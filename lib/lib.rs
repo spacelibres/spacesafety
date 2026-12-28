@@ -9,6 +9,7 @@
 //! ```
 #![forbid(unsafe_code)]
 pub mod accuracy;
+pub mod batch;
 pub mod catalogue;
 pub mod covariance;
 pub mod encounter;

@@ -1,4 +1,5 @@
 use serde::Deserialize;
+mod batch;
 use serde_json::{Value, json};
 use spacesafety::{Approach, Matrix, Sample, State, Vector};
 pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -107,6 +108,9 @@ fn compare_predictions(args: Value) -> Result<Value> {
 }
 
 pub fn call(name: &str, args: Value) -> Result<Value> {
+    if name == "screen_batch" {
+        return batch::run(args);
+    }
     if name == "check_norad_candidates" {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
@@ -274,22 +278,19 @@ pub fn call(name: &str, args: Value) -> Result<Value> {
                 });
             }
             response["closest_ms"] = json!(s.closest_ms);
-            response["events"] = Value::Array(
-                s.events
-                    .into_iter()
-                    .map(|e| {
-                        let mut v = geometry(e.approach);
-                        v["primary_rtn_m"] = json!(e.primary_rtn_m);
-                        v["inside_primary"] = json!(e.inside_primary);
-                        v["inside_secondary"] = json!(e.inside_secondary);
-                        v
-                    })
-                    .collect(),
-            );
+            response["events"] = Value::Array(s.events.into_iter().map(event).collect());
         }
         _ => return Err("unknown tool".into()),
     }
     Ok(response)
+}
+
+fn event(e: spacesafety::ScreeningEvent) -> Value {
+    let mut v = geometry(e.approach);
+    v["primary_rtn_m"] = json!(e.primary_rtn_m);
+    v["inside_primary"] = json!(e.inside_primary);
+    v["inside_secondary"] = json!(e.inside_secondary);
+    v
 }
 
 pub fn list() -> Value {
@@ -313,6 +314,7 @@ pub fn list() -> Value {
  "annotations":{"readOnlyHint":true,"openWorldHint":false,"destructiveHint":false,"idempotentHint":true}})
     };
     let mut list = json!({"tools":[
+    tool("screen_batch","Screen all unordered pairs of 2–16 supplied EME2000 tracks. Provide unique ids, individual radii in m and only independent object-specific covariances. Max 4096 points total, 256 events. No file, catalogue or network access. No overlap means no assessment.",&batch::schema(&track)),
     tool("check_norad_candidates","Cross-check supplied names and EME2000 states against supplied SATCAT candidates. A unique orbit match is advisory only. No database or network access.",&json!({"type":"object","additionalProperties":false,"required":["object_name","states","candidates"],"properties":{"object_name":{"type":"string","minLength":1},"states":track,"candidates":{"type":"array","minItems":1,"maxItems":50,"items":{"type":"object","additionalProperties":false,"required":["name","norad_id","decayed"],"properties":{"name":{"type":"string"},"norad_id":{"type":"integer"},"decayed":{"type":"boolean"},"inclination_deg":{"type":["number","null"]},"apogee_km":{"type":["number","null"]},"perigee_km":{"type":["number","null"]}}}}}})),
     tool("inspect_starlink_manifest","Validate supplied Starlink MANIFEST.txt text and look up an optional name. No downloads or file access. Vendor epoch is opaque, not a trajectory timestamp.",&json!({"type":"object","additionalProperties":false,"required":["manifest"],"properties":{"manifest":{"type":"string","minLength":1,"maxLength":1048576},"object_name":{"type":"string","pattern":"^STARLINK-[0-9]{1,10}$"}}})),
     tool("fuse_catalogue","Combine supplied structured catalogue rows for one NORAD number. Returns per-site enrichment (native, filled and extended evidence indices), candidate provenance and difference categories and rejects ambiguous identities. No database access or orbit calculation.",&crate::catalogue::schema(false)),

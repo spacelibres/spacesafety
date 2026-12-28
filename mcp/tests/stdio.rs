@@ -25,7 +25,12 @@ fn stdio_process() {
     send(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}));
     let list = receive();
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 10);
+    assert_eq!(tools.len(), 11);
+    assert!(
+        tools
+            .iter()
+            .any(|t| t["name"] == "screen_batch" && t["annotations"]["readOnlyHint"] == true)
+    );
     assert!(tools.iter().any(
         |t| t["name"] == "classify_satcat" && t["inputSchema"]["additionalProperties"] == false
     ));
@@ -64,6 +69,49 @@ fn stdio_process() {
         );
         receive()["result"].clone()
     };
+    let mut group = json!({"frame":"EME2000","tracks":[
+        {"id":"one","samples":[point(0,0),point(60000,0)]},
+        {"id":"two","samples":[point(0,-300),point(60000,300)]},
+        {"id":"three","samples":[point(0,900),point(60000,900)]},
+        {"id":"late","samples":[point(60000,0),point(120000,0)]}
+    ]});
+    let out = invoke("screen_batch", group.clone());
+    assert_eq!(out["isError"], false, "{out}");
+    let data = &out["structuredContent"];
+    assert_eq!(data["pairs"].as_array().unwrap().len(), 6);
+    assert_eq!(data["event_count"], 1);
+    assert_eq!(data["no_overlap"], 3);
+    assert_eq!(data["excluded"], 2);
+    assert_eq!(data["screened"], 1);
+    assert_eq!(data["pairs"][0]["events"][0]["tca_epoch_ms"], 30000);
+    assert_eq!(data["pairs"][1]["status"], "excluded");
+    assert!(data["pairs"][1].get("minimum_m").is_none());
+    assert_eq!(data["pairs"][2]["status"], "no_overlap");
+    assert!(data["pairs"][2]["overlap_ms"].is_null());
+    let single = invoke(
+        "screen",
+        json!({"primary":group["tracks"][0]["samples"],"secondary":group["tracks"][1]["samples"]}),
+    );
+    assert_eq!(
+        single["structuredContent"]["events"],
+        data["pairs"][0]["events"]
+    );
+    group["window_ms"] = json!(0);
+    assert_eq!(
+        invoke("screen_batch", group.clone())["structuredContent"]["screened"],
+        3
+    );
+    for (key, value) in [
+        ("frame", json!("ITRF")),
+        ("window_ms", json!(-1)),
+        ("file", json!("path")),
+    ] {
+        let mut bad = group.clone();
+        bad[key] = value;
+        assert_eq!(invoke("screen_batch", bad)["isError"], true);
+    }
+    group["tracks"][1]["id"] = json!("one");
+    assert_eq!(invoke("screen_batch", group)["isError"], true);
     let file = "MEME_50001_STARLINK-7_003_Operational_123_UNCLASSIFIED.txt";
     let mut request = json!({"object_name":"DEMO","states":[point(0,0),point(60000,0)],"candidates":[{"name":"demo","norad_id":12,"decayed":false,"inclination_deg":0,"apogee_km":530,"perigee_km":510}]});
     assert_eq!(

@@ -95,6 +95,18 @@ MCP 工具 `compare_predictions` 接受 1 至 64 条预报，参考和各条预�
 {"frame":"EME2000","reference":[{"epoch_ms":0,"position_km":[7000,-7.5,0],"velocity_km_s":[0,7.5,0]},{"epoch_ms":1000,"position_km":[7000,0,0],"velocity_km_s":[0,7.5,0]}],"predictions":[[{"epoch_ms":0,"position_km":[7000,-7.499,0],"velocity_km_s":[0,7.5,0]},{"epoch_ms":1000,"position_km":[7000,0.001,0],"velocity_km_s":[0,7.5,0]}]],"horizon_ms":1000,"max_gap_ms":0}
 ```
 
+## 多目标交会筛查
+
+核心库 `spacesafety::batch::Options::default().screen(&tracks)` 接受 2 至 64 条借用的 Track。每条包含唯一 id、EME2000 样本切片 samples 和可选单体半径 radius_m。只提供本目标可信的位置协方差。两侧均有半径时才求和，协方差不足时 Pc 不可用。screen_with 支持取消。默认最多 4096 个事件，超过上限整批报错。执行 `cargo run --locked --example batch` 查看独立示例。
+
+MCP 工具 `screen_batch` 不访问数据库、网络或文件。允许 2 至 16 条轨迹，每条 2 至 2048 点，合计不超过 4096 点，最多 256 个事件，请求仍受 1 MiB 限制。ID 区分大小写，最多 128 个 UTF-8 字节。window_ms 范围为 0 至 86400000，默认 120000，零表示关闭预筛。下面是构造输入。
+
+```json
+{"frame":"EME2000","tracks":[{"id":"a","samples":[{"epoch_ms":0,"position_km":[6900,0,0],"velocity_km_s":[0,0,7]},{"epoch_ms":60000,"position_km":[6900,0,0],"velocity_km_s":[0,0,7]}]},{"id":"b","samples":[{"epoch_ms":0,"position_km":[6900.01,-90,0],"velocity_km_s":[0,3,7]},{"epoch_ms":60000,"position_km":[6900.01,90,0],"velocity_km_s":[0,3,7]}]}]}
+```
+
+按输入顺序返回每一对的 primary、secondary、overlap_ms 和 status。no_overlap 表示没有正时长交集，无法评估。excluded 表示预筛排除。只有 screened 提供 minimum_m、closest_ms 和 events，事件结构与 screen 相同。核对 no_overlap、excluded、screened 之和等于目标对数。拆批时需保留跨批目标对。所有结果仅覆盖输入时段。
+
 ## MCP 与 Skill
 
 使用 `cargo build --release --locked --manifest-path mcp/Cargo.toml` 构建。默认程序位置是 `mcp/target/release/spacesafety-mcp`，Windows 文件名带 .exe。将客户端 stdio command 指向其绝对路径，不传参数。Codex 使用 `codex mcp add spacesafety -- <绝对路径>` 注册，使用 `codex mcp get spacesafety` 核对。将 [skills/spacesafety](../skills/spacesafety/SKILL.md) 整个目录安装到用户的 Codex skills 目录。新会话可用 `$spacesafety` 调用。
