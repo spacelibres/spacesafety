@@ -35,6 +35,35 @@ fn population_and_evidence() -> Result<()> {
     Ok(())
 }
 #[test]
+fn encounter_kinds_before_shortlist() -> Result<()> {
+    use ObjectKind::*;
+    let (db, at) = fixture()?;
+    db.execute_batch("CREATE TABLE socrates_event(norad1,norad2,tca,min_range_km,rel_speed_kms);
+    INSERT INTO socrates_event VALUES(1,3,'2026-01-02T02:30:00Z',0.3,2),(1,99,'2026-01-02T02:30:00Z',0.7,2),(2,1,'2026-01-02T02:30:00Z',0.5,8),(1,2,'2026-01-02T02:30:01Z',0.5,8);
+    WITH RECURSIVE n(x) AS (VALUES(10) UNION ALL SELECT x+1 FROM n WHERE x<22)
+    INSERT INTO socrates_event SELECT x,2,'2026-01-02T04:00:00Z',0.6,3 FROM n;")?;
+    let v = read(&db, at)?.socrates_within_1km.unwrap();
+    assert_eq!((v.shortlist.len(), v.events), (12, 16));
+    assert_eq!(v.shortlist[0].kinds, [Payload, RocketBody]);
+    assert_eq!(
+        v.by_kind
+            .iter()
+            .map(|g| (g.kinds, g.events))
+            .collect::<Vec<_>>(),
+        vec![
+            ([Payload, Debris], 1),
+            ([Payload, RocketBody], 1),
+            ([Payload, Unknown], 1),
+            ([Debris, Unknown], 13)
+        ]
+    );
+    assert_eq!(
+        encounters::groups([[Payload, Debris], [Debris, Payload]].into_iter())[0].events,
+        2
+    );
+    Ok(())
+}
+#[test]
 fn revisions_do_not_inflate_or_revive_events() -> Result<()> {
     let (db, at) = fixture()?;
     db.execute_batch("CREATE TABLE space_track_cdm_public(cdm_id,sat1_norad,sat2_norad,tca,min_range_km,created,pc,emergency);
@@ -55,6 +84,7 @@ fn revisions_do_not_inflate_or_revive_events() -> Result<()> {
         (c.events, c.pairs, c.emergency_events, c.without_pc),
         (3, 2, 1, 1)
     );
+    assert_eq!(c.by_kind.iter().map(|g| g.events).sum::<usize>(), 3);
     assert!(c.shortlist[0].pc.is_none());
     let updated = c.shortlist.iter().find(|x| x.reports == 2).unwrap();
     assert_eq!(updated.pc, Some(0.0002));

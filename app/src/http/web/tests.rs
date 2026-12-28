@@ -77,6 +77,9 @@ fn local_map_all_languages_and_offsets() {
         let page = Page::parse("/", &args, "").unwrap();
         let (badge, html) = page.safety(&db);
         assert_eq!(badge.matches("data-point=").count(), 22);
+        let pay = page.t("launch.payload");
+        assert!(html.contains(&format!(r##"href="#gp-0">{pay} × {pay} <bdi>11</bdi>"##)));
+        assert!(badge.contains(&format!("{pay} × {pay}")));
         assert!(
             html.contains(&page.t("safety.bothPasses"))
                 && html.contains(&page.t("safety.updatedPass"))

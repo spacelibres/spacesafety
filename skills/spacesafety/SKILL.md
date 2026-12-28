@@ -7,6 +7,7 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 ## 低轨安全评估
 
+- 分别读取 local_sweep、cdm、socrates_within_1km 的 by_kind，检查组内 events 之和与来源总数一致。按类型对描述，避免跨来源相加。closest_kinds 与本地 closest 同下标，kinds 顺序跟随双方编号。payload 不表示在役，unknown 保留未知，禁止按名称猜测。
 - 近 24 小时覆盖按 `population.recent_elements`（普通根数）、`recent_supgp_only`（仅 SupGP 增量）和 `recent_including_supgp`（去重总量）区分。重筛使用相同目标集，读取 `local_sweep.comparison` 的 replaced、baseline_only、updated_only、both。unchanged 已包含在 both 内，不能重复相加。空值表示单轮。两轮共同记录展示较小距离，另一轮见同下标的 comparison.closest。注意单轮命中可能与时间窗、根数和时刻差有关。
 
 - 优先报告 `local_sweep.verification` 的四类数量，按编号对和原始 TCA 核对 `closest`。outside 表示至少一组复算超过 1 公里，multiple_within 表示多组均在门限内，single_within 只有一组可用且在门限内，unavailable 表示没有可用极小值。注明相同输入已合并，核对双方历元、SupGP 组别和各路缺口。不能把多站数量当独立观测次数，或据差异推断机动、撤警。

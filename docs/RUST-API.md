@@ -1,5 +1,9 @@
 # SpaceSafety Rust 库与调用入口
 
+### 交会分类
+
+`assessment::read` 为 local_sweep、cdm、socrates_within_1km 分别返回 `by_kind`。每个 EncounterGroup 的 kinds 是按 ObjectKind 顺序规范化的无序类型对，events 是来源内归并后的在窗事件数。未出现的组合省略。原始 Batch::summary 缺少编目时 by_kind 为空值。单条事件 kinds 和本地 closest_kinds 按双方编号排列，后者与 closest 同下标。分类读取当前 SATCAT，缺失、重复编号或未识别类型记 unknown。
+
 ## 低轨安全总览
 
 `assessment::operator_inputs(db, at)` 返回按编号去重的近 24 小时 SupGP。普通 GP 历元覆盖仍保留在 `population.recent_elements`，`recent_by_source.supgp` 是合格补充覆盖，`recent_supgp_only` 是不在普通覆盖内的增量，`recent_including_supgp` 是两者并集。均按目标计数，不表示观测次数和轨道精度。

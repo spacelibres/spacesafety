@@ -11,6 +11,9 @@ fn main() -> spacesafety_catalogue::Result<()> {
     let tx = db.transaction()?;
     let report = spacesafety_catalogue::assessment::read(&tx, ms.try_into()?)?;
     if let Some(s) = &report.local_sweep {
+        for g in s.by_kind.iter().flatten() {
+            eprintln!("{:?} × {:?} {}", g.kinds[0], g.kinds[1], g.events);
+        }
         if let Some(c) = &s.comparison {
             eprintln!(
                 "{} replaced, {} baseline only, {} updated only, {} shared ({} identical inputs)",

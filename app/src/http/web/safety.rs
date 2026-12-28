@@ -8,7 +8,9 @@ fn orbit_origin(key: &str) -> &'static str {
         _ => "—",
     }
 }
-use spacesafety_catalogue::assessment::{self, Assessment, CrossCheck, Gap, Review};
+use spacesafety_catalogue::assessment::{
+    self, Assessment, CrossCheck, EncounterGroup, Gap, ObjectKind, Review,
+};
 use spacesafety_gp::chrono::{DateTime, Utc};
 use std::fmt::Write;
 fn stamp(t: DateTime<Utc>) -> String {
@@ -104,6 +106,41 @@ impl Page<'_> {
             ),
         }
     }
+    fn kind_label(&self, kind: ObjectKind) -> String {
+        self.t(match kind {
+            ObjectKind::Payload => "launch.payload",
+            ObjectKind::Debris => "launch.debris",
+            ObjectKind::RocketBody => "launch.rocket",
+            ObjectKind::Unknown => "risk.unknown",
+        })
+    }
+    fn encounter_groups(
+        &self,
+        html: &mut String,
+        groups: &[EncounterGroup],
+        prefix: &str,
+        rows: impl Iterator<Item = [ObjectKind; 2]>,
+    ) {
+        if groups.is_empty() {
+            return;
+        }
+        let mut first = std::collections::BTreeMap::new();
+        for (i, mut pair) in rows.enumerate() {
+            pair.sort_unstable();
+            first.entry(pair).or_insert(i);
+        }
+        html.push_str(r#"<span class="encounter-groups">"#);
+        for g in groups {
+            let [a, b] = g.kinds.map(|k| self.kind_label(k));
+            let label = format!("{a} × {b} <bdi>{}</bdi>", g.events);
+            if let Some(i) = first.get(&g.kinds) {
+                let _ = write!(html, r##"<a href="#{prefix}-{i}">{label} ↘</a>"##);
+            } else {
+                let _ = write!(html, "<span>{label}</span>");
+            }
+        }
+        html.push_str("</span>");
+    }
     fn review_map(&self, html: &mut String, report: &Assessment) {
         let cdm = report
             .cdm
@@ -184,6 +221,11 @@ impl Page<'_> {
                         Some(e.miss_km),
                     )
                 };
+                let types = if kind == "cdm" {
+                    cdm[k].kinds
+                } else {
+                    local[k].kinds
+                };
                 let name = |j: usize| {
                     if names[j].trim().is_empty() {
                         format!("NORAD {}", ids[j])
@@ -193,8 +235,10 @@ impl Page<'_> {
                 };
                 let _ = write!(
                     html,
-                    r#"<option value="{i}">{} UTC · {} × {}</option>"#,
+                    r#"<option value="{i}">{} UTC · {} × {} · {} × {}</option>"#,
                     tca.format("%m-%d %H:%M:%S"),
+                    self.kind_label(types[0]),
+                    self.kind_label(types[1]),
                     name(0),
                     name(1)
                 );
@@ -393,11 +437,13 @@ impl Page<'_> {
                 };
                 let _ = write!(
                     html,
-                    r#"<div class="gp-event" id="gp-{k}"><button hidden data-locate="{}">◎ {} ↑</button> <a href="/catalogue/{a}">{} #{a}</a> × <a href="/catalogue/{b}">{} #{b}</a> · {pass}<bdi>{} UTC</bdi> · <bdi>{:.1} m</bdi> · <bdi>{}</bdi> · {}<small>{} · #{a} {} · {}　/　#{b} {} · {}</small>"#,
+                    r#"<div class="gp-event" id="gp-{k}"><button hidden data-locate="{}">◎ {} ↑</button> <a href="/catalogue/{a}">{} #{a} · {}</a> × <a href="/catalogue/{b}">{} #{b} · {}</a> · {pass}<bdi>{} UTC</bdi> · <bdi>{:.1} m</bdi> · <bdi>{}</bdi> · {}<small>{} · #{a} {} · {}　/　#{b} {} · {}</small>"#,
                     offset + k,
                     t("safety.locate"),
                     esc(&event.names[0]),
+                    self.kind_label(event.kinds[0]),
                     esc(&event.names[1]),
+                    self.kind_label(event.kinds[1]),
                     e.tca.format("%m-%d %H:%M:%S"),
                     e.miss_km * 1000.,
                     relative_speed(e.speed_km_s),
@@ -432,6 +478,12 @@ impl Page<'_> {
                 html.push_str("</div>");
             }
             html.push_str("</details>");
+            self.encounter_groups(
+                &mut html,
+                s.by_kind.as_deref().unwrap_or_default(),
+                "gp",
+                s.map_events.iter().map(|e| e.kinds),
+            );
         }
         if let Some(next) = r.cdm.as_ref().and_then(|v| v.earliest.as_ref()) {
             let _ = write!(
@@ -499,6 +551,12 @@ impl Page<'_> {
                         t("ops.events")
                     );
                 }
+                self.encounter_groups(
+                    &mut html,
+                    &v.by_kind,
+                    if cdm { "cdm" } else { "soc" },
+                    v.shortlist.iter().map(|e| e.kinds),
+                );
                 self.event_list(&mut html, v, cdm, r);
             } else {
                 let _ = write!(html, "<p>{}</p>", t("sky.unavailable"));
@@ -856,7 +914,7 @@ impl Page<'_> {
                     t("safety.locate")
                 );
             } else {
-                *html += "<div class=\"leo-event\"><div>";
+                let _ = write!(html, r#"<div class="leo-event" id="soc-{i}"><div>"#);
             }
             for j in 0..2 {
                 let n = e.ids[j];
@@ -866,7 +924,8 @@ impl Page<'_> {
                 }
                 let _ = write!(
                     html,
-                    r#"<a href="/catalogue/{n}"><bdi>{name} <small>#{n}</small></bdi></a>"#
+                    r#"<a href="/catalogue/{n}"><bdi>{name} <small>#{n} · {}</small></bdi></a>"#,
+                    self.kind_label(e.kinds[j])
                 );
             }
             let metric = if cdm {

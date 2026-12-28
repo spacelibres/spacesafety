@@ -5,6 +5,8 @@ use serde::Serialize;
 use spacesafety::catalogue::{Heights, SatcatEntry};
 use spacesafety_gp::chrono::{DateTime, Duration, SecondsFormat, Utc};
 use std::collections::{BTreeMap, BTreeSet};
+mod encounters;
+pub use encounters::{EncounterGroup, ObjectKind};
 mod pod;
 mod recheck;
 mod supplement;
@@ -28,6 +30,7 @@ pub struct Band {
 }
 #[derive(Debug, Serialize, Clone)]
 pub struct Approach {
+    pub kinds: [ObjectKind; 2],
     pub ids: [u32; 2],
     pub names: [String; 2],
     pub tca: Time,
@@ -63,6 +66,7 @@ pub struct IdentityCheck {
 }
 #[derive(Debug, Serialize, Clone)]
 pub struct Review {
+    pub by_kind: Vec<EncounterGroup>,
     pub events: usize,
     pub pairs: usize,
     pub emergency_events: usize,
@@ -206,10 +210,10 @@ fn match_screen(db: &Connection, cdm: &mut Review) -> Result<()> {
 impl Band {
     fn add(&mut self, kind: &str, recent: bool) {
         self.objects += 1;
-        match kind {
-            "PAY" => self.payloads += 1,
-            "DEB" => self.debris += 1,
-            "R/B" => self.rocket_bodies += 1,
+        match ObjectKind::from(kind) {
+            ObjectKind::Payload => self.payloads += 1,
+            ObjectKind::Debris => self.debris += 1,
+            ObjectKind::RocketBody => self.rocket_bodies += 1,
             _ => self.unknown += 1,
         }
         if let Some(n) = &mut self.recent_elements {
@@ -301,12 +305,14 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         })
         .collect();
     let mut objects = Objects::new();
+    let mut classes = encounters::Classes::default();
     let mut q=db.prepare("SELECT norad,name,kind,center,orbit_type,decay,perigee,apogee FROM main.ct_satcat WHERE typeof(norad)='integer' AND norad BETWEEN 1 AND 999999999")?;
     let mut rows = q.query([])?;
     while let Some(r) = rows.next()? {
         let text = |i: usize| -> rusqlite::Result<&str> {
             Ok(r.get_ref(i)?.as_str_or_null()?.unwrap_or_default())
         };
+        classes.record(r.get(0)?, text(2)?);
         let Some((p, a)) = r.get::<_, Option<f64>>(6)?.zip(r.get::<_, Option<f64>>(7)?) else {
             continue;
         };
@@ -363,9 +369,9 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         );
     }
     let fetched = stamps(db, at)?;
-    let mut cdm = review(db, &objects, at, until, true)?
+    let mut cdm = review(db, &classes, &objects, at, until, true)?
         .filter(|r| r.events > 0 || fetched.contains_key("space-track-cdm-public"));
-    let mut screens = review(db, &objects, at, until, false)?
+    let mut screens = review(db, &classes, &objects, at, until, false)?
         .filter(|r| r.events > 0 || fetched.contains_key("socrates"));
     if let Some(v) = &mut cdm
         && screens.is_some()
@@ -385,11 +391,19 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
     if let Some(s) = &mut local_sweep {
         recheck::local(db, s, at)?;
         for event in &mut s.map_events {
+            event.kinds = classes.pair(event.approach.ids);
             event.names = event
                 .approach
                 .ids
                 .map(|id| objects.get(&id).cloned().unwrap_or_default());
         }
+        s.closest_kinds = s
+            .map_events
+            .iter()
+            .take(s.closest.len())
+            .map(|e| e.kinds)
+            .collect();
+        s.by_kind = Some(encounters::groups(s.map_events.iter().map(|e| e.kinds)));
     }
     Ok(Assessment {
         recent_including_supgp,
@@ -413,6 +427,7 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
 }
 fn review(
     db: &Connection,
+    classes: &encounters::Classes,
     objects: &Objects,
     at: Time,
     until: Time,
@@ -465,6 +480,7 @@ fn review(
             continue;
         }
         let mut event = Approach {
+            kinds: classes.pair(ids),
             ids,
             names: ids.map(|id| objects.get(&id).cloned().unwrap_or_default()),
             tca,
@@ -530,6 +546,7 @@ fn review(
             .then(a.tca.cmp(&b.tca))
     });
     let mut result = Review {
+        by_kind: encounters::groups(list.iter().map(|e| e.kinds)),
         events: list.len(),
         earliest: list.iter().min_by_key(|e| e.tca).cloned(),
         within_24h: list

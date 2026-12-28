@@ -67,6 +67,7 @@ pub struct Comparison {
 }
 #[derive(Debug, Serialize)]
 pub struct MapEvent {
+    pub kinds: [super::ObjectKind; 2],
     pub comparison: Option<Match>,
     pub approach: Approach,
     pub names: [String; 2],
@@ -114,6 +115,9 @@ impl Verification {
 }
 #[derive(Debug, Serialize)]
 pub struct Summary {
+    /// None for raw batches without a catalogue join.
+    pub by_kind: Option<Vec<super::EncounterGroup>>,
+    pub closest_kinds: Vec<[super::ObjectKind; 2]>,
     pub comparison: Option<Comparison>,
     pub verification: Option<Verification>,
     pub start: Time,
@@ -204,6 +208,8 @@ impl Batch {
         }
         let events: Vec<_> = map_events.iter().map(|e| &e.approach).collect();
         Some(Summary {
+            by_kind: None,
+            closest_kinds: vec![],
             comparison,
             verification: None,
             start: self.start,
@@ -227,6 +233,7 @@ impl Batch {
         let row = |approach: &Approach, comparison| MapEvent {
             review: None,
             names: Default::default(),
+            kinds: Default::default(),
             approach: approach.clone(),
             comparison,
         };

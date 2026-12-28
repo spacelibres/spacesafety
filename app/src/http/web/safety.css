@@ -5,7 +5,11 @@
 .map-layers {display:flex;gap:6px;flex-wrap:wrap}
 .map-layers button {font:inherit;padding:7px 10px;cursor:pointer;border:1px solid var(--line);background:var(--bg);border-radius:var(--control-radius);color:var(--text)}
 .map-layers [aria-pressed="true"] {color:var(--bg);background:var(--text)}
-.gp-event:target {outline:2px solid var(--warning);scroll-margin-top:160px}
+.encounter-groups {display:flex;flex-wrap:wrap;gap:6px 12px;margin-block:10px;font:14px var(--sans)}
+.encounter-groups>* {padding:6px 10px;border:1px solid var(--line);border-radius:var(--control-radius);color:var(--text);background:var(--bg)}
+.encounter-groups a:hover {border-color:var(--primary)}
+.encounter-groups bdi {color:var(--primary);font-weight:700}
+.leo-event:target,.gp-event:target {outline:2px solid var(--warning);scroll-margin-top:160px}
 .gp-counts {display:flex;gap:8px 24px;flex-wrap:wrap;padding-block:12px;font-size:14px}
 .gp-counts bdi {font:700 18px var(--mono)}
 .gp-passes {display:flex;flex-wrap:wrap;gap:6px 24px;padding:10px 14px;background:var(--bg);border-radius:var(--control-radius);margin-top:12px;font-size:14px}
