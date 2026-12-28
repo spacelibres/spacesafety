@@ -1,5 +1,8 @@
 {
   "zh-CN": {
+    "globe.predicted": "推算位置 · 定向预报",
+    "globe.archive": "实测定向快照",
+    "globe.refresh": "刷新位置",
     "safety.map": "待复核目标",
     "safety.mapNote": "圆环标记快照中的目标，交会时间见列表。",
     "safety.locate": "在地球上查看",
@@ -317,6 +320,9 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "globe.predicted": "位置推算 · 地球定向預報",
+    "globe.archive": "實測定向快照",
+    "globe.refresh": "重新整理位置",
     "safety.map": "待複核目標",
     "safety.mapNote": "圓環標記快照中的目標，交會時間見清單。",
     "safety.locate": "在地球上查看",
@@ -634,6 +640,9 @@
     "launch.status": "狀態"
   },
   "en": {
+    "globe.predicted": "Estimated positions · predicted orientation",
+    "globe.archive": "Observed orientation snapshot",
+    "globe.refresh": "Refresh positions",
     "safety.map": "Objects for review",
     "safety.mapNote": "Rings show snapshot positions. The list shows future approach times.",
     "safety.locate": "Show on globe",
@@ -951,6 +960,9 @@
     "launch.status": "Status"
   },
   "ja": {
+    "globe.predicted": "推定位置 · 地球姿勢予測",
+    "globe.archive": "観測姿勢のスナップショット",
+    "globe.refresh": "位置を更新",
     "safety.map": "要確認の物体",
     "safety.mapNote": "円はスナップショット上の位置です。接近時刻は一覧に表示されます。",
     "safety.locate": "地球上で表示",
@@ -1268,6 +1280,9 @@
     "launch.status": "状態"
   },
   "ko": {
+    "globe.predicted": "추정 위치 · 지구 자세 예측",
+    "globe.archive": "관측 자세 스냅샷",
+    "globe.refresh": "위치 새로고침",
     "safety.map": "검토 대상",
     "safety.mapNote": "원은 스냅샷 위치이며 목록은 접근 시각입니다.",
     "safety.locate": "지구본에서 보기",
@@ -1585,6 +1600,9 @@
     "launch.status": "상태"
   },
   "es": {
+    "globe.predicted": "Posiciones estimadas · orientación prevista",
+    "globe.archive": "Orientación observada",
+    "globe.refresh": "Actualizar posiciones",
     "safety.map": "Objetos por revisar",
     "safety.mapNote": "Los anillos marcan posiciones en la instantánea. La lista muestra horas de acercamiento.",
     "safety.locate": "Ver en el globo",
@@ -1902,6 +1920,9 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "globe.predicted": "Posições estimadas · orientação prevista",
+    "globe.archive": "Orientação observada",
+    "globe.refresh": "Atualizar posições",
     "safety.map": "Objetos para análise",
     "safety.mapNote": "Os anéis indicam posições no instante exibido. A lista mostra os horários de aproximação.",
     "safety.locate": "Ver no globo",
@@ -2219,6 +2240,9 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "globe.predicted": "Positions estimées · orientation prévue",
+    "globe.archive": "Orientation observée",
+    "globe.refresh": "Actualiser les positions",
     "safety.map": "Objets à vérifier",
     "safety.mapNote": "Les cercles indiquent les positions à l’instant affiché. La liste donne les heures de rapprochement.",
     "safety.locate": "Voir sur le globe",
@@ -2536,6 +2560,9 @@
     "launch.status": "État"
   },
   "de": {
+    "globe.predicted": "Positionen · Erdorientierungsprognose",
+    "globe.archive": "Beobachtete Erdorientierung",
+    "globe.refresh": "Positionen aktualisieren",
     "safety.map": "Objekte zur Prüfung",
     "safety.mapNote": "Ringe zeigen Positionen zum Kartenzeitpunkt. Die Liste zeigt die Annäherungszeiten.",
     "safety.locate": "Auf dem Globus anzeigen",
@@ -2853,6 +2880,9 @@
     "launch.status": "Status"
   },
   "it": {
+    "globe.predicted": "Posizioni stimate · orientamento previsto",
+    "globe.archive": "Orientamento osservato",
+    "globe.refresh": "Aggiorna posizioni",
     "safety.map": "Oggetti da verificare",
     "safety.mapNote": "Gli anelli mostrano le posizioni nell’istantanea. L’elenco indica gli orari di avvicinamento.",
     "safety.locate": "Mostra sul globo",
@@ -3170,6 +3200,9 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "globe.predicted": "Расчётные позиции · прогноз ориентации Земли",
+    "globe.archive": "Наблюдаемая ориентация Земли",
+    "globe.refresh": "Обновить позиции",
     "safety.map": "Объекты для проверки",
     "safety.mapNote": "Кольца отмечают позиции на момент снимка. В списке указано время сближения.",
     "safety.locate": "Показать на глобусе",
@@ -3487,6 +3520,9 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "globe.predicted": "مواقع تقديرية · توقع اتجاه الأرض",
+    "globe.archive": "لقطة اتجاه الأرض المرصود",
+    "globe.refresh": "تحديث المواقع",
     "safety.map": "أجسام للمراجعة",
     "safety.mapNote": "تشير الحلقات إلى المواقع وقت اللقطة وتعرض القائمة أوقات الاقتراب.",
     "safety.locate": "عرض على الكرة الأرضية",
@@ -3804,6 +3840,9 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "globe.predicted": "अनुमानित स्थिति · पृथ्वी अभिविन्यास पूर्वानुमान",
+    "globe.archive": "प्रेक्षित अभिविन्यास का दृश्य",
+    "globe.refresh": "स्थिति अपडेट करें",
     "safety.map": "समीक्षा के लिए वस्तुएँ",
     "safety.mapNote": "छल्ले स्नैपशॉट की स्थिति दिखाते हैं। सूची में निकट आने का समय है।",
     "safety.locate": "ग्लोब पर देखें",
@@ -4121,6 +4160,9 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "globe.predicted": "Estimasi posisi · prediksi orientasi Bumi",
+    "globe.archive": "Cuplikan orientasi teramati",
+    "globe.refresh": "Perbarui posisi",
     "safety.map": "Objek untuk ditinjau",
     "safety.mapNote": "Lingkaran menandai posisi saat cuplikan diambil. Daftar menunjukkan waktu pendekatan.",
     "safety.locate": "Lihat di globe",
@@ -4438,6 +4480,9 @@
     "launch.status": "Status"
   },
   "vi": {
+    "globe.predicted": "Vị trí ước tính · dự báo hướng Trái Đất",
+    "globe.archive": "Hướng Trái Đất đã quan trắc",
+    "globe.refresh": "Cập nhật vị trí",
     "safety.map": "Vật thể cần xem xét",
     "safety.mapNote": "Vòng tròn đánh dấu vị trí tại thời điểm chụp. Danh sách hiển thị thời điểm tiếp cận.",
     "safety.locate": "Xem trên địa cầu",
@@ -4755,6 +4800,9 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "globe.predicted": "ตำแหน่งประมาณ · คาดการณ์ทิศทางโลก",
+    "globe.archive": "ทิศทางโลกจากการสังเกต",
+    "globe.refresh": "อัปเดตตำแหน่ง",
     "safety.map": "วัตถุที่ต้องตรวจสอบ",
     "safety.mapNote": "วงแหวนแสดงตำแหน่ง ณ เวลาที่บันทึก รายการแสดงเวลาเข้าใกล้",
     "safety.locate": "ดูบนลูกโลก",
@@ -5072,6 +5120,9 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "globe.predicted": "Tahmini konumlar · Dünya yönelim tahmini",
+    "globe.archive": "Gözlenen yönelim",
+    "globe.refresh": "Konumları yenile",
     "safety.map": "İncelenecek nesneler",
     "safety.mapNote": "Halkalar görüntü anındaki konumları, liste yaklaşma zamanlarını gösterir.",
     "safety.locate": "Kürede göster",
@@ -5389,6 +5440,9 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "globe.predicted": "Geschatte posities · voorspelde aardoriëntatie",
+    "globe.archive": "Waargenomen aardoriëntatie",
+    "globe.refresh": "Posities vernieuwen",
     "safety.map": "Te controleren objecten",
     "safety.mapNote": "Ringen tonen posities op het beeldtijdstip. De lijst toont de tijden van nadering.",
     "safety.locate": "Toon op de globe",
@@ -5706,6 +5760,9 @@
     "launch.status": "Status"
   },
   "pl": {
+    "globe.predicted": "Szacowane pozycje · prognoza orientacji Ziemi",
+    "globe.archive": "Zaobserwowana orientacja Ziemi",
+    "globe.refresh": "Odśwież pozycje",
     "safety.map": "Obiekty do weryfikacji",
     "safety.mapNote": "Pierścienie oznaczają pozycje w chwili zapisu. Lista wskazuje czasy zbliżeń.",
     "safety.locate": "Pokaż na globie",
@@ -6023,6 +6080,9 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "globe.predicted": "موقعیت تخمینی · پیش‌بینی جهت زمین",
+    "globe.archive": "جهت مشاهده‌شدهٔ زمین",
+    "globe.refresh": "به‌روزرسانی موقعیت‌ها",
     "safety.map": "اجرام نیازمند بررسی",
     "safety.mapNote": "حلقه‌ها موقعیت در لحظهٔ ثبت و فهرست زمان نزدیک شدن را نشان می‌دهد.",
     "safety.locate": "نمایش روی کره",
@@ -6340,6 +6400,9 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "globe.predicted": "Розрахункові позиції · прогноз орієнтації Землі",
+    "globe.archive": "Спостережена орієнтація Землі",
+    "globe.refresh": "Оновити позиції",
     "safety.map": "Об’єкти для перевірки",
     "safety.mapNote": "Кільця позначають позиції на час знімка. У списку вказано час зближення.",
     "safety.locate": "Показати на глобусі",
@@ -6657,6 +6720,9 @@
     "launch.status": "Стан"
   },
   "he": {
+    "globe.predicted": "מיקומים משוערים · תחזית כיוון כדור הארץ",
+    "globe.archive": "כיוון כדור הארץ שנצפה",
+    "globe.refresh": "רענון מיקומים",
     "safety.map": "עצמים לבדיקה",
     "safety.mapNote": "הטבעות מציינות מיקומים בזמן התמונה. הרשימה מציגה זמני התקרבות.",
     "safety.locate": "הצגה על הגלובוס",

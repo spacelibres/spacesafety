@@ -28,11 +28,17 @@ pub(crate) fn observed(db: &Connection) -> rusqlite::Result<Option<DateTime<Utc>
     let ms:Option<i64>=db.query_row("SELECT unixepoch(last_observed)*1000-1000 FROM environment_snapshot WHERE source='CelesTrak EOP CSV'",[],|r|r.get(0)).optional()?.flatten();
     Ok(ms.and_then(DateTime::from_timestamp_millis))
 }
+struct Projection {
+    norad: u64,
+    metres: [i32; 3],
+    height_km: i32,
+    inertial_cm_s: [i32; 3],
+}
 fn project(
     e: &MeanElements,
     instant: DateTime<Utc>,
     transform: &crate::frames::Transform,
-) -> crate::Result<(u64, [i32; 3], i32)> {
+) -> crate::Result<Projection> {
     let pv = Orbit::from_gp(e)
         .and_then(|o| o.at_utc(instant, Frame::Eme2000))
         .map_err(|_| "GP propagation failed")?;
@@ -45,11 +51,12 @@ fn project(
     if r.iter().any(|v| !v.is_finite() || v.abs() > 2_147_483.) {
         return Err("outside snapshot range".into());
     }
-    Ok((
-        e.norad_id,
-        r.map(|v| (v * 1000.).round() as i32),
-        (crate::propagation::norm(r) - 6371.).round() as i32,
-    ))
+    Ok(Projection {
+        norad: e.norad_id,
+        metres: r.map(|v| (v * 1000.).round() as i32),
+        height_km: (crate::propagation::norm(r) - 6371.).round() as i32,
+        inertial_cm_s: pv.velocity_km_s.map(|v| (v * 100000.).round() as i32),
+    })
 }
 // Resolve optional tables before preparing the statement. The anonymous path
 // never inspects or binds an authenticated source.
@@ -60,6 +67,7 @@ pub(crate) fn query(
 ) -> rusqlite::Result<Option<String>> {
     let ct = db.table_exists(None, "ct_gp")?;
     let mut prefix = String::new();
+    let mut backup = "";
     let st = protected && db.table_exists(None, "space_track_gp")?;
     let mut sets = Vec::new();
     let mut joins = String::new();
@@ -70,15 +78,20 @@ pub(crate) fn query(
             "WITH fleet_gp AS (SELECT norad,name,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar,0 AS from_book FROM {gp}"
         );
         if crate::spacebook::available(db)? {
-            prefix.push_str(&format!(" UNION ALL SELECT b.norad,c.name,b.epoch,b.motion,b.eccentricity,b.inclination,b.raan,b.argp,b.anomaly,b.ephemeris,b.bstar,1
+            prefix=format!("WITH eligible_book AS (SELECT b.norad,c.name,b.epoch,b.motion,b.eccentricity,b.inclination,b.raan,b.argp,b.anomaly,b.ephemeris,b.bstar
                 FROM sb_omm b JOIN sb_catalogue k USING(norad) JOIN ct_satcat c USING(norad)
                 WHERE b.intl<>'' AND k.intl=b.intl AND c.intl=b.intl AND k.decay IS NULL AND coalesce(c.decay,'')=''
-                AND c.center='EA' AND c.orbit_type='ORB' AND b.ephemeris=0
-                AND NOT EXISTS(SELECT 1 FROM {gp} existing WHERE existing.norad=b.norad)"));
+                AND c.center='EA' AND c.orbit_type='ORB' AND b.ephemeris=0),
+                fleet_gp AS (SELECT norad,name,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar,0 AS from_book FROM {gp}
+                UNION ALL SELECT b.*,1 FROM eligible_book b WHERE NOT EXISTS(SELECT 1 FROM {gp} existing WHERE existing.norad=b.norad)");
+            backup = ",b.epoch,b.motion,b.eccentricity,b.inclination,b.raan,b.argp,b.anomaly,b.ephemeris,b.bstar";
         }
         prefix.push_str(") ");
         sets.push("SELECT norad FROM fleet_gp");
         joins.push_str(" LEFT JOIN fleet_gp g ON g.norad=p.norad");
+        if !backup.is_empty() {
+            joins.push_str(" LEFT JOIN eligible_book b ON b.norad=g.norad AND g.from_book=0")
+        }
         searches.push("instr(upper(g.name),upper(?1))>0");
         "g.epoch,g.motion,g.eccentricity,g.inclination,g.raan,g.argp,g.anomaly,g.ephemeris,g.bstar"
     } else {
@@ -147,7 +160,7 @@ pub(crate) fn query(
     };
     let book_column = if ct { "coalesce(g.from_book,0)" } else { "0" };
     Ok(Some(format!(
-        "{prefix}SELECT p.norad,{cols},{heights},{tle},{public},{auth},({has_gp}),{book_column},{omm} FROM ({}) p{joins} WHERE {} ORDER BY p.norad",
+        "{prefix}SELECT p.norad,{cols},{heights},{tle},{public},{auth},({has_gp}),{book_column},{omm}{backup} FROM ({}) p{joins} WHERE {} ORDER BY p.norad",
         sets.join(" UNION "),
         searches.join(" OR ")
     )))
@@ -190,6 +203,15 @@ fn selected(
     best.ok_or(reason)
 }
 
+// Preserve primary-source priority. Only use a matched alternative if the
+// primary epochs failed the time gates; never splice fields from two fits.
+fn alternate(r: &Row<'_>, instant: DateTime<Utc>, cutoff: DateTime<Utc>) -> Option<MeanElements> {
+    let epoch = r.get::<_, String>(33).ok()?.parse().ok()?;
+    if epoch > cutoff || instant.signed_duration_since(epoch).abs() > Duration::days(7) {
+        return None;
+    }
+    elements(r, epoch, 32).ok()
+}
 #[derive(Default, Clone, Copy)]
 pub(crate) struct Counts {
     pub shown: usize,
@@ -247,7 +269,7 @@ impl Coverage {
         instant: DateTime<Utc>,
         transform: &crate::frames::Transform,
         limit: usize,
-        mut plot: impl FnMut(u64, [i32; 3], i32),
+        mut plot: impl FnMut(u64, [i32; 3], i32, [i32; 3]),
     ) -> rusqlite::Result<bool> {
         while let Some(r) = rows.next()? {
             let text = |i: usize| {
@@ -303,14 +325,26 @@ impl Coverage {
                 Outcome::Missing
             } else {
                 match selected(r, instant, self.cutoff.0) {
-                    Err(reason) => reason,
+                    Err(reason) => {
+                        if let Some(gp) = alternate(r, instant, self.cutoff.0) {
+                            if let Ok(p) = project(&gp, instant, transform) {
+                                self.book += 1;
+                                plot(p.norad, p.metres, p.height_km, p.inertial_cm_s);
+                                Outcome::Shown(gp.epoch > instant)
+                            } else {
+                                Outcome::Failed
+                            }
+                        } else {
+                            reason
+                        }
+                    }
                     Ok((epoch, track)) => {
                         let gp = track.map_or_else(|| elements(r, epoch, 0), Ok);
                         match gp.and_then(|e| project(&e, instant, transform)) {
-                            Ok((id, pos, height)) => {
+                            Ok(p) => {
                                 self.track += usize::from(track.is_some());
                                 self.book += usize::from(track.is_none() && r.get::<_, bool>(23)?);
-                                plot(id, pos, height);
+                                plot(p.norad, p.metres, p.height_km, p.inertial_cm_s);
                                 Outcome::Shown(epoch > instant)
                             }
                             Err(_) => Outcome::Failed,
@@ -350,7 +384,7 @@ pub fn run() -> Result<Value> {
         instant,
         &transform,
         usize::MAX,
-        |_, _, _| {},
+        |_, _, _, _| {},
     )?;
     let mut classes = json!({});
     for (class, counts) in CLASSES.into_iter().zip(result.classes) {

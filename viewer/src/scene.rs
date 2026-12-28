@@ -20,7 +20,45 @@ fn matrix(data: &Value) -> Option<DMat3> {
         && (a.transpose() * a).abs_diff_eq(DMat3::IDENTITY, 1e-8))
     .then_some(a)
 }
-pub fn positions(input: &str, frame: &str) -> Option<Vec<Vec3>> {
+#[cfg(test)]
+fn positions(input: &str, frame: &str) -> Option<Vec<Vec3>> {
+    load(input, frame).map(|v| v.0)
+}
+
+/// Display-only EME2000 arc. Never sent back to the risk pipeline.
+pub struct Motion {
+    states: Vec<spacesafety::State>,
+    next: Vec<spacesafety::State>,
+    fixed: DMat3,
+    elapsed: u32,
+}
+impl Motion {
+    pub fn advance(&mut self, seconds: u32, points: &mut [Vec3]) -> bool {
+        if seconds > 300 || seconds < self.elapsed || points.len() != self.states.len() {
+            return false;
+        }
+        if seconds == self.elapsed {
+            return true;
+        }
+        self.next.clear();
+        let dt = f64::from(seconds - self.elapsed);
+        for state in &self.states {
+            let Ok(next) = state.propagate(dt, 10.) else {
+                return false;
+            };
+            self.next.push(next);
+        }
+        // R(t) = rotation about terrestrial Z relative to the initial EOP solution.
+        let axes = DMat3::from_rotation_z(-7.292115e-5 * f64::from(seconds)) * self.fixed;
+        for (point, s) in points.iter_mut().zip(&self.next) {
+            *point = (axes * DVec3::from_array(s.r) / R).as_vec3();
+        }
+        std::mem::swap(&mut self.states, &mut self.next);
+        self.elapsed = seconds;
+        true
+    }
+}
+pub fn load(input: &str, frame: &str) -> Option<(Vec<Vec3>, Option<Motion>)> {
     let data: Vec<Value> = serde_json::from_str(input).ok()?;
     let fleet = !frame.is_empty();
     if data.is_empty() || data.len() > if fleet { 50_000 } else { 121 } {
@@ -46,10 +84,19 @@ pub fn positions(input: &str, frame: &str) -> Option<Vec<Vec3>> {
     let mut app = create_headless_app(shared.clone());
     app.insert_resource(DisplaySettings::new([0.; 3], 1. / R).ok()?);
     let mut output = vec![Vec3::ZERO; data.len()];
+    let mut motion = None;
     let mut last = None;
     for (batch, rows) in data.chunks(if fleet { data.len() } else { 1 }).enumerate() {
         let reference = if fleet { &meta } else { &rows[0] };
         let axes = matrix(&reference["axes"])?;
+        if fleet && meta["motion"].as_bool() == Some(true) {
+            motion = Some(Motion {
+                states: Vec::with_capacity(rows.len()),
+                next: Vec::with_capacity(rows.len()),
+                fixed: axes.transpose(),
+                elapsed: 0,
+            });
+        }
         let ms = reference["ms"].as_i64()?;
         if last.is_some_and(|n| ms <= n) {
             return None;
@@ -66,6 +113,18 @@ pub fn positions(input: &str, frame: &str) -> Option<Vec<Vec3>> {
                     serde_json::from_value(row["metres"].clone()).ok()?
                 };
                 let pos = axes * DVec3::from_array(fixed) / 1000.;
+                if let Some(arc) = &mut motion {
+                    let v = [row[5].as_i64()?, row[6].as_i64()?, row[7].as_i64()?]
+                        .map(|n| n as f64 / 100000.);
+                    arc.states.push(
+                        spacesafety::State {
+                            r: pos.to_array(),
+                            v,
+                        }
+                        .validate()
+                        .ok()?,
+                    );
+                }
                 if !pos.is_finite() || pos.length() < 1. {
                     return None;
                 }
@@ -102,7 +161,7 @@ pub fn positions(input: &str, frame: &str) -> Option<Vec<Vec3>> {
             *output.get_mut(batch + i)? = p.as_vec3();
         }
     }
-    Some(output)
+    Some((output, motion))
 }
 #[cfg(test)]
 mod tests {

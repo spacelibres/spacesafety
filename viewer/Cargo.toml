@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-viewer"
-version = "0.1.265"
+version = "0.1.266"
 edition = "2024"
 publish = false
 
@@ -9,10 +9,11 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 default = ["globe"]
-globe = ["dep:spaceeyes-core", "dep:bevy", "dep:hifitime"]
+globe = ["dep:spaceeyes-core", "dep:bevy", "dep:hifitime", "dep:spacesafety"]
 mesh = ["dep:draco-core", "dep:png","dep:bevy_math"]
 
 [dependencies]
+spacesafety = { path = "..", optional = true }
 bevy_math = {version="=0.19.1", default-features=false, features=["std"], optional=true}
 draco-core = {optional=true, version="=2.6.0", default-features=false, features=["decoder","edgebreaker_valence_decode","legacy_bitstream_decode"]}
 png = {version="0.18",optional=true}

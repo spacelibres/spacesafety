@@ -33,6 +33,12 @@
 .world .sky-switch a {font-size:13px;padding:6px 9px}
 .world-info {bottom:104px;display:grid;gap:5px;font-size:13px}
 .world-info strong {font-size:18px}
+.globe-clock {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.sky-replay .globe-clock button {padding:4px 12px;font-size:13px}
+.globe-clock a {color:var(--primary);font-size:13px}
+.world-info>small {color:var(--muted);font-size:12px}
+#globe-time {font:14px var(--mono)}
+@media(min-width:841px){.world-info {bottom:68px;max-height:calc(100% - 280px);overflow:auto;padding:12px 16px;line-height:1.35}}
 .world-info summary {cursor:pointer;color:var(--muted)}
 .world-zoom {inset-inline: auto 3vw;top:42%;display:grid;gap:8px}
 .world-zoom button {font-size:22px;line-height:1;width:46px;height:46px;padding:0}

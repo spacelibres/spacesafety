@@ -87,7 +87,7 @@ fn exact_identity_public_precedence_and_decay() -> Result<()> {
             at,
             &tr,
             10,
-            |id, _, _| assert_eq!(id, 42),
+            |id, _, _, _| assert_eq!(id, 42),
         )?;
         Ok((report.book, report.shown_ct(), report.counts.missing))
     };
@@ -106,5 +106,15 @@ fn exact_identity_public_precedence_and_decay() -> Result<()> {
     for all in [true, false] {
         assert_eq!(inspect(all)?, (0, 1, 0));
     }
+    db.execute_batch("UPDATE ct_gp SET epoch='2024-12-15T00:00:00Z'")?;
+    for all in [true, false] {
+        assert_eq!(inspect(all)?, (1, 0, 0));
+    }
+    db.execute_batch("UPDATE sb_catalogue SET intl='2024-001B'")?;
+    assert_eq!(inspect(true)?, (0, 0, 0));
+    db.execute_batch(
+        "UPDATE sb_catalogue SET intl='2024-001A'; UPDATE sb_omm SET epoch='2099-01-01T00:00:00Z'",
+    )?;
+    assert_eq!(inspect(false)?, (0, 0, 0));
     Ok(())
 }

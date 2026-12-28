@@ -7,6 +7,8 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 ## 低轨安全评估
 
+- 解读地球视图时区分画面 UTC、地球定向预报发布时间和 CDM 最近接近时间。球面位置可由 SGP4 起算并短时推进五分钟，预报不可用时回退到实测定向窗口。CLI 覆盖统计仍按实测窗口，两者数量可能不同。不得将画面坐标或标记间距用于碰撞判断。
+
 - 解读 `leo_assessment.pod_validation` 时列出预测归档时间、每星回测时段、样本数和三维偏差 RMS/P95（米）。空数组表示没有可用回测。只适用于列出的 Sentinel‑1C、1D 窗口，不外推到其他目标、交会距离或碰撞概率。
 
 - 查看 operator_coverage 时先说明 compared_leo / matched_leo 和 UTC 时刻。GP 与 SupGP 均使用最近 24 小时且未超前的历元。fit_differences 是同一目标在评估时刻的两种推算位置差，不是两星接近距离。SupGP 来自运营方数据拟合，不能当成实时遥测、真实误差或机动证明。

@@ -13,6 +13,8 @@ use sofars::{
     pnp::{c2ixys, c2tcio, pom00, sp00, xys06a},
 };
 use std::array::from_fn;
+#[cfg(feature = "http")]
+pub(crate) mod display;
 
 const DAY: f64 = 86400.;
 const ARCSEC: f64 = std::f64::consts::PI / 648000.;
@@ -65,6 +67,9 @@ impl Window {
             })
         };
         let (a, b) = (read(mjd)?, read(mjd + 1)?);
+        Self::checked(mjd, a, b)
+    }
+    fn checked(mjd: i64, a: Eop, b: Eop) -> Result<Self> {
         if !(10..=100).contains(&a.dat)
             || !(10..=100).contains(&b.dat)
             || a.dat.abs_diff(b.dat) > 1

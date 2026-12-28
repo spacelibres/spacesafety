@@ -10,6 +10,7 @@ fn mix(a: Color, b: Color, t: f32) -> Color {
 #[wasm_bindgen]
 pub struct Globe {
     points: Vec<Vec3>,
+    motion: Option<scene::Motion>,
     fleet: bool,
     yaw: f32,
     pitch: f32,
@@ -26,13 +27,14 @@ pub struct Globe {
 impl Globe {
     #[wasm_bindgen(constructor)]
     pub fn new(input: &str, frame: &str, palette: &[u8]) -> Result<Globe, String> {
-        let points = scene::positions(input, frame).ok_or("invalid SpaceEyes scene")?;
+        let (points, motion) = scene::load(input, frame).ok_or("invalid SpaceEyes scene")?;
         if palette.len() != 9 {
             return Err("invalid palette".into());
         }
         let colors = std::array::from_fn(|i| palette[i * 3..i * 3 + 3].try_into().unwrap());
         let mut view = Self {
             points,
+            motion,
             fleet: !frame.is_empty(),
             yaw: 0.,
             pitch: 0.,
@@ -47,6 +49,16 @@ impl Globe {
         };
         view.center(0);
         Ok(view)
+    }
+    pub fn advance(&mut self, seconds: u32) -> bool {
+        self.motion
+            .as_mut()
+            .is_some_and(|m| m.advance(seconds, &mut self.points))
+    }
+    pub fn altitude(&self, i: usize) -> i32 {
+        self.points
+            .get(i)
+            .map_or(0, |p| (p.length() * 6378.137 - 6371.).round() as i32)
     }
     pub fn center(&mut self, i: usize) {
         if let Some(v) = self.points.get(i) {
@@ -229,6 +241,33 @@ impl Globe {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn bounded_motion_and_rotation() {
+        let frame = r#"{"ms":1700000000000,"motion":true,"axes":[[1,0,0],[0,1,0],[0,0,1]]}"#;
+        let make = || {
+            Globe::new(
+                "[[1,7000000,0,0,629,0,754605,0],[2,42164169,0,0,35793,0,307466,0]]",
+                frame,
+                &[0; 9],
+            )
+            .unwrap()
+        };
+        let mut g = make();
+        assert!(g.advance(1));
+        assert!(g.points[0].y > 0.);
+        assert!(!g.advance(0));
+        assert!(g.advance(300));
+        let mut h = make();
+        for i in 1..=300 {
+            assert!(h.advance(i))
+        }
+        assert!((g.points[0] - h.points[0]).length() < 1e-6);
+        assert!(g.points[1].y.abs() < 0.0001);
+        let old = g.points.clone();
+        assert!(!g.advance(301));
+        assert_eq!(old, g.points);
+        assert!(Globe::new("[[1,7000000,0,0,629]]", frame, &[0; 9]).is_err());
+    }
     #[test]
     fn review_priority_and_occlusion() {
         let mut g = Globe::new(

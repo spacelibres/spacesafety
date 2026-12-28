@@ -1538,8 +1538,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "spacesafety"
+version = "0.1.266"
+
+[[package]]
 name = "spacesafety-viewer"
-version = "0.1.265"
+version = "0.1.266"
 dependencies = [
  "bevy",
  "bevy_math",
@@ -1548,6 +1552,7 @@ dependencies = [
  "png",
  "serde_json",
  "spaceeyes-core",
+ "spacesafety",
  "wasm-bindgen",
 ]
 

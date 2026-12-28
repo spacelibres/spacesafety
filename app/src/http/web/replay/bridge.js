@@ -12,7 +12,7 @@
     env: { epoch: i => points[i].ms }
   });
   const { tick, step } = instance.exports;
-  let draw, frame, start, base;
+  let draw, frame, start, base, scene, timer;
   function select(i) {
     const p = points[i];
     slider.value = i;
@@ -22,7 +22,7 @@
       slider.setAttribute("aria-valuetext", label);
       el("target").textContent = label + " →";
       el("target").href = "/catalogue/" + p[0];
-      el("height").textContent = p[4] + " km";
+      el("height").textContent = (scene ? scene.altitude(i) : p[4]) + " km";
       if (draw) draw(i);
       return;
     }
@@ -66,10 +66,12 @@
   el("transport").hidden = false;
 
   const canvas = el("earth");
-  let scene, observer, pending, drag;
+  let observer, pending, drag;
   const lifecycle = new AbortController();
   const review = fleet && el("review-map");
   function dispose() {
+    clearInterval(timer);
+    if (el("motion")) el("motion").hidden = true;
     if (review) {
       review.hidden = true;
       document.querySelectorAll("[data-locate]").forEach(button => button.hidden = true);
@@ -201,5 +203,34 @@
       scene.orbit(0,0,review && slider.valueAsNumber !== 0 ? 1.12 : 1.5);
       request();
     } else draw(slider.valueAsNumber);
+    const motion = el("motion");
+    if (fleet && motion) {
+      const epoch = JSON.parse(fleet.dataset.frame).ms;
+      const time = el("globe-time");
+      let paused = false, lastSecond = 0;
+      const refresh = () => {
+        if (paused || document.hidden || !scene) return;
+        const seconds = Math.floor((Date.now()-epoch)/1000);
+        if (seconds === lastSecond) return;
+        if (seconds < 0 || seconds > 300 || !scene.advance(seconds)) {
+          clearInterval(timer);
+          motion.disabled = true;
+          motion.textContent = motion.dataset.stopped;
+          return;
+        }
+        lastSecond = seconds;
+        time.textContent = new Date(epoch+seconds*1000).toISOString().replace("T"," ").replace(".000Z"," UTC");
+        el("height").textContent = scene.altitude(slider.valueAsNumber) + " km";
+        request();
+      };
+      motion.hidden = false;
+      motion.onclick = () => {
+        paused = !paused;
+        motion.textContent = paused ? motion.dataset.play : motion.dataset.pause;
+        refresh();
+      };
+      timer = setInterval(refresh,1000);
+      refresh();
+    }
   } catch (err) { fallback(err); }
 })().catch(err => console.warn(err));

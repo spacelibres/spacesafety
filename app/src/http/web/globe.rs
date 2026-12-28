@@ -1,4 +1,4 @@
-//! One observed Earth orientation, one epoch and one position per eligible GP.
+//! One shared epoch. Earth orientation forecasts remain strictly display-only.
 use super::*;
 use crate::fleet::{Coverage, observed, query};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
@@ -17,6 +17,7 @@ struct Dot {
     norad: u64,
     metres: [i32; 3],
     height_km: i32,
+    inertial_cm_s: [i32; 3],
 }
 impl Snapshot {
     fn total(&self) -> usize {
@@ -50,8 +51,9 @@ impl Snapshot {
             instant,
             transform,
             LIMIT,
-            |norad, metres, height_km| {
+            |norad, metres, height_km, inertial_cm_s| {
                 snapshot.dots.push(Dot {
+                    inertial_cm_s,
                     norad,
                     metres,
                     height_km,
@@ -64,7 +66,11 @@ impl Snapshot {
         Ok(snapshot)
     }
     // Numeric wire rows only. Merge overlapping pixels in the static SVG.
+    #[cfg(test)]
     fn layers(&self) -> (String, String) {
+        self.wire(false)
+    }
+    fn wire(&self, motion: bool) -> (String, String) {
         let mut data = String::from("[");
         let mut path = String::new();
         let mut used = vec![false; 360 * 180];
@@ -73,7 +79,12 @@ impl Snapshot {
             if data.len() > 1 {
                 data.push(',')
             }
-            write!(data, "[{},{x},{y},{z},{}]", d.norad, d.height_km).unwrap();
+            write!(data, "[{},{x},{y},{z},{}", d.norad, d.height_km).unwrap();
+            if motion {
+                let [vx, vy, vz] = d.inertial_cm_s;
+                write!(data, ",{vx},{vy},{vz}").unwrap();
+            }
+            data.push(']');
             let [x, y, z] = d.metres.map(f64::from);
             let col = ((180. + y.atan2(x).to_degrees()) as usize) % 360;
             let row = ((90. - z.atan2(x.hypot(y)).to_degrees()) as usize).min(179);
@@ -107,11 +118,19 @@ impl Page<'_> {
             t("globe.note")
         );
         let unavailable = t("sky.unavailable");
-        let Some((instant, transform)) = observed(db)?.and_then(|dt| {
+        let now: DateTime<Utc> = std::time::SystemTime::now().into();
+        let now = DateTime::from_timestamp(now.timestamp(), 0).unwrap();
+        let Some((instant, transform, issued)) = observed(db)?.and_then(|dt| {
+            if now > dt
+                && let Ok((tr, issued)) = crate::frames::display::forecast(db, now, dt)
+            {
+                return Some((now, tr, Some(issued)));
+            }
+            let dt = dt.min(now);
             crate::frames::Orientation::default()
                 .at(db, dt.timestamp_millis())
                 .ok()
-                .map(|tr| (dt, tr))
+                .map(|tr| (dt, tr, None))
         }) else {
             return Ok(out + &format!("<p>EOP · {unavailable}</p></section>"));
         };
@@ -134,7 +153,29 @@ impl Page<'_> {
         if snapshot.coverage.book > 0 {
             write!(feeds, " · Spacebook OMM {}", snapshot.coverage.book).unwrap();
         }
-        write!(out,r#"<article class="sky-item sky-replay"><div class="sky-line"><bdi>{instant}</bdi><small>{feeds} · SGP4 → ITRF</small></div>"#).unwrap();
+        let motion = instant == now && snapshot.dots.len() <= 38000 && !snapshot.dots.is_empty();
+        let mode = if let Some(date) = issued {
+            format!(
+                "{} · Spacebook EOP · {}",
+                t("globe.predicted"),
+                date.format("%m-%d %H:%M UTC")
+            )
+        } else {
+            t("globe.archive")
+        };
+        let mut clock = format!(r#"<bdi id="globe-time">{instant}</bdi><small>{mode}</small>"#);
+        if motion {
+            let _ = write!(
+                clock,
+                r#"<div class="globe-clock"><button hidden id="motion" data-play="{}" data-pause="{}" data-stopped="{}">{}</button><a href="">{}</a></div>"#,
+                t("play.start"),
+                t("play.pause"),
+                t("ops.blocked"),
+                t("play.pause"),
+                t("globe.refresh")
+            );
+        }
+        write!(out,r#"<article class="sky-item sky-replay"><div class="sky-line">{clock}<small>{feeds} · SGP4 → ITRF</small></div>"#).unwrap();
         let counts = snapshot.coverage.counts;
         let shown = t("globe.shown");
         let missing = t("globe.missing");
@@ -208,7 +249,7 @@ impl Page<'_> {
 <form action="/globe" class="sky-search"><input type="hidden" name="scope" value="all"><input type="search" name="q" maxlength="80" aria-label="{0}" placeholder="{0}"><button>{1}</button></form>
 <nav class="sky-switch"><a href="/globe?scope=all" aria-current="page">{2} GP</a><a href="/globe?scope=leo">LEO</a><a href="#leo">{3} ↓</a></nav></div>
 <div class="world-zoom"><button id="closer" aria-label="+">+</button><button id="farther" aria-label="−">−</button></div>
-<div class="world-info"><strong>{shown} <bdi>{4} / {total}</bdi></strong><bdi>{instant}</bdi><details><summary>{5}</summary>{feeds} · SGP4 → ITRF<br>{6}<br>{missing} {7} · |Δt| &gt; 7 d {8} · {failed} {9}{10}</details></div>"##,
+<div class="world-info"><strong>{shown} <bdi>{4} / {total}</bdi></strong>{clock}<details><summary>{5}</summary>{feeds} · SGP4 → ITRF<br>{6}<br>{missing} {7} · |Δt| &gt; 7 d {8} · {failed} {9}{10}</details></div>"##,
                 t("sky.find"),
                 t("nav.searchLabel"),
                 t("pop.any"),
@@ -222,9 +263,8 @@ impl Page<'_> {
                 timing(counts)
             );
         }
-        let (data, path) = snapshot.layers();
-        let frame =
-            serde_json::json!({"ms":instant.timestamp_millis(),"axes":transform.axes(false)});
+        let (data, path) = snapshot.wire(motion);
+        let frame = serde_json::json!({"ms":instant.timestamp_millis(),"axes":transform.axes(false),"motion":motion});
         let id = first.norad;
         write!(out,r#"<div class="sky-stage" data-frame='{frame}' data-fleet='{data}' dir="ltr"><svg id="trace" viewBox="0 0 360 180" role="img" aria-label="{title}"><path d="M0 90H360M180 0V180" stroke="var(--text)" opacity=".25"/><path d="{path}" stroke="var(--primary)" fill="none"/></svg><canvas id="earth" hidden aria-label="{title}"></canvas></div>
 <div class="sky-line"><a id="target" href="/catalogue/{id}">NORAD {id} →</a><span>{} ≈ <bdi id="height">{} km</bdi></span></div>

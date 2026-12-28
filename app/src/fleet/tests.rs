@@ -1,4 +1,71 @@
 use super::*;
+#[cfg(feature = "http")]
+#[test]
+#[ignore = "run from repository root with local public GP and EOP archives"]
+fn five_minute_display_check() -> Result<()> {
+    use crate::{
+        frames::display::forecast,
+        propagation::{State, norm},
+    };
+    let db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
+    let anchor = observed(&db)?.ok_or("no anchor")?;
+    let now = DateTime::from_timestamp(crate::store::now_ms()? / 1000, 0).unwrap();
+    let end = now + Duration::seconds(300);
+    let (initial, issued) = forecast(&db, now, anchor)?;
+    let (final_frame, _) = forecast(&db, end, anchor)?;
+    assert!(
+        crate::frames::Orientation::default()
+            .at(&db, now.timestamp_millis())
+            .is_err()
+    );
+    let axes = initial.axes(false);
+    let fixed = initial.axes(true);
+    let apply = |m: [[f64; 3]; 3], v: [f64; 3]| -> [f64; 3] {
+        std::array::from_fn(|i| (0..3).map(|j| m[i][j] * v[j]).sum())
+    };
+    let (s, c) = (-7.292115e-5_f64 * 300.).sin_cos();
+    let mut q = db.prepare(&query(&db, false, true)?.ok_or("no GP")?)?;
+    let mut rows = q.query([""])?;
+    let mut errors = vec![];
+    let mut eligible = 0;
+    while let Some(r) = rows.next()? {
+        let gp = match selected(r, end, now) {
+            Ok((epoch, _)) => elements(r, epoch, 0)?,
+            Err(_) => match alternate(r, end, now) {
+                Some(v) => v,
+                None => continue,
+            },
+        };
+        eligible += 1;
+        if eligible % 31 != 0 {
+            continue;
+        }
+        let (Ok(a), Ok(b)) = (project(&gp, now, &initial), project(&gp, end, &final_frame)) else {
+            continue;
+        };
+        let state = State {
+            r: apply(axes, a.metres.map(|v| v as f64 / 1000.)),
+            v: a.inertial_cm_s.map(|v| v as f64 / 100000.),
+        };
+        let [x, y, z] = apply(fixed, state.propagate(300., 10.)?.r);
+        let p = [x * c - y * s, x * s + y * c, z];
+        let delta = norm(std::array::from_fn(|i| {
+            ((p[i] / 6378.137) as f32 as f64) * 6378137. - f64::from(b.metres[i])
+        }));
+        errors.push(delta);
+    }
+    assert!(errors.len() > 500);
+    errors.sort_by(f64::total_cmp);
+    let n = errors.len();
+    eprintln!(
+        "epoch={now} issued={issued} n={n} p50_m={} p95_m={} max_m={}",
+        errors[n / 2],
+        errors[(95 * n).div_ceil(100) - 1],
+        errors[n - 1]
+    );
+    assert!(errors[n - 1] < 1000.);
+    Ok(())
+}
 #[test]
 fn no_snapshot_and_exact_window() -> Result<()> {
     let db = Connection::open_in_memory()?;
@@ -25,7 +92,7 @@ fn no_snapshot_and_exact_window() -> Result<()> {
             dt,
             &tr,
             10,
-            |_, _, _| {}
+            |_, _, _, _| {}
         )?);
         Ok(result)
     };
@@ -117,7 +184,7 @@ fn future_and_back_propagated_counts_are_distinct() -> Result<()> {
         instant,
         &tr,
         10,
-        |id, _, _| ids.push(id),
+        |id, _, _, _| ids.push(id),
     )?;
     assert_eq!(ids, [1, 3]);
     assert_eq!(
