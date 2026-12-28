@@ -1,3 +1,11 @@
+.world-frame {position:relative}
+.world-alert {position:absolute;inset-inline-end:3vw;top:24px;display:grid;gap:4px;padding:16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg);color:var(--text);max-width:21vw;overflow-wrap:anywhere}
+.world-alert strong {font:700 32px var(--mono);color:var(--primary)}
+.world-alert small {color:var(--muted)}
+.leo-check {padding:10px 12px;background:var(--bg-elev2);border-radius:var(--control-radius)}
+.leo-check summary {font-size:14px;color:var(--primary);cursor:pointer}
+.leo-check small {display:block;margin-top:6px}
+@media(max-width:1000px){.world-alert {position:static;max-width:none;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px}.world-alert strong{font-size:22px}}
 .world {position:relative;background:var(--bg-elev2);isolation:isolate}
 .world .sky-stage {height:clamp(440px,68svh,880px);border-radius:0}
 .world-search,.world-info,.world-zoom {position:absolute;z-index:1;inset-inline-start:3vw}

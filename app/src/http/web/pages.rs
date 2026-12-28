@@ -88,12 +88,14 @@ impl Page<'_> {
             String::new()
         };
         let interactive = out.contains("data-fleet=");
+        let (badge, assessment) = self.safety(db);
         if interactive {
+            out = format!(r#"<div class="world-frame">{out}{badge}</div>"#);
             out.push_str(r#"<div class="sky-wrap sky-home">"#);
         } else {
             out = hero.clone();
         }
-        out += &self.safety(db);
+        out += &assessment;
         if interactive {
             out += "</div>";
             out += &hero;

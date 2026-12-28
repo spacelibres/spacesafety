@@ -228,7 +228,7 @@ impl<'a> Page<'a> {
             .collect();
         format!(
             r#"<!doctype html><html lang="{}" dir="{}" data-theme="{}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SpaceSafety</title><link rel="icon" href="/viewer/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/globals.css"><link rel="stylesheet" href="/sky.css"><link rel="stylesheet" href="/{}.css"></head>
+<link rel="stylesheet" href="/globals.css"><link rel="stylesheet" href="/sky.css?v={}"><link rel="stylesheet" href="/{}.css"></head>
 <body><div class="app"><header class="sky-nav"><div class="sky-wrap">
 <a class="sky-logo" href="{home}"><div class="sidebar-brand"><span aria-hidden="true">{}</span></div><bdi class="sky-wordmark" dir="ltr"><span>Space</span><span>Safety</span></bdi></a>
 <nav>{nav}</nav><div class="lang-picker"><select class="cs-trigger" form="prefs" name="lang" aria-label="{}">{languages}</select></div></div>
@@ -243,6 +243,7 @@ impl<'a> Page<'a> {
                 "ltr"
             },
             self.theme,
+            env!("CARGO_PKG_VERSION"),
             self.color,
             include_str!("icon.svg"),
             t("nav.language"),

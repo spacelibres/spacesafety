@@ -15,7 +15,8 @@ fn safety_missing_data_and_html() {
         let args = Words::from([("lang".into(), lang.clone())]);
         let page = Page::parse("/", &args, "").unwrap();
         assert!(page.all_gp);
-        let html = page.safety(&db);
+        let (badge, html) = page.safety(&db);
+        assert!(badge.contains("<strong>1</strong>") && html.contains("leo-check"));
         assert!(
             html.contains("&lt;test&gt;")
                 && html.contains("leo-age")
@@ -49,6 +50,7 @@ fn complete_locales() {
             let args = Words::from([("lang".into(), lang.clone())]);
             let p = Page::parse(path, &args, "").unwrap();
             let html = p.shell(p.render(&db).unwrap());
+            assert!(html.contains(concat!("/sky.css?v=", env!("CARGO_PKG_VERSION"))));
             assert!(html.contains(&format!("lang=\"{lang}\"")));
             assert_eq!(
                 html.contains("dir=\"rtl\""),

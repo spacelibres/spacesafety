@@ -1,5 +1,8 @@
 {
   "zh-CN": {
+    "safety.recheck": "轨道复算",
+    "safety.merged": "相同根数已合并，结果仅供复核",
+    "safety.edge": "窗口内未找到最近点",
     "safety.soon": "24 小时内待复核",
     "safety.prior": "上次通报",
     "safety.verify": "请核实最新轨迹",
@@ -304,6 +307,9 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "safety.recheck": "軌道複算",
+    "safety.merged": "相同根數已合併，結果僅供複核",
+    "safety.edge": "窗口內未找到最近點",
     "safety.soon": "24 小時內待複核",
     "safety.prior": "上次通報",
     "safety.verify": "請核實最新軌跡",
@@ -608,6 +614,9 @@
     "launch.status": "狀態"
   },
   "en": {
+    "safety.recheck": "Orbit recheck",
+    "safety.merged": "Identical inputs merged. For review only.",
+    "safety.edge": "No interior minimum",
     "safety.soon": "Review within 24 h",
     "safety.prior": "Previous report",
     "safety.verify": "Verify latest trajectories",
@@ -912,6 +921,9 @@
     "launch.status": "Status"
   },
   "ja": {
+    "safety.recheck": "軌道の再計算",
+    "safety.merged": "同じ軌道要素を統合。確認用のみ",
+    "safety.edge": "区間内に極小点なし",
     "safety.soon": "24時間以内の要確認",
     "safety.prior": "前回の通報",
     "safety.verify": "最新の軌道を確認",
@@ -1216,6 +1228,9 @@
     "launch.status": "状態"
   },
   "ko": {
+    "safety.recheck": "궤도 재계산",
+    "safety.merged": "동일한 궤도 요소는 통합됨. 검토용",
+    "safety.edge": "구간 내 최솟값 없음",
     "safety.soon": "24시간 내 검토",
     "safety.prior": "이전 보고",
     "safety.verify": "최신 궤적 확인",
@@ -1520,6 +1535,9 @@
     "launch.status": "상태"
   },
   "es": {
+    "safety.recheck": "Recálculo orbital",
+    "safety.merged": "Datos idénticos agrupados. Solo para revisión.",
+    "safety.edge": "Sin mínimo interior",
     "safety.soon": "Revisar en 24 h",
     "safety.prior": "Informe anterior",
     "safety.verify": "Verificar trayectorias recientes",
@@ -1824,6 +1842,9 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "safety.recheck": "Recálculo orbital",
+    "safety.merged": "Dados idênticos agrupados. Apenas para revisão.",
+    "safety.edge": "Sem mínimo interior",
     "safety.soon": "Rever em 24 h",
     "safety.prior": "Relatório anterior",
     "safety.verify": "Verificar trajetórias recentes",
@@ -2128,6 +2149,9 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "safety.recheck": "Recalcul orbital",
+    "safety.merged": "Données identiques regroupées. Pour vérification uniquement.",
+    "safety.edge": "Pas de minimum intérieur",
     "safety.soon": "À vérifier sous 24 h",
     "safety.prior": "Rapport précédent",
     "safety.verify": "Vérifier les dernières trajectoires",
@@ -2432,6 +2456,9 @@
     "launch.status": "État"
   },
   "de": {
+    "safety.recheck": "Bahnprüfung",
+    "safety.merged": "Gleiche Bahndaten gruppiert. Nur zur Prüfung.",
+    "safety.edge": "Kein inneres Minimum",
     "safety.soon": "In 24 h prüfen",
     "safety.prior": "Vorherige Meldung",
     "safety.verify": "Aktuelle Flugbahnen prüfen",
@@ -2736,6 +2763,9 @@
     "launch.status": "Status"
   },
   "it": {
+    "safety.recheck": "Ricalcolo orbitale",
+    "safety.merged": "Dati identici raggruppati. Solo per verifica.",
+    "safety.edge": "Nessun minimo interno",
     "safety.soon": "Da verificare entro 24 h",
     "safety.prior": "Rapporto precedente",
     "safety.verify": "Verificare le ultime traiettorie",
@@ -3040,6 +3070,9 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "safety.recheck": "Пересчёт орбит",
+    "safety.merged": "Одинаковые данные объединены. Только для проверки.",
+    "safety.edge": "Нет минимума внутри интервала",
     "safety.soon": "Проверить за 24 ч",
     "safety.prior": "Предыдущая сводка",
     "safety.verify": "Сверить свежие траектории",
@@ -3344,6 +3377,9 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "safety.recheck": "إعادة حساب المدار",
+    "safety.merged": "تم دمج البيانات المتطابقة للمراجعة فقط",
+    "safety.edge": "لا توجد نقطة دنيا داخل الفترة",
     "safety.soon": "للمراجعة خلال 24 ساعة",
     "safety.prior": "التقرير السابق",
     "safety.verify": "تحقق من أحدث المسارات",
@@ -3648,6 +3684,9 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "safety.recheck": "कक्षा की पुनर्गणना",
+    "safety.merged": "समान आँकड़े मिलाए गए हैं। केवल समीक्षा के लिए।",
+    "safety.edge": "अंतराल में न्यूनतम नहीं मिला",
     "safety.soon": "24 घंटे में जाँचें",
     "safety.prior": "पिछली रिपोर्ट",
     "safety.verify": "नवीनतम पथ जाँचें",
@@ -3952,6 +3991,9 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "safety.recheck": "Hitung ulang orbit",
+    "safety.merged": "Data identik digabungkan. Hanya untuk tinjauan.",
+    "safety.edge": "Tidak ada minimum di dalam interval",
     "safety.soon": "Tinjau dalam 24 jam",
     "safety.prior": "Laporan sebelumnya",
     "safety.verify": "Periksa lintasan terbaru",
@@ -4256,6 +4298,9 @@
     "launch.status": "Status"
   },
   "vi": {
+    "safety.recheck": "Tính lại quỹ đạo",
+    "safety.merged": "Dữ liệu trùng đã gộp. Chỉ để đối chiếu.",
+    "safety.edge": "Không có cực tiểu trong khoảng",
     "safety.soon": "Xem xét trong 24 giờ",
     "safety.prior": "Báo cáo trước",
     "safety.verify": "Kiểm tra quỹ đạo mới nhất",
@@ -4560,6 +4605,9 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "safety.recheck": "คำนวณวงโคจรใหม่",
+    "safety.merged": "รวมข้อมูลที่เหมือนกัน ใช้ตรวจสอบเท่านั้น",
+    "safety.edge": "ไม่พบจุดต่ำสุดในช่วง",
     "safety.soon": "ตรวจสอบภายใน 24 ชม.",
     "safety.prior": "รายงานก่อนหน้า",
     "safety.verify": "ตรวจสอบวิถีล่าสุด",
@@ -4864,6 +4912,9 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "safety.recheck": "Yörünge kontrolü",
+    "safety.merged": "Aynı veriler birleştirildi. Yalnızca inceleme içindir.",
+    "safety.edge": "Aralık içinde minimum yok",
     "safety.soon": "24 saat içinde incele",
     "safety.prior": "Önceki rapor",
     "safety.verify": "Güncel yörüngeleri doğrula",
@@ -5168,6 +5219,9 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "safety.recheck": "Baan herberekenen",
+    "safety.merged": "Gelijke gegevens samengevoegd. Alleen ter controle.",
+    "safety.edge": "Geen minimum binnen het interval",
     "safety.soon": "Binnen 24 uur controleren",
     "safety.prior": "Vorig bericht",
     "safety.verify": "Controleer de nieuwste banen",
@@ -5472,6 +5526,9 @@
     "launch.status": "Status"
   },
   "pl": {
+    "safety.recheck": "Przeliczenie orbity",
+    "safety.merged": "Identyczne dane połączono. Tylko do weryfikacji.",
+    "safety.edge": "Brak minimum wewnątrz przedziału",
     "safety.soon": "Do sprawdzenia w ciągu 24 h",
     "safety.prior": "Poprzedni raport",
     "safety.verify": "Sprawdź najnowsze trajektorie",
@@ -5776,6 +5833,9 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "safety.recheck": "بازمحاسبه مدار",
+    "safety.merged": "داده‌های یکسان ادغام شدند. فقط برای بررسی.",
+    "safety.edge": "کمینه داخل بازه یافت نشد",
     "safety.soon": "بررسی طی ۲۴ ساعت",
     "safety.prior": "گزارش قبلی",
     "safety.verify": "آخرین مسیرها را بررسی کنید",
@@ -6080,6 +6140,9 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "safety.recheck": "Перерахунок орбіт",
+    "safety.merged": "Однакові дані об’єднано. Лише для перевірки.",
+    "safety.edge": "Немає мінімуму всередині інтервалу",
     "safety.soon": "Перевірити за 24 год",
     "safety.prior": "Попередній звіт",
     "safety.verify": "Звірити останні траєкторії",
@@ -6384,6 +6447,9 @@
     "launch.status": "Стан"
   },
   "he": {
+    "safety.recheck": "חישוב מסלול מחדש",
+    "safety.merged": "נתונים זהים מוזגו. לבדיקה בלבד.",
+    "safety.edge": "אין נקודת מינימום בתוך הטווח",
     "safety.soon": "לבדיקה תוך 24 שעות",
     "safety.prior": "דיווח קודם",
     "safety.verify": "בדקו את המסלולים העדכניים",

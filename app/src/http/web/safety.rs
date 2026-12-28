@@ -1,5 +1,5 @@
 use super::*;
-use spacesafety_catalogue::assessment::{self, Assessment, Review};
+use spacesafety_catalogue::assessment::{self, Assessment, CrossCheck, Gap, Review};
 use spacesafety_gp::chrono::{DateTime, Utc};
 use std::fmt::Write;
 fn stamp(t: DateTime<Utc>) -> String {
@@ -27,16 +27,32 @@ fn count(n: Option<usize>) -> String {
     n.map_or_else(|| "—".into(), |v| v.to_string())
 }
 impl Page<'_> {
-    pub(super) fn safety(&self, db: &Connection) -> String {
+    pub(super) fn safety(&self, db: &Connection) -> (String, String) {
         let Ok(now) = store::now_ms() else {
-            return String::new();
+            return Default::default();
         };
         match assessment::read(db, now) {
-            Ok(r) => self.safety_report(&r),
-            Err(_) => format!(
-                "<p class=\"sky-note\">{} · {}</p>",
-                self.t("safety.title"),
-                self.t("sky.unavailable")
+            Ok(r) => {
+                let mut badge = String::new();
+                if let Some(c) = &r.cdm {
+                    let _ = write!(
+                        badge,
+                        r##"<a class="world-alert" href="#leo-cdm"><span>LEO · {}</span><strong>{}</strong><small>{} · {} CDM ↘</small></a>"##,
+                        self.t("safety.soon"),
+                        c.within_24h,
+                        self.t("safety.horizon"),
+                        c.events
+                    );
+                }
+                (badge, self.safety_report(&r))
+            }
+            Err(_) => (
+                String::new(),
+                format!(
+                    "<p class=\"sky-note\">{} · {}</p>",
+                    self.t("safety.title"),
+                    self.t("sky.unavailable")
+                ),
             ),
         }
     }
@@ -365,6 +381,50 @@ impl Page<'_> {
         html += "</article></div></div></section>";
         html
     }
+    fn orbit_check(&self, html: &mut String, check: &CrossCheck) {
+        let t = |s| self.t(s);
+        let value = if check.estimates.is_empty() {
+            t("sky.unavailable")
+        } else {
+            check
+                .estimates
+                .iter()
+                .map(|s| format!("{:.0} m", s.miss_km * 1000.))
+                .collect::<Vec<_>>()
+                .join(" / ")
+        };
+        let _ = write!(
+            html,
+            r#"<details class="leo-check"><summary>{} · <bdi>{value}</bdi></summary><small>SGP4 ±120 s · {}</small>"#,
+            t("safety.recheck"),
+            t("safety.merged")
+        );
+        for s in &check.estimates {
+            let _ = write!(
+                html,
+                "<p><bdi>{}</bdi><small>{:.1} m · Δt {:+.3} s · {:.2} km/s</small><small>{} · {} / {}</small></p>",
+                s.sources.join(" + "),
+                s.miss_km * 1000.,
+                s.offset_s,
+                s.speed_km_s,
+                t("cat.epoch"),
+                stamp(s.epochs[0]),
+                stamp(s.epochs[1])
+            );
+        }
+        for (site, gap) in &check.gaps {
+            let reason = match gap {
+                Gap::Missing => t("globe.missing"),
+                Gap::Identity => t("safety.unresolved"),
+                Gap::Limit => "Δt &gt; 7 d".into(),
+                Gap::Invalid => t("ops.failed"),
+                Gap::Future => t("globe.future"),
+                Gap::Boundary => t("safety.edge"),
+            };
+            let _ = write!(html, "<small>{site} · {reason}</small>");
+        }
+        *html += "</details>";
+    }
     fn event_list(&self, html: &mut String, v: &Review, cdm: bool, report: &Assessment) {
         let t = |k| self.t(k);
         if v.shortlist.is_empty() {
@@ -438,6 +498,7 @@ impl Page<'_> {
                 );
                 let _ = write!(html, "<small>SOCRATES · {other}</small>");
             }
+            self.orbit_check(html, &e.cross_check);
             *html += "</div>";
         }
         if v.shortlist.len() > 3 {

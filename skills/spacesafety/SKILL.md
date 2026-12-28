@@ -7,6 +7,8 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 ## 低轨安全评估
 
+- 交会复核同时查看 cross_check.estimates 与 gaps。每组来源使用相同的双方传播参数，不能按站点数计票。offset_s 是相对原预报的秒差。复算只在前后 120 秒内查找局部最近点。保留原始距离与 Pc，说明差异和未能计算的原因。整合后的不同输入也可能来自同一观测系统。
+
 - 优先调用无参数的 `leo_assessment`，或运行 Rust CLI `leo-assessment`。只读主机选定的本地数据库。先说明 UTC 截止时刻、未来 72 小时需要复核的交会和数据缺口，再报告最拥挤高度带、碎片分布及地磁观测。TIP 再入预报是全球范围。
 - 核对每条 CDM 的 issued、tca、pc 和 matching_screen。缺少 SOCRATES 对照不表示证伪，不能把两套预报次数相加。只引用上游概率，不用距离推导概率。先确认最新通报、轨迹及协方差，不能据此直接判断是否机动。
 - identities 表示与 CelesTrak 同编号且国际标识相符，不能推断为独立观测。recent_elements 只衡量最近 24 小时的根数历元覆盖。无来源时标注未知，禁止补零。

@@ -2,6 +2,10 @@
 
 ## 低轨安全总览
 
+报告中两类 shortlist 和 earliest 事件都包含 cross_check。estimates 每项对应一对不同的普通 GP 输入，包含 sources、按 ids 顺序的 epochs、复算 tca、相对上游的有符号 offset_s、miss_km 和 speed_km_s。gaps 按来源记录 missing、identity、future、limit、invalid 或 boundary。复算使用相同 UTC 时刻的 TEME 位置，先按 5 秒步长扫描前后 120 秒，再细化最小值附近的区间。数值精度不等于轨道精度。只适合已知事件复核，无法证明其他时段安全。
+
+同站配对，不拼接不同站点的轨道参数。按完整传播输入去重，无法确定不同输入是否源自独立观测。参考 [CelesTrak SOCRATES 方法说明](https://celestrak.org/SOCRATES/)，最近距离没有包括位置协方差，不能作为碰撞概率。实库抽查可设置 SPACE_SAFETY_DB 后运行 `cargo test --locked --manifest-path catalogue/Cargo.toml --lib compare_dense_grid -- --ignored --nocapture`。
+
 Rust 调用 `spacesafety_catalogue::assessment::read(&tx, utc_ms)`，参见 `catalogue/examples/assessment.rs`。使用同一个只读事务。CLI 为 `spacesafety leo-assessment`。启用 catalogue 的 MCP 在配置绝对路径 SPACE_SAFETY_MCP_DB 后提供无参数工具 `leo_assessment`。网页 `serve-web` 默认仅监听 127.0.0.1 的 3001 端口，SPACE_SAFETY_WEB_PORT 可以指定其他本机端口。
 
 评估基于当前库的快照，指定时刻定义计算窗口，不保证复原历史库。见 [评估与验收](LEO-SAFETY-ASSESSMENT.md)。按无序编号对与最早接近时刻起算的 10 分钟窗口归并修订，取通报时间最新的一条。时间相同则优先上游紧急标记和较高的已知 Pc。显示未来 72 小时至少一方属于严格低轨的记录，优先上游紧急、24 小时内、较高 Pc 或较小筛查距离，最后按接近时刻排序。CDM 最多列 100 项，SOCRATES 最多列 12 项。10 分钟是归并启发式，可能遗漏超窗修订或合并独立事件。

@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-gp"
-version = "0.1.261"
+version = "0.1.262"
 edition = "2024"
 publish = false
 description = "Pure Rust GP propagation in TEME and EME2000"

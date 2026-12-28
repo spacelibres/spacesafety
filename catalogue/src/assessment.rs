@@ -5,6 +5,8 @@ use serde::Serialize;
 use spacesafety::catalogue::{Heights, SatcatEntry};
 use spacesafety_gp::chrono::{DateTime, Duration, SecondsFormat, Utc};
 use std::collections::{BTreeMap, BTreeSet};
+mod recheck;
+pub use recheck::{CrossCheck, Estimate, Gap};
 #[cfg(test)]
 mod tests;
 type Time = DateTime<Utc>;
@@ -32,6 +34,7 @@ pub struct Approach {
     pub reports: usize,
     pub previous: Option<Revision>,
     pub matching_screen: Option<Screen>,
+    pub cross_check: CrossCheck,
 }
 #[derive(Debug, Serialize, Clone)]
 pub struct Revision {
@@ -321,12 +324,15 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
     let fetched = stamps(db, at)?;
     let mut cdm = review(db, &objects, at, until, true)?
         .filter(|r| r.events > 0 || fetched.contains_key("space-track-cdm-public"));
-    let screens = review(db, &objects, at, until, false)?
+    let mut screens = review(db, &objects, at, until, false)?
         .filter(|r| r.events > 0 || fetched.contains_key("socrates"));
     if let Some(v) = &mut cdm
         && screens.is_some()
     {
         match_screen(db, v)?;
+    }
+    for review in [&mut cdm, &mut screens].into_iter().flatten() {
+        recheck::populate(db, review, at)?;
     }
     Ok(Assessment {
         as_of: at,
@@ -408,6 +414,7 @@ fn review(
             reports: 1,
             previous: None,
             matching_screen: None,
+            cross_check: CrossCheck::default(),
         };
         let group = groups.entry(ids).or_default();
         if let Some((anchor, prev)) = group.last_mut()
