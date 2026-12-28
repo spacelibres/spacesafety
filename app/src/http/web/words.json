@@ -1,5 +1,6 @@
 {
   "zh-CN": {
+    "globe.loading": "正在加载三维地球…",
     "safety.checked": "上次核验",
     "safety.latestMessage": "最新通报",
     "safety.samePass": "轨道输入相同",
@@ -338,6 +339,7 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "globe.loading": "正在載入三維地球…",
     "safety.checked": "上次核驗",
     "safety.latestMessage": "最新通報",
     "safety.samePass": "軌道輸入相同",
@@ -676,6 +678,7 @@
     "launch.status": "狀態"
   },
   "en": {
+    "globe.loading": "Loading 3D Earth…",
     "safety.checked": "Last checked",
     "safety.latestMessage": "Latest message issued",
     "safety.samePass": "Same orbital inputs",
@@ -1014,6 +1017,7 @@
     "launch.status": "Status"
   },
   "ja": {
+    "globe.loading": "3D 地球を読み込み中…",
     "safety.checked": "最終確認",
     "safety.latestMessage": "最新の通報発行",
     "safety.samePass": "軌道変更なし",
@@ -1352,6 +1356,7 @@
     "launch.status": "状態"
   },
   "ko": {
+    "globe.loading": "3D 지구 로드 중…",
     "safety.checked": "마지막 확인",
     "safety.latestMessage": "최신 통보 발행",
     "safety.samePass": "궤도 입력 동일",
@@ -1690,6 +1695,7 @@
     "launch.status": "상태"
   },
   "es": {
+    "globe.loading": "Cargando la Tierra en 3D…",
     "safety.checked": "Última comprobación",
     "safety.latestMessage": "Último aviso emitido",
     "safety.samePass": "Órbitas sin cambios",
@@ -2028,6 +2034,7 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "globe.loading": "Carregando a Terra em 3D…",
     "safety.checked": "Última verificação",
     "safety.latestMessage": "Último aviso emitido",
     "safety.samePass": "Órbitas sem alteração",
@@ -2366,6 +2373,7 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "globe.loading": "Chargement du globe 3D…",
     "safety.checked": "Dernière vérification",
     "safety.latestMessage": "Dernier avis émis",
     "safety.samePass": "Orbites inchangées",
@@ -2704,6 +2712,7 @@
     "launch.status": "État"
   },
   "de": {
+    "globe.loading": "3D-Globus wird geladen…",
     "safety.checked": "Zuletzt geprüft",
     "safety.latestMessage": "Letzte Meldung",
     "safety.samePass": "Unveränderte Bahnen",
@@ -3042,6 +3051,7 @@
     "launch.status": "Status"
   },
   "it": {
+    "globe.loading": "Caricamento del globo 3D…",
     "safety.checked": "Ultima verifica",
     "safety.latestMessage": "Ultimo avviso emesso",
     "safety.samePass": "Orbite invariate",
@@ -3380,6 +3390,7 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "globe.loading": "Загрузка 3D-глобуса…",
     "safety.checked": "Последняя проверка",
     "safety.latestMessage": "Последнее сообщение",
     "safety.samePass": "Без смены орбитальных данных",
@@ -3718,6 +3729,7 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "globe.loading": "جارٍ تحميل الكرة الأرضية ثلاثية الأبعاد…",
     "safety.checked": "آخر تحقق",
     "safety.latestMessage": "آخر إشعار صادر",
     "safety.samePass": "مدخلات مدارية متطابقة",
@@ -4056,6 +4068,7 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "globe.loading": "3D पृथ्वी लोड हो रही है…",
     "safety.checked": "पिछली जाँच",
     "safety.latestMessage": "नवीनतम सूचना जारी",
     "safety.samePass": "समान कक्षीय डेटा",
@@ -4394,6 +4407,7 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "globe.loading": "Memuat Bumi 3D…",
     "safety.checked": "Terakhir diperiksa",
     "safety.latestMessage": "Pemberitahuan terakhir diterbitkan",
     "safety.samePass": "Data orbit sama",
@@ -4732,6 +4746,7 @@
     "launch.status": "Status"
   },
   "vi": {
+    "globe.loading": "Đang tải Trái Đất 3D…",
     "safety.checked": "Kiểm tra gần nhất",
     "safety.latestMessage": "Thông báo mới nhất",
     "safety.samePass": "Dữ liệu quỹ đạo không đổi",
@@ -5070,6 +5085,7 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "globe.loading": "กำลังโหลดโลก 3 มิติ…",
     "safety.checked": "ตรวจสอบล่าสุด",
     "safety.latestMessage": "ออกประกาศล่าสุด",
     "safety.samePass": "ข้อมูลวงโคจรเดิม",
@@ -5408,6 +5424,7 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "globe.loading": "3B Dünya yükleniyor…",
     "safety.checked": "Son kontrol",
     "safety.latestMessage": "Son bildirim",
     "safety.samePass": "Aynı yörünge verileri",
@@ -5746,6 +5763,7 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "globe.loading": "3D-wereldbol laden…",
     "safety.checked": "Laatst gecontroleerd",
     "safety.latestMessage": "Laatste melding",
     "safety.samePass": "Ongewijzigde baangegevens",
@@ -6084,6 +6102,7 @@
     "launch.status": "Status"
   },
   "pl": {
+    "globe.loading": "Wczytywanie globu 3D…",
     "safety.checked": "Ostatnia kontrola",
     "safety.latestMessage": "Ostatni komunikat",
     "safety.samePass": "Te same dane orbitalne",
@@ -6422,6 +6441,7 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "globe.loading": "در حال بارگیری کرهٔ زمین سه‌بعدی…",
     "safety.checked": "آخرین بررسی",
     "safety.latestMessage": "آخرین اطلاعیه",
     "safety.samePass": "داده‌های مداری یکسان",
@@ -6760,6 +6780,7 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "globe.loading": "Завантаження 3D-глобуса…",
     "safety.checked": "Остання перевірка",
     "safety.latestMessage": "Останнє повідомлення",
     "safety.samePass": "Ті самі орбітальні дані",
@@ -7098,6 +7119,7 @@
     "launch.status": "Стан"
   },
   "he": {
+    "globe.loading": "טוען את כדור הארץ בתלת־ממד…",
     "safety.checked": "בדיקה אחרונה",
     "safety.latestMessage": "הודעה אחרונה",
     "safety.samePass": "נתוני מסלול זהים",

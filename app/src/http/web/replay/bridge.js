@@ -86,8 +86,14 @@
     console.warn(err);
     dispose();
     canvas.hidden = true;
-    el("trace").removeAttribute("hidden");
-    el("flat").hidden = false;
+    const loading = el("globe-loading");
+    if (loading) {
+      loading.textContent = loading.dataset.error;
+      loading.hidden = false;
+    } else {
+      el("trace").removeAttribute("hidden");
+      el("flat").hidden = false;
+    }
   }
   try {
     const bindings = await import("/viewer/spaceeyes.js" + version);
@@ -161,7 +167,8 @@
       review.hidden = false;
     }
     canvas.hidden = false;
-    el("trace").setAttribute("hidden","");
+    el("trace")?.setAttribute("hidden","");
+    const loading = el("globe-loading");
     function paint() {
       pending = undefined;
       try {
@@ -171,6 +178,7 @@
         if (canvas.width !== w || canvas.height !== h) { canvas.width=w; canvas.height=h; }
         const bytes = scene.render(w,h,slider.valueAsNumber);
         ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes.buffer,bytes.byteOffset,bytes.length),w,h),0,0);
+        if (loading && !loading.hidden) loading.hidden = true;
       } catch (err) { fallback(err); }
     }
     function request() { pending ??= requestAnimationFrame(paint); }
@@ -244,4 +252,8 @@
       refresh();
     }
   } catch (err) { fallback(err); }
-})().catch(err => console.warn(err));
+})().catch(err => {
+  console.warn(err);
+  const loading = document.getElementById("globe-loading");
+  if (loading) loading.textContent = loading.dataset.error;
+});

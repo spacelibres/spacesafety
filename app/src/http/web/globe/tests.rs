@@ -105,6 +105,23 @@ fn scope_age_gaps_and_limits() {
     let html = page.globe(&db).unwrap();
     assert!(html.contains("data-fleet='[[25544,"));
     assert_eq!(html, page.globe(&db).unwrap());
+    assert!(html.contains(r#"<svg id="trace""#));
+    assert!(all.wire(true, false).1.is_empty());
+    assert_eq!(all.wire(true, false).0, all.wire(true, true).0);
+    for lang in LANGS.keys() {
+        let args = Words::from([("lang".into(), lang.clone())]);
+        let home = Page::parse("/", &args, "").unwrap();
+        let body = home.globe(&db).unwrap();
+        assert!(!body.contains("<svg") && !body.contains("id=\"trace\""));
+        assert!(
+            body.contains("id=\"globe-loading\"") && body.contains("<canvas id=\"earth\" hidden")
+        );
+        assert!(body.contains("id=\"fallback\" hidden"));
+        if replay::resource("/viewer/clock.wasm").is_some() {
+            assert!(body.contains(&home.t("globe.loading")));
+            assert!(body.find("spaceeyes_bg.wasm").unwrap() < body.find("data-fleet=").unwrap());
+        }
+    }
     db.execute(
         "UPDATE ct_gp SET epoch='2099-01-01T00:00:00Z' WHERE norad=25544",
         [],

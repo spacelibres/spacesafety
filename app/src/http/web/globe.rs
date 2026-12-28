@@ -68,12 +68,12 @@ impl Snapshot {
     // Numeric wire rows only. Merge overlapping pixels in the static SVG.
     #[cfg(test)]
     fn layers(&self) -> (String, String) {
-        self.wire(false)
+        self.wire(false, true)
     }
-    fn wire(&self, motion: bool) -> (String, String) {
+    fn wire(&self, motion: bool, project: bool) -> (String, String) {
         let mut data = String::from("[");
         let mut path = String::new();
-        let mut used = vec![false; 360 * 180];
+        let mut used = project.then(|| vec![false; 360 * 180]);
         for d in &self.dots {
             let [x, y, z] = d.metres;
             if data.len() > 1 {
@@ -85,6 +85,9 @@ impl Snapshot {
                 write!(data, ",{vx},{vy},{vz}").unwrap();
             }
             data.push(']');
+            let Some(used) = used.as_mut() else {
+                continue;
+            };
             let [x, y, z] = d.metres.map(f64::from);
             let col = ((180. + y.atan2(x).to_degrees()) as usize) % 360;
             let row = ((90. - z.atan2(x.hypot(y)).to_degrees()) as usize).min(179);
@@ -263,15 +266,34 @@ impl Page<'_> {
                 timing(counts)
             );
         }
-        let (data, path) = snapshot.wire(motion);
+        let (data, path) = snapshot.wire(motion, !home);
+        let wasm = replay::resource("/viewer/clock.wasm").is_some();
+        let preview = if home {
+            let pending = if wasm {
+                t("globe.loading")
+            } else {
+                format!("3D · {unavailable}")
+            };
+            format!(
+                r#"<span id="globe-loading" role="status" dir="auto" data-error="3D · {unavailable}">{pending}</span>"#
+            )
+        } else {
+            format!(
+                r#"<svg id="trace" viewBox="0 0 360 180" role="img" aria-label="{title}"><path d="M0 90H360M180 0V180" stroke="var(--text)" opacity=".25"/><path d="{path}" stroke="var(--primary)" fill="none"/></svg>"#
+            )
+        };
+        let fallback_hidden = if home { " hidden" } else { "" };
         let frame = serde_json::json!({"ms":instant.timestamp_millis(),"axes":transform.axes(false),"motion":motion});
         let id = first.norad;
-        write!(out,r#"<div class="sky-stage" data-frame='{frame}' data-fleet='{data}' dir="ltr"><svg id="trace" viewBox="0 0 360 180" role="img" aria-label="{title}"><path d="M0 90H360M180 0V180" stroke="var(--text)" opacity=".25"/><path d="{path}" stroke="var(--primary)" fill="none"/></svg><canvas id="earth" hidden aria-label="{title}"></canvas></div>
+        write!(out,r#"<div class="sky-stage" data-frame='{frame}' data-fleet='{data}' dir="ltr">{preview}<canvas id="earth" hidden aria-label="{title}"></canvas></div>
 <div class="sky-line"><a id="target" href="/catalogue/{id}">NORAD {id} →</a><span>{} ≈ <bdi id="height">{} km</bdi></span></div>
 <div id="transport" hidden dir="ltr"><button id="back">−1</button><input type="range" min="0" max="{}" value="0" aria-label="NORAD"><button id="forward">+1</button></div>
-<small id="fallback">Wasm · {unavailable}</small><small id="flat" hidden>3D · {unavailable}</small><small> · SpaceEyes / Natural Earth</small></article></section>"#,t("orbit.Alt"),first.height_km,snapshot.dots.len()-1).unwrap();
-        if replay::resource("/viewer/clock.wasm").is_some() {
+<small id="fallback"{fallback_hidden}>Wasm · {unavailable}</small><small id="flat" hidden>3D · {unavailable}</small><small> · SpaceEyes / Natural Earth</small></article></section>"#,t("orbit.Alt"),first.height_km,snapshot.dots.len()-1).unwrap();
+        if wasm {
             let models = if home {
+                // Discover SpaceEyes before parsing the large numeric fleet attribute.
+                let version = env!("CARGO_PKG_VERSION");
+                out.insert_str(0, &format!(r#"<link rel="modulepreload" href="/viewer/spaceeyes.js?v={version}"><link rel="preload" as="fetch" type="application/wasm" crossorigin href="/viewer/spaceeyes_bg.wasm?v={version}"><link rel="preload" as="fetch" type="application/wasm" crossorigin href="/viewer/clock.wasm?v={version}">"#));
                 String::new()
             } else {
                 self.suggestions(db, snapshot.dots.iter().map(|d| d.norad))?
