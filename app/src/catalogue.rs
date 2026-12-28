@@ -83,42 +83,9 @@ fn name(s: &str) -> Result<&str> {
     Ok(v)
 }
 pub(crate) fn manifest(line: &str) -> Result<(i64, &str)> {
-    let mut columns = line.split('_');
-    let (
-        Some("MEME"),
-        Some(norad),
-        Some(name),
-        Some(delivery),
-        Some(status),
-        Some(epoch),
-        Some("UNCLASSIFIED.txt"),
-        None,
-    ) = (
-        columns.next(),
-        columns.next(),
-        columns.next(),
-        columns.next(),
-        columns.next(),
-        columns.next(),
-        columns.next(),
-        columns.next(),
-    )
-    else {
-        return Err("invalid manifest record".into());
-    };
-    if name.is_empty()
-        || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
-        || status.is_empty()
-        || !status.bytes().all(|c| c.is_ascii_alphabetic())
-        || [norad, delivery, epoch]
-            .iter()
-            .any(|s| s.is_empty() || !s.bytes().all(|c| c.is_ascii_digit()))
-    {
-        return Err("invalid manifest fields".into());
-    }
-    Ok((id(norad)?, name))
+    let entry = spacesafety::manifest::Entry::parse(line)?;
+    Ok((entry.norad, entry.name))
 }
-
 fn put(
     source: Source,
     stmt: &mut rusqlite::Statement,
@@ -260,11 +227,19 @@ pub fn stage(db: &mut Connection, source: Source, reader: &mut dyn Read) -> Resu
         manifest: is_manifest,
     };
     if is_manifest {
+        tx.execute_batch("DROP TABLE IF EXISTS temp.sl_incoming;
+            CREATE TEMP TABLE sl_incoming(seq INTEGER PRIMARY KEY,norad INTEGER UNIQUE,filename TEXT NOT NULL);
+            CREATE UNIQUE INDEX temp.sl_incoming_name ON ss_incoming(name)")?;
         let mut stmt = tx.prepare("INSERT INTO temp.ss_incoming VALUES (?,?)")?;
+        let mut files = tx.prepare("INSERT INTO temp.sl_incoming(norad,filename) VALUES(?,?)")?;
         for line in BufReader::new(input).lines() {
             let line = line?;
             let (norad, object) = manifest(line.trim())?;
+            if !spacesafety::manifest::valid_name(object) {
+                return Err("invalid Starlink name".into());
+            }
             stmt.execute(params![norad, object])?;
+            files.execute(params![norad, line.trim()])?;
             count += 1;
         }
     } else {
@@ -323,6 +298,17 @@ pub fn publish(
     )?;
     if inserted != count {
         return Err("publication count mismatch".into());
+    }
+    if source == Source::Manifest {
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS sl_delivery(seq INTEGER PRIMARY KEY,norad INTEGER NOT NULL UNIQUE,filename TEXT NOT NULL);
+            DELETE FROM sl_delivery")?;
+        if tx.execute(
+            "INSERT INTO sl_delivery SELECT seq,norad,filename FROM temp.sl_incoming",
+            [],
+        )? != count
+        {
+            return Err("manifest delivery count mismatch".into());
+        }
     }
     if source == Source::Satcat {
         // Reverse identity checks must see duplicates. Never make the international ID unique.

@@ -20,6 +20,9 @@ struct Delivery {
     usable: i64,
 }
 
+mod batch;
+pub(crate) use batch::{fetch_manifest, ingest, probe_manifest};
+
 fn local(path: &Path) -> Result<String> {
     const LIMIT: u64 = 4 * 1024 * 1024;
     if !path.symlink_metadata()?.is_file() {
@@ -57,6 +60,10 @@ impl Delivery {
         }
         let (norad, file) = selected.ok_or("target absent from manifest")?;
         let body = local(&dir.join(format!("{name}.itc")))?;
+        Self::parse(name, norad, file, body)
+    }
+
+    fn parse(name: &str, norad: i64, file: &str, body: String) -> Result<Self> {
         if crate::feeds::upload::detect(&body)? != "itc" {
             return Err("expected local ITC".into());
         }

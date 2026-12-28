@@ -57,6 +57,7 @@ impl Session {
                 let name = match params["name"].as_str() {
                     Some(
                         n @ ("propagate_gp"
+                        | "inspect_starlink_manifest"
                         | "propagate"
                         | "closest"
                         | "screen"
@@ -151,7 +152,7 @@ mod tests {
         assert_eq!(rows[3]["result"]["protocolVersion"], "2025-11-25");
         assert_eq!(
             rows[4]["result"]["tools"].as_array().unwrap().len(),
-            8 + usize::from(catalogue::enabled())
+            9 + 2 * usize::from(catalogue::enabled())
         );
         assert!(
             (rows[5]["result"]["structuredContent"]["position_km"][0]

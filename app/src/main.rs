@@ -139,6 +139,9 @@ fn run(args: &[String]) -> Result<Value> {
         ("export-omm", options) => space_track::export::run(options)?,
         ("export-3le", options) => export_3le::run(options)?,
         ("itc-import", options) => itc::archive::run(options)?,
+        ("itc-batch", options) => itc::archive::ingest(options)?,
+        ("fetch-ephemeris", options) => itc::archive::fetch_manifest(options)?,
+        ("probe-manifest", options) => itc::archive::probe_manifest(options)?,
         ("itc-screen", options) => batch::run(options)?,
         ("itrf-to-gcrs", [epoch, x, y, z, vx, vy, vz]) => frames::convert(
             epoch,
@@ -292,6 +295,12 @@ fn main() -> Result<()> {
 fn execute(args: &[String]) -> Result<()> {
     let response = run(args)?;
     println!("{}", serde_json::to_string_pretty(&response)?);
+    if response["command"] == "itc-batch" && response["result"]["failed"] != 0 {
+        return Err("one or more ITC deliveries failed".into());
+    }
+    if response["command"] == "probe-manifest" && response["result"]["verified"] != true {
+        return Err("manifest sample not verified".into());
+    }
     if response["command"] == "sources-download" && response["result"]["failed"] == true {
         return Err("archive refresh incomplete".into());
     }

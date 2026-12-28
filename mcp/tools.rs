@@ -141,6 +141,33 @@ pub fn call(name: &str, args: Value) -> Result<Value> {
         )?;
         return Ok(json!({"band":t.classify(r.pc).key(),"high":t.high(),"medium":t.medium()}));
     }
+    if name == "inspect_starlink_manifest" {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Request {
+            manifest: String,
+            object_name: Option<String>,
+        }
+        let request: Request = serde_json::from_value(args)?;
+        let manifest = spacesafety::manifest::Manifest::parse(&request.manifest)?;
+        if manifest.statuses().len() > 64 || manifest.statuses().keys().any(|s| s.len() > 64) {
+            return Err("manifest status summary too large".into());
+        }
+        let target = if let Some(name) = request.object_name {
+            if !spacesafety::manifest::valid_name(&name) {
+                return Err("invalid Starlink name".into());
+            }
+            let e = manifest.get(&name).ok_or("target absent from manifest")?;
+            Some(
+                json!({"name":e.name,"norad_id":e.norad,"delivery":e.delivery,"status":e.status,"vendor_epoch":e.vendor_epoch}),
+            )
+        } else {
+            None
+        };
+        return Ok(
+            json!({"entries":manifest.entries().len(),"statuses":manifest.statuses(),"target":target}),
+        );
+    }
     if name == "propagate_gp" {
         return crate::gp::call(args);
     }
@@ -208,6 +235,7 @@ pub fn list() -> Value {
  "annotations":{"readOnlyHint":true,"openWorldHint":false,"destructiveHint":false,"idempotentHint":true}})
     };
     let mut list = json!({"tools":[
+    tool("inspect_starlink_manifest","Validate supplied Starlink MANIFEST.txt text and look up an optional name. No downloads or file access. Vendor epoch is opaque, not a trajectory timestamp.",&json!({"type":"object","additionalProperties":false,"required":["manifest"],"properties":{"manifest":{"type":"string","minLength":1,"maxLength":1048576},"object_name":{"type":"string","pattern":"^STARLINK-[0-9]{1,10}$"}}})),
     tool("fuse_catalogue","Combine supplied structured catalogue rows for one NORAD number. Returns per-site enrichment (native, filled and extended evidence indices), candidate provenance and difference categories and rejects ambiguous identities. No database access or orbit calculation.",&crate::catalogue::schema(false)),
     tool("classify_satcat","Classify supplied public CelesTrak SATCAT records. Heights in km, snapshot_received_ms is UTC Unix milliseconds of local receipt. Reports sample membership only, no network lookup or operational assessment.",&crate::satcat::schema()),
     tool("compare_predictions","Compare forecasts for the same object with a supplied EME2000 reference in km and km/s. Sample each forecast from its first epoch plus horizon_ms. Report signed RTN differences in metres, not observational truth.",&json!({

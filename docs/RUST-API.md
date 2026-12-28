@@ -1005,7 +1005,19 @@ spacesafety itc-import ./data/ephemeris-cache STARLINK-12345
 
 - 使用同一目录下的 MANIFEST.txt 和 STARLINK-12345.itc。两个文件各限 4 MiB。清单提供名称、NORAD 和原始交付文件名。前提是缓存由可信方按名称放置，ITC 正文自身不能证明目标身份。清单中的厂商时标仅作来源记录。UTC 起止时间取自 blend 正文，按步长逐点检查，最多 16,384 点。
 - 默认以只读连接预览。追加 `--apply` 后用一个事务写入运营商、对象、轨迹、原文和来源，并更新活动目录。已有非 ITC 参考、相同起点不同正文、回退、覆盖结束提前、身份冲突均拒绝。活动正文和来源相同返回 reused。新建对象的半径记为 0 表示待核实，不推算 Pc。没有自动下载、排队或 OCM 写入。
-- 本地命令仅适用于运营商 blend 交付。历史兼容命令中的联网与批量选择尚未迁移。
+- 单文件命令只处理运营商 blend 交付。以下 Rust 命令可独立使用，旧脚本的代理节点列表、并发开关和默认写入行为不适用于新命令。
+
+```text
+spacesafety fetch-ephemeris --manifest
+spacesafety probe-manifest --local-only
+spacesafety itc-batch --objects STARLINK-1,STARLINK-2 --local-only
+spacesafety itc-batch --manifest 2
+spacesafety itc-batch --all-local --apply
+```
+
+- 清单下载复用公开同步台账和两小时刷新间隔。公开库优先使用 SPACE_SAFETY_BASE_DB，业务库使用 SPACE_SAFETY_DB。旧库缺少交付索引时需等下一次到期刷新。fetch-ephemeris 和联网 probe-manifest 只导出 MANIFEST.txt 到 SPACE_SAFETY_CACHE_DIR（默认 data/ephemeris-cache）。诊断只对照前十项已有历史文件的 OBJECT_DESIGNATOR，缺失时不下载 OCM。
+- 三种批量选择互斥。--all-local 按业务库已有对象选取，仍可联网。--local-only 才会完全离线，读取同目录清单和按名称存放的 .itc。默认预览不写入业务轨迹，联网会更新公开索引。--apply 逐项提交，部分失败返回非零，已成功项保留。按 items 检查结果。清单交付时标不能用作轨迹起始时间。
+- Rust 调用示例见 examples/manifest.rs。MCP inspect_starlink_manifest 只解析传入的清单文本，请求整行上限为 1 MiB。
 
 ## B1 离线资源与恢复验收
 

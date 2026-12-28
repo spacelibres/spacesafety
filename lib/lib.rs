@@ -12,6 +12,7 @@ pub mod accuracy;
 pub mod catalogue;
 pub mod covariance;
 pub mod encounter;
+pub mod manifest;
 pub mod propagation;
 pub mod queue;
 pub mod risk;

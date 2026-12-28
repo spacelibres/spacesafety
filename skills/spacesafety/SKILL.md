@@ -5,6 +5,11 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 # SpaceSafety
 
+## Starlink 交付清单
+
+- 用 inspect_starlink_manifest 检查调用方提供的 manifest 文本和可选 object_name。只接受文本，禁止传路径、URL、凭据或轨迹正文。整条请求超过 1 MiB 时改用本地 Rust 库 spacesafety::manifest::Manifest::parse，清单上限 4 MiB。不要截断清单。vendor_epoch 是厂商字段，Operational 不代表无碰撞风险。
+- 先用 itc-batch --manifest 2 预览。完全离线时加 --local-only。明确授权后才可加 --apply，逐项核对失败原因。不下载或保存 OCM。
+
 ## 人工选择来源
 
 - 对比单目标与批量报告前先确认偏好文件一致。用 catalogue-report --base-only 复核默认基线，独立库需显式 --preferences PATH。MCP 使用主机端 SPACE_SAFETY_MCP_WIDE_DB。检查 unused_preferences、missing_object 和 evidence 的排除原因。由用户确定目标、字段和来源后，才用 catalogue-preferences --out 新文件 NORAD 字段 表名 创建完整选择文件，不自动替换既有配置。偏好只用于编目描述。

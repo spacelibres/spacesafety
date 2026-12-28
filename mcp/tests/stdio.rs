@@ -25,7 +25,7 @@ fn stdio_process() {
     send(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}));
     let list = receive();
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 8);
+    assert_eq!(tools.len(), 9);
     assert!(tools.iter().any(
         |t| t["name"] == "classify_satcat" && t["inputSchema"]["additionalProperties"] == false
     ));
@@ -60,6 +60,20 @@ fn stdio_process() {
         );
         receive()["result"].clone()
     };
+    let file = "MEME_50001_STARLINK-7_003_Operational_123_UNCLASSIFIED.txt";
+    let info = invoke(
+        "inspect_starlink_manifest",
+        json!({"manifest":file,"object_name":"STARLINK-7"}),
+    );
+    assert_eq!(info["structuredContent"]["target"]["norad_id"], 50001);
+    assert_eq!(info["structuredContent"]["target"]["delivery"], "003");
+    for bad in [
+        json!({"manifest":file,"path":"local"}),
+        json!({"manifest":file,"object_name":"STARLINK-8"}),
+        json!({"manifest":format!("{file}\n{file}")}),
+    ] {
+        assert_eq!(invoke("inspect_starlink_manifest", bad)["isError"], true);
+    }
     let sample = json!({"source":"celestrak_satcat","snapshot_received_ms":123,"missing":[4],"records":[
         {"norad_id":1,"center":"EA","orbit_type":"ORB","decay_date":"","kind":"DEB","perigee_km":400,"apogee_km":500},
         {"norad_id":2,"center":"EA","orbit_type":"ORB","decay_date":"2020-01-01","perigee_km":400,"apogee_km":500},

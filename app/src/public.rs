@@ -204,6 +204,12 @@ fn claim(db: &mut Connection, source: Source, at: i64) -> Result<Option<Lease>> 
             |r| r.get(0),
         )
         .optional()?;
+    // Pre-migration sl_index snapshots cannot reconstruct delivery filenames on a 304.
+    let digest = if source == Source::Manifest && !tx.table_exists(Some("main"), "sl_delivery")? {
+        None
+    } else {
+        digest
+    };
     let validators=tx.query_row("SELECT etag,last_modified FROM source_fetches WHERE source_id=? AND status IN('ok','unchanged') AND sha256=? ORDER BY seq DESC LIMIT 1",params![id,digest],|r|Ok(Validators{etag:r.get(0)?,modified:r.get(1)?})).optional()?.unwrap_or_default();
     let fetch: String = tx.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?;
     tx.execute("INSERT INTO source_fetches(id,source_id,started_at,seq) SELECT ?1,?2,?3,coalesce(max(seq),0)+1 FROM source_fetches",params![fetch,id,iso])?;
@@ -382,7 +388,9 @@ fn complete(
     lease: Lease,
     result: Result<Value>,
 ) -> Result<Value> {
-    db.execute_batch("DROP TABLE IF EXISTS temp.ss_incoming")?;
+    db.execute_batch(
+        "DROP TABLE IF EXISTS temp.ss_incoming; DROP TABLE IF EXISTS temp.sl_incoming",
+    )?;
     match result {
         Ok(report) => Ok(report),
         Err(err) => {
