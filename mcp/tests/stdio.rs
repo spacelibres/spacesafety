@@ -25,7 +25,7 @@ fn stdio_process() {
     send(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}));
     let list = receive();
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 11);
+    assert_eq!(tools.len(), 12);
     assert!(
         tools
             .iter()
@@ -112,6 +112,28 @@ fn stdio_process() {
     }
     group["tracks"][1]["id"] = json!("one");
     assert_eq!(invoke("screen_batch", group)["isError"], true);
+    let both = invoke("compare_gp", json!({"first":tle,"second":tle}));
+    assert_eq!(both["isError"], false, "{both}");
+    let data = &both["structuredContent"];
+    assert_eq!(data["comparison"]["separation_m"], 0.);
+    assert!(data["comparison"]["separation_km_per_day"].is_null());
+    assert_eq!(data["same_epoch_differences"], json!([]));
+    let first = json!({"norad_id":42,"epoch":"2026-04-03T00:00:00.123456789Z","ephemeris_type":0,
+        "inclination_deg":53.,"raan_deg":15.,"arg_perigee_deg":50.,"mean_anomaly_deg":22.,
+        "mean_motion_rev_per_day":15.5,"eccentricity":0.001,"bstar":0.0001});
+    let mut second = first.clone();
+    second["epoch"] = json!("2026-04-03T00:00:00.123456790Z");
+    let data = invoke("compare_gp", json!({"first":first,"second":second}));
+    assert_eq!(
+        data["structuredContent"]["comparison"]["epoch_offset_ns"],
+        1
+    );
+    assert!(data["structuredContent"]["same_epoch_differences"].is_null());
+    second["norad_id"] = json!(43);
+    assert_eq!(
+        invoke("compare_gp", json!({"first":first,"second":second}))["isError"],
+        true
+    );
     let file = "MEME_50001_STARLINK-7_003_Operational_123_UNCLASSIFIED.txt";
     let mut request = json!({"object_name":"DEMO","states":[point(0,0),point(60000,0)],"candidates":[{"name":"demo","norad_id":12,"decayed":false,"inclination_deg":0,"apogee_km":530,"perigee_km":510}]});
     assert_eq!(

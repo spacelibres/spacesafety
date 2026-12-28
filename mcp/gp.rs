@@ -73,23 +73,7 @@ pub fn call(args: Value) -> super::tools::Result<Value> {
         "TEME" => Frame::Teme,
         _ => return Err("expected EME2000 or TEME".into()),
     };
-    let (gp, source) = match q.elements {
-        Source::Gp(e) => (e, "GP"),
-        Source::Tle(t) => {
-            if [&t.line1, &t.line2]
-                .iter()
-                .any(|line| line.len() != 69 || !line.is_ascii())
-            {
-                return Err("expected two 69-byte TLE lines".into());
-            }
-            let elements = Elements::from_tle(None, t.line1.as_bytes(), t.line2.as_bytes())
-                .map_err(|_| "invalid TLE pair or checksum")?;
-            (MeanElements::from(&elements), "TLE")
-        }
-    };
-    if !(1..=999999999).contains(&gp.norad_id) {
-        return Err("invalid NORAD ID".into());
-    }
+    let (gp, source) = decode(q.elements)?;
     let start = match (q.start_epoch_ms, q.offset_ms) {
         (Some(ms), None) => DateTime::<Utc>::from_timestamp_millis(ms),
         (None, offset) if offset.unwrap_or_default().unsigned_abs() <= WEEK as u64 => gp
@@ -118,5 +102,67 @@ pub fn call(args: Value) -> super::tools::Result<Value> {
         json!({"model":"SGP4","input":source,"norad_id":gp.norad_id,"element_epoch":gp.epoch,
         "frame":q.frame.as_deref().unwrap_or("EME2000"),"has_covariance":false,
         "start_utc":start,"end_utc":end,"step_ms":step,"states":states}),
+    )
+}
+
+fn decode(input: Source) -> super::tools::Result<(MeanElements, &'static str)> {
+    let (gp, source) = match input {
+        Source::Gp(e) => (e, "GP"),
+        Source::Tle(t) => {
+            if [&t.line1, &t.line2]
+                .iter()
+                .any(|line| line.len() != 69 || !line.is_ascii())
+            {
+                return Err("expected two 69-byte TLE lines".into());
+            }
+            let elements = Elements::from_tle(None, t.line1.as_bytes(), t.line2.as_bytes())
+                .map_err(|_| "invalid TLE pair or checksum")?;
+            (MeanElements::from(&elements), "TLE")
+        }
+    };
+    if !(1..=999999999).contains(&gp.norad_id) {
+        return Err("invalid NORAD ID".into());
+    }
+
+    Ok((gp, source))
+}
+
+pub fn comparison_schema() -> Value {
+    let input = &schema()["properties"]["elements"];
+    json!({"type":"object","additionalProperties":false,"required":["first","second"],"properties":{"first":input,"second":input}})
+}
+
+pub fn compare(args: Value) -> super::tools::Result<Value> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Pair {
+        first: Source,
+        second: Source,
+    }
+    let pair: Pair =
+        serde_json::from_value(args).map_err(|_| "expected first and second TLE or GP")?;
+    let (a, first) = decode(pair.first)?;
+    let (b, second) = decode(pair.second)?;
+    if a.norad_id != b.norad_id {
+        return Err("expected matching NORAD ids".into());
+    }
+    let result = a.compare_joint(&b).map_err(|e| match e {
+        spacesafety_gp::Error::Time => {
+            "comparison outside time domain (maximum epoch gap seven days)"
+        }
+        spacesafety_gp::Error::Decayed => "decayed at joint epoch",
+        spacesafety_gp::Error::Elements => "invalid GP elements",
+        spacesafety_gp::Error::Propagation => "SGP4 propagation failed",
+    })?;
+    let fields = if a.epoch == b.epoch {
+        Some(
+            a.differing_parameters(&b)
+                .map_err(|_| "invalid element pair")?,
+        )
+    } else {
+        None
+    };
+    Ok(
+        json!({"model":"SGP4","frame":"EME2000","first_input":first,"second_input":second,"comparison":result,"same_epoch_differences":fields}),
     )
 }

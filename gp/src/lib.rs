@@ -1,6 +1,8 @@
 //! GP propagation without I/O.
 #![forbid(unsafe_code)]
 mod differences;
+mod joint;
+pub use joint::JointComparison;
 mod tle_epoch;
 use chrono::{Datelike, NaiveDateTime};
 pub use sgp4::{Classification, Elements, chrono};

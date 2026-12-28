@@ -108,6 +108,9 @@ fn compare_predictions(args: Value) -> Result<Value> {
 }
 
 pub fn call(name: &str, args: Value) -> Result<Value> {
+    if name == "compare_gp" {
+        return crate::gp::compare(args);
+    }
     if name == "screen_batch" {
         return batch::run(args);
     }
@@ -314,6 +317,7 @@ pub fn list() -> Value {
  "annotations":{"readOnlyHint":true,"openWorldHint":false,"destructiveHint":false,"idempotentHint":true}})
     };
     let mut list = json!({"tools":[
+    tool("compare_gp","Compare two complete TLE or GP sets for one NORAD id at their newer epoch in EME2000. Signed differences are second minus first. Seven-day maximum gap. This measures disagreement between models, not accuracy or collision risk.",&crate::gp::comparison_schema()),
     tool("screen_batch","Screen all unordered pairs of 2–16 supplied EME2000 tracks. Provide unique ids, individual radii in m and only independent object-specific covariances. Max 4096 points total, 256 events. No file, catalogue or network access. No overlap means no assessment.",&batch::schema(&track)),
     tool("check_norad_candidates","Cross-check supplied names and EME2000 states against supplied SATCAT candidates. A unique orbit match is advisory only. No database or network access.",&json!({"type":"object","additionalProperties":false,"required":["object_name","states","candidates"],"properties":{"object_name":{"type":"string","minLength":1},"states":track,"candidates":{"type":"array","minItems":1,"maxItems":50,"items":{"type":"object","additionalProperties":false,"required":["name","norad_id","decayed"],"properties":{"name":{"type":"string"},"norad_id":{"type":"integer"},"decayed":{"type":"boolean"},"inclination_deg":{"type":["number","null"]},"apogee_km":{"type":["number","null"]},"perigee_km":{"type":["number","null"]}}}}}})),
     tool("inspect_starlink_manifest","Validate supplied Starlink MANIFEST.txt text and look up an optional name. No downloads or file access. Vendor epoch is opaque, not a trajectory timestamp.",&json!({"type":"object","additionalProperties":false,"required":["manifest"],"properties":{"manifest":{"type":"string","minLength":1,"maxLength":1048576},"object_name":{"type":"string","pattern":"^STARLINK-[0-9]{1,10}$"}}})),

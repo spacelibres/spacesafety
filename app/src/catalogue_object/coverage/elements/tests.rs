@@ -1,7 +1,7 @@
 use super::*;
 use crate::catalogue_object::query::lookup;
 
-fn sample() -> Result<Connection> {
+pub(super) fn sample() -> Result<Connection> {
     let db = Connection::open_in_memory()?;
     db.execute_batch("CREATE TABLE ct_satcat(norad,center,orbit_type,decay,perigee,apogee);
     INSERT INTO ct_satcat VALUES(42,'EA','ORB',NULL,400,410);
@@ -59,7 +59,8 @@ fn coherent_elements() -> Result<()> {
             assert_eq!(e["spacebook"]["elements"]["mean_anomaly_deg"], 51.);
             assert_eq!(e["space-track"]["elements"]["mean_anomaly_deg"], 50.);
         }
-        let tally = audit(&db, false)?;
+        let tally = audit(&db, false, false)?;
+        assert!(tally["all"].get("joint").is_none());
         assert_eq!(tally["all"]["reasons"][reason], 1);
         assert_eq!(tally["leo"]["selected"], u64::from(provider.is_some()));
         db.execute_batch("ROLLBACK TO change; RELEASE change")?;
@@ -168,7 +169,7 @@ fn public_match_is_never_a_vote() -> Result<()> {
         assert_eq!(e["conflict"]["fields"], json!(["mean_anomaly_deg"]));
         assert_eq!(e["conflict"]["reference"], expected, "{sql}");
         assert!(e["selected_provider"].is_null());
-        let tally = audit(&db, true)?;
+        let tally = audit(&db, true, false)?;
         assert_eq!(tally["all"]["conflict_reference"][expected], 1, "{sql}");
         assert_eq!(tally["all"]["conflict_fields"]["mean_anomaly_deg"], 1);
         if sql.starts_with("UPDATE ct_satcat SET decay") {

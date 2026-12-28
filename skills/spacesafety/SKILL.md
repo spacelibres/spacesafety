@@ -5,6 +5,11 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 # SpaceSafety
 
+## 同一目标的根数差异
+
+- 两个来源给出同一目标的完整 GP 或 TLE 时，调用 compare_gp，参数 first 和 second。核对 NORAD、原始历元和 joint_epoch。差值是第二组减第一组。超过七日不可比较。相同时刻还要查看 same_epoch_differences，禁止按差值自动覆盖冲突字段。
+- 全库用 catalogue-elements --joint 查看 all 和 leo 的覆盖、遗漏原因和历元间隔分布。不要把不同来源对同一卫星的位置分歧解读成两颗卫星的交会或实测偏差。
+
 ## 本机 ITC 批次
 
 - 用 itc-cache --batch 150 离线预览已有 .itc，或 itc-batch --objects NAME --local-only 预览指定对象。只有获得导入授权后才追加 --apply。恢复 itc-cache 时按正式执行返回的 last_completed 传入 --after，先修复 failure。若目录变动或没有已完成项，从头核对。预览位置不能当作正式导入进度。不要获取或缓存 OCM。

@@ -107,6 +107,12 @@ MCP 工具 `screen_batch` 不访问数据库、网络或文件。允许 2 至 16
 
 按输入顺序返回每一对的 primary、secondary、overlap_ms 和 status。no_overlap 表示没有正时长交集，无法评估。excluded 表示预筛排除。只有 screened 提供 minimum_m、closest_ms 和 events，事件结构与 screen 相同。核对 no_overlap、excluded、screened 之和等于目标对数。拆批时需保留跨批目标对。所有结果仅覆盖输入时段。
 
+## 同一目标的两组轨道根数
+
+GP 库的 `first.compare_joint(&second)` 返回 JointComparison。MCP 的 compare_gp 接收 first、second，分别沿用 propagate_gp 的 elements 结构，可分别传原始两行 TLE 或完整数字根数。两个输入必须是相同的非零 NORAD 编号，历元相差最多七天。使用较新历元作为传播时刻，时间保留到纳秒，坐标系为 EME2000。所有有符号差值按第二组减第一组计算。separation_m 是两个模型位置的三维距离。equivalent_seconds 仅把距离除以较新根数的速率，同历元使用第一组。separation_km_per_day 只在历元间隔至少六小时时给出。两者均不能解释为实测误差、速度或碰撞概率。仅同历元返回 same_epoch_differences，即使位置差为零也应核对参数。
+
+`spacesafety catalogue-elements --joint` 在原报告的 all 和 leo 下增加 joint，核对 Space-Track 与 Spacebook 两组通过身份检查的 OMM。可与 --separation 并用。compared 与 omitted 各项相加等于 objects。按历元间隔分组，24h_to_7d 含七日端点。分位数取排序后向上取整的百分位秩，空组返回 null。未改变选源、衰减或冲突处理。比较结果只能反映数据源之间的差异。
+
 ## MCP 与 Skill
 
 使用 `cargo build --release --locked --manifest-path mcp/Cargo.toml` 构建。默认程序位置是 `mcp/target/release/spacesafety-mcp`，Windows 文件名带 .exe。将客户端 stdio command 指向其绝对路径，不传参数。Codex 使用 `codex mcp add spacesafety -- <绝对路径>` 注册，使用 `codex mcp get spacesafety` 核对。将 [skills/spacesafety](../skills/spacesafety/SKILL.md) 整个目录安装到用户的 Codex skills 目录。新会话可用 `$spacesafety` 调用。

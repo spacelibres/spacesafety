@@ -2,6 +2,7 @@
 use super::*;
 use serde::Serialize;
 use spacesafety_catalogue::{Options, query::elements::Report, scan_snapshot};
+mod joint;
 
 #[derive(Default, Serialize)]
 struct Distances {
@@ -56,15 +57,24 @@ impl Group {
         *self.spacebook.entry(r.spacebook.state).or_default() += 1;
     }
 }
-fn audit(db: &Connection, separation: bool) -> Result<Value> {
+fn audit(db: &Connection, separation: bool, joint: bool) -> Result<Value> {
     let options = Options {
         elements: true,
         ..Options::default()
     };
     let mut all = Group::default();
     let mut leo = Group::default();
+    let mut joint_all = joint::Summary::default();
+    let mut joint_leo = joint::Summary::default();
     let summary = scan_snapshot(db, options, |entry| {
         let report = entry.elements.ok_or("missing GP report")?;
+        if joint {
+            let outcome = joint::compare(&report, entry.classification);
+            joint_all.add(outcome);
+            if entry.classification == Some(LeoStatus::Included) {
+                joint_leo.add(outcome)
+            }
+        }
         let samples = match (&report.track.elements, &report.spacebook.elements) {
             (Some(a), Some(b)) if separation && report.conflict.is_some() => {
                 Some([0, 86_400_000].map(|offset| a.separation_m(b, offset).ok()))
@@ -77,17 +87,25 @@ fn audit(db: &Connection, separation: bool) -> Result<Value> {
         }
         Ok(std::ops::ControlFlow::Continue(()))
     })?;
-    Ok(json!({"all":all,"leo":leo,"satcat_present":summary.satcat_present}))
+    let mut out = json!({"all":all,"leo":leo,"satcat_present":summary.satcat_present});
+    if joint {
+        out["all"]["joint"] = joint_all.finish();
+        out["leo"]["joint"] = joint_leo.finish();
+    }
+    Ok(out)
 }
 pub(crate) fn run(args: &[String]) -> Result<Value> {
-    let separation = match args {
-        [] => false,
-        [s] if s == "--separation" => true,
-        _ => return Err("expected catalogue-elements [--separation]".into()),
-    };
+    let (mut separation, mut joint) = (false, false);
+    for arg in args {
+        match arg.as_str() {
+            "--joint" if !joint => joint = true,
+            "--separation" if !separation => separation = true,
+            _ => return Err("expected catalogue-elements [--separation] [--joint]".into()),
+        }
+    }
     let mut db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
     let tx = db.transaction()?;
-    let value = audit(&tx, separation)?;
+    let value = audit(&tx, separation, joint)?;
     tx.commit()?;
     Ok(value)
 }
