@@ -1350,6 +1350,14 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features worker --
 - time_coverage 按启动时刻 as_of_ms 统计覆盖当前时刻、已过期和未开始的目标数。历史弧段也可回放，当前覆盖数为零时不能作为实时监测结果。
 - 经授权写入时，将 --dry-run 替换为 --apply 加本次预览的 confirmation，保持相同输入和目标范围。计算重新读取同一批输入，输入变更或队列被占用则拒绝写入。命中的事件、CDM 和 ss_catalog_screen 回执一并提交。相同目标对和输入重复执行不重复发报。命令不改变筛查任务和候选晋级状态。仅对明确需要发布的业务时间段应用，不应把历史回放当成当前风险。
 
+### 时间窗索引
+
+MCP `screen` 可传入整数 window_ms（0 至 4,294,967,295 毫秒），返回 prefilter.window_ms、primary_windows、secondary_windows 和 excluded。零关闭联合预筛，独立的 radial 诊断仍保留。省略时不构建时间窗。完整事件与最近距离始终计算。
+
+调用 `spacesafety::windows::WindowIndex::new(&samples, window_ms)?` 为每条 EME2000 轨迹建立只读索引。window_count() 返回非空窗口数。a.excludes(&b) 为真才可排除，不能据此判断最近距离或碰撞概率。需要最近距离时直接调用 closest。采样或坐标更改后重建索引。负窗口无效，零窗口仍校验输入。
+
+每段按起点所属的 UTC 窗口分组，包含两个端点并记录实际时间跨度。窗口短于采样间隔时仍覆盖整段，无须假设卫星速度。两个窗口同时结束时同步推进，避免调换主次目标改变排除结果。检查命令为 `cargo test --locked --release --lib windows::`。
+
 ### 地心距预筛
 
 在同一地心坐标系中对每条轨迹调用 `spacesafety::radial::RadialEnvelope::from_samples`。min_km 和 max_km 是地心距，单位 km。轨迹改变后必须重算。仅当 a.excludes(b) 为真时才能据此排除该对。其余仍须检查时间交集并调用 screen。示例见 `cargo run --locked --example radial`。

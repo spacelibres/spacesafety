@@ -148,8 +148,8 @@ export interface ScreeningOutput {
  * comfortably wider than a Starlink sample spacing (60 s), which leaves margin
  * for sparser ephemerides.
  *
- * Correctness does not depend on this value: `tests/time-windows.test.ts` sweeps
- * 1–180 minutes and asserts zero lost approaches at every length.
+ * The Rust successor exercises window lengths from 15 s to 180 min in
+ * lib/windows/regression.rs against the unfiltered Rust kernel.
  */
 export const DEFAULT_WINDOW_MS = 2 * 60 * 1000;
 

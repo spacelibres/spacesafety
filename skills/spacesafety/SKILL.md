@@ -9,6 +9,7 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 - Rust 库的 radial::RadialEnvelope 仅适用于同一地心坐标系下分段线性插值的轨迹。excludes 为假时继续筛查。--window 0 关闭径向和时间窗预筛，适合作为对照。
 - MCP screen 返回 radial.primary_km、radial.secondary_km 的地心半径上下界及 radial.excluded。该诊断随完整结果返回，不能单凭半径范围重叠判断发生交会。
+- MCP screen 可传 window_ms=120000 并检查 prefilter.excluded。用 0 关闭联合排除进行对照。两种调用都返回完整事件和最近距离。
 
 - 用 probe-screen 8 --block 8 --window 0 和 --window 120000 --shuffle 比较同一 snapshot。检查 targets、pairs、pruned、event_count 和重读量。命令只读，不能据此判定整个星座的安全性。
 

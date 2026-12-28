@@ -18,6 +18,7 @@ pub mod propagation;
 pub mod queue;
 pub mod radial;
 pub mod risk;
+pub mod windows;
 pub use covariance::{Matrix, Position, PositionFrame, transport};
 pub use encounter::{Approach, Sample, Screening, ScreeningEvent, closest, screen, screen_with};
 pub use propagation::{OrbitalElements, Residual, State, Vector};

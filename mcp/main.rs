@@ -170,7 +170,21 @@ mod tests {
         let point = |t, y| json!({"epoch_ms":t,"position_km":[6900,y,0],"velocity_km_s":[0,7.5,0]});
         let args = json!({"primary":[point(0,0),point(60000,0)],"secondary":[point(0,-300),point(60000,300)]});
         let a = tools::call("closest", args.clone()).unwrap();
-        let b = tools::call("screen", args).unwrap();
+        let b = tools::call("screen", args.clone()).unwrap();
+        assert!(b.get("prefilter").is_none());
+        let mut indexed = args;
+        for ms in [0, 15000, 120000] {
+            indexed["window_ms"] = json!(ms);
+            let report = tools::call("screen", indexed.clone()).unwrap();
+            assert_eq!(report["events"], b["events"]);
+            assert_eq!(report["prefilter"]["excluded"], false);
+            assert_eq!(report["prefilter"]["primary_windows"], usize::from(ms > 0));
+        }
+        assert!(tools::call("closest", indexed.clone()).is_err());
+        for invalid in [json!(null), json!(-1), json!(0.5), json!(4294967296_u64)] {
+            indexed["window_ms"] = invalid;
+            assert!(tools::call("screen", indexed.clone()).is_err());
+        }
         assert_eq!(a["approach"]["tca_epoch_ms"], 30000);
         assert_eq!(b["events"][0]["distance_m"], 0.);
         assert!(b["events"][0]["pc"].is_null());

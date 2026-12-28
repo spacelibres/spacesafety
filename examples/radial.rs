@@ -14,6 +14,12 @@ fn main() -> spacesafety::Result<()> {
     };
     let lower = RadialEnvelope::from_samples(&arc(6900.))?;
     let upper = RadialEnvelope::from_samples(&arc(7500.))?;
+    use spacesafety::windows::WindowIndex;
+    let a = WindowIndex::new(&arc(6900.), 15_000)?;
+    let b = WindowIndex::new(&arc(7500.), 15_000)?;
+    assert_eq!(a.window_count(), 1);
+    assert!(a.excludes(&b));
+    assert!(!a.excludes(&WindowIndex::new(&arc(7500.), 0)?));
     assert!(lower.excludes(upper));
     assert!(!lower.excludes(RadialEnvelope::from_samples(&arc(6912.))?));
     println!(
