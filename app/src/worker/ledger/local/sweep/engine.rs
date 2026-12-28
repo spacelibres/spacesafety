@@ -6,6 +6,7 @@ use std::thread;
 pub(super) struct Scan {
     pub pairs: usize,
     pub disjoint: usize,
+    pub pruned: usize,
     pub peak_tracks: usize,
     pub peak_points: usize,
     pub hits: Vec<(usize, usize, Vec<CloseApproach>)>,
@@ -44,17 +45,22 @@ impl Scan {
         tx: &Transaction<'_>,
         targets: &[Target],
         opt: &Options,
+        range: std::ops::Range<usize>,
         check: &(impl Fn() -> spacesafety::Result<()> + Sync),
     ) -> Result<Self> {
         let mut scan = Scan::default();
         let n = targets.len();
-        let count = n
-            .checked_mul(n.saturating_sub(1))
-            .ok_or("pair count overflow")?
-            / 2;
+        if range.end > n || range.start > range.end {
+            return Err("invalid sweep interval".into());
+        }
+        let count = range
+            .clone()
+            .try_fold(0usize, |s, i| s.checked_add(n - i - 1))
+            .ok_or("pair count overflow")?;
         let k = opt.chunk;
-        for i in (0..n).step_by(k) {
+        for i in range.clone().step_by(k) {
             let left = targets::load(tx, &targets[i..n.min(i + k)], check)?;
+            let a_boxes = windows::build(&left, opt.window_ms);
             for j in (i..n).step_by(k) {
                 let next = if i == j {
                     None
@@ -62,6 +68,8 @@ impl Scan {
                     Some(targets::load(tx, &targets[j..n.min(j + k)], check)?)
                 };
                 let right = next.as_ref().unwrap_or(&left);
+                let next_boxes = next.as_ref().map(|t| windows::build(t, opt.window_ms));
+                let b_boxes = next_boxes.as_ref().unwrap_or(&a_boxes);
                 scan.peak_tracks = scan
                     .peak_tracks
                     .max(left.len() + next.as_ref().map_or(0, Vec::len));
@@ -72,9 +80,20 @@ impl Scan {
                         .sum(),
                 );
                 let mut pairs = Vec::new();
-                for (u, a) in left.iter().enumerate() {
+                for (u, a) in left.iter().take(range.end - i).enumerate() {
                     for (v, b) in right.iter().enumerate() {
                         if i + u < j + v {
+                            let (x, y) = (&targets[i + u], &targets[j + v]);
+                            if x.start.max(y.start) >= x.end.min(y.end) {
+                                scan.pairs += 1;
+                                scan.disjoint += 1;
+                                continue;
+                            }
+                            if windows::excluded(&a_boxes[u], &b_boxes[v]) {
+                                scan.pairs += 1;
+                                scan.pruned += 1;
+                                continue;
+                            }
                             pairs.push((i + u, j + v, a, b))
                         }
                     }

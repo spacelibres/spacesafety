@@ -7,6 +7,8 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 ## 业务轨迹目录筛查
 
+- 并行对照使用 screen-parallel --dry-run --window 0 与 120000，核对结果和目标覆盖。分片用 screen-sharded --dry-run --size 1000 --resume，--from 包含，--to 不包含。分片报告中 events 是数量。已完成片按事务保留，恢复先核对 resumed_pairs、possible_pairs 和目标时间。缺少结果或回执不一致时停止发布，禁止删除旧记录强行续跑。
+
 - 用带 worker 特性的 screen-catalog --dry-run 预览，先查看 common_window、coverage、excluded 和 no_overlap。区分业务轨迹与全部在轨编目。报告三维最近距离时使用 total_miss_distance_km。无交会结果不代表安全，Pc 缺失不能填零。
 - 只在获得发布授权、核对预览时间和范围后使用 --apply 加 confirmation。输入变化需重新预览。不要把测试或历史事件写入正式库。
 

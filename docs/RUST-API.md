@@ -1349,3 +1349,17 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features worker --
 - events 中 tca_epoch_ms 为 UTC 毫秒，total_miss_distance_km 为三维距离，miss_distance_km 优先采用交会平面投影，rtn_km 沿用主目标坐标系。半径来自对象记录。借用协方差或半径缺失时不输出可用 Pc，核对 pc_failure_reason 和 low_relative_speed。
 - time_coverage 按启动时刻 as_of_ms 统计覆盖当前时刻、已过期和未开始的目标数。历史弧段也可回放，当前覆盖数为零时不能作为实时监测结果。
 - 经授权写入时，将 --dry-run 替换为 --apply 加本次预览的 confirmation，保持相同输入和目标范围。计算重新读取同一批输入，输入变更或队列被占用则拒绝写入。命中的事件、CDM 和 ss_catalog_screen 回执一并提交。相同目标对和输入重复执行不重复发报。命令不改变筛查任务和候选晋级状态。仅对明确需要发布的业务时间段应用，不应把历史回放当成当前风险。
+
+### 并行预筛与分片恢复
+
+```text
+spacesafety screen-parallel --dry-run --threads 4 --block 8 --window 120000
+spacesafety screen-sharded --dry-run --size 1000 --from 0 --to 3 --resume
+```
+
+使用 worker 特性构建。兼容入口 screen:parallel 和 screen:sharded 直接调用 Rust。两条命令默认只读，线程数按可用并行度选择，最多 8。--block 和 --chunk 均为内存块大小上限，同时指定取较小值且不超过 8。--size 控制每个分片负责的主目标数，与内存块大小独立。
+
+- --window 单位为毫秒。并行和分片默认 120000，screen-catalog 默认 0。设置为 0 可关闭预筛做对照。用每段起点所在的绝对时间格分组，两端位置均纳入边界，避免遗漏跨窗相交。仅在所有重叠区间都确定超过筛查框半对角线时排除。pruned 已计入 screened。预筛只适用于当前线性插值算法。
+- 分片从 0 开始，--from 包含起始片，--to 不包含结束片，范围相对完整排序固定。每片主目标只与其后方目标配对。pairs 为此次范围覆盖的数量，possible_pairs 为全部可用目标的组合数。events 为结果数，cdms_written 是本次实际新增数。需要逐条查看时用 screen-catalog 或 screen-parallel。
+- --resume 只跳过已提交并复核的分片。resumed_pairs 和 resumed_shards 统计复用数，newly_pruned 仅统计此次计算的预筛排除数。检查 time_coverage、coverage 和 excluded 再解释结果。分片命令的 confirmation 绑定目标输入、版本、分片大小及本次范围。写入前需核对预览并取得授权，再用相同范围和 --apply 加该确认值执行。
+- 每片分别在业务库的同一事务保存 CDM、回执与 ss_catalog_shard 进度，不保存轨迹正文。单片超过 4096 个交会结果或命令超时，已完成片仍保留；调整超时或缩小分片并重新预览。程序中断后用原范围和 --resume 复核再继续。变更输入后不能用旧确认值，损坏的检查点与缺失的 CDM 会报错。旧 data/sweep-state.json 不含轨迹摘要，因此不读取或覆盖它。

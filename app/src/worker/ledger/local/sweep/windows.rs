@@ -1,0 +1,92 @@
+//! Bounds for the same piecewise linear positions used by encounter::screen_with.
+use crate::feeds::Track;
+use spacesafety::{Sample, Vector, encounter::BOX_KM};
+
+pub(super) struct Bounds {
+    start: i64,
+    end: i64,
+    low: Vector,
+    high: Vector,
+}
+impl Bounds {
+    fn extend(&mut self, p: &Sample) {
+        self.end = p.epoch_ms;
+        for (i, x) in p.state.r.into_iter().enumerate() {
+            self.low[i] = self.low[i].min(x);
+            self.high[i] = self.high[i].max(x);
+        }
+    }
+    fn overlaps(&self, b: &Self, reach: f64) -> bool {
+        (0..3).all(|i| self.low[i] <= b.high[i] + reach && b.low[i] <= self.high[i] + reach)
+    }
+}
+pub(super) fn build(tracks: &[Track], ms: i64) -> Vec<Vec<Bounds>> {
+    tracks.iter().map(|t| enclose(&t.samples, ms)).collect()
+}
+fn enclose(samples: &[Sample], ms: i64) -> Vec<Bounds> {
+    if ms == 0 {
+        return vec![];
+    }
+    let mut boxes = Vec::<Bounds>::new();
+    // Assign each whole segment to its start slot. The box can extend past a
+    // grid boundary, so comparisons below always use the actual time range.
+    for pair in samples.windows(2) {
+        let p = &pair[0];
+        if boxes
+            .last()
+            .is_none_or(|b| b.start.div_euclid(ms) != p.epoch_ms.div_euclid(ms))
+        {
+            boxes.push(Bounds {
+                start: p.epoch_ms,
+                end: p.epoch_ms,
+                low: p.state.r,
+                high: p.state.r,
+            })
+        }
+        boxes.last_mut().unwrap().extend(&pair[1]);
+    }
+    boxes
+}
+pub(super) fn excluded(a: &[Bounds], b: &[Bounds]) -> bool {
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    // The half-diagonal bounds both RTN orientations. Keep a rounding margin.
+    let reach = BOX_KM[0].hypot(BOX_KM[1]).hypot(BOX_KM[2]) + 1e-6;
+    let (mut i, mut j) = (0, 0);
+    while i < a.len() && j < b.len() {
+        let (x, y) = (&a[i], &b[j]);
+        if x.start <= y.end && y.start <= x.end && x.overlaps(y, reach) {
+            return false;
+        }
+        if x.end < y.end { i += 1 } else { j += 1 }
+    }
+    true
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use spacesafety::State;
+    fn point(t: i64, y: f64) -> Sample {
+        Sample {
+            epoch_ms: t,
+            state: State {
+                r: [6900., y, 0.],
+                v: [0., 0., 7.],
+            },
+            position_covariance_km2: None,
+        }
+    }
+    #[test]
+    fn segment_straddling_grid_cannot_be_pruned() {
+        let a = [point(-1, 0.), point(61_001, 0.)];
+        let b = [point(5_000, -100.), point(55_000, 100.)];
+        let c = [point(5_000, 100.), point(55_000, 101.)];
+        for step in [1, 3_001, 30_000, 60_000] {
+            let x = enclose(&a, step);
+            assert!(!excluded(&x, &enclose(&b, step)));
+            assert!(excluded(&x, &enclose(&c, step)));
+            assert!(!excluded(&x, &enclose(&c, 0)));
+        }
+    }
+}

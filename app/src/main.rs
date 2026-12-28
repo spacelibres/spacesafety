@@ -105,6 +105,10 @@ fn run(args: &[String]) -> Result<Value> {
         #[cfg(feature = "worker")]
         ("screen-catalog", args) => worker::ledger::local::sweep::run(args)?,
         #[cfg(feature = "worker")]
+        ("screen-parallel", args) => worker::ledger::local::sweep::parallel(args)?,
+        #[cfg(feature = "worker")]
+        ("screen-sharded", args) => worker::ledger::local::sweep::shards::run(args)?,
+        #[cfg(feature = "worker")]
         ("screen-next", []) => worker::ledger::local::run(None)?,
         #[cfg(feature = "worker")]
         ("screen-next", [flag, key]) if flag == "--apply" => worker::ledger::local::run(Some(key))?,

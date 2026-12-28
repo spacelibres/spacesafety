@@ -1,5 +1,5 @@
 use super::*;
-fn fixture(count: usize) -> Result<(Connection, std::path::PathBuf)> {
+pub(super) fn fixture(count: usize) -> Result<(Connection, std::path::PathBuf)> {
     let (db, path) = super::super::tests::fixture();
     db.execute_batch("DELETE FROM screening_jobs;INSERT INTO catalog SELECT object_id,state_source,id,uploaded_at FROM trajectories;")?;
     for n in 2..count as i64 {

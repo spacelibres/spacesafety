@@ -42,14 +42,15 @@ fn cli_preview_approval_and_retry() -> Result<(), Box<dyn std::error::Error>> {
             [id],
         )?;
     }
-    let run = |args: &[&str]| {
+    let command = |name: &str, args: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_spacesafety"))
             .current_dir(tmp.path())
             .env("SPACE_SAFETY_DB", &path)
-            .arg("screen-catalog")
+            .arg(name)
             .args(args)
             .output()
     };
+    let run = |args: &[&str]| command("screen-catalog", args);
     let before = run(&["--chunk", "40", "--dry-run"])?;
     assert!(before.status.success(), "{:?}", before.stderr);
     let report = serde_json::from_slice::<Value>(&before.stdout)?;
@@ -59,6 +60,11 @@ fn cli_preview_approval_and_retry() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(r["cdms_written"], 0);
     assert_eq!(r["chunk"], 8);
     assert!(!db.table_exists(None, "ss_catalog_screen")?);
+    let parallel = command("screen-parallel", &["--block", "300", "--threads", "3"])?;
+    assert!(parallel.status.success());
+    let p = serde_json::from_slice::<Value>(&parallel.stdout)?;
+    assert_eq!(p["result"]["events"], r["events"]);
+    assert_eq!(p["result"]["window_ms"], 120000);
     let token = r["confirmation"].as_str().unwrap();
     assert!(!run(&["--limit", "2", "--apply", token])?.status.success());
     for count in [3, 0] {
@@ -76,10 +82,68 @@ fn cli_preview_approval_and_retry() -> Result<(), Box<dyn std::error::Error>> {
         |r| r.get::<_, i64>(0),
     )?;
     assert_eq!(count, 3);
+    let out = command("screen-sharded", &["--size", "2", "--dry-run"])?;
+    assert!(out.status.success());
+    let preview = serde_json::from_slice::<Value>(&out.stdout)?;
+    let key = preview["result"]["confirmation"].as_str().unwrap();
+    assert!(!db.table_exists(None, "ss_catalog_shard")?);
+    for already in [0, 3] {
+        let out = command(
+            "screen-sharded",
+            &["--size", "2", "--resume", "--apply", key],
+        )?;
+        assert!(out.status.success(), "{:?}", out.stderr);
+        let res = serde_json::from_slice::<Value>(&out.stdout)?;
+        assert_eq!(res["result"]["resumed_pairs"], already);
+        assert_eq!(res["result"]["cdms_written"], 0);
+        assert_eq!(res["result"]["events"], 3);
+    }
     assert_eq!(
         db.query_row("SELECT count(*) FROM screening_jobs", [], |r| r
             .get::<_, i64>(0))?,
         0
     );
+    // An uneven final shard and block. Keep the three known crossings, then
+    // add 254 disjoint analytic paths, each separated by 100 km in X.
+    db.execute_batch("BEGIN")?;
+    for n in 3..257 {
+        let id = format!("far-{n:03}");
+        db.execute(
+            "INSERT INTO objects VALUES(?1,'op',?1,NULL,2,1,1,'t','t')",
+            [&id],
+        )?;
+        db.execute("INSERT INTO trajectories(id,object_id,operator_id,upload_type,state_source,file_format,start_at,end_at,point_count,uploaded_at,created_at,seq)
+            SELECT ?1,?1,operator_id,upload_type,state_source,file_format,start_at,end_at,point_count,uploaded_at,created_at,?2 FROM trajectories WHERE id='a'",params![id,n+1])?;
+        db.execute("INSERT INTO trajectory_files SELECT ?1,replace(file_text,'6900 ',?2) FROM trajectory_files WHERE trajectory_id='a'",params![id,format!("{} ",6900+100*n)])?;
+        db.execute(
+            "INSERT INTO catalog VALUES(?1,'operator_ephemeris',?1,'t')",
+            [&id],
+        )?;
+    }
+    db.execute_batch("COMMIT")?;
+    for (ms, pruned) in [("0", 0), ("60000", 32893)] {
+        let out = command(
+            "screen-sharded",
+            &[
+                "--size",
+                "33",
+                "--chunk",
+                "8",
+                "--threads",
+                "1",
+                "--window",
+                ms,
+            ],
+        )?;
+        assert!(out.status.success(), "{:?}", out.stderr);
+        let report = serde_json::from_slice::<Value>(&out.stdout)?;
+        let r = &report["result"];
+        assert_eq!(r["eligible"], 257);
+        assert_eq!(r["pairs"], 32896);
+        assert_eq!(r["events"], 3);
+        assert_eq!(r["newly_pruned"], pruned);
+        assert!(r["peak_loaded_tracks"].as_u64().unwrap() <= 16);
+        assert!(r["peak_loaded_states"].as_u64().unwrap() <= 96);
+    }
     Ok(())
 }
