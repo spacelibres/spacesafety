@@ -1,5 +1,11 @@
 {
   "zh-CN": {
+    "safety.samePass": "轨道输入相同",
+    "safety.basePass": "仅首轮",
+    "safety.updatedPass": "仅更新后",
+    "safety.bothPasses": "两轮均发现",
+    "safety.replaced": "替换轨道",
+    "safety.smaller": "优先显示较小距离",
     "safety.outside": "有结果超过 1 km",
     "safety.multipleWithin": "多组均 ≤ 1 km",
     "safety.singleWithin": "仅一组可算且 ≤ 1 km",
@@ -330,6 +336,12 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "safety.samePass": "軌道輸入相同",
+    "safety.basePass": "僅首輪",
+    "safety.updatedPass": "僅更新後",
+    "safety.bothPasses": "兩輪均發現",
+    "safety.replaced": "替換軌道",
+    "safety.smaller": "優先顯示較小距離",
     "safety.outside": "有結果超過 1 km",
     "safety.multipleWithin": "多組均 ≤ 1 km",
     "safety.singleWithin": "僅一組可算且 ≤ 1 km",
@@ -660,6 +672,12 @@
     "launch.status": "狀態"
   },
   "en": {
+    "safety.samePass": "Same orbital inputs",
+    "safety.basePass": "First pass only",
+    "safety.updatedPass": "Updated pass only",
+    "safety.bothPasses": "Both passes",
+    "safety.replaced": "Orbits replaced",
+    "safety.smaller": "Smaller distance shown first",
     "safety.outside": "Some results > 1 km",
     "safety.multipleWithin": "Multiple fits all ≤ 1 km",
     "safety.singleWithin": "Only one fit, ≤ 1 km",
@@ -990,6 +1008,12 @@
     "launch.status": "Status"
   },
   "ja": {
+    "safety.samePass": "軌道変更なし",
+    "safety.basePass": "初回のみ",
+    "safety.updatedPass": "更新後のみ",
+    "safety.bothPasses": "両方で検出",
+    "safety.replaced": "更新した軌道",
+    "safety.smaller": "小さい距離を先に表示",
     "safety.outside": "1 km 超の結果あり",
     "safety.multipleWithin": "複数の解がすべて ≤ 1 km",
     "safety.singleWithin": "1 組のみ、≤ 1 km",
@@ -1320,6 +1344,12 @@
     "launch.status": "状態"
   },
   "ko": {
+    "safety.samePass": "궤도 입력 동일",
+    "safety.basePass": "첫 분석만",
+    "safety.updatedPass": "갱신 후에만",
+    "safety.bothPasses": "두 분석 모두",
+    "safety.replaced": "교체한 궤도",
+    "safety.smaller": "더 짧은 거리 우선 표시",
     "safety.outside": "1 km 초과 결과 있음",
     "safety.multipleWithin": "여러 결과 모두 ≤ 1 km",
     "safety.singleWithin": "한 결과만 있음, ≤ 1 km",
@@ -1650,6 +1680,12 @@
     "launch.status": "상태"
   },
   "es": {
+    "safety.samePass": "Órbitas sin cambios",
+    "safety.basePass": "Solo primera pasada",
+    "safety.updatedPass": "Solo tras actualizar",
+    "safety.bothPasses": "En ambas",
+    "safety.replaced": "Órbitas sustituidas",
+    "safety.smaller": "Se muestra primero la distancia menor",
     "safety.outside": "Algún resultado > 1 km",
     "safety.multipleWithin": "Varios ajustes, todos ≤ 1 km",
     "safety.singleWithin": "Un solo ajuste ≤ 1 km",
@@ -1980,6 +2016,12 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "safety.samePass": "Órbitas sem alteração",
+    "safety.basePass": "Só na primeira análise",
+    "safety.updatedPass": "Só após atualização",
+    "safety.bothPasses": "Em ambas",
+    "safety.replaced": "Órbitas substituídas",
+    "safety.smaller": "Menor distância primeiro",
     "safety.outside": "Algum resultado > 1 km",
     "safety.multipleWithin": "Vários ajustes, todos ≤ 1 km",
     "safety.singleWithin": "Só um ajuste ≤ 1 km",
@@ -2310,6 +2352,12 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "safety.samePass": "Orbites inchangées",
+    "safety.basePass": "Premier calcul seul",
+    "safety.updatedPass": "Après mise à jour seulement",
+    "safety.bothPasses": "Les deux calculs",
+    "safety.replaced": "Orbites remplacées",
+    "safety.smaller": "Distance la plus faible en premier",
     "safety.outside": "Au moins un résultat > 1 km",
     "safety.multipleWithin": "Plusieurs calculs, tous ≤ 1 km",
     "safety.singleWithin": "Un seul calcul ≤ 1 km",
@@ -2640,6 +2688,12 @@
     "launch.status": "État"
   },
   "de": {
+    "safety.samePass": "Unveränderte Bahnen",
+    "safety.basePass": "Nur erster Lauf",
+    "safety.updatedPass": "Nur nach Aktualisierung",
+    "safety.bothPasses": "Beide Läufe",
+    "safety.replaced": "Ersetzte Bahnen",
+    "safety.smaller": "Kleinerer Abstand zuerst",
     "safety.outside": "Mindestens ein Wert > 1 km",
     "safety.multipleWithin": "Mehrere Werte, alle ≤ 1 km",
     "safety.singleWithin": "Nur ein Wert ≤ 1 km",
@@ -2970,6 +3024,12 @@
     "launch.status": "Status"
   },
   "it": {
+    "safety.samePass": "Orbite invariate",
+    "safety.basePass": "Solo primo calcolo",
+    "safety.updatedPass": "Solo dopo aggiornamento",
+    "safety.bothPasses": "Entrambi i calcoli",
+    "safety.replaced": "Orbite sostituite",
+    "safety.smaller": "Prima la distanza minore",
     "safety.outside": "Almeno un valore > 1 km",
     "safety.multipleWithin": "Più risultati, tutti ≤ 1 km",
     "safety.singleWithin": "Un solo risultato ≤ 1 km",
@@ -3300,6 +3360,12 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "safety.samePass": "Без смены орбитальных данных",
+    "safety.basePass": "Только первый расчёт",
+    "safety.updatedPass": "Только после обновления",
+    "safety.bothPasses": "Оба расчёта",
+    "safety.replaced": "Орбит заменено",
+    "safety.smaller": "Сначала меньшее расстояние",
     "safety.outside": "Есть результат > 1 км",
     "safety.multipleWithin": "Несколько оценок, все ≤ 1 км",
     "safety.singleWithin": "Одна оценка ≤ 1 км",
@@ -3630,6 +3696,12 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "safety.samePass": "مدخلات مدارية متطابقة",
+    "safety.basePass": "الفحص الأول فقط",
+    "safety.updatedPass": "بعد التحديث فقط",
+    "safety.bothPasses": "كلا الفحصين",
+    "safety.replaced": "المدارات المستبدلة",
+    "safety.smaller": "تظهر المسافة الأصغر أولاً",
     "safety.outside": "نتيجة واحدة على الأقل تتجاوز 1 كم",
     "safety.multipleWithin": "عدة نتائج كلها ≤ 1 كم",
     "safety.singleWithin": "نتيجة واحدة فقط ≤ 1 كم",
@@ -3960,6 +4032,12 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "safety.samePass": "समान कक्षीय डेटा",
+    "safety.basePass": "केवल पहली जाँच",
+    "safety.updatedPass": "केवल अपडेट के बाद",
+    "safety.bothPasses": "दोनों जाँचों में",
+    "safety.replaced": "बदली गई कक्षाएँ",
+    "safety.smaller": "कम दूरी पहले दिखाई गई",
     "safety.outside": "कोई परिणाम 1 किमी से अधिक",
     "safety.multipleWithin": "कई परिणाम, सभी ≤ 1 किमी",
     "safety.singleWithin": "सिर्फ़ एक परिणाम ≤ 1 किमी",
@@ -4290,6 +4368,12 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "safety.samePass": "Data orbit sama",
+    "safety.basePass": "Hanya pemeriksaan awal",
+    "safety.updatedPass": "Hanya setelah pembaruan",
+    "safety.bothPasses": "Kedua pemeriksaan",
+    "safety.replaced": "Orbit diganti",
+    "safety.smaller": "Jarak lebih kecil ditampilkan dahulu",
     "safety.outside": "Ada hasil > 1 km",
     "safety.multipleWithin": "Beberapa hasil, semua ≤ 1 km",
     "safety.singleWithin": "Hanya satu hasil ≤ 1 km",
@@ -4620,6 +4704,12 @@
     "launch.status": "Status"
   },
   "vi": {
+    "safety.samePass": "Dữ liệu quỹ đạo không đổi",
+    "safety.basePass": "Chỉ lần đầu",
+    "safety.updatedPass": "Chỉ sau cập nhật",
+    "safety.bothPasses": "Cả hai lần",
+    "safety.replaced": "Quỹ đạo đã thay",
+    "safety.smaller": "Hiển thị khoảng cách nhỏ hơn trước",
     "safety.outside": "Có kết quả > 1 km",
     "safety.multipleWithin": "Nhiều kết quả đều ≤ 1 km",
     "safety.singleWithin": "Chỉ một kết quả ≤ 1 km",
@@ -4950,6 +5040,12 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "safety.samePass": "ข้อมูลวงโคจรเดิม",
+    "safety.basePass": "เฉพาะรอบแรก",
+    "safety.updatedPass": "เฉพาะหลังอัปเดต",
+    "safety.bothPasses": "พบทั้งสองรอบ",
+    "safety.replaced": "วงโคจรที่เปลี่ยน",
+    "safety.smaller": "แสดงระยะที่น้อยกว่าก่อน",
     "safety.outside": "มีผลเกิน 1 กม.",
     "safety.multipleWithin": "หลายผล ทุกผล ≤ 1 กม.",
     "safety.singleWithin": "มีเพียงผลเดียว ≤ 1 กม.",
@@ -5280,6 +5376,12 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "safety.samePass": "Aynı yörünge verileri",
+    "safety.basePass": "Yalnız ilk tarama",
+    "safety.updatedPass": "Yalnız güncelleme sonrası",
+    "safety.bothPasses": "İki taramada da",
+    "safety.replaced": "Değiştirilen yörüngeler",
+    "safety.smaller": "Önce daha kısa mesafe",
     "safety.outside": "En az bir sonuç > 1 km",
     "safety.multipleWithin": "Birden çok sonuç, tümü ≤ 1 km",
     "safety.singleWithin": "Tek sonuç ≤ 1 km",
@@ -5610,6 +5712,12 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "safety.samePass": "Ongewijzigde baangegevens",
+    "safety.basePass": "Alleen eerste controle",
+    "safety.updatedPass": "Alleen na update",
+    "safety.bothPasses": "Beide controles",
+    "safety.replaced": "Vervangen banen",
+    "safety.smaller": "Kleinste afstand eerst",
     "safety.outside": "Minstens één uitkomst > 1 km",
     "safety.multipleWithin": "Meerdere uitkomsten, alle ≤ 1 km",
     "safety.singleWithin": "Eén uitkomst ≤ 1 km",
@@ -5940,6 +6048,12 @@
     "launch.status": "Status"
   },
   "pl": {
+    "safety.samePass": "Te same dane orbitalne",
+    "safety.basePass": "Tylko pierwszy przebieg",
+    "safety.updatedPass": "Tylko po aktualizacji",
+    "safety.bothPasses": "Oba przebiegi",
+    "safety.replaced": "Zastąpione orbity",
+    "safety.smaller": "Najpierw mniejsza odległość",
     "safety.outside": "Co najmniej jeden wynik > 1 km",
     "safety.multipleWithin": "Wiele wyników, wszystkie ≤ 1 km",
     "safety.singleWithin": "Tylko jeden wynik ≤ 1 km",
@@ -6270,6 +6384,12 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "safety.samePass": "داده‌های مداری یکسان",
+    "safety.basePass": "فقط بررسی اول",
+    "safety.updatedPass": "فقط پس از به‌روزرسانی",
+    "safety.bothPasses": "هر دو بررسی",
+    "safety.replaced": "مدارهای جایگزین‌شده",
+    "safety.smaller": "فاصله کمتر ابتدا نمایش داده می‌شود",
     "safety.outside": "حداقل یک نتیجه بیشتر از ۱ کیلومتر",
     "safety.multipleWithin": "چند نتیجه، همه ≤ ۱ کیلومتر",
     "safety.singleWithin": "فقط یک نتیجه ≤ ۱ کیلومتر",
@@ -6600,6 +6720,12 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "safety.samePass": "Ті самі орбітальні дані",
+    "safety.basePass": "Лише перший розрахунок",
+    "safety.updatedPass": "Лише після оновлення",
+    "safety.bothPasses": "Обидва розрахунки",
+    "safety.replaced": "Замінено орбіт",
+    "safety.smaller": "Спочатку менша відстань",
     "safety.outside": "Є результат > 1 км",
     "safety.multipleWithin": "Кілька оцінок, усі ≤ 1 км",
     "safety.singleWithin": "Лише одна оцінка ≤ 1 км",
@@ -6930,6 +7056,12 @@
     "launch.status": "Стан"
   },
   "he": {
+    "safety.samePass": "נתוני מסלול זהים",
+    "safety.basePass": "רק בבדיקה הראשונה",
+    "safety.updatedPass": "רק לאחר העדכון",
+    "safety.bothPasses": "בשתי הבדיקות",
+    "safety.replaced": "מסלולים שהוחלפו",
+    "safety.smaller": "המרחק הקטן יותר מוצג תחילה",
     "safety.outside": "לפחות תוצאה אחת מעל 1 ק״מ",
     "safety.multipleWithin": "כמה תוצאות, כולן ≤ 1 ק״מ",
     "safety.singleWithin": "תוצאה יחידה ≤ 1 ק״מ",

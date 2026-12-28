@@ -1,5 +1,13 @@
 use super::*;
-use spacesafety_catalogue::assessment::sweep::{FitStatus, PairReview};
+use spacesafety_catalogue::assessment::sweep::{FitStatus, Match, PairReview};
+fn orbit_origin(key: &str) -> &'static str {
+    match key {
+        "ct_gp" => "CelesTrak",
+        "sb_omm" => "Spacebook",
+        "supgp" => "SupGP",
+        _ => "—",
+    }
+}
 use spacesafety_catalogue::assessment::{self, Assessment, CrossCheck, Gap, Review};
 use spacesafety_gp::chrono::{DateTime, Utc};
 use std::fmt::Write;
@@ -240,7 +248,7 @@ impl Page<'_> {
             t("safety.horizon"),
             stamp(r.as_of)
         );
-        let hp = p.recent_elements.map_or("—".into(), |n| {
+        let hp = r.recent_including_supgp.map_or("—".into(), |n| {
             format!("{:.1}%", n as f64 * 100. / p.objects as f64)
         });
         let tip = r
@@ -278,7 +286,11 @@ impl Page<'_> {
                 "#leo-data",
                 t("safety.recent"),
                 hp,
-                format!("{} / {} LEO", count(p.recent_elements), p.objects),
+                format!(
+                    "{} / {} LEO · GP + SupGP",
+                    count(r.recent_including_supgp),
+                    p.objects
+                ),
             ),
             (
                 "#leo-tip",
@@ -321,6 +333,23 @@ impl Page<'_> {
                 count(s.socrates),
                 t("safety.distanceNote")
             );
+            if let Some(v) = &s.comparison {
+                let _ = write!(
+                    html,
+                    r#"<section class="gp-passes"><span>① GP → ② GP + SupGP · {} <bdi>{}</bdi></span><span>{} <bdi>{}</bdi> ({} {})</span><span>{} <bdi>{}</bdi></span><span>{} <bdi>{}</bdi></span></section><small>±120 s · {}</small>"#,
+                    t("safety.replaced"),
+                    v.replaced,
+                    t("safety.bothPasses"),
+                    v.both,
+                    t("safety.samePass"),
+                    v.unchanged,
+                    t("safety.basePass"),
+                    v.baseline_only,
+                    t("safety.updatedPass"),
+                    v.updated_only,
+                    t("safety.smaller")
+                );
+            }
             if let Some(v) = &s.verification {
                 let _ = write!(
                     html,
@@ -341,12 +370,19 @@ impl Page<'_> {
             for (k, event) in s.map_events.iter().enumerate() {
                 let e = &event.approach;
                 let [a, b] = e.ids;
-                let provenance = |j: usize| {
-                    if e.sources[j] == "ct_gp" {
-                        "CelesTrak"
-                    } else {
-                        "Spacebook"
-                    }
+                let provenance = |j: usize| orbit_origin(&e.sources[j]);
+                let pass = match &event.comparison {
+                    None => String::new(),
+                    Some(Match::BaselineOnly) => format!("① {} · ", t("safety.basePass")),
+                    Some(Match::Unchanged) => format!("①② {} · ", t("safety.samePass")),
+                    Some(Match::UpdatedOnly) => format!("② {} · ", t("safety.updatedPass")),
+                    Some(Match::Both {
+                        primary_updated, ..
+                    }) => format!(
+                        "{} · {} ",
+                        t("safety.bothPasses"),
+                        if *primary_updated { "②" } else { "①" }
+                    ),
                 };
                 let matched = match (e.cdm, e.socrates) {
                     (true, true) => "CDM + SOCRATES".into(),
@@ -357,7 +393,7 @@ impl Page<'_> {
                 };
                 let _ = write!(
                     html,
-                    r#"<div class="gp-event" id="gp-{k}"><button hidden data-locate="{}">◎ {} ↑</button> <a href="/catalogue/{a}">{} #{a}</a> × <a href="/catalogue/{b}">{} #{b}</a> · <bdi>{} UTC</bdi> · <bdi>{:.1} m</bdi> · <bdi>{}</bdi> · {}<small>{} · #{a} {} · {}　/　#{b} {} · {}</small>"#,
+                    r#"<div class="gp-event" id="gp-{k}"><button hidden data-locate="{}">◎ {} ↑</button> <a href="/catalogue/{a}">{} #{a}</a> × <a href="/catalogue/{b}">{} #{b}</a> · {pass}<bdi>{} UTC</bdi> · <bdi>{:.1} m</bdi> · <bdi>{}</bdi> · {}<small>{} · #{a} {} · {}　/　#{b} {} · {}</small>"#,
                     offset + k,
                     t("safety.locate"),
                     esc(&event.names[0]),
@@ -372,6 +408,24 @@ impl Page<'_> {
                     provenance(1),
                     stamp(e.epochs[1])
                 );
+                if let Some(Match::Both {
+                    primary_updated,
+                    other,
+                }) = &event.comparison
+                {
+                    let _ = write!(
+                        html,
+                        "<small>{} <bdi>{} UTC · {:.1} m · {}</bdi>　#{a} {} · {}　/　#{b} {} · {}</small>",
+                        if *primary_updated { "①" } else { "②" },
+                        other.tca.format("%m-%d %H:%M:%S"),
+                        other.miss_km * 1000.,
+                        relative_speed(other.speed_km_s),
+                        orbit_origin(&other.sources[0]),
+                        stamp(other.epochs[0]),
+                        orbit_origin(&other.sources[1]),
+                        stamp(other.epochs[1])
+                    );
+                }
                 if let Some(v) = &event.review {
                     self.orbit_check(&mut html, &v.check, Some(v))
                 }
@@ -657,6 +711,14 @@ impl Page<'_> {
             t("safety.recent"),
             t("sky.sync")
         );
+        if let Some(extra) = r.recent_supgp_only {
+            let _ = write!(
+                html,
+                r#"<p class="leo-line">GP <b>{}</b>　SupGP <b>+{extra}</b>　Σ <b>{}</b></p>"#,
+                count(p.recent_elements),
+                count(r.recent_including_supgp)
+            );
+        }
         for (name, key, id) in [
             ("CelesTrak SATCAT", "satcat", ""),
             ("Space-Track GP", "space-track-gp", "space-track"),

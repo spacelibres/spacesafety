@@ -16,6 +16,7 @@ fn local_fits_distinct_pairs_and_gaps() -> crate::Result<()> {
     UPDATE ct_supgp SET epoch='2026-01-02T00:00:01Z',anomaly=3. WHERE feed='supgp-future';")?;
     let now = "2026-01-02T00:00:00Z".parse::<Time>()?;
     let batch = Batch {
+        updated: None,
         start: now,
         until: now + Duration::hours(1),
         coverage: Coverage {

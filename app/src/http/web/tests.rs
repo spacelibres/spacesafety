@@ -37,7 +37,8 @@ fn local_map_all_languages_and_offsets() {
     db.execute_batch("CREATE TABLE ct_satcat(norad INTEGER PRIMARY KEY,name,kind,center,orbit_type,decay,perigee,apogee,intl);
     INSERT INTO ct_satcat VALUES(1,'<one>','PAY','EA','ORB',NULL,400,410,'2020-001A'),(2,'two','PAY','EA','ORB',NULL,405,410,'2020-001B');").unwrap();
     let t = DateTime::<Utc>::from_timestamp_millis(store::now_ms().unwrap()).unwrap();
-    Batch {
+    let mut batch = Batch {
+        updated: None,
         start: t,
         until: t + Duration::hours(1),
         coverage: Coverage {
@@ -62,14 +63,24 @@ fn local_map_all_languages_and_offsets() {
                 socrates: i == 1,
             })
             .collect(),
-    }
-    .save(&mut db)
-    .unwrap();
+    };
+    let mut second = batch.events[0].clone();
+    second.sources[0] = "supgp".into();
+    batch.updated = Some(spacesafety_catalogue::assessment::sweep::UpdatedPass {
+        replaced: 1,
+        chord_candidates: 1,
+        events: vec![second],
+    });
+    batch.save(&mut db).unwrap();
     for lang in LANGS.keys() {
         let args = Words::from([("lang".into(), lang.clone())]);
         let page = Page::parse("/", &args, "").unwrap();
         let (badge, html) = page.safety(&db);
         assert_eq!(badge.matches("data-point=").count(), 22);
+        assert!(
+            html.contains(&page.t("safety.bothPasses"))
+                && html.contains(&page.t("safety.updatedPass"))
+        );
         assert_eq!(html.matches("class=\"gp-counts\"").count(), 1);
         assert!(html.contains(&page.t("safety.noFit")));
         assert!(badge.contains("href=\"#gp-10\"") && badge.contains("data-layer-start=\"0\""));

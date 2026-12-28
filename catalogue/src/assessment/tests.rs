@@ -102,6 +102,9 @@ fn comparable_operator_epochs_and_identity() -> Result<()> {
         INSERT INTO socrates_event VALUES(1,2,'2026-01-02T01:00:00Z',0.8,7);")?;
     let a = read(&db, at)?;
     let c = a.operator_coverage.unwrap();
+    assert_eq!(a.recent_by_source["supgp"], 1);
+    assert_eq!(a.recent_supgp_only, Some(0));
+    assert_eq!(a.recent_including_supgp, Some(1));
     assert_eq!((c.matched_leo, c.compared_leo), (2, 1));
     let css = &c.feeds["supgp-css"];
     assert_eq!((css.recent_supgp, css.compared_leo), (1, 1));
@@ -118,6 +121,13 @@ fn comparable_operator_epochs_and_identity() -> Result<()> {
             > 100.
     );
     db.execute_batch("UPDATE ct_gp SET intl='2000-001A'")?;
+    db.execute_batch("UPDATE ct_gp SET epoch='2025-12-29T00:00:00Z'")?;
+    let stale = read(&db, at)?;
+    assert_eq!(stale.population.recent_elements, Some(0));
+    assert_eq!(stale.recent_supgp_only, Some(1));
+    assert_eq!(stale.recent_including_supgp, Some(1));
+    db.execute_batch("UPDATE ct_supgp SET anomaly=5 WHERE feed='supgp-iss'")?;
+    assert_eq!(read(&db, at)?.recent_supgp_only, Some(0));
     assert_eq!(read(&db, at)?.operator_coverage.unwrap().compared_leo, 0);
     Ok(())
 }

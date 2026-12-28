@@ -10,7 +10,7 @@ mod recheck;
 mod supplement;
 pub mod sweep;
 pub use pod::PodValidation;
-pub use recheck::{CrossCheck, Estimate, Gap};
+pub use recheck::{CrossCheck, Estimate, Gap, operator_inputs};
 pub use supplement::{FitDifference, FitSummary, OperatorCoverage};
 #[cfg(test)]
 mod tests;
@@ -87,6 +87,8 @@ pub struct Weather {
 }
 #[derive(Debug, Serialize)]
 pub struct Assessment {
+    pub recent_including_supgp: Option<usize>,
+    pub recent_supgp_only: Option<usize>,
     pub local_sweep: Option<sweep::Summary>,
     pub operator_coverage: Option<OperatorCoverage>,
     pub pod_validation: Vec<PodValidation>,
@@ -217,6 +219,11 @@ impl Band {
 }
 fn coverage(db: &Connection, at: Time) -> Result<BTreeMap<String, BTreeSet<u32>>> {
     let mut sets = BTreeMap::new();
+    let debris: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='view' AND name='ct_all_gp')",
+        [],
+        |r| r.get(0),
+    )?;
     for (table, id, source) in [
         ("space_track_omm", "norad_id", "space-track"),
         ("sb_omm", "norad", "spacebook-omm"),
@@ -225,6 +232,11 @@ fn coverage(db: &Connection, at: Time) -> Result<BTreeMap<String, BTreeSet<u32>>
         if !db.table_exists(None, table)? {
             continue;
         }
+        let table = if table == "ct_gp" && debris {
+            "ct_all_gp"
+        } else {
+            table
+        };
         let mut q = db.prepare(&format!(
             "SELECT {id},epoch FROM main.{table} WHERE {id} BETWEEN 1 AND 999999999"
         ))?;
@@ -326,10 +338,30 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
     if objects.is_empty() {
         return Err("no LEO catalogue".into());
     }
-    let recent_by_source = sets
+    let supplement = if db.table_exists(None, "ct_supgp")? {
+        Some(operator_inputs(db, at)?)
+    } else {
+        None
+    };
+    let recent_supgp_only = supplement.as_ref().map(|fits| {
+        fits.keys()
+            .filter(|id| objects.contains_key(*id) && !sets.values().any(|set| set.contains(*id)))
+            .count()
+    });
+    let recent_including_supgp = match (population.recent_elements, recent_supgp_only) {
+        (None, None) => None,
+        (gp, op) => Some(gp.unwrap_or_default() + op.unwrap_or_default()),
+    };
+    let mut recent_by_source: BTreeMap<String, usize> = sets
         .into_iter()
         .map(|(k, s)| (k, s.iter().filter(|x| objects.contains_key(*x)).count()))
         .collect();
+    if let Some(fits) = supplement {
+        recent_by_source.insert(
+            "supgp".into(),
+            fits.keys().filter(|id| objects.contains_key(*id)).count(),
+        );
+    }
     let fetched = stamps(db, at)?;
     let mut cdm = review(db, &objects, at, until, true)?
         .filter(|r| r.events > 0 || fetched.contains_key("space-track-cdm-public"));
@@ -360,6 +392,8 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         }
     }
     Ok(Assessment {
+        recent_including_supgp,
+        recent_supgp_only,
         local_sweep,
         operator_coverage,
         pod_validation: pod::read(db, at)?,

@@ -2,11 +2,14 @@
 use crate::{Result, diagnostics::Settings};
 use rusqlite::{Connection, OpenFlags, params};
 use spacesafety::catalogue::{Heights, LeoStatus, SatcatEntry, fusion::complete_cospar};
-use spacesafety_catalogue::assessment::sweep::{Approach, Batch, Coverage};
+use spacesafety_catalogue::assessment::{
+    operator_inputs,
+    sweep::{Approach, Batch, Coverage, UpdatedPass},
+};
 use spacesafety_gp::{
     MeanElements, Orbit,
     chrono::{DateTime, Duration, Utc},
-    sweep::one_hour,
+    sweep::{Encounter, one_hour},
 };
 use std::{collections::BTreeMap, time::Instant};
 type Time = DateTime<Utc>;
@@ -150,6 +153,30 @@ fn inputs(
     }
     Ok(selected)
 }
+fn replacement_pass(
+    elements: &[MeanElements],
+    sources: &[&'static str],
+    excluded: &[usize],
+    operators: &BTreeMap<u32, MeanElements>,
+) -> (Vec<MeanElements>, Vec<&'static str>, usize) {
+    let mut replaced = 0;
+    let (data, origins) = elements
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| excluded.binary_search(i).is_err())
+        .map(|(i, &e)| {
+            if let Some(&fit) = operators.get(&(e.norad_id as u32))
+                && fit.epoch > e.epoch
+            {
+                replaced += 1;
+                (fit, "supgp")
+            } else {
+                (e, sources[i])
+            }
+        })
+        .unzip();
+    (data, origins, replaced)
+}
 fn once(save: bool) -> Result<()> {
     let clock = Instant::now();
     let flags = if save {
@@ -162,6 +189,7 @@ fn once(save: bool) -> Result<()> {
     let mut c = Coverage::default();
     let tx = db.transaction()?;
     let data = inputs(&tx, start, &mut c)?;
+    let operators = operator_inputs(&tx, start)?;
     let cdm = reports(&tx, start, true)?;
     let socrates = reports(&tx, start, false)?;
     tx.commit()?;
@@ -177,25 +205,44 @@ fn once(save: bool) -> Result<()> {
         .filter(|(i, s)| **s == "sb_omm" && sweep.excluded_indices.binary_search(i).is_err())
         .count();
     c.celestrak = c.screened - c.spacebook;
-    let events = sweep
-        .events
-        .into_iter()
-        .map(|e| {
-            let ids = e.indices.map(|i| elements[i].norad_id as u32);
-            Approach {
-                ids,
-                epochs: e.indices.map(|i| elements[i].epoch),
-                sources: e.indices.map(|i| sources[i].to_owned()),
-                tca: e.tca,
-                miss_km: e.miss_km,
-                speed_km_s: e.speed_km_s,
-                altitude_km: e.altitude_km,
-                cdm: matches(&cdm, ids, e.tca),
-                socrates: matches(&socrates, ids, e.tca),
-            }
+    let describe = |events: Vec<Encounter>, elements: &[MeanElements], sources: &[&str]| {
+        events
+            .into_iter()
+            .map(|e| {
+                let ids = e.indices.map(|i| elements[i].norad_id as u32);
+                Approach {
+                    ids,
+                    epochs: e.indices.map(|i| elements[i].epoch),
+                    sources: e.indices.map(|i| sources[i].to_owned()),
+                    tca: e.tca,
+                    miss_km: e.miss_km,
+                    speed_km_s: e.speed_km_s,
+                    altitude_km: e.altitude_km,
+                    cdm: matches(&cdm, ids, e.tca),
+                    socrates: matches(&socrates, ids, e.tca),
+                }
+            })
+            .collect()
+    };
+    let (new_inputs, new_sources, replaced) =
+        replacement_pass(&elements, &sources, &sweep.excluded_indices, &operators);
+    let updated = if replaced == 0 {
+        None
+    } else {
+        let pass =
+            one_hour(&new_inputs, start, timeout).map_err(|e| format!("SupGP sweep: {e:?}"))?;
+        if !pass.excluded_indices.is_empty() || new_inputs.len() != c.screened {
+            return Err("incomplete comparison cohort".into());
+        }
+        Some(UpdatedPass {
+            replaced,
+            chord_candidates: pass.chord_candidates,
+            events: describe(pass.events, &new_inputs, &new_sources),
         })
-        .collect();
+    };
+    let events = describe(sweep.events, &elements, &sources);
     let batch = Batch {
+        updated,
         start,
         until: start + Duration::hours(1),
         coverage: c,
@@ -240,6 +287,19 @@ mod tests {
         let t = "2026-12-01T10:00:00Z".parse().unwrap();
         let select = || inputs(&db, t, &mut Coverage::default()).unwrap();
         assert_eq!(select()[0].1, "ct_gp");
+        let base = select()[0].0;
+        let mut ops = BTreeMap::from([(1, base)]);
+        assert_eq!(replacement_pass(&[base], &["ct_gp"], &[], &ops).2, 0);
+        ops.get_mut(&1).unwrap().epoch += Duration::seconds(1);
+        let (tracks, labels, n) = replacement_pass(&[base], &["ct_gp"], &[], &ops);
+        assert_eq!(n, 1);
+        assert_eq!(tracks[0], ops[&1]);
+        assert_eq!(labels, ["supgp"]);
+        assert!(
+            replacement_pass(&[base], &["ct_gp"], &[0], &ops)
+                .0
+                .is_empty()
+        );
         db.execute_batch("CREATE TABLE sb_catalogue AS SELECT * FROM ct_satcat; CREATE TABLE sb_omm AS SELECT * FROM ct_gp;UPDATE sb_omm SET epoch='2026-12-01T08:00:00Z',raan=36.").unwrap();
         assert_eq!(select()[0].0.raan_deg, 36.);
         db.execute_batch("UPDATE sb_catalogue SET intl='2025-001B'")

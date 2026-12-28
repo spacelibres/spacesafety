@@ -8,6 +8,8 @@
 .gp-event:target {outline:2px solid var(--warning);scroll-margin-top:160px}
 .gp-counts {display:flex;gap:8px 24px;flex-wrap:wrap;padding-block:12px;font-size:14px}
 .gp-counts bdi {font:700 18px var(--mono)}
+.gp-passes {display:flex;flex-wrap:wrap;gap:6px 24px;padding:10px 14px;background:var(--bg);border-radius:var(--control-radius);margin-top:12px;font-size:14px}
+.gp-passes bdi {color:var(--primary);font-weight:700}
 .gp-counts span:first-child bdi,.fit-outside {color:var(--warning)}
 .gp-event .leo-check {padding:4px 0}
 .gp-event .leo-check p {display:inline-block;vertical-align:top;margin:8px 18px 4px 0}

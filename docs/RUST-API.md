@@ -2,6 +2,10 @@
 
 ## 低轨安全总览
 
+`assessment::operator_inputs(db, at)` 返回按编号去重的近 24 小时 SupGP。普通 GP 历元覆盖仍保留在 `population.recent_elements`，`recent_by_source.supgp` 是合格补充覆盖，`recent_supgp_only` 是不在普通覆盖内的增量，`recent_including_supgp` 是两者并集。均按目标计数，不表示观测次数和轨道精度。
+
+`leo-sweep` 在原始轨道之外用严格更新的 SupGP 执行第二轮，其余目标沿用首轮输入。两轮采用完全相同的已筛查对象。若没有更新输入，保留单轮。读取 `local_sweep.comparison` 时，baseline_only + updated_only + both = events，unchanged 是 both 中两轮轨道输入相同的子集。比较仅针对仍待发生的记录，按同一目标对、时差不超过 120 秒一一配对。`comparison.closest` 与 `closest` 下标一致。两轮均命中时显示较小距离，若输入不同，另一轮保存在 other。速度、公开预报匹配和多源复算以显示记录为准。
+
 `assessment::read` 在同一读事务里给每个 `local_sweep.map_events` 填入 `review`。网页和 Rust 读取全部未发生事件，MCP 和 CLI 通过 `local_sweep.verification.closest` 读取按原始距离排序的前十项。每项记录双目标编号、原始 TCA、各组复算距离和时差、输入历元、SupGP 分组及不可用原因。独立运行 `leo-sweep` 的原始摘要尚未复算，`verification` 为空。
 
 按事件互斥计数，`outside` 为至少一项复算超过 1 公里，`multiple_within` 为至少两组均不超过 1 公里，`single_within` 为唯一一组且不超过 1 公里，`unavailable` 为没有极小值。每组必须来自同一数据产品。两颗卫星可分别来自不同运营方的 SupGP 分组，同历元有冲突则拒用。仅完全相同的双目标输入合并。结果不代表统计独立或轨道精度。

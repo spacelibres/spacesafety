@@ -161,17 +161,38 @@ fn operator_fits(
     now: Time,
     events: &[sweep::MapEvent],
 ) -> rusqlite::Result<OperatorFits> {
+    let wanted: BTreeSet<_> = events.iter().flat_map(|e| e.approach.ids).collect();
+    collect_fits(db, now, Some(&wanted))
+}
+/// Select exactly one fresh, identified and usable SupGP fit per NORAD ID.
+pub fn operator_inputs(
+    db: &Connection,
+    now: Time,
+) -> rusqlite::Result<BTreeMap<u32, MeanElements>> {
+    Ok(collect_fits(db, now, None)?
+        .into_iter()
+        .filter_map(|(id, (_, fit, _))| {
+            let e = fit.ok()?;
+            Orbit::from_gp(&e).ok()?;
+            Some((id, e))
+        })
+        .collect())
+}
+fn collect_fits(
+    db: &Connection,
+    now: Time,
+    wanted: Option<&BTreeSet<u32>>,
+) -> rusqlite::Result<OperatorFits> {
     let mut fits = OperatorFits::new();
-    if events.is_empty() || !db.table_exists(None, "ct_supgp")? {
+    if wanted.is_some_and(BTreeSet::is_empty) || !db.table_exists(None, "ct_supgp")? {
         return Ok(fits);
     }
-    let wanted: BTreeSet<_> = events.iter().flat_map(|e| e.approach.ids).collect();
     let mut q=db.prepare("SELECT s.norad,c.intl,s.intl,s.feed,s.epoch,s.motion,s.eccentricity,s.inclination,s.raan,s.argp,s.anomaly,s.ephemeris,s.bstar
         FROM ct_supgp s JOIN ct_satcat c USING(norad)")?;
     let mut rows = q.query([])?;
     while let Some(r) = rows.next()? {
         let id = r.get::<_, u32>(0)?;
-        if !wanted.contains(&id) {
+        if wanted.is_some_and(|ids| !ids.contains(&id)) {
             continue;
         }
         let Ok(t) = r.get::<_, String>(4)?.parse::<Time>() else {
