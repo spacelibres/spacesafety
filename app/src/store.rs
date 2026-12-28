@@ -7,6 +7,22 @@ use spaceenv::flux::{CelestrakFile, FluxQualifier};
 pub(crate) fn open() -> Result<Connection> {
     connect(OpenFlags::SQLITE_OPEN_READ_WRITE)
 }
+
+/// Legacy maintenance entry points target the operator database, never the public snapshot.
+pub(crate) fn maintenance(apply: bool) -> Result<Connection> {
+    let path = crate::diagnostics::Settings::load()?
+        .get("SPACE_SAFETY_DB")
+        .unwrap_or_else(|| "data/spacesafety.sqlite".into());
+    let flags = if apply {
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+    } else {
+        OpenFlags::SQLITE_OPEN_READ_ONLY
+    };
+    let db = Connection::open_with_flags(path, flags)?;
+    db.busy_timeout(std::time::Duration::from_secs(3))?;
+    db.execute_batch("PRAGMA trusted_schema=OFF;PRAGMA foreign_keys=ON")?;
+    Ok(db)
+}
 pub(crate) fn utc(db: &Connection, ms: i64) -> Result<String> {
     Ok(db.query_row(
         "SELECT strftime('%Y-%m-%dT%H:%M:%fZ',?1/1000.0,'unixepoch')",

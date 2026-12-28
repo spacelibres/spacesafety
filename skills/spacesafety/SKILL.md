@@ -5,6 +5,10 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 # SpaceSafety
 
+## 历史轨迹修复
+
+- 先用 migrate-trajectories --dry-run 查看 flags、pairs 和 skipped。计划去重时再加 --deduplicate，核查 merge_into 与 remove。明确获得对应写入或删除授权后才使用 --apply。不要搬移内联旧库，不下载、删除或另存历史 OCM。标记完整不代表已具备计算碰撞概率的条件。
+
 ## 编目编号核对
 
 - 已有 EME2000 状态与候选时，用 check_norad_candidates 检查名称、首点倾角和采样平均高度。状态按 epoch_ms 升序，位置用 km，速度用 km/s。缺少衰减信息时先核实，不能推定为在轨。返回 null 时不要按排序猜测编号。

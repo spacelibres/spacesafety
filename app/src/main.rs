@@ -142,6 +142,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("itc-import", options) => itc::archive::run(options)?,
         ("itc-batch", options) => itc::archive::ingest(options)?,
         ("norad-backfill", options) => norad::run(options)?,
+        ("migrate-trajectories", options) => feeds::repair::run(options)?,
         ("fetch-ephemeris", options) => itc::archive::fetch_manifest(options)?,
         ("probe-manifest", options) => itc::archive::probe_manifest(options)?,
         ("itc-screen", options) => batch::run(options)?,

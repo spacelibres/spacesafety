@@ -2,6 +2,7 @@
 #[cfg(feature = "http")]
 pub(crate) mod oem;
 mod parse;
+pub(crate) mod repair;
 #[cfg(test)]
 pub(crate) mod tests;
 pub(crate) mod upload;

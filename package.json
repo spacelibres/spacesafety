@@ -1,6 +1,6 @@
 {
   "name": "spacesafety",
-  "version": "0.1.240",
+  "version": "0.1.241",
   "private": true,
   "description": "Space Safety — satellite orbit safety & conjunction assessment dashboard",
   "scripts": {
@@ -34,12 +34,12 @@
     "test:pool": "node --conditions=react-server --import tsx tests/pool.test.ts",
     "test:memory": "node --conditions=react-server --import tsx tests/thread-memory.test.ts",
     "test:charts": "node --conditions=react-server --import tsx tests/chart-axes.test.ts",
-    "norad:backfill": "node --conditions=react-server --import tsx scripts/backfill-norad.ts",
+    "norad:backfill": "cargo run --locked --release --manifest-path app/Cargo.toml -- norad-backfill",
     "test:tle": "node --conditions=react-server --import tsx tests/tle-sgp4.test.ts",
     "test:ocm-source": "node --conditions=react-server --import tsx tests/ocm-source.test.ts",
     "test:policy": "node --conditions=react-server --import tsx tests/source-policy.test.ts",
     "ingest:starlink": "node --conditions=react-server --import tsx scripts/ingest-starlink.ts",
-    "migrate:trajectories": "node --conditions=react-server --import tsx scripts/migrate-trajectories.ts",
+    "migrate:trajectories": "cargo run --locked --release --manifest-path app/Cargo.toml -- migrate-trajectories",
     "test:dual-feed": "node --conditions=react-server --import tsx tests/dual-feed.test.ts",
     "test:feed": "node --conditions=react-server --import tsx tests/feed-combination.test.ts",
     "ingest:tle": "cargo run --locked --release --manifest-path app/Cargo.toml -- ingest-tle",

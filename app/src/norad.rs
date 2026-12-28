@@ -1,6 +1,6 @@
 //! Local catalogue cross-check. Never request an ephemeris or change a supplied ID.
 use crate::{Result, feeds, store};
-use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 use spacesafety::norad::{Candidate, resolve};
 use std::collections::{HashMap, HashSet};
@@ -12,11 +12,7 @@ pub fn run(args: &[String]) -> Result<Value> {
         [a] if a == "--apply" => true,
         _ => return Err("expected norad-backfill [--dry-run|--apply]".into()),
     };
-    let mut db = if apply {
-        store::open()?
-    } else {
-        store::connect(OpenFlags::SQLITE_OPEN_READ_ONLY)?
-    };
+    let mut db = store::maintenance(apply)?;
     execute(&mut db, apply, store::now_ms()?)
 }
 

@@ -1316,10 +1316,23 @@ v0.1.238 的字段清单包含 248 项映射和 129 个语义字段。新增的 
 
 ## 用轨迹核对空缺的 NORAD 编号
 
-用 SPACE_SAFETY_DB 指向同时含业务表和 Space-Track SATCAT 的现有数据库。先执行 `spacesafety norad-backfill --dry-run`。默认只读。查看 items 中的轨迹 ID、候选、快照时间、倾角与高度差和排除原因。确认后执行 `spacesafety norad-backfill --apply`，命令会按执行时的同一数据库快照重新计算并整批提交。resolved 是通过核对的数量，updated 是实际更新数。数据库错误导致整批回滚。旧脚本仍为独立入口，默认写入，两者不可混用。
+用 SPACE_SAFETY_DB 指向同时含业务表和 Space-Track SATCAT 的现有数据库。先执行 `spacesafety norad-backfill --dry-run`。默认只读。查看 items 中的轨迹 ID、候选、快照时间、倾角与高度差和排除原因。确认后执行 `spacesafety norad-backfill --apply`，命令会按执行时的同一数据库快照重新计算并整批提交。resolved 是通过核对的数量，updated 是实际更新数。数据库错误导致整批回滚。兼容入口 norad:backfill 同样默认预览。
 
 只核对 alive=1 且编号为空的对象。按上传时间取最新轨迹，时间不明、并列、归属不符、仅光学或无法解码时不退回旧文件。历史 OCM 只读。名称按 ASCII 忽略大小写完整匹配 sat_name。使用首点倾角和所有采样点的平均地心半径减 6378.137 km。目录平均高度取远近地点高度均值。偏差不得超过 1° 和 15 km。缺少要素或已有衰减日期的记录排除。多个候选通过、编号已占用、同批重复和 ITC 来源冲突均留待复核。
 
 本阶段采用两次日刷新周期（48 小时）作为目录最大年龄，拒绝未来快照。轨迹不能已结束或在 21 天以后才开始。这些是本地补全限制，不代表上游保证或轨道预报精度。
 
 纯 Rust 见 examples/norad.rs。MCP 工具 check_norad_candidates 接受 object_name、按 UTC 毫秒递增的 2 至 2048 个 EME2000 状态 states 和 1 至 50 个 candidates。每条候选含 name、norad_id、decayed、inclination_deg、apogee_km、perigee_km。仅按调用方给出的状态与候选检查轨道和名称，不检查数据库占用、时间和所有权。无唯一匹配时 norad_id 为 null。
+
+## 修复已拆分的轨迹库
+
+维护命令 norad-backfill 和 migrate-trajectories 依次读取进程、.env.local 的 SPACE_SAFETY_DB，默认使用已有 data/spacesafety.sqlite。不使用公开库路径，不自动建库。兼容入口 migrate:trajectories 已切换 Rust，原无参数写入改为默认预览。
+
+```text
+spacesafety migrate-trajectories --dry-run
+spacesafety migrate-trajectories --dry-run --deduplicate
+```
+
+- flags 列出轨迹 ID 和完整协方差覆盖标记。每个采样点都须有可用的位置协方差。此标记不能单独证明可以计算碰撞概率。pairs 为同一对象最新 OCM 与 ITC 的关联，来源和上传类型须相同，时间区间须重叠。已有冲突或最新时间并列时跳过。检查 skipped 了解原因。
+- --deduplicate 另行计算 merge_into 和 remove。只有同一运营商、名称、正编号、机动性与半径一致的活跃对象才可合并。冲突目录及受事件、交会和任务引用保护的对象保留。轨迹以对象、格式、来源、上传类型、阈值和原文摘要判重，受引用保护或筛查过的重复轨迹保留。历史 OCM 永不删除，原文始终只读。
+- 预览后如明确需要执行，将 --dry-run 改为 --apply。命令重新计算计划，在同一事务内执行。加 --deduplicate 会删除符合条件的冗余对象与重复轨迹及其非 OCM 原文。已派发的筛查任务阻止写入。仍有内联 file_text 的旧库拒绝操作，禁止整库搬移。支持已拆分的库，轨迹按现有读取器限制逐条解析。
