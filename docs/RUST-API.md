@@ -2,6 +2,12 @@
 
 ## 低轨安全总览
 
+### 运营方补充轨道对照
+
+Rust CLI `sync-supgp --once` 逐组下载 [CelesTrak SupGP](https://celestrak.org/NORAD/elements/supplemental/) 的运营方星历拟合根数，`sync-supgp --loop` 前台运行并间隔 6 小时复查。单组使用 `sync-supgp supgp-oneweb`，后缀可选 starlink、oneweb、iridium、planet、kuiper、ast、css、eumetsat、iss。采用既有公开同步台账和 HTTP 条件请求。未到期、停用、失败和下载成功分开。每组独立事务，旧数据在输入被拒绝时保留。只存当前 CSV 的传播字段、身份、来源和 RMS，保留多段，不存原文和 OCM。数据库路径同 sync-public，评估进程必须能在自己的只读快照访问相应表。
+
+`operator_coverage` 按 feed 分组。每个目标选择评估时刻之前或当时的最近一段，要求与 CelesTrak SATCAT 的编号和完整国际标识都一致。matched_leo 为已匹配的严格低轨数，recent_supgp 另要求最近一天和传播成功。compared_leo 还要求普通 ct_gp 同样符合条件。汇总按编号去重。双方以 SGP4 在 as_of 时刻的 TEME 坐标计算三维欧氏距离，median_km 取中位数，p95_km 取向上取整的第 95 百分位。清单中单个目标的 fit_differences 给出来源、双方历元和对照时刻。未对照不补零。供应方拟合误差、未包含的机动及历元差均可能影响结果。位置差不能当成机动证据、误差真值、交会距离或碰撞概率。
+
 报告中两类 shortlist 和 earliest 事件都包含 cross_check。estimates 每项对应一对不同的普通 GP 输入，包含 sources、按 ids 顺序的 epochs、复算 tca、相对上游的有符号 offset_s、miss_km 和 speed_km_s。gaps 按来源记录 missing、identity、future、limit、invalid 或 boundary。复算使用相同 UTC 时刻的 TEME 位置，先按 5 秒步长扫描前后 120 秒，再细化最小值附近的区间。数值精度不等于轨道精度。只适合已知事件复核，无法证明其他时段安全。
 
 同站配对，不拼接不同站点的轨道参数。按完整传播输入去重，无法确定不同输入是否源自独立观测。参考 [CelesTrak SOCRATES 方法说明](https://celestrak.org/SOCRATES/)，最近距离没有包括位置协方差，不能作为碰撞概率。实库抽查可设置 SPACE_SAFETY_DB 后运行 `cargo test --locked --manifest-path catalogue/Cargo.toml --lib compare_dense_grid -- --ignored --nocapture`。

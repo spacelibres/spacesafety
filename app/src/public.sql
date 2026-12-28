@@ -1,3 +1,8 @@
+CREATE TABLE IF NOT EXISTS ct_supgp (
+  feed TEXT NOT NULL, norad INTEGER NOT NULL, intl TEXT NOT NULL, epoch TEXT NOT NULL,
+  motion REAL NOT NULL, eccentricity REAL NOT NULL, inclination REAL NOT NULL, raan REAL NOT NULL,
+  argp REAL NOT NULL, anomaly REAL NOT NULL, ephemeris INTEGER NOT NULL, bstar REAL NOT NULL, rms REAL,
+  PRIMARY KEY(feed,norad,epoch)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS public_sync (
   feed TEXT PRIMARY KEY, checked INTEGER NOT NULL, received INTEGER,
   rows INTEGER, modified TEXT, error TEXT);

@@ -1,5 +1,8 @@
 {
   "zh-CN": {
+    "safety.separation": "同一目标的位置差",
+    "safety.paired": "可对照 / 已匹配",
+    "safety.fitNote": "运营方星历拟合与普通轨道预测的差异。两者历元均在近 24 小时内。此数值不能表示两星间距或实测误差。",
     "safety.recheck": "轨道复算",
     "safety.merged": "相同根数已合并，结果仅供复核",
     "safety.edge": "窗口内未找到最近点",
@@ -307,6 +310,9 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "safety.separation": "同一目標的位置差",
+    "safety.paired": "可對照 / 已匹配",
+    "safety.fitNote": "營運方星曆擬合與普通軌道預測的差異。兩者曆元均在近 24 小時內。此值不能表示兩星間距或實測誤差。",
     "safety.recheck": "軌道複算",
     "safety.merged": "相同根數已合併，結果僅供複核",
     "safety.edge": "窗口內未找到最近點",
@@ -614,6 +620,9 @@
     "launch.status": "狀態"
   },
   "en": {
+    "safety.separation": "Position difference for one object",
+    "safety.paired": "Compared / matched",
+    "safety.fitNote": "Operator-derived and standard predictions with epochs in the last 24 h. This difference measures neither distance between satellites nor error against observations.",
     "safety.recheck": "Orbit recheck",
     "safety.merged": "Identical inputs merged. For review only.",
     "safety.edge": "No interior minimum",
@@ -921,6 +930,9 @@
     "launch.status": "Status"
   },
   "ja": {
+    "safety.separation": "同一物体の位置の差",
+    "safety.paired": "比較済み / 照合済み",
+    "safety.fitNote": "過去24時間の軌道要素による運用者由来の予測と通常予測の差。衛星間距離や実測誤差は示しません。",
     "safety.recheck": "軌道の再計算",
     "safety.merged": "同じ軌道要素を統合。確認用のみ",
     "safety.edge": "区間内に極小点なし",
@@ -1228,6 +1240,9 @@
     "launch.status": "状態"
   },
   "ko": {
+    "safety.separation": "동일 물체의 위치 차이",
+    "safety.paired": "비교 / 일치",
+    "safety.fitNote": "최근 24시간 이내의 운용자 기반 예측과 일반 예측의 차이입니다. 위성 간 거리나 실측 오차를 뜻하지 않습니다.",
     "safety.recheck": "궤도 재계산",
     "safety.merged": "동일한 궤도 요소는 통합됨. 검토용",
     "safety.edge": "구간 내 최솟값 없음",
@@ -1535,6 +1550,9 @@
     "launch.status": "상태"
   },
   "es": {
+    "safety.separation": "Diferencia de posición del mismo objeto",
+    "safety.paired": "Comparados / identificados",
+    "safety.fitNote": "Predicción del operador y estándar con épocas de las últimas 24 h. No mide distancia entre satélites ni error observado.",
     "safety.recheck": "Recálculo orbital",
     "safety.merged": "Datos idénticos agrupados. Solo para revisión.",
     "safety.edge": "Sin mínimo interior",
@@ -1842,6 +1860,9 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "safety.separation": "Diferença de posição do mesmo objeto",
+    "safety.paired": "Comparados / identificados",
+    "safety.fitNote": "Previsão do operador e padrão com épocas das últimas 24 h. Não mede distância entre satélites nem erro observado.",
     "safety.recheck": "Recálculo orbital",
     "safety.merged": "Dados idênticos agrupados. Apenas para revisão.",
     "safety.edge": "Sem mínimo interior",
@@ -2149,6 +2170,9 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "safety.separation": "Écart de position du même objet",
+    "safety.paired": "Comparés / identifiés",
+    "safety.fitNote": "Prévisions dérivées des données opérateur et standard des dernières 24 h. Ni distance entre satellites ni erreur mesurée.",
     "safety.recheck": "Recalcul orbital",
     "safety.merged": "Données identiques regroupées. Pour vérification uniquement.",
     "safety.edge": "Pas de minimum intérieur",
@@ -2456,6 +2480,9 @@
     "launch.status": "État"
   },
   "de": {
+    "safety.separation": "Positionsabweichung desselben Objekts",
+    "safety.paired": "Verglichen / zugeordnet",
+    "safety.fitNote": "Betreiberbasierte und reguläre Prognose mit Epochen der letzten 24 h. Weder Satellitenabstand noch gemessener Fehler.",
     "safety.recheck": "Bahnprüfung",
     "safety.merged": "Gleiche Bahndaten gruppiert. Nur zur Prüfung.",
     "safety.edge": "Kein inneres Minimum",
@@ -2763,6 +2790,9 @@
     "launch.status": "Status"
   },
   "it": {
+    "safety.separation": "Scarto di posizione dello stesso oggetto",
+    "safety.paired": "Confrontati / identificati",
+    "safety.fitNote": "Previsioni da dati operatore e standard con epoche nelle ultime 24 ore. Non indica la distanza tra satelliti né un errore misurato.",
     "safety.recheck": "Ricalcolo orbitale",
     "safety.merged": "Dati identici raggruppati. Solo per verifica.",
     "safety.edge": "Nessun minimo interno",
@@ -3070,6 +3100,9 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "safety.separation": "Расхождение положений одного объекта",
+    "safety.paired": "Сравнено / сопоставлено",
+    "safety.fitNote": "Прогнозы по данным оператора и стандартным элементам за 24 ч. Это не расстояние между спутниками и не измеренная ошибка.",
     "safety.recheck": "Пересчёт орбит",
     "safety.merged": "Одинаковые данные объединены. Только для проверки.",
     "safety.edge": "Нет минимума внутри интервала",
@@ -3377,6 +3410,9 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "safety.separation": "فرق الموقع للجسم نفسه",
+    "safety.paired": "تمت المقارنة / المطابقة",
+    "safety.fitNote": "الفرق بين توقعات مبنية على بيانات المشغل والتوقعات القياسية خلال 24 ساعة. لا يقيس المسافة بين قمرين أو الخطأ المرصود.",
     "safety.recheck": "إعادة حساب المدار",
     "safety.merged": "تم دمج البيانات المتطابقة للمراجعة فقط",
     "safety.edge": "لا توجد نقطة دنيا داخل الفترة",
@@ -3684,6 +3720,9 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "safety.separation": "एक ही वस्तु की स्थिति का अंतर",
+    "safety.paired": "तुलना / मिलान",
+    "safety.fitNote": "पिछले 24 घंटों के संचालक और मानक आँकड़ों पर आधारित अनुमानों का अंतर। यह उपग्रहों की दूरी या मापी गई त्रुटि नहीं है।",
     "safety.recheck": "कक्षा की पुनर्गणना",
     "safety.merged": "समान आँकड़े मिलाए गए हैं। केवल समीक्षा के लिए।",
     "safety.edge": "अंतराल में न्यूनतम नहीं मिला",
@@ -3991,6 +4030,9 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "safety.separation": "Selisih posisi objek yang sama",
+    "safety.paired": "Dibandingkan / cocok",
+    "safety.fitNote": "Selisih prediksi berbasis data operator dan standar dalam 24 jam. Bukan jarak antarsatelit atau galat terukur.",
     "safety.recheck": "Hitung ulang orbit",
     "safety.merged": "Data identik digabungkan. Hanya untuk tinjauan.",
     "safety.edge": "Tidak ada minimum di dalam interval",
@@ -4298,6 +4340,9 @@
     "launch.status": "Status"
   },
   "vi": {
+    "safety.separation": "Chênh lệch vị trí cùng một vật thể",
+    "safety.paired": "Đã so sánh / khớp",
+    "safety.fitNote": "Hai dự báo từ dữ liệu nhà vận hành và dữ liệu chuẩn trong 24 giờ. Không phải khoảng cách giữa hai vệ tinh hay sai số đo.",
     "safety.recheck": "Tính lại quỹ đạo",
     "safety.merged": "Dữ liệu trùng đã gộp. Chỉ để đối chiếu.",
     "safety.edge": "Không có cực tiểu trong khoảng",
@@ -4605,6 +4650,9 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "safety.separation": "ความต่างตำแหน่งของวัตถุเดียวกัน",
+    "safety.paired": "เปรียบเทียบ / จับคู่",
+    "safety.fitNote": "ผลต่างค่าคาดการณ์จากข้อมูลผู้ดำเนินงานและข้อมูลมาตรฐานใน 24 ชั่วโมง ไม่ใช่ระยะระหว่างดาวเทียมหรือค่าคลาดเคลื่อนที่วัดได้",
     "safety.recheck": "คำนวณวงโคจรใหม่",
     "safety.merged": "รวมข้อมูลที่เหมือนกัน ใช้ตรวจสอบเท่านั้น",
     "safety.edge": "ไม่พบจุดต่ำสุดในช่วง",
@@ -4912,6 +4960,9 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "safety.separation": "Aynı cismin konum farkı",
+    "safety.paired": "Karşılaştırılan / eşleşen",
+    "safety.fitNote": "Son 24 saatin işletmeci ve standart verilerinden tahmin farkı. Uydular arası mesafeyi veya ölçülen hatayı göstermez.",
     "safety.recheck": "Yörünge kontrolü",
     "safety.merged": "Aynı veriler birleştirildi. Yalnızca inceleme içindir.",
     "safety.edge": "Aralık içinde minimum yok",
@@ -5219,6 +5270,9 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "safety.separation": "Positieverschil van hetzelfde object",
+    "safety.paired": "Vergeleken / gekoppeld",
+    "safety.fitNote": "Voorspellingen uit operatorgegevens en standaardgegevens van de afgelopen 24 uur. Geen afstand tussen satellieten of gemeten fout.",
     "safety.recheck": "Baan herberekenen",
     "safety.merged": "Gelijke gegevens samengevoegd. Alleen ter controle.",
     "safety.edge": "Geen minimum binnen het interval",
@@ -5526,6 +5580,9 @@
     "launch.status": "Status"
   },
   "pl": {
+    "safety.separation": "Różnica pozycji tego samego obiektu",
+    "safety.paired": "Porównane / dopasowane",
+    "safety.fitNote": "Prognozy z danych operatora i standardowych z ostatnich 24 h. To nie odległość między satelitami ani zmierzony błąd.",
     "safety.recheck": "Przeliczenie orbity",
     "safety.merged": "Identyczne dane połączono. Tylko do weryfikacji.",
     "safety.edge": "Brak minimum wewnątrz przedziału",
@@ -5833,6 +5890,9 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "safety.separation": "اختلاف موقعیت یک جسم",
+    "safety.paired": "مقایسه‌شده / تطبیق‌یافته",
+    "safety.fitNote": "اختلاف پیش‌بینی با داده‌های اپراتور و داده‌های استاندارد در ۲۴ ساعت گذشته. فاصله میان ماهواره‌ها یا خطای اندازه‌گیری نیست.",
     "safety.recheck": "بازمحاسبه مدار",
     "safety.merged": "داده‌های یکسان ادغام شدند. فقط برای بررسی.",
     "safety.edge": "کمینه داخل بازه یافت نشد",
@@ -6140,6 +6200,9 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "safety.separation": "Розбіжність положень одного об’єкта",
+    "safety.paired": "Порівняно / зіставлено",
+    "safety.fitNote": "Прогнози за даними оператора та стандартними даними за 24 год. Це не відстань між супутниками чи виміряна похибка.",
     "safety.recheck": "Перерахунок орбіт",
     "safety.merged": "Однакові дані об’єднано. Лише для перевірки.",
     "safety.edge": "Немає мінімуму всередині інтервалу",
@@ -6447,6 +6510,9 @@
     "launch.status": "Стан"
   },
   "he": {
+    "safety.separation": "פער מיקום של אותו גוף",
+    "safety.paired": "הושוו / הותאמו",
+    "safety.fitNote": "הפרש בין תחזית מנתוני המפעיל לתחזית רגילה ב־24 השעות האחרונות. אינו מרחק בין לוויינים או שגיאה שנמדדה.",
     "safety.recheck": "חישוב מסלול מחדש",
     "safety.merged": "נתונים זהים מוזגו. לבדיקה בלבד.",
     "safety.edge": "אין נקודת מינימום בתוך הטווח",

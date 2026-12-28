@@ -26,6 +26,7 @@ impl Source {
         match self {
             Self::Satcat => Ok("ct_satcat"),
             Self::Gp => Ok("ct_gp"),
+            Self::Supplement(_) => Ok("ct_supgp"),
             Self::Debris(g) => Ok(g.table()),
             Self::BookCat => Ok("sb_catalogue"),
             Self::BookOmm => Ok("sb_omm"),
@@ -38,6 +39,7 @@ impl Source {
         match self {
             Self::Satcat => Ok(SATCAT),
             Self::Gp | Self::Debris(_) => Ok(GP),
+            Self::Supplement(_) => Ok(crate::public::supplement::HEADER),
             Self::Socrates => Ok(SOCRATES),
             _ => Err("not a CSV feed".into()),
         }
@@ -48,6 +50,8 @@ impl Source {
             Self::BookOmm => 28000,
             Self::Gp | Self::Manifest => 8000,
             Self::Debris(_) => 50,
+            Self::Supplement(f) if f.key == "supgp-starlink" => 8000,
+            Self::Supplement(f) if f.key == "supgp-oneweb" => 500,
             Self::Socrates => 50000,
             _ => 1,
         }
@@ -148,6 +152,7 @@ fn put(
                 number(&row[16])?
             ])?;
         }
+        Source::Supplement(feed) => crate::public::supplement::put(feed, stmt, row)?,
         Source::Socrates => {
             let probability = optional(&row[9])?.filter(|p| (0.0..1.0).contains(p));
             stmt.execute(params![
@@ -247,7 +252,11 @@ pub fn stage(db: &mut Connection, source: Source, reader: &mut dyn Read) -> Resu
         if !csv.headers()?.iter().eq(source.header()?.split(',')) {
             return Err("unrecognized catalogue header".into());
         }
-        let width = if source == Source::Socrates { 12 } else { 17 };
+        let width = match source {
+            Source::Socrates => 12,
+            Source::Supplement(_) => 13,
+            _ => 17,
+        };
         let mut stmt = tx.prepare(&format!(
             "INSERT INTO temp.ss_incoming VALUES ({})",
             vec!["?"; width].join(",")
@@ -272,6 +281,9 @@ pub fn publish(
     modified: Option<&str>,
 ) -> Result<()> {
     let table = source.table()?;
+    if let Source::Supplement(f) = source {
+        return crate::public::supplement::publish(tx, f, count);
+    }
     let previous: i64 = tx.query_row(&format!("SELECT count(*) FROM main.{table}"), [], |r| {
         r.get(0)
     })?;

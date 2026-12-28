@@ -7,6 +7,8 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 ## 低轨安全评估
 
+- 查看 operator_coverage 时先说明 compared_leo / matched_leo 和 UTC 时刻。GP 与 SupGP 均使用最近 24 小时且未超前的历元。fit_differences 是同一目标在评估时刻的两种推算位置差，不是两星接近距离。SupGP 来自运营方数据拟合，不能当成实时遥测、真实误差或机动证明。
+
 - 交会复核同时查看 cross_check.estimates 与 gaps。每组来源使用相同的双方传播参数，不能按站点数计票。offset_s 是相对原预报的秒差。复算只在前后 120 秒内查找局部最近点。保留原始距离与 Pc，说明差异和未能计算的原因。整合后的不同输入也可能来自同一观测系统。
 
 - 优先调用无参数的 `leo_assessment`，或运行 Rust CLI `leo-assessment`。只读主机选定的本地数据库。先说明 UTC 截止时刻、未来 72 小时需要复核的交会和数据缺口，再报告最拥挤高度带、碎片分布及地磁观测。TIP 再入预报是全球范围。

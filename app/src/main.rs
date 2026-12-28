@@ -231,6 +231,9 @@ fn main() -> Result<()> {
         if cmd == "schedule-keepalive" {
             return refresh::keepalive::run(rest);
         }
+        if cmd == "sync-supgp" {
+            return public::supplement::run(rest);
+        }
         if cmd == "daily-refresh" {
             return refresh::run(true, rest);
         }

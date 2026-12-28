@@ -1,5 +1,6 @@
 //! Public feeds share the previous site's refresh claims, including failed attempts.
 pub(crate) mod book_archive;
+pub(crate) mod supplement;
 use crate::{
     Result, catalogue, observations, sync,
     transport::{Client, Response, Validators},
@@ -18,6 +19,7 @@ pub enum Source {
     Solar,
     Satcat,
     Gp,
+    Supplement(supplement::Feed),
     Debris(crate::debris::Group),
     BookCat,
     BookOmm,
@@ -54,6 +56,7 @@ impl Source {
             Self::Solar => "solar",
             Self::Satcat => "satcat",
             Self::Gp => "gp",
+            Self::Supplement(f) => f.key,
             Self::Debris(g) => g.key(),
             Self::BookCat => "spacebook-satcat",
             Self::BookOmm => "spacebook-omm",
@@ -70,6 +73,7 @@ impl Source {
             Self::Solar => "https://services.swpc.noaa.gov/json/goes/primary/xrays-1-day.json",
             Self::Satcat => "https://celestrak.org/pub/satcat.csv",
             Self::Gp => "https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=csv",
+            Self::Supplement(f) => f.url,
             Self::Debris(g) => g.url(),
             Self::BookCat => "https://www.spacebook.com/api/entity/satcat",
             Self::BookOmm => "https://www.spacebook.com/api/entity/omm/json",
@@ -85,6 +89,7 @@ impl Source {
             Self::Radio | Self::Solar => 5,
             Self::Satcat | Self::BookCat | Self::BookXml => 1440,
             Self::BookOmm => 240,
+            Self::Supplement(_) => 360,
             Self::BookExtra(f) => f.minutes(),
             Self::Gp | Self::Manifest | Self::Debris(_) | Self::BookKvn => 120,
             Self::Socrates => 480,
@@ -98,7 +103,7 @@ impl Source {
             Self::BookXml => 96,
             Self::BookExtra(f) => f.limit_mib(),
             Self::Socrates => 64,
-            Self::Gp => 12,
+            Self::Gp | Self::Supplement(_) => 12,
             _ => 4,
         }) * 1024
             * 1024

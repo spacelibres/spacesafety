@@ -26,6 +26,21 @@ fn probability(pc: Option<f64>) -> String {
 fn count(n: Option<usize>) -> String {
     n.map_or_else(|| "—".into(), |v| v.to_string())
 }
+fn group(key: &str) -> String {
+    esc(&key.trim_start_matches("supgp-").to_ascii_uppercase())
+}
+fn distance(km: Option<f64>) -> String {
+    km.map_or_else(
+        || "—".into(),
+        |d| {
+            if d < 1. {
+                format!("{:.0} m", 1000. * d)
+            } else {
+                format!("{d:.2} km")
+            }
+        },
+    )
+}
 impl Page<'_> {
     pub(super) fn safety(&self, db: &Connection) -> (String, String) {
         let Ok(now) = store::now_ms() else {
@@ -285,8 +300,50 @@ impl Page<'_> {
         }
         let _ = write!(
             html,
-            r#"</tbody></table></div><small>{}</small></details></article><article id="leo-tip"><header><h3>{}</h3><a href="/environment">{} ↗</a></header>"#,
+            r#"</tbody></table></div><small>{}</small></details></article>"#,
             t("pop.note"),
+        );
+        if let Some(c) = &r.operator_coverage {
+            let _ = write!(
+                html,
+                r#"<article id="leo-fits"><h3>{}</h3><p class="leo-line">{}<strong>{} / {} LEO</strong></p><small>CelesTrak GP × SupGP · {}</small><p class="sky-note">{}</p><div class="env-scroll"><table><thead><tr><th>SupGP</th><th>{}</th><th>P50</th><th>P95</th></tr></thead><tbody>"#,
+                t("safety.separation"),
+                t("safety.paired"),
+                c.compared_leo,
+                c.matched_leo,
+                stamp(r.as_of),
+                t("safety.fitNote"),
+                t("safety.paired")
+            );
+            for (key, f) in &c.feeds {
+                let _ = write!(
+                    html,
+                    "<tr><th>{}</th><td><bdi>{} / {}</bdi></td><td><bdi>{}</bdi></td><td><bdi>{}</bdi></td></tr>",
+                    group(key),
+                    f.compared_leo,
+                    f.matched_leo,
+                    distance(f.median_km),
+                    distance(f.p95_km)
+                );
+            }
+            let _ = write!(
+                html,
+                "</tbody></table></div><details><summary>{}</summary>",
+                t("sky.sync")
+            );
+            for key in c.feeds.keys() {
+                let _ = write!(
+                    html,
+                    "<p class=\"leo-line\">{} <small>{}</small></p>",
+                    group(key),
+                    age(r.fetched.get(key).copied(), r.as_of, &t("env.stale"))
+                );
+            }
+            html += "</details></article>";
+        }
+        let _ = write!(
+            html,
+            r#"<article id="leo-tip"><header><h3>{}</h3><a href="/environment">{} ↗</a></header>"#,
             t("env.geo"),
             t("env.title")
         );
@@ -499,6 +556,20 @@ impl Page<'_> {
                 let _ = write!(html, "<small>SOCRATES · {other}</small>");
             }
             self.orbit_check(html, &e.cross_check);
+            for d in &e.fit_differences {
+                let _ = write!(
+                    html,
+                    r#"<details class="leo-check"><summary>#{} · {} · <bdi>{}</bdi></summary><small>{} · {}</small><small>GP · {}</small><small>SupGP · {} · {}</small></details>"#,
+                    d.norad,
+                    t("safety.separation"),
+                    distance(Some(d.separation_km)),
+                    stamp(d.at),
+                    t("safety.fitNote"),
+                    stamp(d.gp_epoch),
+                    group(&d.feed),
+                    stamp(d.supgp_epoch)
+                );
+            }
             *html += "</div>";
         }
         if v.shortlist.len() > 3 {

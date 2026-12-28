@@ -6,7 +6,9 @@ use spacesafety::catalogue::{Heights, SatcatEntry};
 use spacesafety_gp::chrono::{DateTime, Duration, SecondsFormat, Utc};
 use std::collections::{BTreeMap, BTreeSet};
 mod recheck;
+mod supplement;
 pub use recheck::{CrossCheck, Estimate, Gap};
+pub use supplement::{FitDifference, FitSummary, OperatorCoverage};
 #[cfg(test)]
 mod tests;
 type Time = DateTime<Utc>;
@@ -35,6 +37,7 @@ pub struct Approach {
     pub previous: Option<Revision>,
     pub matching_screen: Option<Screen>,
     pub cross_check: CrossCheck,
+    pub fit_differences: Vec<FitDifference>,
 }
 #[derive(Debug, Serialize, Clone)]
 pub struct Revision {
@@ -81,6 +84,7 @@ pub struct Weather {
 }
 #[derive(Debug, Serialize)]
 pub struct Assessment {
+    pub operator_coverage: Option<OperatorCoverage>,
     pub as_of: Time,
     pub until: Time,
     pub population: Band,
@@ -239,7 +243,7 @@ fn coverage(db: &Connection, at: Time) -> Result<BTreeMap<String, BTreeSet<u32>>
 fn stamps(db: &Connection, at: Time) -> Result<BTreeMap<String, Time>> {
     let mut out = BTreeMap::new();
     if db.table_exists(None, "public_sync")? {
-        let mut q=db.prepare("SELECT feed,received FROM public_sync WHERE received IS NOT NULL AND feed IN ('socrates','satcat','gp','spacebook-omm')")?;
+        let mut q=db.prepare("SELECT feed,received FROM public_sync WHERE received IS NOT NULL AND (feed IN ('socrates','satcat','gp','spacebook-omm') OR feed LIKE 'supgp-%')")?;
         let mut rows = q.query([])?;
         while let Some(r) = rows.next()? {
             if let Some(t) = Time::from_timestamp_millis(r.get(1)?)
@@ -334,7 +338,14 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
     for review in [&mut cdm, &mut screens].into_iter().flatten() {
         recheck::populate(db, review, at)?;
     }
+    let operator_coverage = supplement::compare(
+        db,
+        at,
+        &objects,
+        cdm.iter_mut().chain(screens.iter_mut()).collect(),
+    )?;
     Ok(Assessment {
+        operator_coverage,
         as_of: at,
         until,
         population,
@@ -415,6 +426,7 @@ fn review(
             previous: None,
             matching_screen: None,
             cross_check: CrossCheck::default(),
+            fit_differences: Vec::new(),
         };
         let group = groups.entry(ids).or_default();
         if let Some((anchor, prev)) = group.last_mut()

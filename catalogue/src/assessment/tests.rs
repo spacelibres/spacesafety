@@ -86,3 +86,38 @@ fn latest_tip_and_observed_weather() -> Result<()> {
     assert_eq!(r.last_observed.unwrap().max_kp, 2.);
     Ok(())
 }
+#[test]
+fn comparable_operator_epochs_and_identity() -> Result<()> {
+    let (db, at) = fixture()?;
+    db.execute_batch("CREATE TABLE ct_gp(norad,intl,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar);
+        INSERT INTO ct_gp VALUES(1,'2020-001A','2026-01-02T00:00:00Z',15.1,0.0001,50.,0.,0.,0.,0,0.);
+        CREATE TABLE ct_supgp AS SELECT 'supgp-css' feed,* FROM ct_gp;
+        INSERT INTO ct_supgp SELECT 'supgp-iss',* FROM ct_gp;
+        INSERT INTO ct_supgp VALUES
+        ('supgp-css',1,'2020-001A','2026-01-02T06:00:00Z',15.1,0.0001,50.,0.,0.,11.,0,0.),
+        ('supgp-css',1,'2020-001A','2026-01-01T18:00:00Z',15.1,0.0001,50.,0.,0.,2.,0,0.),
+        ('supgp-css',2,'2020-002A','2025-12-31T23:59:59Z',15.1,0.0001,50.,0.,0.,0.,0,0.),
+        ('supgp-css',5,'2020-005Z','2026-01-01T18:00:00Z',15.1,0.0001,50.,0.,0.,0.,0,0.);
+        CREATE TABLE socrates_event(norad1,norad2,tca,min_range_km,rel_speed_kms);
+        INSERT INTO socrates_event VALUES(1,2,'2026-01-02T01:00:00Z',0.8,7);")?;
+    let a = read(&db, at)?;
+    let c = a.operator_coverage.unwrap();
+    assert_eq!((c.matched_leo, c.compared_leo), (2, 1));
+    let css = &c.feeds["supgp-css"];
+    assert_eq!((css.recent_supgp, css.compared_leo), (1, 1));
+    assert_eq!((css.median_km, css.p95_km), (Some(0.), Some(0.)));
+    let v = a.socrates_within_1km.unwrap().earliest.unwrap();
+    assert_eq!(v.fit_differences.len(), 2);
+    assert_eq!(v.fit_differences[0].at, a.as_of);
+    assert_eq!(v.miss_km, Some(0.8));
+    db.execute_batch("UPDATE ct_gp SET anomaly=1")?;
+    assert!(
+        read(&db, at)?.operator_coverage.unwrap().feeds["supgp-css"]
+            .median_km
+            .unwrap()
+            > 100.
+    );
+    db.execute_batch("UPDATE ct_gp SET intl='2000-001A'")?;
+    assert_eq!(read(&db, at)?.operator_coverage.unwrap().compared_leo, 0);
+    Ok(())
+}
