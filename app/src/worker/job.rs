@@ -165,7 +165,7 @@ pub(crate) fn evaluate(
     )
 }
 
-fn screen_loaded(
+pub(super) fn screen_loaded(
     first: &[Sample],
     second: &[Sample],
     radius: Option<f64>,

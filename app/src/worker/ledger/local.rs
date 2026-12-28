@@ -43,6 +43,7 @@ fn party(tx: &Transaction<'_>, id: &str, secondary: bool) -> Result<Value> {
 }
 
 pub mod scheduler;
+pub mod sweep;
 #[cfg(test)]
 mod tests;
 

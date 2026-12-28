@@ -1336,3 +1336,16 @@ spacesafety migrate-trajectories --dry-run --deduplicate
 - flags 列出轨迹 ID 和完整协方差覆盖标记。每个采样点都须有可用的位置协方差。此标记不能单独证明可以计算碰撞概率。pairs 为同一对象最新 OCM 与 ITC 的关联，来源和上传类型须相同，时间区间须重叠。已有冲突或最新时间并列时跳过。检查 skipped 了解原因。
 - --deduplicate 另行计算 merge_into 和 remove。只有同一运营商、名称、正编号、机动性与半径一致的活跃对象才可合并。冲突目录及受事件、交会和任务引用保护的对象保留。轨迹以对象、格式、来源、上传类型、阈值和原文摘要判重，受引用保护或筛查过的重复轨迹保留。历史 OCM 永不删除，原文始终只读。
 - 预览后如明确需要执行，将 --dry-run 改为 --apply。命令重新计算计划，在同一事务内执行。加 --deduplicate 会删除符合条件的冗余对象与重复轨迹及其非 OCM 原文。已派发的筛查任务阻止写入。仍有内联 file_text 的旧库拒绝操作，禁止整库搬移。支持已拆分的库，轨迹按现有读取器限制逐条解析。
+
+## 业务目录分块筛查
+
+```text
+cargo run --release --locked --manifest-path app/Cargo.toml --features worker -- screen-catalog --dry-run --chunk 4 --threads 2 --limit 200
+```
+
+兼容入口 screen:catalog 调用同一命令。默认只读，业务库路径与上述维护命令相同。目录按对象名称和 ID 排序，每个对象取一条记录，优先运营商星历，其次光学轨迹。仅用可复核的采样轨迹，未传播的 GP 不参与计算。身份冲突、重复 NORAD 编号、缺少文件和限制范围以外的对象计入 excluded。--limit 限定可用目标数。--chunk 是单块上限，默认 4，超过 8 按 8 处理。--threads 默认为 1，最多 8。--timeout-ms 默认 120000，最大 3600000。单次累计超过 4096 个交会结果时整批失败。
+
+- pairs 是可用目标的无序对数。screened 仅统计有正时长重叠的目标对。no_overlap 单列。common_window 为所有可用轨迹共同覆盖的 UTC 毫秒区间，无共同窗口时为 null。计算按每一对自身的重叠区间执行。coverage 只描述本次目录覆盖，full 不能外推到全部在轨卫星。空事件列表不代表安全。
+- events 中 tca_epoch_ms 为 UTC 毫秒，total_miss_distance_km 为三维距离，miss_distance_km 优先采用交会平面投影，rtn_km 沿用主目标坐标系。半径来自对象记录。借用协方差或半径缺失时不输出可用 Pc，核对 pc_failure_reason 和 low_relative_speed。
+- time_coverage 按启动时刻 as_of_ms 统计覆盖当前时刻、已过期和未开始的目标数。历史弧段也可回放，当前覆盖数为零时不能作为实时监测结果。
+- 经授权写入时，将 --dry-run 替换为 --apply 加本次预览的 confirmation，保持相同输入和目标范围。计算重新读取同一批输入，输入变更或队列被占用则拒绝写入。命中的事件、CDM 和 ss_catalog_screen 回执一并提交。相同目标对和输入重复执行不重复发报。命令不改变筛查任务和候选晋级状态。仅对明确需要发布的业务时间段应用，不应把历史回放当成当前风险。

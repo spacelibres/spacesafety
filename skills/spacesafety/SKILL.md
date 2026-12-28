@@ -5,6 +5,11 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 # SpaceSafety
 
+## 业务轨迹目录筛查
+
+- 用带 worker 特性的 screen-catalog --dry-run 预览，先查看 common_window、coverage、excluded 和 no_overlap。区分业务轨迹与全部在轨编目。报告三维最近距离时使用 total_miss_distance_km。无交会结果不代表安全，Pc 缺失不能填零。
+- 只在获得发布授权、核对预览时间和范围后使用 --apply 加 confirmation。输入变化需重新预览。不要把测试或历史事件写入正式库。
+
 ## 历史轨迹修复
 
 - 先用 migrate-trajectories --dry-run 查看 flags、pairs 和 skipped。计划去重时再加 --deduplicate，核查 merge_into 与 remove。明确获得对应写入或删除授权后才使用 --apply。不要搬移内联旧库，不下载、删除或另存历史 OCM。标记完整不代表已具备计算碰撞概率的条件。
