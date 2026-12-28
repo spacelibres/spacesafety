@@ -19,6 +19,8 @@ pub struct Globe {
     colors: [Color; 3],
     pixels: Vec<u8>,
     screen: Vec<Option<(i32, i32, f32)>>,
+    review: Vec<usize>,
+    warning: Color,
 }
 #[wasm_bindgen]
 impl Globe {
@@ -40,6 +42,8 @@ impl Globe {
             colors,
             pixels: vec![],
             screen: vec![],
+            review: vec![],
+            warning: colors[2],
         };
         view.center(0);
         Ok(view)
@@ -56,7 +60,35 @@ impl Globe {
         self.pitch = (self.pitch + dy).clamp(-1.57, 1.57);
         self.zoom = (self.zoom * scale).clamp(0.02, 6.);
     }
+    /// Only actual fleet indices can be marked. Repeated CDMs share one symbol.
+    pub fn mark_review(&mut self, indices: &[u32], warning: &[u8]) -> Result<(), String> {
+        if !self.fleet
+            || indices.len() > 200
+            || warning.len() != 3
+            || indices.iter().any(|&i| i as usize >= self.points.len())
+        {
+            return Err("invalid review selection".into());
+        }
+        self.review = indices.iter().map(|&i| i as usize).collect();
+        self.review.sort_unstable();
+        self.review.dedup();
+        self.warning.copy_from_slice(warning);
+        Ok(())
+    }
     pub fn pick(&self, x: i32, y: i32) -> i32 {
+        // Ordinary points are dense enough to fill a marker's hit area.
+        if let Some((i, _, _)) = self
+            .review
+            .iter()
+            .filter_map(|&i| {
+                let (u, v, z) = self.screen.get(i).copied().flatten()?;
+                let d = (u as f32 - x as f32).powi(2) + (v as f32 - y as f32).powi(2);
+                (d <= 49.).then_some((i, d, z))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1).then(b.2.total_cmp(&a.2)))
+        {
+            return i as i32;
+        }
         self.screen
             .iter()
             .enumerate()
@@ -154,10 +186,27 @@ impl Globe {
                 }
             }
         }
+        for j in 0..self.review.len() {
+            if let Some((x, y, _)) = self.screen[self.review[j]] {
+                self.dot(x, y, 7, bg);
+                self.dot(x, y, 6, self.warning);
+                self.dot(x, y, 4, bg);
+                self.dot(x, y, 2, self.warning);
+            }
+        }
         if let Some((x, y, _)) = self.screen[selected] {
             self.dot(x, y, 10, ink);
             self.dot(x, y, 8, bg);
-            self.dot(x, y, 5, accent);
+            self.dot(
+                x,
+                y,
+                5,
+                if self.review.binary_search(&selected).is_ok() {
+                    self.warning
+                } else {
+                    accent
+                },
+            );
         }
         Ok(std::mem::take(&mut self.pixels))
     }
@@ -180,6 +229,27 @@ impl Globe {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn review_priority_and_occlusion() {
+        let mut g = Globe::new(
+            "[[1,7000000,0,0,0],[2,7000000,350000,0,0],[3,-7000000,0,0,0],[4,7000000,2500000,0,0]]",
+            r#"{"ms":1700000000000,"axes":[[1,0,0],[0,1,0],[0,0,1]]}"#,
+            &[0, 0, 0, 10, 100, 100, 255, 255, 255],
+        )
+        .unwrap();
+        g.mark_review(&[1, 1, 2], &[225, 175, 75]).unwrap();
+        assert_eq!(g.review, [1, 2]);
+        assert!(g.mark_review(&[4], &[1, 2, 3]).is_err());
+        assert!(g.mark_review(&[1; 201], &[1, 2, 3]).is_err());
+        let pixels = g.render(320, 200, 3).unwrap();
+        assert!(g.screen[2].is_none());
+        assert_eq!(g.pick(160, 100), 1);
+        let (x, y, _) = g.screen[1].unwrap();
+        let offset = ((y * 320 + x) * 4) as usize;
+        assert_eq!(&pixels[offset..offset + 3], &[225, 175, 75]);
+        g.mark_review(&[], &[1, 2, 3]).unwrap();
+        assert_eq!(g.pick(160, 100), 0);
+    }
     #[test]
     fn near_side_picking_and_camera() {
         let mut g = Globe::new(

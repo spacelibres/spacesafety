@@ -58,6 +58,7 @@ impl Page<'_> {
                         self.t("safety.horizon"),
                         c.events
                     );
+                    self.review_map(&mut badge, c);
                 }
                 (badge, self.safety_report(&r))
             }
@@ -70,6 +71,60 @@ impl Page<'_> {
                 ),
             ),
         }
+    }
+    fn review_map(&self, html: &mut String, review: &Review) {
+        if review.shortlist.is_empty() {
+            return;
+        }
+        let t = |key| self.t(key);
+        let _ = write!(
+            html,
+            r#"<section id="review-map" hidden><div><strong>◎ {}</strong> · {} <bdi>{} / {}</bdi><small>{}</small></div><select aria-label="CDM · {}" dir="ltr">"#,
+            t("safety.map"),
+            t("safety.horizon"),
+            review.shortlist.len(),
+            review.events,
+            t("safety.mapNote"),
+            t("ops.events")
+        );
+        for (i, e) in review.shortlist.iter().enumerate() {
+            let name = |j: usize| {
+                if e.names[j].trim().is_empty() {
+                    format!("NORAD {}", e.ids[j])
+                } else {
+                    esc(&e.names[j])
+                }
+            };
+            let _ = write!(
+                html,
+                r#"<option value="{i}">{} UTC · {} × {}</option>"#,
+                e.tca.format("%m-%d %H:%M"),
+                name(0),
+                name(1)
+            );
+        }
+        html.push_str("</select>");
+        for (i, e) in review.shortlist.iter().enumerate() {
+            let _ = write!(html, r#"<div hidden data-review="{i}">"#);
+            for j in 0..2 {
+                let _ = write!(
+                    html,
+                    r#"<button disabled data-point="{}" title="{}"><bdi>#{} </bdi><span>{}</span></button>"#,
+                    e.ids[j],
+                    esc(&e.names[j]),
+                    e.ids[j],
+                    t("sky.unavailable")
+                );
+            }
+            let _ = write!(
+                html,
+                r##"<a href="#cdm-{i}">{} <bdi>{}</bdi> ↘</a></div>"##,
+                t("sky.distance"),
+                e.miss_km
+                    .map_or("—".into(), |v| format!("{:.1} m", 1000. * v))
+            );
+        }
+        html.push_str("</section>");
     }
     fn safety_report(&self, r: &Assessment) -> String {
         let t = |k| self.t(k);
@@ -521,7 +576,15 @@ impl Page<'_> {
                     v.shortlist.len() - 3
                 );
             }
-            *html += "<div class=\"leo-event\"><div>";
+            if cdm {
+                let _ = write!(
+                    html,
+                    r#"<div class="leo-event" id="cdm-{i}"><div><button hidden data-locate="{i}">◎ {} ↑</button> "#,
+                    t("safety.locate")
+                );
+            } else {
+                *html += "<div class=\"leo-event\"><div>";
+            }
             for j in 0..2 {
                 let n = e.ids[j];
                 let name = esc(&e.names[j]);

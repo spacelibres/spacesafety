@@ -240,7 +240,7 @@ impl Page<'_> {
                 out += &models;
                 out += gallery::inspect::SCRIPT;
             }
-            out += r#"<script defer src="/viewer/bridge.js"></script>"#
+            out += replay::BRIDGE
         }
         if out.len() > 3 * 1024 * 1024 - 65536 {
             return Err(Failure::bad("snapshot too large, narrow the search"));

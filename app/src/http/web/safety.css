@@ -1,4 +1,17 @@
 .world-frame {position:relative}
+#review-map:not([hidden]) {display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px;background:var(--bg-elev);border-block:1px solid var(--line);padding:12px 3vw;font-size:14px}
+#review-map>div:first-child {flex:1 1 250px}
+#review-map strong {color:var(--warning)}
+#review-map small {display:block;color:var(--muted);margin-top:4px}
+#review-map select,[data-review] button,[data-locate] {color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:var(--control-radius);cursor:pointer;font-family:var(--sans)}
+#review-map select {flex:1 1 300px;min-width:0;max-width:100%;text-overflow:ellipsis;padding:9px;font-size:14px}
+[data-review] button:enabled:hover,[data-locate]:hover {border-color:var(--primary)}
+[data-review]:not([hidden]) {display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+[data-review] button,[data-locate] {padding:7px 10px;font-size:13px}
+[data-review] button:disabled {cursor:default;color:var(--muted)}
+[data-review] button[aria-pressed="true"] {outline:2px solid var(--warning)}
+[data-review] a {color:var(--primary);padding:5px}
+.leo-event:target {outline:2px solid var(--warning);outline-offset:5px;scroll-margin-top:120px}
 .world-alert {position:absolute;inset-inline-end:3vw;top:24px;display:grid;gap:4px;padding:16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg);color:var(--text);max-width:21vw;overflow-wrap:anywhere}
 .world-alert strong {font:700 32px var(--mono);color:var(--primary)}
 .world-alert small {color:var(--muted)}

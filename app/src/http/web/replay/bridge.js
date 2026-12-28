@@ -2,12 +2,13 @@
 "use strict";
 (async () => {
   const el = id => document.getElementById(id);
+  const version = new URL(document.currentScript.src).search;
   const fleet = document.querySelector("[data-fleet]");
   const points = JSON.parse(fleet ? fleet.dataset.fleet : document.querySelector("[data-track]").dataset.track);
   const slider = el("transport").querySelector("input");
   const toggle = el("toggle");
   const last = points.length - 1;
-  const { instance } = await WebAssembly.instantiateStreaming(fetch("/viewer/clock.wasm"), {
+  const { instance } = await WebAssembly.instantiateStreaming(fetch("/viewer/clock.wasm" + version), {
     env: { epoch: i => points[i].ms }
   });
   const { tick, step } = instance.exports;
@@ -67,7 +68,12 @@
   const canvas = el("earth");
   let scene, observer, pending, drag;
   const lifecycle = new AbortController();
+  const review = fleet && el("review-map");
   function dispose() {
+    if (review) {
+      review.hidden = true;
+      document.querySelectorAll("[data-locate]").forEach(button => button.hidden = true);
+    }
     lifecycle.abort();
     cancelAnimationFrame(pending);
     observer?.disconnect();
@@ -82,8 +88,8 @@
     el("flat").hidden = false;
   }
   try {
-    const bindings = await import("/viewer/spaceeyes.js");
-    await bindings.default();
+    const bindings = await import("/viewer/spaceeyes.js" + version);
+    await bindings.default({module_or_path:"/viewer/spaceeyes_bg.wasm" + version});
     const ctx = canvas.getContext("2d", {alpha:false});
     const style = getComputedStyle(document.documentElement);
     const palette = ["--bg-elev2","--primary","--text"].flatMap(key => {
@@ -92,6 +98,55 @@
       return Array.from(ctx.getImageData(0,0,1,1).data.slice(0,3));
     });
     scene = new bindings.Globe(JSON.stringify(points),fleet?.dataset.frame || "",new Uint8Array(palette));
+    if (review) {
+      const slots = new Map(points.map((p,i) => [String(p[0]),i]));
+      const menu = review.querySelector("select");
+      const rows = Array.from(review.querySelectorAll("[data-review]"));
+      const controls = Array.from(review.querySelectorAll("[data-point]"));
+      const located = controls.filter(b => slots.has(b.dataset.point));
+      const index = b => slots.get(b.dataset.point);
+      ctx.fillStyle = style.getPropertyValue("--warning").trim();
+      ctx.fillRect(0,0,1,1);
+      scene.mark_review(Uint32Array.from(located,index),new Uint8Array(ctx.getImageData(0,0,1,1).data.slice(0,3)));
+      const show = i => {
+        menu.selectedIndex = i;
+        rows.forEach((row,k) => row.hidden = k !== i);
+      };
+      for (const b of located) {
+        b.disabled = false;
+        b.querySelector("span").textContent = "◎";
+        b.onclick = () => select(index(b));
+      }
+      const focusRow = i => {
+        show(i);
+        rows[i].querySelector("button:enabled")?.click();
+      };
+      menu.onchange = () => focusRow(menu.selectedIndex);
+      document.addEventListener("spaceeyes-focus",e => {
+        const matches = located.filter(b => b.dataset.point === String(e.detail));
+        if (matches.length && matches.every(b => b.parentElement.hidden)) {
+          show(Number(matches[0].parentElement.dataset.review));
+        }
+        located.forEach(b => b.setAttribute("aria-pressed",String(matches.includes(b))));
+      },{signal:lifecycle.signal});
+      for (const b of document.querySelectorAll("[data-locate]")) {
+        const i = Number(b.dataset.locate);
+        if (!rows[i].querySelector("button:enabled")) continue;
+        b.hidden = false;
+        b.onclick = () => {
+          focusRow(i);
+          menu.focus({preventScroll:true});
+          review.closest(".world-frame").scrollIntoView({block:"center"});
+        };
+      }
+      for (const link of review.querySelectorAll("a")) link.onclick = () => {
+        const target = el(link.hash.slice(1));
+        const more = target.closest("details");
+        if (more) more.open = true;
+      };
+      show(0);
+      review.hidden = false;
+    }
     canvas.hidden = false;
     el("trace").setAttribute("hidden","");
     function paint() {
@@ -142,7 +197,8 @@
       for (const [id, scale] of [["closer",1.35],["farther",1/1.35]]) {
         el(id).onclick = () => { scene.orbit(0,0,scale); request(); };
       }
-      scene.orbit(0,0,1.5);
+      review?.querySelector("[data-review]:not([hidden]) button:enabled")?.click();
+      scene.orbit(0,0,review && slider.valueAsNumber !== 0 ? 1.12 : 1.5);
       request();
     } else draw(slider.valueAsNumber);
   } catch (err) { fallback(err); }

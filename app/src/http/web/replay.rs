@@ -2,6 +2,11 @@
 use super::*;
 use spacesafety::Sample;
 use std::fmt::Write;
+pub(super) const BRIDGE: &str = concat!(
+    r#"<script defer src="/viewer/bridge.js?v="#,
+    env!("CARGO_PKG_VERSION"),
+    r#""></script>"#
+);
 #[cfg(test)]
 mod clock;
 #[cfg(test)]
@@ -117,7 +122,7 @@ impl Page<'_> {
         <small id="fallback">Wasm · {unavailable}</small><small id="flat" hidden>3D · {unavailable}</small>
         <small>ITC · {} · r − 6371 km · SpaceEyes / Natural Earth</small></article>"#,points.len(),p.x,p.y,p.km,self.t("sky.orbitData")).unwrap();
         if resource("/viewer/clock.wasm").is_some() {
-            out += r#"<script defer src="/viewer/bridge.js"></script>"#;
+            out += BRIDGE;
         }
         out
     }

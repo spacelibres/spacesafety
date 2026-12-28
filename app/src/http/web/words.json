@@ -1,5 +1,8 @@
 {
   "zh-CN": {
+    "safety.map": "待复核目标",
+    "safety.mapNote": "圆环标记快照中的目标，交会时间见列表。",
+    "safety.locate": "在地球上查看",
     "safety.pod": "历史轨道回测",
     "safety.podNote": "预测位置与事后定轨相差多少？仅代表这两颗卫星在所列时段的表现。",
     "safety.lead": "预测时长",
@@ -314,6 +317,9 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "safety.map": "待複核目標",
+    "safety.mapNote": "圓環標記快照中的目標，交會時間見清單。",
+    "safety.locate": "在地球上查看",
     "safety.pod": "歷史軌道回測",
     "safety.podNote": "預測位置與事後定軌相差多少？僅代表這兩顆衛星在所列時段的表現。",
     "safety.lead": "預測時長",
@@ -628,6 +634,9 @@
     "launch.status": "狀態"
   },
   "en": {
+    "safety.map": "Objects for review",
+    "safety.mapNote": "Rings show snapshot positions. The list shows future approach times.",
+    "safety.locate": "Show on globe",
     "safety.pod": "Historical orbit check",
     "safety.podNote": "How far were predictions from reconstructed orbits? Results cover only these two satellites and time windows.",
     "safety.lead": "Lead time",
@@ -942,6 +951,9 @@
     "launch.status": "Status"
   },
   "ja": {
+    "safety.map": "要確認の物体",
+    "safety.mapNote": "円はスナップショット上の位置です。接近時刻は一覧に表示されます。",
+    "safety.locate": "地球上で表示",
     "safety.pod": "軌道予測の検証",
     "safety.podNote": "予測位置と事後決定軌道の差です。対象はこの2機と表示期間のみです。",
     "safety.lead": "予測時間",
@@ -1256,6 +1268,9 @@
     "launch.status": "状態"
   },
   "ko": {
+    "safety.map": "검토 대상",
+    "safety.mapNote": "원은 스냅샷 위치이며 목록은 접근 시각입니다.",
+    "safety.locate": "지구본에서 보기",
     "safety.pod": "과거 궤도 검증",
     "safety.podNote": "예측 위치와 사후 결정 궤도의 차이입니다. 표시된 두 위성과 해당 기간에만 적용됩니다.",
     "safety.lead": "예측 시간",
@@ -1570,6 +1585,9 @@
     "launch.status": "상태"
   },
   "es": {
+    "safety.map": "Objetos por revisar",
+    "safety.mapNote": "Los anillos marcan posiciones en la instantánea. La lista muestra horas de acercamiento.",
+    "safety.locate": "Ver en el globo",
     "safety.pod": "Verificación histórica",
     "safety.podNote": "Diferencia entre la posición prevista y la órbita reconstruida. Solo para estos dos satélites y períodos.",
     "safety.lead": "Antelación",
@@ -1884,6 +1902,9 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "safety.map": "Objetos para análise",
+    "safety.mapNote": "Os anéis indicam posições no instante exibido. A lista mostra os horários de aproximação.",
+    "safety.locate": "Ver no globo",
     "safety.pod": "Verificação histórica",
     "safety.podNote": "Diferença entre a posição prevista e a órbita reconstruída. Apenas para estes dois satélites e períodos.",
     "safety.lead": "Antecedência",
@@ -2198,6 +2219,9 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "safety.map": "Objets à vérifier",
+    "safety.mapNote": "Les cercles indiquent les positions à l’instant affiché. La liste donne les heures de rapprochement.",
+    "safety.locate": "Voir sur le globe",
     "safety.pod": "Vérification des prévisions",
     "safety.podNote": "Écart entre position prévue et orbite reconstituée pour ces deux satellites et ces périodes uniquement.",
     "safety.lead": "Horizon",
@@ -2512,6 +2536,9 @@
     "launch.status": "État"
   },
   "de": {
+    "safety.map": "Objekte zur Prüfung",
+    "safety.mapNote": "Ringe zeigen Positionen zum Kartenzeitpunkt. Die Liste zeigt die Annäherungszeiten.",
+    "safety.locate": "Auf dem Globus anzeigen",
     "safety.pod": "Rückblick auf Bahnprognosen",
     "safety.podNote": "Abstand zwischen Vorhersage und rekonstruierter Bahn. Gilt nur für diese zwei Satelliten und Zeiträume.",
     "safety.lead": "Vorlauf",
@@ -2826,6 +2853,9 @@
     "launch.status": "Status"
   },
   "it": {
+    "safety.map": "Oggetti da verificare",
+    "safety.mapNote": "Gli anelli mostrano le posizioni nell’istantanea. L’elenco indica gli orari di avvicinamento.",
+    "safety.locate": "Mostra sul globo",
     "safety.pod": "Verifica storica delle orbite",
     "safety.podNote": "Scarto tra posizione prevista e orbita ricostruita, limitato a questi due satelliti e periodi.",
     "safety.lead": "Anticipo",
@@ -3140,6 +3170,9 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "safety.map": "Объекты для проверки",
+    "safety.mapNote": "Кольца отмечают позиции на момент снимка. В списке указано время сближения.",
+    "safety.locate": "Показать на глобусе",
     "safety.pod": "Проверка прогнозов орбиты",
     "safety.podNote": "Отклонение от восстановленной орбиты только для этих двух спутников и указанных периодов.",
     "safety.lead": "Горизонт",
@@ -3454,6 +3487,9 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "safety.map": "أجسام للمراجعة",
+    "safety.mapNote": "تشير الحلقات إلى المواقع وقت اللقطة وتعرض القائمة أوقات الاقتراب.",
+    "safety.locate": "عرض على الكرة الأرضية",
     "safety.pod": "التحقق من التنبؤات السابقة",
     "safety.podNote": "الفرق بين الموقع المتوقع والمدار المعاد بناؤه لهذين القمرين والفترات المحددة فقط.",
     "safety.lead": "مدة التنبؤ",
@@ -3768,6 +3804,9 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "safety.map": "समीक्षा के लिए वस्तुएँ",
+    "safety.mapNote": "छल्ले स्नैपशॉट की स्थिति दिखाते हैं। सूची में निकट आने का समय है।",
+    "safety.locate": "ग्लोब पर देखें",
     "safety.pod": "पिछली कक्षाओं की जाँच",
     "safety.podNote": "अनुमानित स्थिति और पुनर्निर्मित कक्षा का अंतर केवल इन दो उपग्रहों और अवधियों पर लागू है।",
     "safety.lead": "पूर्वानुमान अवधि",
@@ -4082,6 +4121,9 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "safety.map": "Objek untuk ditinjau",
+    "safety.mapNote": "Lingkaran menandai posisi saat cuplikan diambil. Daftar menunjukkan waktu pendekatan.",
+    "safety.locate": "Lihat di globe",
     "safety.pod": "Pemeriksaan orbit historis",
     "safety.podNote": "Selisih posisi prediksi dan orbit hasil rekonstruksi hanya untuk dua satelit dan periode ini.",
     "safety.lead": "Jeda prediksi",
@@ -4396,6 +4438,9 @@
     "launch.status": "Status"
   },
   "vi": {
+    "safety.map": "Vật thể cần xem xét",
+    "safety.mapNote": "Vòng tròn đánh dấu vị trí tại thời điểm chụp. Danh sách hiển thị thời điểm tiếp cận.",
+    "safety.locate": "Xem trên địa cầu",
     "safety.pod": "Kiểm tra dự báo quỹ đạo",
     "safety.podNote": "Độ lệch giữa vị trí dự báo và quỹ đạo tái dựng chỉ áp dụng cho hai vệ tinh và các khoảng thời gian này.",
     "safety.lead": "Thời hạn",
@@ -4710,6 +4755,9 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "safety.map": "วัตถุที่ต้องตรวจสอบ",
+    "safety.mapNote": "วงแหวนแสดงตำแหน่ง ณ เวลาที่บันทึก รายการแสดงเวลาเข้าใกล้",
+    "safety.locate": "ดูบนลูกโลก",
     "safety.pod": "ตรวจสอบวงโคจรย้อนหลัง",
     "safety.podNote": "ความต่างระหว่างตำแหน่งคาดการณ์กับวงโคจรที่คำนวณย้อนหลัง เฉพาะดาวเทียมสองดวงและช่วงเวลานี้",
     "safety.lead": "ระยะพยากรณ์",
@@ -5024,6 +5072,9 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "safety.map": "İncelenecek nesneler",
+    "safety.mapNote": "Halkalar görüntü anındaki konumları, liste yaklaşma zamanlarını gösterir.",
+    "safety.locate": "Kürede göster",
     "safety.pod": "Geçmiş yörünge kontrolü",
     "safety.podNote": "Tahmin ile sonradan hesaplanan yörünge arasındaki fark yalnız bu iki uydu ve dönem için geçerlidir.",
     "safety.lead": "Tahmin süresi",
@@ -5338,6 +5389,9 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "safety.map": "Te controleren objecten",
+    "safety.mapNote": "Ringen tonen posities op het beeldtijdstip. De lijst toont de tijden van nadering.",
+    "safety.locate": "Toon op de globe",
     "safety.pod": "Historische baancontrole",
     "safety.podNote": "Afwijking van de voorspelling ten opzichte van de gereconstrueerde baan, alleen voor deze twee satellieten en perioden.",
     "safety.lead": "Vooruitblik",
@@ -5652,6 +5706,9 @@
     "launch.status": "Status"
   },
   "pl": {
+    "safety.map": "Obiekty do weryfikacji",
+    "safety.mapNote": "Pierścienie oznaczają pozycje w chwili zapisu. Lista wskazuje czasy zbliżeń.",
+    "safety.locate": "Pokaż na globie",
     "safety.pod": "Weryfikacja prognoz orbit",
     "safety.podNote": "Odchylenie od odtworzonej orbity dotyczy wyłącznie tych dwóch satelitów i podanych okresów.",
     "safety.lead": "Wyprzedzenie",
@@ -5966,6 +6023,9 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "safety.map": "اجرام نیازمند بررسی",
+    "safety.mapNote": "حلقه‌ها موقعیت در لحظهٔ ثبت و فهرست زمان نزدیک شدن را نشان می‌دهد.",
+    "safety.locate": "نمایش روی کره",
     "safety.pod": "بررسی پیش‌بینی‌های گذشته",
     "safety.podNote": "اختلاف موقعیت پیش‌بینی‌شده با مدار بازسازی‌شده فقط برای این دو ماهواره و بازه‌های زمانی است.",
     "safety.lead": "افق پیش‌بینی",
@@ -6280,6 +6340,9 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "safety.map": "Об’єкти для перевірки",
+    "safety.mapNote": "Кільця позначають позиції на час знімка. У списку вказано час зближення.",
+    "safety.locate": "Показати на глобусі",
     "safety.pod": "Перевірка прогнозів орбіт",
     "safety.podNote": "Відхилення від відновленої орбіти лише для цих двох супутників і вказаних періодів.",
     "safety.lead": "Горизонт",
@@ -6594,6 +6657,9 @@
     "launch.status": "Стан"
   },
   "he": {
+    "safety.map": "עצמים לבדיקה",
+    "safety.mapNote": "הטבעות מציינות מיקומים בזמן התמונה. הרשימה מציגה זמני התקרבות.",
+    "safety.locate": "הצגה על הגלובוס",
     "safety.pod": "בדיקת תחזיות מסלול קודמות",
     "safety.podNote": "הפער בין המיקום החזוי למסלול המשוחזר חל רק על שני הלוויינים והתקופות האלו.",
     "safety.lead": "טווח התחזית",

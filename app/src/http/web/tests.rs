@@ -17,6 +17,10 @@ fn safety_missing_data_and_html() {
         assert!(page.all_gp);
         let (badge, html) = page.safety(&db);
         assert!(badge.contains("<strong>1</strong>") && html.contains("leo-check"));
+        assert!(badge.contains("data-point=\"1\"") && badge.contains("data-point=\"2\""));
+        assert!(badge.contains("href=\"#cdm-0\"") && html.contains("id=\"cdm-0\""));
+        assert!(badge.contains(&page.t("safety.mapNote")) && !badge.contains("<test>"));
+        assert_eq!(html.matches("data-locate=").count(), 1);
         assert!(
             html.contains("&lt;test&gt;")
                 && html.contains("leo-age")
