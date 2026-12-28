@@ -1,0 +1,88 @@
+use super::*;
+fn fixture() -> Result<(Connection, i64)> {
+    let db = Connection::open_in_memory()?;
+    db.execute_batch("CREATE TABLE ct_satcat(norad INTEGER PRIMARY KEY,name,kind,center,orbit_type,decay,perigee,apogee,intl);
+    INSERT INTO ct_satcat VALUES
+     (1,'A','PAY','EA','ORB',NULL,390,410,'2020-001A'),
+     (2,'B','DEB','EA','ORB',NULL,800,810,'2020-002A'),
+     (3,'C','R/B','EA','ORB',NULL,1999,2000,'2020-003A'),
+     (4,'D','PAY','EA','ORB','2023',500,505,'2020-004A'),
+     (5,'E','R/B','EA','ORB',NULL,200,1999,'2020-005A');")?;
+    Ok((
+        db,
+        "2026-01-02T00:00:00Z".parse::<Time>()?.timestamp_millis(),
+    ))
+}
+#[test]
+fn population_and_evidence() -> Result<()> {
+    let (db, at) = fixture()?;
+    let a = read(&db, at)?;
+    assert_eq!(a.population.objects, 3);
+    assert_eq!(a.bands[4].payloads, 1);
+    assert_eq!(a.bands[8].debris, 1);
+    assert_eq!(a.bands[10].rocket_bodies, 1);
+    assert!(a.population.recent_elements.is_none() && a.cdm.is_none() && a.tip.is_none());
+    db.execute_batch("CREATE TABLE sb_omm(norad,epoch); CREATE TABLE ct_gp(norad,epoch);
+      INSERT INTO sb_omm VALUES (1,'2026-01-01T00:00:00Z'),(2,'2026-01-02T00:00:01Z'),(5,'2025-12-31T23:59:59Z');
+      INSERT INTO ct_gp VALUES(1,'2026-01-01T01:00:00Z');
+      CREATE TABLE discos_objects(norad_id,cospar_id);
+      INSERT INTO discos_objects VALUES(1,'2020-001A'),(2,'2021-002A'),(5,NULL);
+      PRAGMA query_only=ON;")?;
+    let a = read(&db, at)?;
+    assert_eq!(a.population.recent_elements, Some(1));
+    let d = &a.identities["discos-objects"];
+    assert_eq!((d.matched, d.conflict, d.unresolved), (1, 1, 1));
+    Ok(())
+}
+#[test]
+fn revisions_do_not_inflate_or_revive_events() -> Result<()> {
+    let (db, at) = fixture()?;
+    db.execute_batch("CREATE TABLE space_track_cdm_public(cdm_id,sat1_norad,sat2_norad,tca,min_range_km,created,pc,emergency);
+    INSERT INTO space_track_cdm_public VALUES
+    (1,1,2,'2026-01-02T00:10:00Z',0.02,'2026-01-01T02:00:00Z',0.9,1),
+    (2,2,1,'2026-01-02T00:10:01Z',0.5,'2026-01-01T03:00:00Z',0.0002,0),
+    (3,2,1,'2026-01-02T01:51:00Z',0.1,'2026-01-01T02:00:00Z',NULL,1),
+    (4,1,5,'2026-01-05T00:00:00Z',NULL,NULL,0.1,0),
+    (5,1,3,'2026-01-05T00:00:00.001Z',NULL,NULL,0.9,0),
+    (6,1,4,'2026-01-02T00:00:10Z',1,'2026-01-01T02:00:00Z',0.3,0),
+    (7,4,1,'2026-01-02T00:00:00Z',1,'2026-01-01T03:00:00Z',0.3,0),
+    (8,3,4,'2026-01-02T09:00:00Z',NULL,NULL,1,1);
+    CREATE TABLE socrates_event(norad1,norad2,tca,min_range_km,rel_speed_kms);
+    INSERT INTO socrates_event VALUES(2,1,'2026-01-02T00:10:00Z',0.6,8),(2,1,'2026-01-02T00:50:00Z',0.1,0.2);")?;
+    let report = read(&db, at)?;
+    let c = report.cdm.unwrap();
+    assert_eq!(
+        (c.events, c.pairs, c.emergency_events, c.without_pc),
+        (3, 2, 1, 1)
+    );
+    assert!(c.shortlist[0].pc.is_none());
+    let updated = c.shortlist.iter().find(|x| x.reports == 2).unwrap();
+    assert_eq!(updated.pc, Some(0.0002));
+    assert_eq!(updated.previous.as_ref().unwrap().pc, Some(0.9));
+    assert_eq!(c.within_24h, 2);
+    assert_eq!(c.earliest.unwrap().pc, Some(0.0002));
+    assert_eq!(updated.matching_screen.as_ref().unwrap().miss_km, 0.6);
+    let s = report.socrates_within_1km.unwrap();
+    assert_eq!(s.events, 1);
+    assert_eq!(s.shortlist[0].pc, None);
+    Ok(())
+}
+#[test]
+fn latest_tip_and_observed_weather() -> Result<()> {
+    let (db, at) = fixture()?;
+    db.execute_batch("CREATE TABLE space_track_tip(norad_id,msg_epoch,decay_epoch,window_min);
+    INSERT INTO space_track_tip VALUES
+     (8,'2026-01-01T01:00:00Z','2026-01-03T00:00:00Z',1),
+     (8,'2026-01-01T02:00:00Z','2026-01-09T00:00:00Z',2),
+     (9,'2026-01-01T23:00:00Z','2026-01-02T01:00:00Z',NULL);
+    CREATE TABLE space_weather(day,kp_json,ap_avg);
+    CREATE TABLE environment_driver(day,flux_quality);
+    INSERT INTO space_weather VALUES ('2026-01-01','[10,20,30,40,50,60,70,80]',20),('2025-12-31','[0,10,0,20,0,17,0,0]',3);
+    INSERT INTO environment_driver VALUES ('2026-01-01','PRD'),('2025-12-31','OBS');")?;
+    let r = read(&db, at)?;
+    let tips = r.tip.unwrap();
+    assert_eq!(tips.len(), 1);
+    assert_eq!(tips[0].norad, 9);
+    assert_eq!(r.last_observed.unwrap().max_kp, 2.);
+    Ok(())
+}

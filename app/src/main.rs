@@ -42,6 +42,7 @@ mod screening_fault;
 #[cfg(any(test, feature = "worker"))]
 mod screening_schema;
 mod sources_compare;
+mod sources_refresh;
 mod space_track;
 mod store;
 mod sync;
@@ -80,6 +81,14 @@ fn run(args: &[String]) -> Result<Value> {
     let output = match (cmd.as_str(), a) {
         ("satcat-sample", args) => classify::sample::run(args)?,
         ("leo-coverage", []) => fleet::run()?,
+        ("leo-assessment", []) => {
+            let mut db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
+            let tx = db.transaction()?;
+            serde_json::to_value(spacesafety_catalogue::assessment::read(
+                &tx,
+                store::now_ms()?,
+            )?)?
+        }
         ("catalogue-spacebook", args) => sources_load::book::run(args)?,
         ("catalogue-preferences", args) => catalogue_snapshot::preferences::run(args)?,
         ("catalogue-build", args) => catalogue_snapshot::run(args, true)?,
@@ -93,6 +102,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("catalogue-overlap", args) => overlap::run(args)?,
         ("catalogue-elements", args) => catalogue_object::coverage::elements::run(args)?,
         ("sources-compare", args) => sources_compare::run(args)?,
+        ("sources-refresh", args) => sources_refresh::run(args)?,
         ("catalogue-hbr", []) => catalogue_object::coverage::hbr::run()?,
         ("catalogue-coverage", []) => catalogue_object::coverage::run()?,
         ("catalogue-verify", []) => field_audit::verify::run()?,

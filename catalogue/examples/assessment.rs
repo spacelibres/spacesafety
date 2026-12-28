@@ -1,0 +1,15 @@
+//! Inspect the local safety picture without a server or network access.
+use rusqlite::{Connection, OpenFlags};
+fn main() -> spacesafety_catalogue::Result<()> {
+    let mut db = Connection::open_with_flags(
+        std::env::var("SPACE_SAFETY_DB")?,
+        OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?;
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_millis();
+    let tx = db.transaction()?;
+    let report = spacesafety_catalogue::assessment::read(&tx, ms.try_into()?)?;
+    println!("{}", serde_json::to_string(&report)?);
+    Ok(())
+}

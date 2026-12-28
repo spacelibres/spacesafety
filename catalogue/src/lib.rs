@@ -1,6 +1,8 @@
 //! Local four-provider catalogue. No network client or automatic data refresh.
 #![forbid(unsafe_code)]
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+#[cfg(feature = "sqlite")]
+pub mod assessment;
 pub mod report;
 pub use spacesafety::catalogue::{LeoStatus, fusion};
 

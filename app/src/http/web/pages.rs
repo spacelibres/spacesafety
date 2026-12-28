@@ -67,12 +67,12 @@ impl Page<'_> {
             return self.forecast(db, false);
         }
         let s = Summary::read(db)?;
-        let mut out = format!(
+        let hero = format!(
             r#"<section class="sky-hero sky-panorama"><div class="sky-eyebrow">{}</div><h1>{}</h1>
 <p><span>{} <b>{}</b></span><i></i><span>{} <b>{}</b></span><i></i><span>{} <b>{}</b></span></p>
 <div class="sky-hero-actions"><a class="sky-go" href="/catalogue">{} →</a><a class="sky-go" href="/globe">{} ↗</a></div></section><div class="sky-wrap sky-home">"#,
-            t("sky.network"),
-            t("sky.sky"),
+            t("safety.forecast"),
+            t("safety.title"),
             t("sky.all"),
             s.objects,
             t("sky.elements"),
@@ -82,6 +82,22 @@ impl Page<'_> {
             t("sky.browse"),
             t("globe.title")
         );
+        let mut out = if replay::resource("/viewer/clock.wasm").is_some() {
+            self.globe(db).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let interactive = out.contains("data-fleet=");
+        if interactive {
+            out.push_str(r#"<div class="sky-wrap sky-home">"#);
+        } else {
+            out = hero.clone();
+        }
+        out += &self.safety(db);
+        if interactive {
+            out += "</div>";
+            out += &hero;
+        }
         out += &self.observations(db, store::now_ms().map_err(|_| Failure::internal())?)?;
         out += &self.forecast(db, true)?;
         out += &format!(

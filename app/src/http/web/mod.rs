@@ -14,6 +14,7 @@ mod pages;
 mod population;
 mod reentry;
 mod replay;
+mod safety;
 mod sources;
 #[cfg(test)]
 mod tests;
@@ -103,6 +104,7 @@ impl<'a> Page<'a> {
         Ok(Self {
             evidence: args.get("evidence").is_some_and(|v| v == "1"),
             all_gp: match (path, args.get("scope").map(String::as_str)) {
+                ("/", _) => true,
                 ("/globe", Some("all")) => true,
                 ("/globe", Some(v)) if v != "leo" => {
                     return Err(Failure::bad("invalid snapshot scope"));
@@ -281,7 +283,11 @@ fn asset(kind: &str, data: impl Into<Bytes>) -> Reply {
 fn stylesheet(path: &str) -> Option<Reply> {
     let data = match path {
         "/globals.css" => include_str!("../../../../src/app/globals.css"),
-        "/sky.css" => include_str!("../../../../src/app/sky.css"),
+        "/sky.css" => concat!(
+            include_str!("../../../../src/app/sky.css"),
+            "\n",
+            include_str!("safety.css")
+        ),
         "/vi-tokens.css" => COLORS[0].1,
         _ => {
             COLORS
@@ -407,13 +413,15 @@ pub(super) fn operator(
     }
     Ok(reply)
 }
-async fn handle(req: Request<Incoming>) -> std::result::Result<WireReply, Infallible> {
+async fn handle(req: Request<Incoming>, port: u16) -> std::result::Result<WireReply, Infallible> {
     let (h, _) = req.into_parts();
     let playback =
-        replay::id(h.uri.path()).is_some() || matches!(h.uri.path(), "/globe" | "/models");
+        replay::id(h.uri.path()).is_some() || matches!(h.uri.path(), "/" | "/globe" | "/models");
     let mut reply = tokio::task::spawn_blocking(move || {
         let host = h.headers.get("host").and_then(|v| v.to_str().ok());
-        if !matches!(host, Some("127.0.0.1:3001" | "localhost:3001")) {
+        if !host
+            .is_some_and(|h| h == format!("127.0.0.1:{port}") || h == format!("localhost:{port}"))
+        {
             return Err(Failure::forbidden("local preview only"));
         }
         if h.method == Method::GET
@@ -462,9 +470,11 @@ pub(crate) fn serve() -> Result<()> {
     db.prepare("SELECT norad FROM public_index LIMIT 1")?;
     drop(db);
     tokio::runtime::Builder::new_multi_thread().worker_threads(2).max_blocking_threads(4).enable_all().build()?.block_on(async{
-let listener=TcpListener::bind("127.0.0.1:3001").await?;
+let port=std::env::var("SPACE_SAFETY_WEB_PORT").unwrap_or_else(|_|"3001".into()).parse::<u16>()?;
+let listener=TcpListener::bind(("127.0.0.1",port)).await?;
 let limit=Arc::new(Semaphore::new(24));
-eprintln!("SpaceSafety http://127.0.0.1:3001/");
+let port=listener.local_addr()?.port();
+eprintln!("SpaceSafety http://127.0.0.1:{port}/");
 loop{
 let (stream,_)=tokio::select!{r=listener.accept()=>r?,_=tokio::signal::ctrl_c()=>return Ok(())};
 let Ok(permit)=limit.clone().try_acquire_owned() else{continue};
@@ -472,7 +482,7 @@ tokio::spawn(async move{
 let _permit=permit;
 let mut builder=http1::Builder::new();
 builder.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(8)).max_buf_size(16384);
-let _=timeout(Duration::from_secs(30),builder.serve_connection(TokioIo::new(stream),service_fn(handle))).await;
+let _=timeout(Duration::from_secs(30),builder.serve_connection(TokioIo::new(stream),service_fn(move |req|handle(req,port)))).await;
 });
 }
 })

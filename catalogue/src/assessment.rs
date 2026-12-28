@@ -1,0 +1,531 @@
+//! Read-only LEO review. Public screening distances never become probabilities.
+use crate::{LeoStatus, Result};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
+use spacesafety::catalogue::{Heights, SatcatEntry};
+use spacesafety_gp::chrono::{DateTime, Duration, SecondsFormat, Utc};
+use std::collections::{BTreeMap, BTreeSet};
+#[cfg(test)]
+mod tests;
+type Time = DateTime<Utc>;
+const DAY: i64 = 86_400_000;
+#[derive(Debug, Default, Serialize, Clone)]
+pub struct Band {
+    pub lower_km: u32,
+    pub objects: usize,
+    pub debris: usize,
+    pub rocket_bodies: usize,
+    pub payloads: usize,
+    pub unknown: usize,
+    pub recent_elements: Option<usize>,
+}
+#[derive(Debug, Serialize, Clone)]
+pub struct Approach {
+    pub ids: [u32; 2],
+    pub names: [String; 2],
+    pub tca: Time,
+    pub issued: Option<Time>,
+    pub miss_km: Option<f64>,
+    pub pc: Option<f64>,
+    pub emergency: bool,
+    pub speed_km_s: Option<f64>,
+    pub reports: usize,
+    pub previous: Option<Revision>,
+    pub matching_screen: Option<Screen>,
+}
+#[derive(Debug, Serialize, Clone)]
+pub struct Revision {
+    pub issued: Time,
+    pub tca: Time,
+    pub miss_km: Option<f64>,
+    pub pc: Option<f64>,
+}
+#[derive(Debug, Serialize, Clone)]
+pub struct Screen {
+    pub tca: Time,
+    pub miss_km: f64,
+    pub speed_km_s: Option<f64>,
+}
+#[derive(Debug, Default, Serialize)]
+pub struct IdentityCheck {
+    pub matched: usize,
+    pub conflict: usize,
+    pub unresolved: usize,
+}
+#[derive(Debug, Serialize, Clone)]
+pub struct Review {
+    pub events: usize,
+    pub pairs: usize,
+    pub emergency_events: usize,
+    pub without_pc: usize,
+    pub issued_over_24h_ago: usize,
+    pub within_24h: usize,
+    pub earliest: Option<Approach>,
+    pub shortlist: Vec<Approach>,
+}
+#[derive(Debug, Serialize)]
+pub struct Reentry {
+    pub norad: u32,
+    pub predicted: Time,
+    pub issued: Time,
+    pub window_min: Option<f64>,
+}
+#[derive(Debug, Serialize)]
+pub struct Weather {
+    pub day: String,
+    pub max_kp: f64,
+    pub ap: Option<f64>,
+}
+#[derive(Debug, Serialize)]
+pub struct Assessment {
+    pub as_of: Time,
+    pub until: Time,
+    pub population: Band,
+    pub bands: Vec<Band>,
+    pub fetched: BTreeMap<String, Time>,
+    pub recent_by_source: BTreeMap<String, usize>,
+    pub identities: BTreeMap<String, IdentityCheck>,
+    pub cdm: Option<Review>,
+    pub socrates_within_1km: Option<Review>,
+    pub tip: Option<Vec<Reentry>>,
+    pub last_observed: Option<Weather>,
+}
+fn iso(t: Time) -> String {
+    t.to_rfc3339_opts(SecondsFormat::Millis, true)
+}
+fn finite(x: Option<f64>) -> Option<f64> {
+    x.filter(|k| k.is_finite() && *k >= 0.)
+}
+type Objects = BTreeMap<u32, String>;
+// Match the same NORAD number and complete international designator. Sites
+// may share their upstream catalogue, so do not count votes or average states.
+fn identities(db: &Connection, objects: &Objects) -> Result<BTreeMap<String, IdentityCheck>> {
+    use spacesafety::catalogue::fusion::complete_cospar;
+    let mut out = BTreeMap::new();
+    for (key, table, id, designator) in [
+        (
+            "space-track-satcat",
+            "space_track_satcat",
+            "norad_id",
+            "intl_des",
+        ),
+        ("public-spacebook-satcat", "sb_catalogue", "norad", "intl"),
+        ("discos-objects", "discos_objects", "norad_id", "cospar_id"),
+        (
+            "keeptrack-catalogue",
+            "keeptrack_object",
+            "norad_id",
+            "cospar_id",
+        ),
+    ] {
+        if !db.table_exists(None, table)? {
+            continue;
+        }
+        let mut q=db.prepare(&format!("SELECT c.norad,c.intl,s.{designator} FROM main.{table} s JOIN main.ct_satcat c ON c.norad=s.{id} WHERE c.norad BETWEEN 1 AND 999999999"))?;
+        let mut rows = q.query([])?;
+        let mut states = BTreeMap::new();
+        while let Some(r) = rows.next()? {
+            let n: u32 = r.get(0)?;
+            if !objects.contains_key(&n) {
+                continue;
+            }
+            let a = r
+                .get_ref(1)?
+                .as_str_or_null()?
+                .filter(|s| complete_cospar(s));
+            let b = r
+                .get_ref(2)?
+                .as_str_or_null()?
+                .filter(|s| complete_cospar(s));
+            let matched = a.zip(b).map(|(x, y)| x == y);
+            if states.insert(n, matched).is_some() {
+                states.insert(n, None);
+            }
+        }
+        let matched = states.values().filter(|s| **s == Some(true)).count();
+        let conflict = states.values().filter(|s| **s == Some(false)).count();
+        out.insert(
+            key.into(),
+            IdentityCheck {
+                matched,
+                conflict,
+                unresolved: objects.len() - matched - conflict,
+            },
+        );
+    }
+    Ok(out)
+}
+fn match_screen(db: &Connection, cdm: &mut Review) -> Result<()> {
+    let mut q = db.prepare(
+        "SELECT tca,min_range_km,rel_speed_kms FROM socrates_event
+        WHERE ((norad1=?1 AND norad2=?2) OR (norad1=?2 AND norad2=?1))
+        AND tca>=?3 AND tca<?4 ORDER BY tca",
+    )?;
+    for event in &mut cdm.shortlist {
+        let mut rows = q.query(params![
+            event.ids[0],
+            event.ids[1],
+            iso(event.tca - Duration::minutes(11)),
+            iso(event.tca + Duration::minutes(11))
+        ])?;
+        let mut best = Duration::minutes(10);
+        while let Some(r) = rows.next()? {
+            let Ok(tca) = r.get_ref(0)?.as_str()?.parse::<Time>() else {
+                continue;
+            };
+            let Some(miss_km) = finite(r.get(1)?) else {
+                continue;
+            };
+            let dt = (event.tca - tca).abs();
+            if dt <= best {
+                best = dt;
+                event.matching_screen = Some(Screen {
+                    tca,
+                    miss_km,
+                    speed_km_s: finite(r.get(2)?),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+impl Band {
+    fn add(&mut self, kind: &str, recent: bool) {
+        self.objects += 1;
+        match kind {
+            "PAY" => self.payloads += 1,
+            "DEB" => self.debris += 1,
+            "R/B" => self.rocket_bodies += 1,
+            _ => self.unknown += 1,
+        }
+        if let Some(n) = &mut self.recent_elements {
+            *n += usize::from(recent)
+        }
+    }
+}
+fn coverage(db: &Connection, at: Time) -> Result<BTreeMap<String, BTreeSet<u32>>> {
+    let mut sets = BTreeMap::new();
+    for (table, id, source) in [
+        ("space_track_omm", "norad_id", "space-track"),
+        ("sb_omm", "norad", "spacebook-omm"),
+        ("ct_gp", "norad", "gp"),
+    ] {
+        if !db.table_exists(None, table)? {
+            continue;
+        }
+        let mut q = db.prepare(&format!(
+            "SELECT {id},epoch FROM main.{table} WHERE {id} BETWEEN 1 AND 999999999"
+        ))?;
+        let mut rows = q.query([])?;
+        let mut set = BTreeSet::new();
+        while let Some(r) = rows.next()? {
+            if let Some(t) = r
+                .get_ref(1)?
+                .as_str_or_null()?
+                .and_then(|s| s.parse::<Time>().ok())
+                && t <= at
+                && t >= at - Duration::days(1)
+            {
+                set.insert(r.get::<_, u32>(0)?);
+            }
+        }
+        sets.insert(source.to_owned(), set);
+    }
+    Ok(sets)
+}
+fn stamps(db: &Connection, at: Time) -> Result<BTreeMap<String, Time>> {
+    let mut out = BTreeMap::new();
+    if db.table_exists(None, "public_sync")? {
+        let mut q=db.prepare("SELECT feed,received FROM public_sync WHERE received IS NOT NULL AND feed IN ('socrates','satcat','gp','spacebook-omm')")?;
+        let mut rows = q.query([])?;
+        while let Some(r) = rows.next()? {
+            if let Some(t) = Time::from_timestamp_millis(r.get(1)?)
+                && t <= at
+            {
+                out.insert(r.get(0)?, t);
+            }
+        }
+    }
+    if db.table_exists(None, "source_fetches")? {
+        let mut q=db.prepare("SELECT source_id,max(finished_at) FROM source_fetches WHERE source_id IN ('space-track-cdm-public','space-track-tip','space-track-gp','space-track-satcat','public-spacebook-satcat','discos-objects','keeptrack-catalogue') AND status IN ('ok','unchanged') AND finished_at IS NOT NULL GROUP BY source_id")?;
+        let mut rows = q.query([])?;
+        while let Some(r) = rows.next()? {
+            if let Ok(t) = r.get_ref(1)?.as_str()?.parse::<Time>()
+                && t <= at
+            {
+                out.insert(r.get(0)?, t);
+            }
+        }
+    }
+    Ok(out)
+}
+/// Call inside one read transaction. The time window is (as_of, as_of + 72h].
+pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
+    let at = Time::from_timestamp_millis(at_ms)
+        .filter(|_| (0..=4102444800000).contains(&at_ms))
+        .ok_or("invalid assessment time")?;
+    let until = at + Duration::hours(72);
+    let sets = coverage(db, at)?;
+    let mut population = Band {
+        recent_elements: (!sets.is_empty()).then_some(0),
+        ..Default::default()
+    };
+    let mut bands: Vec<_> = (0..20)
+        .map(|i| Band {
+            lower_km: i * 100,
+            ..population.clone()
+        })
+        .collect();
+    let mut objects = Objects::new();
+    let mut q=db.prepare("SELECT norad,name,kind,center,orbit_type,decay,perigee,apogee FROM main.ct_satcat WHERE typeof(norad)='integer' AND norad BETWEEN 1 AND 999999999")?;
+    let mut rows = q.query([])?;
+    while let Some(r) = rows.next()? {
+        let text = |i: usize| -> rusqlite::Result<&str> {
+            Ok(r.get_ref(i)?.as_str_or_null()?.unwrap_or_default())
+        };
+        let Some((p, a)) = r.get::<_, Option<f64>>(6)?.zip(r.get::<_, Option<f64>>(7)?) else {
+            continue;
+        };
+        let e = SatcatEntry {
+            name: text(1)?,
+            kind: text(2)?,
+            center: text(3)?,
+            orbit_type: text(4)?,
+            decay_date: text(5)?,
+            heights: Some(Heights {
+                perigee_km: p,
+                apogee_km: a,
+            }),
+        };
+        if e.leo_status() != LeoStatus::Included {
+            continue;
+        }
+        let id = r.get::<_, u32>(0)?;
+        if objects
+            .insert(id, e.name.chars().take(80).collect())
+            .is_some()
+        {
+            return Err("duplicate SATCAT identity".into());
+        }
+        let recent = sets.values().any(|s| s.contains(&id));
+        population.add(e.kind, recent);
+        bands[((p + a) / 200.).floor() as usize].add(e.kind, recent);
+    }
+    if objects.is_empty() {
+        return Err("no LEO catalogue".into());
+    }
+    let recent_by_source = sets
+        .into_iter()
+        .map(|(k, s)| (k, s.iter().filter(|x| objects.contains_key(*x)).count()))
+        .collect();
+    let fetched = stamps(db, at)?;
+    let mut cdm = review(db, &objects, at, until, true)?
+        .filter(|r| r.events > 0 || fetched.contains_key("space-track-cdm-public"));
+    let screens = review(db, &objects, at, until, false)?
+        .filter(|r| r.events > 0 || fetched.contains_key("socrates"));
+    if let Some(v) = &mut cdm
+        && screens.is_some()
+    {
+        match_screen(db, v)?;
+    }
+    Ok(Assessment {
+        as_of: at,
+        until,
+        population,
+        bands,
+        recent_by_source,
+        socrates_within_1km: screens,
+        tip: reentries(db, at, until)?
+            .filter(|r| !r.is_empty() || fetched.contains_key("space-track-tip")),
+        fetched,
+        identities: identities(db, &objects)?,
+        cdm,
+        last_observed: weather(db, at)?,
+    })
+}
+fn review(
+    db: &Connection,
+    objects: &Objects,
+    at: Time,
+    until: Time,
+    cdm: bool,
+) -> Result<Option<Review>> {
+    let (table, sql) = if cdm {
+        (
+            "space_track_cdm_public",
+            "SELECT sat1_norad,sat2_norad,tca,min_range_km,created,pc,emergency,NULL FROM space_track_cdm_public WHERE tca>=? AND tca<? ORDER BY tca,cdm_id",
+        )
+    } else {
+        (
+            "socrates_event",
+            "SELECT norad1,norad2,tca,min_range_km,NULL,NULL,0,rel_speed_kms FROM socrates_event WHERE tca>=? AND tca<? AND min_range_km BETWEEN 0 AND 1 AND rel_speed_kms>=1 ORDER BY tca,rowid",
+        )
+    };
+    if !db.table_exists(None, table)? {
+        return Ok(None);
+    }
+    let mut q = db.prepare(sql)?;
+    let mut rows = q.query(params![
+        iso(at - Duration::minutes(11)),
+        iso(until + Duration::minutes(11))
+    ])?;
+    let mut groups = BTreeMap::<[u32; 2], Vec<(Time, Approach)>>::new();
+    while let Some(r) = rows.next()? {
+        let id = |i: usize| {
+            r.get_ref(i)
+                .ok()?
+                .as_i64()
+                .ok()
+                .filter(|v| (1..=999999999).contains(v))
+                .map(|v| v as u32)
+        };
+        let Some((x, y)) = id(0).zip(id(1)) else {
+            continue;
+        };
+        let ids = [x.min(y), x.max(y)];
+        if x == y || !ids.iter().any(|id| objects.contains_key(id)) {
+            continue;
+        }
+        let Ok(tca) = r.get_ref(2)?.as_str()?.parse::<Time>() else {
+            continue;
+        };
+        let issued = r
+            .get_ref(4)?
+            .as_str_or_null()?
+            .and_then(|s| s.parse::<Time>().ok());
+        if issued.is_some_and(|t| t > at) {
+            continue;
+        }
+        let mut event = Approach {
+            ids,
+            names: ids.map(|id| objects.get(&id).cloned().unwrap_or_default()),
+            tca,
+            issued,
+            miss_km: finite(r.get(3)?),
+            pc: finite(r.get(5)?).filter(|p| *p <= 1.),
+            emergency: r.get(6)?,
+            speed_km_s: finite(r.get(7)?),
+            reports: 1,
+            previous: None,
+            matching_screen: None,
+        };
+        let group = groups.entry(ids).or_default();
+        if let Some((anchor, prev)) = group.last_mut()
+            && (tca - *anchor).abs() <= Duration::minutes(10)
+        {
+            prev.reports += 1;
+            if event.issued > prev.issued
+                || (event.issued == prev.issued
+                    && (event.emergency, event.pc) > (prev.emergency, prev.pc))
+            {
+                event.reports = prev.reports;
+                event.previous = prev.previous.take();
+                std::mem::swap(prev, &mut event);
+            }
+            if let Some(issued) = event.issued
+                && event.issued < prev.issued
+                && prev
+                    .previous
+                    .as_ref()
+                    .is_none_or(|old| (issued, event.pc) > (old.issued, old.pc))
+            {
+                prev.previous = Some(Revision {
+                    issued,
+                    tca: event.tca,
+                    miss_km: event.miss_km,
+                    pc: event.pc,
+                });
+            }
+        } else {
+            group.push((tca, event));
+        }
+    }
+    let mut list: Vec<_> = groups
+        .into_values()
+        .flatten()
+        .map(|(_, e)| e)
+        .filter(|e| e.tca > at && e.tca <= until)
+        .collect();
+    list.sort_by(|a, b| {
+        b.emergency
+            .cmp(&a.emergency)
+            .then_with(|| (a.tca > at + Duration::days(1)).cmp(&(b.tca > at + Duration::days(1))))
+            .then_with(|| {
+                if cdm {
+                    b.pc.partial_cmp(&a.pc).unwrap()
+                } else {
+                    a.miss_km.partial_cmp(&b.miss_km).unwrap()
+                }
+            })
+            .then(a.tca.cmp(&b.tca))
+    });
+    let mut result = Review {
+        events: list.len(),
+        earliest: list.iter().min_by_key(|e| e.tca).cloned(),
+        within_24h: list
+            .iter()
+            .filter(|e| e.tca <= at + Duration::days(1))
+            .count(),
+        pairs: list.iter().map(|v| v.ids).collect::<BTreeSet<_>>().len(),
+        emergency_events: list.iter().filter(|v| v.emergency).count(),
+        without_pc: list.iter().filter(|v| v.pc.is_none()).count(),
+        issued_over_24h_ago: list
+            .iter()
+            .filter(|v| {
+                v.issued
+                    .is_some_and(|t| at.timestamp_millis() - t.timestamp_millis() >= DAY)
+            })
+            .count(),
+        shortlist: vec![],
+    };
+    list.truncate(if cdm { 100 } else { 12 });
+    result.shortlist = list;
+    Ok(Some(result))
+}
+fn reentries(db: &Connection, at: Time, until: Time) -> Result<Option<Vec<Reentry>>> {
+    if !db.table_exists(None, "space_track_tip")? {
+        return Ok(None);
+    }
+    let mut q=db.prepare("SELECT norad_id,msg_epoch,decay_epoch,window_min FROM space_track_tip WHERE decay_epoch>=?1 AND decay_epoch<?2 AND msg_epoch<=?3 AND NOT EXISTS(SELECT 1 FROM space_track_tip newer WHERE newer.norad_id=space_track_tip.norad_id AND newer.msg_epoch>space_track_tip.msg_epoch AND newer.msg_epoch<=?3) ORDER BY decay_epoch")?;
+    let mut rows = q.query(params![iso(at), iso(until + Duration::seconds(1)), iso(at)])?;
+    let mut out = vec![];
+    let mut seen = BTreeSet::new();
+    while let Some(r) = rows.next()? {
+        let (Ok(issued), Ok(predicted)) = (
+            r.get_ref(1)?.as_str()?.parse::<Time>(),
+            r.get_ref(2)?.as_str()?.parse::<Time>(),
+        ) else {
+            continue;
+        };
+        let norad = r.get(0)?;
+        if predicted > at && predicted <= until && issued <= at && seen.insert(norad) {
+            out.push(Reentry {
+                norad,
+                issued,
+                predicted,
+                window_min: finite(r.get(3)?),
+            });
+        }
+    }
+    Ok(Some(out))
+}
+fn weather(db: &Connection, at: Time) -> Result<Option<Weather>> {
+    if !db.table_exists(None, "space_weather")? || !db.table_exists(None, "environment_driver")? {
+        return Ok(None);
+    }
+    let row=db.query_row("SELECT day,kp_json,ap_avg FROM space_weather JOIN environment_driver USING(day) WHERE day<? AND flux_quality='OBS' AND length(kp_json)<256 ORDER BY day DESC LIMIT 1",[at.date_naive().to_string()],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,Option<f64>>(2)?))).optional()?;
+    let Some((day, raw, ap)) = row else {
+        return Ok(None);
+    };
+    let Ok(kp) = serde_json::from_str::<[i32; 8]>(&raw) else {
+        return Ok(None);
+    };
+    if kp.iter().any(|k| !(0..=90).contains(k)) {
+        return Ok(None);
+    }
+    Ok(Some(Weather {
+        day,
+        max_kp: f64::from(kp.into_iter().max().unwrap()) / 10.,
+        ap: finite(ap),
+    }))
+}

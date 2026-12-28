@@ -138,6 +138,12 @@
     observer = new ResizeObserver(request);
     observer.observe(canvas);
     window.addEventListener("pagehide",e=>{if (!e.persisted) dispose();},{signal:lifecycle.signal});
-    draw(slider.valueAsNumber);
+    if (el("closer")) {
+      for (const [id, scale] of [["closer",1.35],["farther",1/1.35]]) {
+        el(id).onclick = () => { scene.orbit(0,0,scale); request(); };
+      }
+      scene.orbit(0,0,1.5);
+      request();
+    } else draw(slider.valueAsNumber);
   } catch (err) { fallback(err); }
 })().catch(err => console.warn(err));

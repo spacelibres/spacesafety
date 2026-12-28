@@ -5,7 +5,15 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 # SpaceSafety
 
+## 低轨安全评估
+
+- 优先调用无参数的 `leo_assessment`，或运行 Rust CLI `leo-assessment`。只读主机选定的本地数据库。先说明 UTC 截止时刻、未来 72 小时需要复核的交会和数据缺口，再报告最拥挤高度带、碎片分布及地磁观测。TIP 再入预报是全球范围。
+- 核对每条 CDM 的 issued、tca、pc 和 matching_screen。缺少 SOCRATES 对照不表示证伪，不能把两套预报次数相加。只引用上游概率，不用距离推导概率。先确认最新通报、轨迹及协方差，不能据此直接判断是否机动。
+- identities 表示与 CelesTrak 同编号且国际标识相符，不能推断为独立观测。recent_elements 只衡量最近 24 小时的根数历元覆盖。无来源时标注未知，禁止补零。
+
 ## 同一目标的根数差异
+
+- 如要恢复按来源保存的 TLE，先用 `spacesafety sources-refresh --no-download --only spacebook-entity-tle,spacebook-xp-tle` 预览。核对来源摘要、时间和预计写入量。仅在用户授权写入且需要历史兼容表时使用 --apply，单纯对照无需导入。未知 RCS 默认半径与 PAYLOAD 机动标记是估计值。
 
 - 多源对照读取分库时，核对 SPACE_SAFETY_BASE_DB 和 SPACE_SAFETY_ORBIT_DB，或使用 SPACE_SAFETY_DATA_DIR 下的默认文件名。若提示轨迹库未连接，明确标注缺少轨迹原文，不能把缺失当作没有交会。
 

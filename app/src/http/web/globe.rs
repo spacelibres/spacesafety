@@ -116,6 +116,7 @@ impl Page<'_> {
             return Ok(out + &format!("<p>EOP · {unavailable}</p></section>"));
         };
         let snapshot = Snapshot::collect(db, self.q, self.all_gp, instant, &transform, protected)?;
+        let home = self.path == "/";
         let mut feeds = if protected {
             format!(
                 "CelesTrak GP {} · Space-Track GP {} · SATCAT · CelesTrak EOP",
@@ -200,6 +201,27 @@ impl Page<'_> {
             }
             return Ok(out + &format!("<p>{}</p></article></section>", t("ops.empty")));
         };
+        if home {
+            out = format!(
+                r##"<section class="sky-globe world"><article class="sky-replay">
+<div class="world-search"><h1>{title} <bdi>3D</bdi></h1>
+<form action="/globe" class="sky-search"><input type="hidden" name="scope" value="all"><input type="search" name="q" maxlength="80" aria-label="{0}" placeholder="{0}"><button>{1}</button></form>
+<nav class="sky-switch"><a href="/globe?scope=all" aria-current="page">{2} GP</a><a href="/globe?scope=leo">LEO</a><a href="#leo">{3} ↓</a></nav></div>
+<div class="world-zoom"><button id="closer" aria-label="+">+</button><button id="farther" aria-label="−">−</button></div>
+<div class="world-info"><strong>{shown} <bdi>{4} / {total}</bdi></strong><bdi>{instant}</bdi><details><summary>{5}</summary>{feeds} · SGP4 → ITRF<br>{6}<br>{missing} {7} · |Δt| &gt; 7 d {8} · {failed} {9}{10}</details></div>"##,
+                t("sky.find"),
+                t("nav.searchLabel"),
+                t("pop.any"),
+                t("safety.title"),
+                counts.shown,
+                t("safety.forecast"),
+                t("globe.note"),
+                counts.missing,
+                counts.stale,
+                counts.failed,
+                timing(counts)
+            );
+        }
         let (data, path) = snapshot.layers();
         let frame =
             serde_json::json!({"ms":instant.timestamp_millis(),"axes":transform.axes(false)});
@@ -209,7 +231,11 @@ impl Page<'_> {
 <div id="transport" hidden dir="ltr"><button id="back">−1</button><input type="range" min="0" max="{}" value="0" aria-label="NORAD"><button id="forward">+1</button></div>
 <small id="fallback">Wasm · {unavailable}</small><small id="flat" hidden>3D · {unavailable}</small><small> · SpaceEyes / Natural Earth</small></article></section>"#,t("orbit.Alt"),first.height_km,snapshot.dots.len()-1).unwrap();
         if replay::resource("/viewer/clock.wasm").is_some() {
-            let models = self.suggestions(db, snapshot.dots.iter().map(|d| d.norad))?;
+            let models = if home {
+                String::new()
+            } else {
+                self.suggestions(db, snapshot.dots.iter().map(|d| d.norad))?
+            };
             if !models.is_empty() {
                 out += &models;
                 out += gallery::inspect::SCRIPT;

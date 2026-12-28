@@ -1,5 +1,21 @@
 # SpaceSafety Rust 库与调用入口
 
+## 低轨安全总览
+
+Rust 调用 `spacesafety_catalogue::assessment::read(&tx, utc_ms)`，参见 `catalogue/examples/assessment.rs`。使用同一个只读事务。CLI 为 `spacesafety leo-assessment`。启用 catalogue 的 MCP 在配置绝对路径 SPACE_SAFETY_MCP_DB 后提供无参数工具 `leo_assessment`。网页 `serve-web` 默认仅监听 127.0.0.1 的 3001 端口，SPACE_SAFETY_WEB_PORT 可以指定其他本机端口。
+
+评估基于当前库的快照，指定时刻定义计算窗口，不保证复原历史库。见 [评估与验收](LEO-SAFETY-ASSESSMENT.md)。按无序编号对与最早接近时刻起算的 10 分钟窗口归并修订，取通报时间最新的一条。时间相同则优先上游紧急标记和较高的已知 Pc。显示未来 72 小时至少一方属于严格低轨的记录，优先上游紧急、24 小时内、较高 Pc 或较小筛查距离，最后按接近时刻排序。CDM 最多列 100 项，SOCRATES 最多列 12 项。10 分钟是归并启发式，可能遗漏超窗修订或合并独立事件。
+
+SOCRATES 单独统计距离不超过 1 公里且相对速度至少 1 公里每秒的事件。与 CDM 配对时在完整 SOCRATES 表内寻找同一编号对、预报时刻相差不超过 10 分钟的最近一条，不以距离作配对依据。报告的是两种预报，不能视为观测真值。公开通报有覆盖限制，零条也不能证明没有危险。
+
+## 重放 Spacebook 归档到多源表
+
+`spacesafety sources-refresh --no-download --only spacebook-entity-tle,spacebook-xp-tle` 预览最新两份本地归档。可选其中一份。默认按当前 UTC 向前取 30 天，`--max-age` 可设 1 至 365 天。未来历元暂缓，身份缺失、冲突、重复对象、已衰减目标、失效账户关联和旧历元单独计数。每份文件至少 20,000 组，最多 120,000 组，最大 32 MiB。每行校验位、模型、文件名中的摘要前缀和 UTC 采集时间均需通过检查。
+
+确认需要逐对象读取原文时追加 `--apply`。此操作会在已有兼容库中保存每个来源的最新 TLE，增加存储占用。仅做模型对照时直接使用 `sources-compare --spacebook-tle` 即可。常规同步不会自动调用重放。该命令不访问网络，不更改上游刷新时间，不接受 OCM。生产库需先具备对象、轨迹、目录、来源和流序号表。分库写入要求主库与轨迹库均使用回滚日志，遇到 WAL 会拒绝写入，程序不会更改日志模式。
+
+同一 NORAD 的不同来源共享对象，保留各自的轨迹 ID、目录和 object_sources 记录。已有对象的名称、账户、机动性和半径保持不变。新对象沿用旧脚本的 catalog 账户及 RCS 分级假设，LARGE 取 5 m，SMALL 取 0.5 m，VERY SMALL 取 0.2 m，其他取 1.5 m。机动标记按 PAYLOAD 推定。这些默认值不能作为物理测量值。XP 不填 B*，不支持普通 SGP4。此次重放仅支持上述两个来源，其他来源继续使用原有入口。
+
 ## 历史多源根数
 
 单库沿用 SPACE_SAFETY_DB。指定 SPACE_SAFETY_BASE_DB 或 SPACE_SAFETY_DATA_DIR 时，`sources-compare` 只读连接 SPACE_SAFETY_ORBIT_DB，默认在数据目录下读取 spacesafety-orbits.sqlite。分库时主库负责账户、身份、目录及轨迹元数据，轨迹库的 trajectory_files 提供历史根数和运营方文件。轨迹库路径错误、缺表或误指含账户及目录表的主库会报错。不会创建空库，也不会把主库旧原文作为备选。

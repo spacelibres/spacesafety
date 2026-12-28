@@ -72,7 +72,9 @@ impl Session {
                         | "fuse_catalogue"
                         | "compare_predictions"),
                     ) => n,
-                    Some(n @ ("catalogue_object" | "catalogue_source")) if catalogue::enabled() => {
+                    Some(n @ ("catalogue_object" | "catalogue_source" | "leo_assessment"))
+                        if catalogue::enabled() =>
+                    {
                         n
                     }
                     _ => return Some(error(id, -32602, "Unknown tool")),
@@ -158,7 +160,7 @@ mod tests {
         assert_eq!(rows[3]["result"]["protocolVersion"], "2025-11-25");
         assert_eq!(
             rows[4]["result"]["tools"].as_array().unwrap().len(),
-            15 + 2 * usize::from(catalogue::enabled())
+            15 + 3 * usize::from(catalogue::enabled())
         );
         assert!(
             (rows[5]["result"]["structuredContent"]["position_km"][0]

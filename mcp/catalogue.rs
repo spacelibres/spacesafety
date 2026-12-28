@@ -95,6 +95,21 @@ pub(super) fn enabled() -> bool {
             .is_some_and(|p| std::path::Path::new(&p).is_absolute())
 }
 #[cfg(feature = "catalogue")]
+pub(super) fn assessment(args: Value) -> Result<Value> {
+    if args != json!({}) {
+        return Err("Expected no arguments".into());
+    }
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| "Clock unavailable")?
+        .as_millis();
+    let mut db = database()?;
+    let tx = db.transaction().map_err(|_| "Snapshot unavailable")?;
+    let value = spacesafety_catalogue::assessment::read(&tx, ms as i64)
+        .map_err(|_| "LEO assessment unavailable")?;
+    bounded(serde_json::to_value(value)?)
+}
+#[cfg(feature = "catalogue")]
 pub(super) fn lookup(args: Value) -> Result<Value> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]

@@ -1,9 +1,9 @@
 //! Read published Spacebook TLE files for an existing selection, without
 //! creating an extra spacecraft, trajectory, identity or catalogue vote.
 use super::*;
-use crate::{archive_capture, public::book_archive, schedule::download::Extra};
+use crate::{public::book_archive::TleSnapshot, schedule::download::Extra};
 use spacesafety_gp::{Elements, MeanElements, Orbit, chrono::Duration};
-use std::{fs::File, io::Read, path::Path};
+use std::path::Path;
 
 #[derive(Clone)]
 struct Record {
@@ -50,34 +50,17 @@ fn convert(a: &str, b: &str, r: spacesafety_gp::tle::Record<'_>) -> (u32, Record
 
 impl FileSet {
     fn read(root: &Path, feed: Extra, ids: &BTreeSet<u32>) -> Result<Self> {
-        let path = archive_capture::latest(&root.join(feed.id()), None, "tle")?
-            .ok_or_else(|| format!("missing local {} archive", feed.id()))?;
-        const LIMIT: u64 = 32 * 1024 * 1024;
-        let mut input = File::open(&path)?.take(LIMIT + 1);
+        let snapshot = TleSnapshot::open(root, feed)?;
+        let archived = snapshot.archived;
         let xp = feed == Extra::Xp;
         let mut records = BTreeMap::new();
 
         let (mut earliest, mut latest) = (None, None);
         let mut invalid = 0;
         let mut missing_identity = 0;
-        let day = path
-            .parent()
-            .and_then(|p| p.file_name())
-            .and_then(|s| s.to_str())
-            .ok_or("missing archive day")?;
-        let clock = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .and_then(|s| s.get(..6))
-            .ok_or("missing archive time")?;
-        let archived = spacesafety_gp::chrono::NaiveDateTime::parse_from_str(
-            &format!("{day}T{clock}"),
-            "%Y-%m-%dT%H%M%S",
-        )?
-        .and_utc();
         let mut later = 0usize;
         let mut older = 0usize;
-        let (count, digest) = book_archive::visit_tle(feed, &mut input, |a, b, record| {
+        let (count, digest) = snapshot.visit(|a, b, record| {
             let (id, r) = convert(a, b, record);
             earliest = Some(earliest.map_or(r.epoch, |t: DateTime<Utc>| t.min(r.epoch)));
             latest = Some(latest.map_or(r.epoch, |t: DateTime<Utc>| t.max(r.epoch)));
@@ -90,14 +73,6 @@ impl FileSet {
             }
             Ok(())
         })?;
-        if input.limit() == 0
-            || !path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .is_some_and(|s| s.ends_with(&format!("-{}", &digest[..12])))
-        {
-            return Err("archive size or digest mismatch".into());
-        }
         let info = json!({"feed":feed.id(),"model_type":if xp{4}else{0},"pairs":count,
             "matched_norad":records.len(),"invalid_gp":(!xp).then_some(invalid),"missing_cospar":missing_identity,
             "archived_utc":archived,"later_than_archive":later,"older_than_seven_days_at_archive":older,

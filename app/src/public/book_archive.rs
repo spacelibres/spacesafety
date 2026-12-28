@@ -27,6 +27,8 @@ use tempfile::NamedTempFile;
 mod encodings;
 mod extra;
 pub(crate) use extra::visit_tle;
+mod tle_snapshot;
+pub(crate) use tle_snapshot::TleSnapshot;
 
 pub(crate) fn id(source: Source) -> Result<&'static str> {
     match source {

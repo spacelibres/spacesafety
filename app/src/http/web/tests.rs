@@ -5,6 +5,26 @@ pub(super) fn fixture() -> Connection {
     db
 }
 #[test]
+fn safety_missing_data_and_html() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE ct_satcat(norad INTEGER PRIMARY KEY,name,kind,center,orbit_type,decay,perigee,apogee,intl);
+      INSERT INTO ct_satcat VALUES(1,'<test>','PAY','EA','ORB',NULL,400,410,'2020-001A');
+      CREATE TABLE space_track_cdm_public(cdm_id,sat1_norad,sat2_norad,tca,min_range_km,created,pc,emergency);
+      INSERT INTO space_track_cdm_public VALUES(1,1,2,strftime('%Y-%m-%dT%H:%M:%SZ','now','+1 hour'),0.5,strftime('%Y-%m-%dT%H:%M:%SZ','now','-25 hours'),0.00001,1);").unwrap();
+    for lang in LANGS.keys() {
+        let args = Words::from([("lang".into(), lang.clone())]);
+        let page = Page::parse("/", &args, "").unwrap();
+        assert!(page.all_gp);
+        let html = page.safety(&db);
+        assert!(
+            html.contains("&lt;test&gt;")
+                && html.contains("leo-age")
+                && html.contains(&page.t("safety.verify"))
+        );
+        assert!(html.contains(&page.t("sky.unavailable")));
+    }
+}
+#[test]
 fn complete_locales() {
     let db = fixture();
     assert_eq!(LANGS.len(), 22);

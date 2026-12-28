@@ -127,6 +127,18 @@ fn host_database_only() {
     assert_eq!(absent[1]["result"]["isError"], true);
     assert!(!absent[1].to_string().contains("private.sqlite"));
     assert!(!path.exists());
+    rusqlite::Connection::open(&path).unwrap().execute_batch("CREATE TABLE ct_satcat(norad INTEGER PRIMARY KEY,name,kind,center,orbit_type,decay,perigee,apogee,intl); INSERT INTO ct_satcat VALUES (42,'A','PAY','EA','ORB',NULL,390,410,'2000-001A');").unwrap();
+    let review = rpc(
+        Some(&path),
+        "leo_assessment",
+        vec![json!({}), json!({"path":"private.sqlite"})],
+    );
+    assert!(advertised(&review[0], "leo_assessment"));
+    assert_eq!(
+        review[1]["result"]["structuredContent"]["population"]["objects"],
+        1
+    );
+    assert_eq!(review[2]["result"]["isError"], true);
     rusqlite::Connection::open(&path).unwrap().execute_batch("CREATE TABLE space_track_satcat(norad_id INTEGER PRIMARY KEY,sat_name TEXT,private TEXT);INSERT INTO space_track_satcat VALUES(42,'Example','never-print');
         ALTER TABLE space_track_satcat ADD COLUMN intl_des;
         ALTER TABLE space_track_satcat ADD COLUMN object_number TEXT;
@@ -143,8 +155,7 @@ fn host_database_only() {
         INSERT INTO sb_details VALUES(99,'book','2024-01-01T00:00:00Z');
         CREATE TABLE object_physics(norad_id,hbr_mean_m,updated_at);
         INSERT INTO object_physics VALUES(99,2,'2024-01-01T00:00:00Z');
-        CREATE TABLE ct_satcat(norad,intl);
-        INSERT INTO ct_satcat VALUES(42,'2000-001A')").unwrap();
+        ").unwrap();
     let before = std::fs::read(&path).unwrap();
     let out = rpc(
         Some(&path),

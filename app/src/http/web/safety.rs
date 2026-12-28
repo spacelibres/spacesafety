@@ -1,0 +1,447 @@
+use super::*;
+use spacesafety_catalogue::assessment::{self, Assessment, Review};
+use spacesafety_gp::chrono::{DateTime, Utc};
+use std::fmt::Write;
+fn stamp(t: DateTime<Utc>) -> String {
+    format!("<bdi>{} UTC</bdi>", t.format("%Y-%m-%d %H:%M"))
+}
+fn age(t: Option<DateTime<Utc>>, now: DateTime<Utc>, stale: &str) -> String {
+    match t {
+        Some(t) if (now - t).num_hours() >= 24 => {
+            format!("{} <strong class=\"leo-age\">{stale}</strong>", stamp(t))
+        }
+        Some(t) => stamp(t),
+        None => "—".into(),
+    }
+}
+fn probability(pc: Option<f64>) -> String {
+    pc.map_or("—".into(), |p| {
+        if p > 0. && p < 1e-7 {
+            "&lt;0.00001%".into()
+        } else {
+            format!("{:.5}%", 100. * p)
+        }
+    })
+}
+fn count(n: Option<usize>) -> String {
+    n.map_or_else(|| "—".into(), |v| v.to_string())
+}
+impl Page<'_> {
+    pub(super) fn safety(&self, db: &Connection) -> String {
+        let Ok(now) = store::now_ms() else {
+            return String::new();
+        };
+        match assessment::read(db, now) {
+            Ok(r) => self.safety_report(&r),
+            Err(_) => format!(
+                "<p class=\"sky-note\">{} · {}</p>",
+                self.t("safety.title"),
+                self.t("sky.unavailable")
+            ),
+        }
+    }
+    fn safety_report(&self, r: &Assessment) -> String {
+        let t = |k| self.t(k);
+        let p = &r.population;
+        let Some(top) = r.bands.iter().max_by_key(|b| b.objects) else {
+            return String::new();
+        };
+        let heading = format!("LEO · {} {}", p.objects, t("entry.objects"));
+        let mut html = format!(
+            r#"<section class="leo" id="leo"><header><h2>{}</h2><span>{} · {}</span></header><div class="leo-numbers">"#,
+            heading,
+            t("safety.horizon"),
+            stamp(r.as_of)
+        );
+        let hp = p.recent_elements.map_or("—".into(), |n| {
+            format!("{:.1}%", n as f64 * 100. / p.objects as f64)
+        });
+        let tip = r
+            .tip
+            .as_ref()
+            .and_then(|v| v.first())
+            .map_or("—".into(), |a| {
+                format!("NORAD {} · {}", a.norad, stamp(a.predicted))
+            });
+        for (href, label, value, sub) in [
+            (
+                "#leo-cdm",
+                t("safety.soon"),
+                count(r.cdm.as_ref().map(|v| v.within_24h)),
+                format!(
+                    "72 h · {} CDM · {} {}",
+                    count(r.cdm.as_ref().map(|v| v.events)),
+                    count(r.cdm.as_ref().map(|v| v.pairs)),
+                    t("safety.pairs")
+                ),
+            ),
+            (
+                "#leo-bands",
+                t("safety.peak"),
+                format!("{}–{} km", top.lower_km, top.lower_km + 100),
+                format!(
+                    "{} {} · {} {}",
+                    top.objects,
+                    t("entry.objects"),
+                    top.debris,
+                    t("launch.debris")
+                ),
+            ),
+            (
+                "#leo-data",
+                t("safety.recent"),
+                hp,
+                format!("{} / {} LEO", count(p.recent_elements), p.objects),
+            ),
+            (
+                "#leo-tip",
+                t("safety.entry"),
+                count(r.tip.as_ref().map(Vec::len)),
+                tip,
+            ),
+        ] {
+            let _ = write!(
+                html,
+                r#"<a href="{href}"><span>{label}</span><bdi>{value}</bdi><small>{sub}</small></a>"#
+            );
+        }
+        html.push_str("</div>");
+        if let Some(next) = r.cdm.as_ref().and_then(|v| v.earliest.as_ref()) {
+            let _ = write!(
+                html,
+                r#"<div class="leo-next"><strong>{} · CDM</strong><a href="/catalogue/{}">{} #{}</a> × <a href="/catalogue/{}">{} #{}</a><bdi>{}</bdi><span>{} · {}</span><span>{} · {} · {}</span></div>"#,
+                t("safety.next"),
+                next.ids[0],
+                esc(&next.names[0]),
+                next.ids[0],
+                next.ids[1],
+                esc(&next.names[1]),
+                next.ids[1],
+                stamp(next.tca),
+                t("sky.distance"),
+                next.miss_km
+                    .map_or("—".into(), |d| format!("{:.1} m", d * 1000.)),
+                t("safety.issued"),
+                age(next.issued, r.as_of, &t("env.stale")),
+                t("safety.verify")
+            );
+        }
+        html.push_str("<div class=\"leo-layout\"><article id=\"leo-cdm\">");
+        for (cdm, source, key, review) in [
+            (
+                true,
+                "Space-Track CDM",
+                "space-track-cdm-public",
+                r.cdm.as_ref(),
+            ),
+            (
+                false,
+                "CelesTrak SOCRATES · ≤ 1 km · ≥ 1 km/s",
+                "socrates",
+                r.socrates_within_1km.as_ref(),
+            ),
+        ] {
+            let _ = write!(
+                html,
+                "<h3>{}</h3><small>{source} · {}</small>",
+                if cdm {
+                    t("safety.review")
+                } else {
+                    t("sky.predicted")
+                },
+                age(r.fetched.get(key).copied(), r.as_of, &t("env.stale"))
+            );
+            if let Some(v) = review {
+                if !cdm {
+                    let _ = write!(
+                        html,
+                        "<p>{} {} · {} {}</p>",
+                        v.events,
+                        t("ops.events"),
+                        v.pairs,
+                        t("safety.pairs")
+                    );
+                }
+                if cdm {
+                    let _ = write!(
+                        html,
+                        "<p>{} · {} ≥ 24 h · {} {}</p>",
+                        t("safety.verify"),
+                        t("safety.issued"),
+                        v.issued_over_24h_ago,
+                        t("ops.events")
+                    );
+                }
+                self.event_list(&mut html, v, cdm, r);
+            } else {
+                let _ = write!(html, "<p>{}</p>", t("sky.unavailable"));
+            }
+            let _ = write!(
+                html,
+                "<p class=\"sky-note\">{}</p>",
+                if cdm {
+                    t("safety.caution")
+                } else {
+                    t("sky.caution")
+                }
+            );
+        }
+        let _ = write!(
+            html,
+            r#"</article><div><article id="leo-bands"><header><h3>{}</h3><a href="/globe?view=leo">{} ↗</a></header><div class="leo-types">"#,
+            t("pop.stats"),
+            t("globe.title")
+        );
+        for (key, n, class) in [
+            ("launch.payload", p.payloads, "pay"),
+            ("launch.debris", p.debris, "deb"),
+            ("launch.rocket", p.rocket_bodies, "rb"),
+        ] {
+            let _ = write!(
+                html,
+                "<span><i class=\"{class}\"></i>{} <b>{n}</b></span>",
+                t(key)
+            );
+        }
+        html.push_str("</div>");
+        if let Some(peak) = r
+            .bands
+            .iter()
+            .max_by_key(|b| b.debris)
+            .filter(|b| b.debris > 0)
+        {
+            let _ = write!(
+                html,
+                "<p class=\"leo-line\">{} <bdi>{}–{} km · {}</bdi></p>",
+                t("safety.debris"),
+                peak.lower_km,
+                peak.lower_km + 100,
+                peak.debris
+            );
+        }
+        html.push_str("<div class=\"leo-bars\" dir=\"ltr\">");
+        for b in &r.bands {
+            let lo = b.lower_km;
+            let hi = lo + 100;
+            let _ = write!(
+                html,
+                r#"<svg viewBox="0 0 20 100" preserveAspectRatio="none" role="img" aria-label="{lo}–{hi} km · {}"><title>{lo}–{hi} km · {}</title>"#,
+                b.objects, b.objects
+            );
+            let mut y = 100.;
+            for (class, n) in [
+                ("pay", b.payloads),
+                ("deb", b.debris),
+                ("rb", b.rocket_bodies),
+                ("unk", b.unknown),
+            ] {
+                let h = n as f64 * 100. / top.objects as f64;
+                y -= h;
+                let _ = write!(
+                    html,
+                    r#"<rect x="1" width="18" y="{y:.3}" height="{h:.3}" class="{class}"/>"#
+                );
+            }
+            html.push_str("</svg>");
+        }
+        let _ = write!(
+            html,
+            r#"</div><div class="leo-axis" dir="ltr"><span>0</span><span>500</span><span>1,000</span><span>1,500</span><span>2,000 km</span></div><p class="sky-note">{}</p><details><summary>{}</summary><div class="env-scroll"><table><thead><tr><th>km</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>?</th></tr></thead><tbody>"#,
+            t("safety.note"),
+            t("safety.bands"),
+            t("entry.objects"),
+            t("launch.payload"),
+            t("launch.debris"),
+            t("launch.rocket")
+        );
+        for b in &r.bands {
+            let _ = write!(
+                html,
+                "<tr><th><bdi>{}–{}</bdi></th><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                b.lower_km,
+                b.lower_km + 100,
+                b.objects,
+                b.payloads,
+                b.debris,
+                b.rocket_bodies,
+                b.unknown
+            );
+        }
+        let _ = write!(
+            html,
+            r#"</tbody></table></div><small>{}</small></details></article><article id="leo-tip"><header><h3>{}</h3><a href="/environment">{} ↗</a></header>"#,
+            t("pop.note"),
+            t("env.geo"),
+            t("env.title")
+        );
+        if let Some(w) = &r.last_observed {
+            let _ = write!(
+                html,
+                "<p><bdi>Kp max {:.1} · Ap {}</bdi></p><small>CelesTrak · {} · {} UTC</small>",
+                w.max_kp,
+                w.ap.map_or("—".into(), |n| n.to_string()),
+                t("sky.observed"),
+                esc(&w.day)
+            );
+        } else {
+            html += &t("sky.unavailable")
+        }
+        let _ = write!(
+            html,
+            r#"<header><h3>{}</h3><a href="/reentry">TIP ↗</a></header><small>Space-Track · {}</small>"#,
+            t("safety.entry"),
+            age(
+                r.fetched.get("space-track-tip").copied(),
+                r.as_of,
+                &t("env.stale")
+            )
+        );
+        if let Some(list) = &r.tip {
+            for e in list.iter().take(4) {
+                let _ = write!(
+                    html,
+                    r#"<p class="leo-line"><a href="/catalogue/{}">NORAD {}</a> {} <small>{} · {} min</small></p>"#,
+                    e.norad,
+                    e.norad,
+                    stamp(e.predicted),
+                    t("entry.window"),
+                    e.window_min.map_or("—".into(), |n| n.to_string())
+                );
+            }
+        } else {
+            html += &t("sky.unavailable")
+        }
+        let _ = write!(
+            html,
+            "</article><article id=\"leo-data\"><h3>{}</h3><small>{}</small>",
+            t("safety.recent"),
+            t("sky.sync")
+        );
+        for (name, key, id) in [
+            ("CelesTrak SATCAT", "satcat", ""),
+            ("Space-Track GP", "space-track-gp", "space-track"),
+            ("Spacebook OMM", "spacebook-omm", "spacebook-omm"),
+            ("CelesTrak GP", "gp", "gp"),
+        ] {
+            let _ = write!(
+                html,
+                "<p class=\"leo-line\">{name} <b>{}</b><small>{}</small></p>",
+                if id.is_empty() {
+                    p.objects.to_string()
+                } else {
+                    count(r.recent_by_source.get(id).copied())
+                },
+                age(r.fetched.get(key).copied(), r.as_of, &t("env.stale"))
+            );
+        }
+        let _ = write!(
+            html,
+            "</article><article><h3>{}</h3><small>CelesTrak SATCAT · NORAD + COSPAR</small>",
+            t("safety.match")
+        );
+        for (key, name) in [
+            ("space-track-satcat", "Space-Track"),
+            ("public-spacebook-satcat", "Spacebook"),
+            ("discos-objects", "ESA DISCOS"),
+            ("keeptrack-catalogue", "KeepTrack"),
+        ] {
+            let _ = write!(
+                html,
+                "<p class=\"leo-line\">{name} <b>{}</b></p>",
+                count(r.identities.get(key).map(|v| v.matched))
+            );
+            if let Some(v) = r.identities.get(key) {
+                let _ = write!(
+                    html,
+                    "<small>{} {} · {} {}<br>{}</small>",
+                    t("safety.conflict"),
+                    v.conflict,
+                    t("safety.unresolved"),
+                    v.unresolved,
+                    age(r.fetched.get(key).copied(), r.as_of, &t("env.stale"))
+                );
+            }
+        }
+        html += "</article></div></div></section>";
+        html
+    }
+    fn event_list(&self, html: &mut String, v: &Review, cdm: bool, report: &Assessment) {
+        let t = |k| self.t(k);
+        if v.shortlist.is_empty() {
+            *html += &format!("<p>{}</p>", t("ops.empty"));
+            return;
+        }
+        for (i, e) in v.shortlist.iter().enumerate() {
+            if i == 3 {
+                *html += &format!(
+                    "<details><summary>{} · +{}</summary>",
+                    t("ops.events"),
+                    v.shortlist.len() - 3
+                );
+            }
+            *html += "<div class=\"leo-event\"><div>";
+            for j in 0..2 {
+                let n = e.ids[j];
+                let name = esc(&e.names[j]);
+                if j == 1 {
+                    *html += " × "
+                }
+                let _ = write!(
+                    html,
+                    r#"<a href="/catalogue/{n}"><bdi>{name} <small>#{n}</small></bdi></a>"#
+                );
+            }
+            let metric = if cdm {
+                format!("{} <bdi>{}</bdi>", t("ops.pc"), probability(e.pc))
+            } else {
+                format!(
+                    "{} <bdi>{:.2} km/s</bdi>",
+                    t("ops.speed"),
+                    e.speed_km_s.unwrap_or_default()
+                )
+            };
+            let _ = write!(
+                html,
+                "</div><div class=\"leo-line\"><span>{}</span><b>{}</b></div><small>{} · {metric}</small>",
+                stamp(e.tca),
+                e.miss_km
+                    .map_or("—".into(), |v| format!("{:.1} m", 1000. * v)),
+                t("sky.distance")
+            );
+            if cdm {
+                let _ = write!(
+                    html,
+                    "<small>{} · {}</small>",
+                    t("safety.issued"),
+                    age(e.issued, report.as_of, &t("env.stale"))
+                );
+                if let Some(old) = &e.previous {
+                    let _ = write!(
+                        html,
+                        "<small>{} · {} · {} · Pc {}</small>",
+                        t("safety.prior"),
+                        stamp(old.issued),
+                        old.miss_km
+                            .map_or("—".into(), |d| format!("{:.1} m", d * 1000.)),
+                        probability(old.pc)
+                    );
+                }
+                let other = e.matching_screen.as_ref().map_or_else(
+                    || {
+                        if report.socrates_within_1km.is_some() {
+                            t("safety.unmatched")
+                        } else {
+                            t("sky.unavailable")
+                        }
+                    },
+                    |s| format!("{} · {:.1} m", stamp(s.tca), s.miss_km * 1000.),
+                );
+                let _ = write!(html, "<small>SOCRATES · {other}</small>");
+            }
+            *html += "</div>";
+        }
+        if v.shortlist.len() > 3 {
+            *html += "</details>"
+        }
+    }
+}
