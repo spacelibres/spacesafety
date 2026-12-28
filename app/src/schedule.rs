@@ -2,6 +2,7 @@
 pub(crate) mod catalogue;
 pub(crate) mod download;
 pub(crate) mod lease;
+mod orbits;
 mod pipeline;
 use crate::{
     Result,
@@ -276,9 +277,17 @@ enum Lane {
     Observations,
     Remaining,
     Catalogue,
+    Orbits,
 }
 impl Lane {
     fn accepts(self, e: Endpoint) -> bool {
+        if self == Self::Orbits {
+            return matches!(
+                e,
+                Endpoint::Public(Source::Gp | Source::BookOmm)
+                    | Endpoint::Track(space_track::Feed::Gp)
+            );
+        }
         if self == Self::Catalogue {
             return catalogue::selected(e);
         }
@@ -324,19 +333,23 @@ impl Cycle {
             .map(Endpoint::Discos);
         let track = space_track::Feed::ALL
             .into_iter()
-            .filter(|_| lane == Lane::Catalogue || auth.track.is_some())
+            .filter(|_| matches!(lane, Lane::Catalogue | Lane::Orbits) || auth.track.is_some())
             .map(Endpoint::Track);
         if auth.track.is_some() {
             cycle.scope.push_str("_space_track");
         }
         if lane == Lane::Catalogue {
             cycle.scope = "catalogue".into();
+        } else if lane == Lane::Orbits {
+            cycle.scope = "orbits".into();
         }
         for endpoint in Endpoint::all()
             .chain(
                 [Source::BookCat, Source::BookOmm]
                     .into_iter()
-                    .filter(|_| lane == Lane::Catalogue || auth.pipeline.is_some())
+                    .filter(|_| {
+                        matches!(lane, Lane::Catalogue | Lane::Orbits) || auth.pipeline.is_some()
+                    })
                     .map(Endpoint::Public),
             )
             .chain(groups)
@@ -346,7 +359,9 @@ impl Cycle {
         {
             match endpoint.plan(&tx, now).and_then(|p| Ok((p.row(&tx)?, p))) {
                 Ok((mut row, plan)) => {
-                    if lane == Lane::Catalogue && !catalogue::configured(endpoint, auth) {
+                    if matches!(lane, Lane::Catalogue | Lane::Orbits)
+                        && !catalogue::configured(endpoint, auth)
+                    {
                         row["sync_block"] = json!("credentials_missing");
                     } else {
                         cycle.plans.push(plan);
@@ -511,6 +526,9 @@ fn tick(path: &Path, live: bool, auth: Authorization, lane: Lane) -> Result<Cycl
     Ok(cycle)
 }
 pub fn run(args: &[String]) -> Result<()> {
+    if args.first().is_some_and(|s| s == "--orbits") {
+        return orbits::run(&args[1..]);
+    }
     let settings = Settings::load()?;
     let token = settings
         .get(keeptrack::KEY)
@@ -525,6 +543,14 @@ pub fn run(args: &[String]) -> Result<()> {
         discos: esa.as_deref(),
     };
     let mode = Mode::parse(&args, &settings)?;
+    execute_schedule(&settings, mode, auth, Lane::All)
+}
+fn execute_schedule(
+    settings: &Settings,
+    mode: Mode,
+    auth: Authorization,
+    lane: Lane,
+) -> Result<()> {
     let live = !matches!(mode, Mode::Preview);
     let path = settings.database();
     if live
@@ -540,13 +566,18 @@ pub fn run(args: &[String]) -> Result<()> {
     }
     if let Mode::Loop(cap) = mode {
         drop(diagnostics::open(&path)?);
+        if lane == Lane::Orbits {
+            loop {
+                std::thread::sleep(refresh(&path, auth, lane, cap));
+            }
+        }
         let obs_path = path.clone();
         return watch(
             move || refresh(&obs_path, Authorization::default(), Lane::Observations, cap),
             || refresh(&path, auth, Lane::Remaining, cap),
         );
     }
-    let cycle = tick(&path, live, auth, Lane::All)?;
+    let cycle = tick(&path, live, auth, lane)?;
     println!("{}", serde_json::to_string_pretty(&cycle.report(live))?);
     if cycle.failed {
         return Err("one or more scheduled sources require attention".into());

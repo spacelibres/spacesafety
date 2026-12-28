@@ -115,7 +115,7 @@ fn options(args: &[String]) -> Result<(bool, Vec<Feed>, bool)> {
     let (live, feeds) = selection(&flags)?;
     Ok((live, feeds, vault))
 }
-fn configured_settings(vault: bool) -> Result<Settings> {
+pub(crate) fn configured_settings(vault: bool) -> Result<Settings> {
     let settings = Settings::load()?;
     if !vault {
         return Ok(settings);

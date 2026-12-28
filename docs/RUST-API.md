@@ -1,5 +1,9 @@
 # SpaceSafety Rust 库与调用入口
 
+## 独立轨道刷新
+
+使用 `spacesafety data-schedule --orbits --status` 查看 CelesTrak GP、Spacebook OMM、Space-Track GP 的状态。Windows 上可追加 `--windows-vault` 只读取已保存的 Space-Track 登录信息。缺少凭据时该源标记 credentials_missing，两路公开来源仍可执行。将 --status 换成 --once 或 --loop 时须显式指定数据库。与 --catalogue 分开运行。避免和已覆盖这些源的全量调度重复启动。循环进程关闭后停止，不注册系统服务。
+
 在其他项目里复用轨道计算时，只需依赖仓库根包。根包的 Cargo.lock 只包含自身。应用与 MCP 各自有独立的清单与锁文件，修改它们不会给库使用方增加编译器、数据库或网络依赖。新功能使用 Rust，Wasm 必需的互操作代码单独隔离。
 
 |包|入口|用途|

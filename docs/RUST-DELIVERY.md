@@ -1,5 +1,12 @@
 # SpaceSafety 全局交付与验收
 
+## R6.78 独立轨道刷新
+
+- 仅允许 CelesTrak GP、Spacebook OMM 和 Space-Track GP。与五个编目端点互斥，沿用台账、间隔和现有事务。不下载 OCM，不运行筛查，不写宽表。
+- 预览不得写库，缺少凭据只阻止 Space-Track，未知参数在联网前拒绝。单次和循环共用同一执行路径，未到期不打开写连接。先做隔离测试，再核对本机三个来源与编目进程。
+
+2026-12-28 UTC 本机验证，调度测试 30 项通过，Windows 临时凭据读写单独通过。--status、--once 和 --loop 首轮均仅返回 public-gp、public-spacebook-omm、space-track-gp，三个来源均未到期，没有发起下载。下一轮实际到期刷新仍待核验。
+
 ## R6.77 补齐 Space-Track 轨道与事件同步
 
 - 核实独立轨道和事件调度的实际时间，保留四站编目专用循环的边界。sync-space-track 增加显式 --windows-vault，只读取本机 Space-Track 条目，不交互、不保存、不导出其他站点凭据。现有进程或配置文件提供部分账号时禁止混用。无参数、重复参数、未知源在登录前拒绝。
