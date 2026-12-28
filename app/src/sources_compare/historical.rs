@@ -156,7 +156,7 @@ fn legacy(db: &Connection, id: u32, s: &mut Sources) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn append(db: &Connection, id: u32, s: &mut Sources) -> Result<()> {
+pub(super) fn append(db: &Connection, id: u32, s: &mut Sources, profile: bool) -> Result<()> {
     legacy(db, id, s)?;
     if !has_selected(db)? {
         return Ok(());
@@ -199,6 +199,9 @@ pub(super) fn append(db: &Connection, id: u32, s: &mut Sources) -> Result<()> {
         s.reject(label, "invalid_arc");
         return Ok(());
     };
+    if profile {
+        s.arc = Some(arcs::Trace::read(id, &format, &samples, s)?);
+    }
     if let Some(position_km) = position(&samples, g.epoch) {
         s.items.insert(
             label.into(),

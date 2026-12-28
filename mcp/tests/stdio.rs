@@ -25,7 +25,7 @@ fn stdio_process() {
     send(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}));
     let list = receive();
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 13);
+    assert_eq!(tools.len(), 14);
     assert!(
         tools
             .iter()
@@ -122,6 +122,31 @@ fn stdio_process() {
         "inclination_deg":53.,"raan_deg":15.,"arg_perigee_deg":50.,"mean_anomaly_deg":22.,
         "mean_motion_rev_per_day":15.5,"eccentricity":0.001,"bstar":0.0001});
     let mut second = first.clone();
+    let sample = invoke(
+        "propagate_gp",
+        json!({"elements":first,"start_epoch_ms":1775174401000_i64,"count":2}),
+    );
+    let mut pts = sample["structuredContent"]["states"].clone();
+    for p in pts.as_array_mut().unwrap() {
+        p.as_object_mut().unwrap().remove("velocity_km_s");
+    }
+    let arc = json!({"operator_norad_id":42,"frame":"EME2000","elements":first,"points":pts});
+    let out = invoke("compare_arc", arc.clone());
+    assert_eq!(
+        out["structuredContent"]["profile"]["all"]["samples"], 2,
+        "{out}"
+    );
+    assert_eq!(out["structuredContent"]["profile"]["all"]["rms_km"], 0.);
+    for (k, v) in [
+        ("frame", json!("TEME")),
+        ("operator_norad_id", json!(43)),
+        ("points", json!([])),
+        ("points", json!([pts[0], pts[0]])),
+    ] {
+        let mut bad = arc.clone();
+        bad[k] = v;
+        assert_eq!(invoke("compare_arc", bad)["isError"], true);
+    }
     second["epoch"] = json!("2026-04-03T00:00:00.123456790Z");
     let data = invoke("compare_gp", json!({"first":first,"second":second}));
     assert_eq!(

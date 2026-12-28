@@ -18,6 +18,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     ops::ControlFlow,
 };
+mod arcs;
 mod historical;
 mod summary;
 #[cfg(test)]
@@ -25,6 +26,7 @@ mod tests;
 
 #[derive(Default)]
 struct Selection {
+    operator_arcs: bool,
     ids: Option<Vec<u32>>,
     sample: Option<usize>,
     verbose: bool,
@@ -38,6 +40,7 @@ impl Selection {
             let free = out.ids.is_none() && out.sample.is_none();
             match s.as_str() {
                 "--verbose" if !out.verbose => out.verbose = true,
+                "--operator-arcs" if !out.operator_arcs => out.operator_arcs = true,
                 "--leo" if !out.leo && out.ids.is_none() => out.leo = true,
                 "--all" if free => out.sample = Some(usize::MAX),
                 "--sample" if free => {
@@ -61,7 +64,7 @@ impl Selection {
                 }
                 _ => {
                     return Err(
-                        "expected sources-compare [--norad IDs | [--leo] [--all | --sample N]] [--verbose]"
+                        "expected sources-compare [--operator-arcs] [--norad IDs | [--leo] [--all | --sample N]] [--verbose]"
                             .into(),
                     );
                 }
@@ -104,6 +107,7 @@ fn shared(db: &Connection) -> Result<Vec<u32>> {
 
 #[derive(Default)]
 struct Sources {
+    arc: Option<arcs::Trace>,
     items: BTreeMap<String, Input>,
     rejected: BTreeMap<String, &'static str>,
 }
@@ -142,7 +146,10 @@ fn process(
             sources.evidence("spacebook-omm", gp.spacebook);
             sources.evidence("celestrak", reader.public_reference(o)?);
         }
-        historical::append(db, id, &mut sources)?;
+        historical::append(db, id, &mut sources, out.arcs.is_some())?;
+    }
+    if let Some(arcs) = &mut out.arcs {
+        arcs.add(id, &mut sources);
     }
     let mut report = agreement::compare(id.into(), &sources.inputs(), context)
         .map_err(|_| "invalid source comparison")?;
@@ -156,11 +163,23 @@ fn process(
 }
 
 fn audit(tx: &Transaction<'_>, opt: Selection) -> Result<Value> {
-    let mut all = shared(tx)?;
+    let shared_ids = shared(tx)?;
+    let mut all = if opt.operator_arcs {
+        arcs::selected(tx)?.into_iter().collect::<Vec<_>>()
+    } else {
+        shared_ids.clone()
+    };
     if opt.leo {
         let ids = spacesafety_catalogue::leo_ids(tx)?;
         all.retain(|n| ids.contains(n));
     }
+    let shared_count = if opt.operator_arcs {
+        all.iter()
+            .filter(|n| shared_ids.binary_search(n).is_ok())
+            .count()
+    } else {
+        all.len()
+    };
     let stride = all.len().div_ceil(opt.sample.unwrap_or(2000)).max(1);
     let ids = opt
         .ids
@@ -170,6 +189,9 @@ fn audit(tx: &Transaction<'_>, opt: Selection) -> Result<Value> {
     }
     let mut reader = Reader::new(tx)?;
     let mut out = summary::Summary::new(opt.verbose);
+    if opt.operator_arcs {
+        out.arcs = Some(arcs::Summary::default());
+    }
     if ids.len() > 256
         && (tx.table_exists(None, "space_track_satcat")?
             || tx.table_exists(None, "sb_catalogue")?)
@@ -203,7 +225,12 @@ fn audit(tx: &Transaction<'_>, opt: Selection) -> Result<Value> {
             process(tx, &mut reader, id, object.as_ref(), &mut out)?;
         }
     }
-    let mut result = out.finish(all.len());
+    let arcs = out.arcs.take();
+    let mut result = out.finish(shared_count);
+    if let Some(arcs) = arcs {
+        result["operator_arcs"] = serde_json::to_value(arcs)?;
+        result["operator_arcs"]["candidates"] = json!(all.len());
+    }
     result["scope"] = json!(if opt.leo { "leo" } else { "all" });
     Ok(result)
 }

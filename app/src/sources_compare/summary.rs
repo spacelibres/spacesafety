@@ -1,6 +1,7 @@
 use super::*;
 #[derive(Default)]
 pub(super) struct Summary {
+    pub(super) arcs: Option<arcs::Summary>,
     n: usize,
     counts: [usize; 5],
     large: usize,

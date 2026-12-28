@@ -1,6 +1,7 @@
 //! GP propagation without I/O.
 #![forbid(unsafe_code)]
 pub mod agreement;
+pub mod arc;
 mod differences;
 mod joint;
 pub use joint::JointComparison;

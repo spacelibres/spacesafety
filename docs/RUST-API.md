@@ -1,5 +1,13 @@
 # SpaceSafety Rust 库与调用入口
 
+## 运营方轨迹逐点核对
+
+使用 `spacesafety sources-compare --operator-arcs --leo --all` 对当前正式低轨轨迹逐点比较。默认按已选轨迹的 NORAD 采样，单个目标可用 `--operator-arcs --norad 100002`。operator_arcs.candidates 统计正式候选，shared 只计其中有多个来源的目标。skipped 给出缺少根数、缺失轨迹和身份等问题。details 最多返回 20 个对象，汇总统计覆盖全部入选对象。
+
+Rust 库入口为 `MeanElements::compare_arc(operator_norad_id, points)`，迭代器每次产出一个 `spacesafety_gp::arc::Position`。示例见 gp/examples/compare_sources.rs。MCP 工具 compare_arc 取 elements、operator_norad_id、frame 和 points。frame 固定 EME2000，points 含 1 至 1,024 个按 UTC 毫秒严格递增的 epoch_ms、position_km，位置单位公里。只接受相同 NORAD 编号。
+
+每个真实采样点均独立传播，距根数历元超过七天时不外推。早于根数的点单列，其余按 [0,6)、[6,24)、[24,168] 小时分组。均方根按每点等权，失败和越界不进入分母。没有合格点时距离为空。同一对象参数及历元完全相同的根数只计算一次，保留每个来源的标签，不能把各站样本数相加。运营方星历可能包含未来预测。结果表示两种轨道表示之间的分歧，不能视为独立观测精度、机动判定或碰撞风险。
+
 ## 多来源轨道一致性
 
 运行 `spacesafety sources-compare --leo --all` 对低轨目标比较当前快照。省略 --leo 覆盖全部轨道。默认按 NORAD 升序每隔 ceil(候选数 / 2000) 项取一个，--sample N 更改样本上限，--all 不抽样。--leo 先用 SATCAT 的严格低轨分类筛选再抽样，缺失 SATCAT 时失败。精确查询使用 `spacesafety sources-compare --norad 44714,25544 --verbose`，与抽样、--all、--leo 互斥。--verbose 返回前 20 项明细，三个排行上限从 15 提高到 50。

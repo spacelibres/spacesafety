@@ -14,6 +14,7 @@ fn options() {
         "--sample 1 --all",
         "--verbose --verbose",
         "--apply",
+        "--operator-arcs --operator-arcs",
         "--leo --norad 42",
         "--norad 42 --leo",
     ] {
@@ -126,6 +127,20 @@ fn legacy_tle() -> Result<()> {
     Ok(())
 }
 #[test]
+fn operator_without_elements_is_counted() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    history(&db)?;
+    db.execute_batch("INSERT INTO catalog VALUES('obj','operator_ephemeris','arc');
+    INSERT INTO trajectories VALUES('arc','obj','provider','operator_ephemeris','definitive','itc',6,NULL,NULL,NULL);")?;
+    let out = audit(&db.transaction()?, parse("--operator-arcs --all")?)?;
+    assert_eq!(out["shared"], 0);
+    assert_eq!(out["operator_arcs"]["candidates"], 1);
+    assert_eq!(out["operator_arcs"]["skipped"]["no_reference"], 1);
+    assert_eq!(out["operator_arcs"]["with_positions"], 0);
+    Ok(())
+}
+
+#[test]
 fn read_only_operator_history() -> Result<()> {
     let mut db = crate::catalogue_object::coverage::elements::tests::sample()?;
     history(&db)?;
@@ -140,6 +155,20 @@ fn read_only_operator_history() -> Result<()> {
     assert_eq!(out["source_status"]["operator_ephemeris"]["ok"], 1, "{out}");
     assert!(out["median_drift_km_per_day"].is_null());
     assert!(!out.to_string().contains("TRAJ_START"));
+    assert!(out.get("operator_arcs").is_none());
+    let checked = audit(&db.transaction()?, parse("--operator-arcs --leo --all")?)?;
+    let profile = &checked["operator_arcs"];
+    assert_eq!(profile["arcs"], 1);
+    assert_eq!(profile["distinct_models"], 1);
+    assert_eq!(profile["input_samples"], 6);
+    for site in ["space-track", "spacebook-omm"] {
+        assert_eq!(profile["providers"][site]["samples"], 6);
+        assert_eq!(
+            profile["details"][0]["providers"][site]["profile"]["before_epoch"]["samples"],
+            1
+        );
+    }
+    assert!(!checked.to_string().contains("TRAJ_START"));
     Ok(())
 }
 #[test]

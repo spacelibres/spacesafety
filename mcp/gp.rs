@@ -127,6 +127,39 @@ fn decode(input: Source) -> super::tools::Result<(MeanElements, &'static str)> {
     Ok((gp, source))
 }
 
+pub fn arc_schema() -> Value {
+    let elements = &schema()["properties"]["elements"];
+    json!({"type":"object","additionalProperties":false,"required":["elements","operator_norad_id","frame","points"],"properties":{
+        "elements":elements,
+        "operator_norad_id":{"type":"integer","minimum":1,"maximum":999999999},
+        "frame":{"type":"string","enum":["EME2000"]},
+        "points":{"type":"array","minItems":1,"maxItems":MAX_POINTS,"items":{"type":"object","additionalProperties":false,
+            "required":["epoch_ms","position_km"],"properties":{"epoch_ms":{"type":"integer"},
+            "position_km":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"number"}}}}}
+    }})
+}
+
+pub fn arc(args: Value) -> super::tools::Result<Value> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Query {
+        elements: Source,
+        operator_norad_id: u64,
+        frame: String,
+        points: Vec<spacesafety_gp::arc::Position>,
+    }
+    let q: Query =
+        serde_json::from_value(args).map_err(|_| "expected GP or TLE and operator positions")?;
+    if q.frame != "EME2000" || !(1..=MAX_POINTS).contains(&q.points.len()) {
+        return Err("expected 1 to 1024 EME2000 points".into());
+    }
+    let (g, _) = decode(q.elements)?;
+    let profile = g
+        .compare_arc(q.operator_norad_id, q.points)
+        .map_err(|_| "invalid elements, mismatched object, position or sample order")?;
+    Ok(json!({"frame":"EME2000","norad_id":g.norad_id,"element_epoch":g.epoch,"profile":profile}))
+}
+
 pub fn sources_schema() -> Value {
     let elements = &schema()["properties"]["elements"];
     json!({"type":"object","additionalProperties":false,"required":["sources"],"properties":{

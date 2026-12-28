@@ -12,6 +12,24 @@ fn main() {
     )
     .unwrap();
     let a = MeanElements::from(&tle);
+    // Synthetic offsets demonstrate timing and units without storing an ephemeris.
+    let orbit = spacesafety_gp::Orbit::from_gp(&a).unwrap();
+    let points = [0, 60000].map(|dt| {
+        let epoch_ms = a.epoch.timestamp_millis() + dt;
+        let utc = spacesafety_gp::chrono::DateTime::from_timestamp_millis(epoch_ms).unwrap();
+        let mut position_km = orbit
+            .at_utc(utc, spacesafety_gp::Frame::Eme2000)
+            .unwrap()
+            .position_km;
+        position_km[0] += 3.;
+        position_km[1] += 4.;
+        spacesafety_gp::arc::Position {
+            epoch_ms,
+            position_km,
+        }
+    });
+    let profile = a.compare_arc(5, points).unwrap();
+    assert!((profile.all.rms_km.unwrap() - 5.).abs() < 1e-10);
     let b = MeanElements {
         mean_anomaly_deg: a.mean_anomaly_deg + 0.01,
         ..a
