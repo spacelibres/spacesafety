@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod pod;
 mod recheck;
 mod supplement;
+pub mod sweep;
 pub use pod::PodValidation;
 pub use recheck::{CrossCheck, Estimate, Gap};
 pub use supplement::{FitDifference, FitSummary, OperatorCoverage};
@@ -86,6 +87,7 @@ pub struct Weather {
 }
 #[derive(Debug, Serialize)]
 pub struct Assessment {
+    pub local_sweep: Option<sweep::Summary>,
     pub operator_coverage: Option<OperatorCoverage>,
     pub pod_validation: Vec<PodValidation>,
     pub as_of: Time,
@@ -348,6 +350,7 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         cdm.iter_mut().chain(screens.iter_mut()).collect(),
     )?;
     Ok(Assessment {
+        local_sweep: sweep::read(db, at)?,
         operator_coverage,
         pod_validation: pod::read(db, at)?,
         as_of: at,

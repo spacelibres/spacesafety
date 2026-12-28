@@ -29,6 +29,21 @@ fn count(n: Option<usize>) -> String {
 fn group(key: &str) -> String {
     esc(&key.trim_start_matches("supgp-").to_ascii_uppercase())
 }
+fn relative_speed(km_s: f64) -> String {
+    if km_s >= 1. {
+        format!("{km_s:.2} km/s")
+    } else if km_s > 0. && km_s < 0.00001 {
+        "&lt; 0.01 m/s".to_owned()
+    } else {
+        format!("{:.2} m/s", 1000. * km_s)
+    }
+}
+#[test]
+fn slow_relative_speed_is_visible() {
+    assert_eq!(relative_speed(0.0000919), "0.09 m/s");
+    assert_eq!(relative_speed(0.000001), "&lt; 0.01 m/s");
+    assert_eq!(relative_speed(1.), "1.00 km/s");
+}
 fn distance(km: Option<f64>) -> String {
     km.map_or_else(
         || "—".into(),
@@ -192,6 +207,48 @@ impl Page<'_> {
             );
         }
         html.push_str("</div>");
+        if let Some(s) = &r.local_sweep {
+            let c = &s.coverage;
+            let _ = write!(
+                html,
+                r#"<details id="leo-sweep" class="leo-check"><summary><strong>{} · {}</strong>　{}<small>{} → {} · {} {} / {} · {} {} · {} {}</small></summary>"#,
+                t("safety.sweep"),
+                s.events,
+                t("safety.upcoming"),
+                stamp(s.start),
+                stamp(s.until),
+                t("safety.screened"),
+                c.screened,
+                c.total,
+                t("safety.unscreened"),
+                c.total - c.screened,
+                t("safety.forecastMatches"),
+                count(s.either)
+            );
+            let _ = write!(
+                html,
+                r#"<p>CelesTrak {} · Spacebook {}　|　≥ 1 km/s × {}　|　CDM {} · SOCRATES {} (±10 min)</p><small>{} · SGP4 / TEME</small>"#,
+                c.celestrak,
+                c.spacebook,
+                s.fast,
+                count(s.cdm),
+                count(s.socrates),
+                t("safety.distanceNote")
+            );
+            for e in &s.closest {
+                let [a, b] = e.ids;
+                let _ = write!(
+                    html,
+                    r#"<div><a href="/catalogue/{a}">#{a}</a> × <a href="/catalogue/{b}">#{b}</a> · {} · <bdi>{}</bdi> · <bdi>{}</bdi> {} {}</div>"#,
+                    stamp(e.tca),
+                    distance(Some(e.miss_km)),
+                    relative_speed(e.speed_km_s),
+                    if e.cdm { "CDM" } else { "" },
+                    if e.socrates { "SOCRATES" } else { "" }
+                );
+            }
+            html.push_str("</details>");
+        }
         if let Some(next) = r.cdm.as_ref().and_then(|v| v.earliest.as_ref()) {
             let _ = write!(
                 html,

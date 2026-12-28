@@ -1,5 +1,11 @@
 {
   "zh-CN": {
+    "safety.sweep": "本地近距筛查",
+    "safety.upcoming": "待发生 · 预计距离 ≤ 1 km",
+    "safety.screened": "已筛查",
+    "safety.unscreened": "未筛查",
+    "safety.forecastMatches": "预报匹配",
+    "safety.distanceNote": "距离不能表示碰撞概率",
     "globe.predicted": "推算位置 · 定向预报",
     "globe.archive": "实测定向快照",
     "globe.refresh": "刷新位置",
@@ -320,6 +326,12 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "safety.sweep": "本機近距篩查",
+    "safety.upcoming": "尚未發生 · 預計距離 ≤ 1 km",
+    "safety.screened": "已篩查",
+    "safety.unscreened": "未篩查",
+    "safety.forecastMatches": "預報匹配",
+    "safety.distanceNote": "距離無法表示碰撞機率",
     "globe.predicted": "位置推算 · 地球定向預報",
     "globe.archive": "實測定向快照",
     "globe.refresh": "重新整理位置",
@@ -640,6 +652,12 @@
     "launch.status": "狀態"
   },
   "en": {
+    "safety.sweep": "Local proximity scan",
+    "safety.upcoming": "Upcoming · estimated gap ≤ 1 km",
+    "safety.screened": "Screened",
+    "safety.unscreened": "Unscreened",
+    "safety.forecastMatches": "Forecast matches",
+    "safety.distanceNote": "Distance does not give collision probability",
     "globe.predicted": "Estimated positions · predicted orientation",
     "globe.archive": "Observed orientation snapshot",
     "globe.refresh": "Refresh positions",
@@ -960,6 +978,12 @@
     "launch.status": "Status"
   },
   "ja": {
+    "safety.sweep": "ローカル接近解析",
+    "safety.upcoming": "今後の予測距離 ≤ 1 km",
+    "safety.screened": "解析済み",
+    "safety.unscreened": "未解析",
+    "safety.forecastMatches": "予報との一致",
+    "safety.distanceNote": "距離から衝突確率は分かりません",
     "globe.predicted": "推定位置 · 地球姿勢予測",
     "globe.archive": "観測姿勢のスナップショット",
     "globe.refresh": "位置を更新",
@@ -1280,6 +1304,12 @@
     "launch.status": "状態"
   },
   "ko": {
+    "safety.sweep": "로컬 근접 분석",
+    "safety.upcoming": "예정 · 예상 거리 ≤ 1 km",
+    "safety.screened": "분석 완료",
+    "safety.unscreened": "미분석",
+    "safety.forecastMatches": "예보 일치",
+    "safety.distanceNote": "거리만으로 충돌 확률을 알 수 없습니다",
     "globe.predicted": "추정 위치 · 지구 자세 예측",
     "globe.archive": "관측 자세 스냅샷",
     "globe.refresh": "위치 새로고침",
@@ -1600,6 +1630,12 @@
     "launch.status": "상태"
   },
   "es": {
+    "safety.sweep": "Análisis local de proximidad",
+    "safety.upcoming": "Próximos · distancia estimada ≤ 1 km",
+    "safety.screened": "Analizados",
+    "safety.unscreened": "Sin analizar",
+    "safety.forecastMatches": "Coincidencias",
+    "safety.distanceNote": "La distancia no indica la probabilidad de colisión",
     "globe.predicted": "Posiciones estimadas · orientación prevista",
     "globe.archive": "Orientación observada",
     "globe.refresh": "Actualizar posiciones",
@@ -1920,6 +1956,12 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "safety.sweep": "Análise local de proximidade",
+    "safety.upcoming": "Próximos · distância estimada ≤ 1 km",
+    "safety.screened": "Analisados",
+    "safety.unscreened": "Sem análise",
+    "safety.forecastMatches": "Previsões coincidentes",
+    "safety.distanceNote": "A distância não indica a probabilidade de colisão",
     "globe.predicted": "Posições estimadas · orientação prevista",
     "globe.archive": "Orientação observada",
     "globe.refresh": "Atualizar posições",
@@ -2240,6 +2282,12 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "safety.sweep": "Analyse locale des rapprochements",
+    "safety.upcoming": "À venir · distance estimée ≤ 1 km",
+    "safety.screened": "Analysés",
+    "safety.unscreened": "Non analysés",
+    "safety.forecastMatches": "Prévisions concordantes",
+    "safety.distanceNote": "La distance ne donne pas la probabilité de collision",
     "globe.predicted": "Positions estimées · orientation prévue",
     "globe.archive": "Orientation observée",
     "globe.refresh": "Actualiser les positions",
@@ -2560,6 +2608,12 @@
     "launch.status": "État"
   },
   "de": {
+    "safety.sweep": "Lokale Annäherungsprüfung",
+    "safety.upcoming": "Bevorstehend · Abstand voraussichtlich ≤ 1 km",
+    "safety.screened": "Geprüft",
+    "safety.unscreened": "Ungeprüft",
+    "safety.forecastMatches": "Passende Prognosen",
+    "safety.distanceNote": "Der Abstand gibt keine Kollisionswahrscheinlichkeit an",
     "globe.predicted": "Positionen · Erdorientierungsprognose",
     "globe.archive": "Beobachtete Erdorientierung",
     "globe.refresh": "Positionen aktualisieren",
@@ -2880,6 +2934,12 @@
     "launch.status": "Status"
   },
   "it": {
+    "safety.sweep": "Analisi locale delle vicinanze",
+    "safety.upcoming": "In arrivo · distanza stimata ≤ 1 km",
+    "safety.screened": "Analizzati",
+    "safety.unscreened": "Non analizzati",
+    "safety.forecastMatches": "Previsioni corrispondenti",
+    "safety.distanceNote": "La distanza non indica la probabilità di collisione",
     "globe.predicted": "Posizioni stimate · orientamento previsto",
     "globe.archive": "Orientamento osservato",
     "globe.refresh": "Aggiorna posizioni",
@@ -3200,6 +3260,12 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "safety.sweep": "Локальная проверка сближений",
+    "safety.upcoming": "Ожидаются · расстояние ≤ 1 км",
+    "safety.screened": "Проверено",
+    "safety.unscreened": "Без проверки",
+    "safety.forecastMatches": "Совпадения прогнозов",
+    "safety.distanceNote": "Расстояние не показывает вероятность столкновения",
     "globe.predicted": "Расчётные позиции · прогноз ориентации Земли",
     "globe.archive": "Наблюдаемая ориентация Земли",
     "globe.refresh": "Обновить позиции",
@@ -3520,6 +3586,12 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "safety.sweep": "فحص التقارب المحلي",
+    "safety.upcoming": "قادم · المسافة المتوقعة ≤ 1 كم",
+    "safety.screened": "تم فحصها",
+    "safety.unscreened": "لم تُفحص",
+    "safety.forecastMatches": "تطابق التوقعات",
+    "safety.distanceNote": "المسافة لا تحدد احتمال التصادم",
     "globe.predicted": "مواقع تقديرية · توقع اتجاه الأرض",
     "globe.archive": "لقطة اتجاه الأرض المرصود",
     "globe.refresh": "تحديث المواقع",
@@ -3840,6 +3912,12 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "safety.sweep": "स्थानीय निकटता जाँच",
+    "safety.upcoming": "आगामी · अनुमानित दूरी ≤ 1 किमी",
+    "safety.screened": "जाँचे गए",
+    "safety.unscreened": "बिना जाँच",
+    "safety.forecastMatches": "मिलते पूर्वानुमान",
+    "safety.distanceNote": "दूरी से टक्कर की संभावना पता नहीं चलती",
     "globe.predicted": "अनुमानित स्थिति · पृथ्वी अभिविन्यास पूर्वानुमान",
     "globe.archive": "प्रेक्षित अभिविन्यास का दृश्य",
     "globe.refresh": "स्थिति अपडेट करें",
@@ -4160,6 +4238,12 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "safety.sweep": "Analisis kedekatan lokal",
+    "safety.upcoming": "Mendatang · perkiraan jarak ≤ 1 km",
+    "safety.screened": "Diperiksa",
+    "safety.unscreened": "Belum diperiksa",
+    "safety.forecastMatches": "Prakiraan cocok",
+    "safety.distanceNote": "Jarak tidak menunjukkan peluang tabrakan",
     "globe.predicted": "Estimasi posisi · prediksi orientasi Bumi",
     "globe.archive": "Cuplikan orientasi teramati",
     "globe.refresh": "Perbarui posisi",
@@ -4480,6 +4564,12 @@
     "launch.status": "Status"
   },
   "vi": {
+    "safety.sweep": "Kiểm tra tiếp cận cục bộ",
+    "safety.upcoming": "Sắp tới · khoảng cách dự kiến ≤ 1 km",
+    "safety.screened": "Đã kiểm tra",
+    "safety.unscreened": "Chưa kiểm tra",
+    "safety.forecastMatches": "Dự báo trùng khớp",
+    "safety.distanceNote": "Khoảng cách không cho biết xác suất va chạm",
     "globe.predicted": "Vị trí ước tính · dự báo hướng Trái Đất",
     "globe.archive": "Hướng Trái Đất đã quan trắc",
     "globe.refresh": "Cập nhật vị trí",
@@ -4800,6 +4890,12 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "safety.sweep": "ตรวจระยะใกล้ในเครื่อง",
+    "safety.upcoming": "กำลังจะเกิด · ระยะคาดการณ์ ≤ 1 กม.",
+    "safety.screened": "ตรวจแล้ว",
+    "safety.unscreened": "ยังไม่ตรวจ",
+    "safety.forecastMatches": "ตรงกับการพยากรณ์",
+    "safety.distanceNote": "ระยะห่างไม่บอกความน่าจะเป็นของการชน",
     "globe.predicted": "ตำแหน่งประมาณ · คาดการณ์ทิศทางโลก",
     "globe.archive": "ทิศทางโลกจากการสังเกต",
     "globe.refresh": "อัปเดตตำแหน่ง",
@@ -5120,6 +5216,12 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "safety.sweep": "Yerel yakınlaşma taraması",
+    "safety.upcoming": "Yaklaşan · tahmini mesafe ≤ 1 km",
+    "safety.screened": "Tarandı",
+    "safety.unscreened": "Taranmadı",
+    "safety.forecastMatches": "Eşleşen tahminler",
+    "safety.distanceNote": "Mesafe çarpışma olasılığını göstermez",
     "globe.predicted": "Tahmini konumlar · Dünya yönelim tahmini",
     "globe.archive": "Gözlenen yönelim",
     "globe.refresh": "Konumları yenile",
@@ -5440,6 +5542,12 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "safety.sweep": "Lokale naderingscontrole",
+    "safety.upcoming": "Aanstaand · geschatte afstand ≤ 1 km",
+    "safety.screened": "Gecontroleerd",
+    "safety.unscreened": "Niet gecontroleerd",
+    "safety.forecastMatches": "Overeenkomende voorspellingen",
+    "safety.distanceNote": "Afstand geeft geen botsingskans aan",
     "globe.predicted": "Geschatte posities · voorspelde aardoriëntatie",
     "globe.archive": "Waargenomen aardoriëntatie",
     "globe.refresh": "Posities vernieuwen",
@@ -5760,6 +5868,12 @@
     "launch.status": "Status"
   },
   "pl": {
+    "safety.sweep": "Lokalna analiza zbliżeń",
+    "safety.upcoming": "Nadchodzące · odległość ≤ 1 km",
+    "safety.screened": "Sprawdzone",
+    "safety.unscreened": "Niesprawdzone",
+    "safety.forecastMatches": "Zgodne prognozy",
+    "safety.distanceNote": "Odległość nie określa prawdopodobieństwa zderzenia",
     "globe.predicted": "Szacowane pozycje · prognoza orientacji Ziemi",
     "globe.archive": "Zaobserwowana orientacja Ziemi",
     "globe.refresh": "Odśwież pozycje",
@@ -6080,6 +6194,12 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "safety.sweep": "بررسی محلی نزدیکی",
+    "safety.upcoming": "پیش رو · فاصله تخمینی ≤ ۱ کیلومتر",
+    "safety.screened": "بررسی‌شده",
+    "safety.unscreened": "بررسی‌نشده",
+    "safety.forecastMatches": "پیش‌بینی‌های منطبق",
+    "safety.distanceNote": "فاصله احتمال برخورد را نشان نمی‌دهد",
     "globe.predicted": "موقعیت تخمینی · پیش‌بینی جهت زمین",
     "globe.archive": "جهت مشاهده‌شدهٔ زمین",
     "globe.refresh": "به‌روزرسانی موقعیت‌ها",
@@ -6400,6 +6520,12 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "safety.sweep": "Локальна перевірка зближень",
+    "safety.upcoming": "Очікуються · відстань ≤ 1 км",
+    "safety.screened": "Перевірено",
+    "safety.unscreened": "Не перевірено",
+    "safety.forecastMatches": "Збіги прогнозів",
+    "safety.distanceNote": "Відстань не показує ймовірність зіткнення",
     "globe.predicted": "Розрахункові позиції · прогноз орієнтації Землі",
     "globe.archive": "Спостережена орієнтація Землі",
     "globe.refresh": "Оновити позиції",
@@ -6720,6 +6846,12 @@
     "launch.status": "Стан"
   },
   "he": {
+    "safety.sweep": "בדיקת קרבה מקומית",
+    "safety.upcoming": "אירועים צפויים · מרחק משוער ≤ 1 ק״מ",
+    "safety.screened": "נבדקו",
+    "safety.unscreened": "לא נבדקו",
+    "safety.forecastMatches": "תחזיות תואמות",
+    "safety.distanceNote": "המרחק אינו קובע את הסיכוי להתנגשות",
     "globe.predicted": "מיקומים משוערים · תחזית כיוון כדור הארץ",
     "globe.archive": "כיוון כדור הארץ שנצפה",
     "globe.refresh": "רענון מיקומים",

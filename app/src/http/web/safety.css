@@ -18,6 +18,11 @@
 .leo-check {padding:10px 12px;background:var(--bg-elev2);border-radius:var(--control-radius)}
 .leo-check summary {font-size:14px;color:var(--primary);cursor:pointer}
 .leo-check small {display:block;margin-top:6px}
+#leo-sweep {margin-block:16px;padding:16px;line-height:1.6}
+#leo-sweep strong {font-size:18px}
+#leo-sweep small {color:var(--muted)}
+#leo-sweep div {border-top:1px solid var(--line);padding-block:8px;font-size:14px}
+#leo-sweep a {color:var(--primary)}
 @media(max-width:1000px){.world-alert {position:static;max-width:none;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px}.world-alert strong{font-size:22px}}
 .world {position:relative;background:var(--bg-elev2);isolation:isolate}
 .world .sky-stage {height:clamp(440px,68svh,880px);border-radius:0}

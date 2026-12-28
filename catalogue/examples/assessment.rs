@@ -10,6 +10,12 @@ fn main() -> spacesafety_catalogue::Result<()> {
         .as_millis();
     let tx = db.transaction()?;
     let report = spacesafety_catalogue::assessment::read(&tx, ms.try_into()?)?;
+    if let Some(s) = &report.local_sweep {
+        eprintln!(
+            "{} / {} LEO screened, {} approaches remaining until {}",
+            s.coverage.screened, s.coverage.total, s.events, s.until
+        );
+    }
     println!("{}", serde_json::to_string(&report)?);
     Ok(())
 }

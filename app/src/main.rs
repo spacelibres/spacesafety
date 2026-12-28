@@ -30,6 +30,7 @@ mod goes;
 mod http;
 mod itc;
 mod keeptrack;
+mod leo_sweep;
 mod master;
 mod norad;
 mod observations;
@@ -234,6 +235,9 @@ fn main() -> Result<()> {
         }
         if cmd == "sync-supgp" {
             return public::supplement::run(rest);
+        }
+        if cmd == "leo-sweep" {
+            return leo_sweep::run(rest);
         }
         if cmd == "pod-validate" {
             return pod::run(rest);

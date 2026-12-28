@@ -4,6 +4,7 @@ pub mod agreement;
 pub mod arc;
 mod differences;
 mod joint;
+pub mod sweep;
 pub use joint::JointComparison;
 pub mod tle;
 mod tle_epoch;

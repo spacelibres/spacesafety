@@ -7,7 +7,11 @@ use spacesafety_gp::{
     Frame, MeanElements, Orbit,
     chrono::{DateTime, Duration, Utc},
 };
-fn elements(r: &Row<'_>, epoch: DateTime<Utc>, offset: usize) -> crate::Result<MeanElements> {
+pub(crate) fn elements(
+    r: &Row<'_>,
+    epoch: DateTime<Utc>,
+    offset: usize,
+) -> crate::Result<MeanElements> {
     Ok(MeanElements {
         norad_id: u64::from(r.get::<_, u32>(0)?),
         epoch,

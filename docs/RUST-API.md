@@ -2,6 +2,10 @@
 
 ## 低轨安全总览
 
+`spacesafety_gp::sweep::one_hour(&elements, start, || false)` 接受唯一 NORAD 的整组根数和 UTC 起点，返回相对于输入的索引。排除项见 `excluded_indices`。应用层运行 `spacesafety leo-sweep --dry-run` 只读试算，`--once` 写入唯一批次，`--loop` 每轮结束后等待半小时再算。内核每 512 个对象检查取消条件，90 秒为协作式预算。
+
+`leo-assessment` 与 MCP `leo_assessment` 的 `local_sweep` 只返回批次内仍未发生的事件数量及最近距离最小的十项。覆盖缺口按缺根数、身份、历元、传播或参数错误分列。匹配使用计算时库中任一公开 CDM 和 SOCRATES 记录，含修订，CDM 排除未来发布。比较不额外限制上游预测距离或速度。缺表返回空匹配统计，有表时的零只表示本地未匹配，另核对来源更新时间。
+
 使用 `spacesafety pod-validate 2026-12-22` 只读回测，追加 `--apply` 原子更新本地唯一一批摘要。需要对应 UTC 日的 Spacebook 2LE 归档、随后四日及次日零点的实测 EOP 和公开网络。每批读取 8 个列表与 8 份产品，每份分别限制 64 KiB 和 2 MiB。无定时下载，评估接口仅读 SQLite。
 
 `Assessment.pod_validation` 返回按日排列的 Sentinel‑1C、1D 成对窗口。空数组表示无可用回测。起止时刻为实际采样 UTC，页面时长从归档时刻算起并向外取整到小时。SGP4 输出 EME2000 近似 GCRS，再转地固系。每 60 秒比较一次三维位置，RMS 为距离平方均值的平方根，P95 取向上取整的排序位次。结果包含参考产品名和双侧 SHA‑256。事后实测地球定向、参考产品误差和参考系近似均影响结果，不用于厘米级定位或碰撞概率校准。
