@@ -25,7 +25,7 @@ fn stdio_process() {
     send(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}));
     let list = receive();
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 12);
+    assert_eq!(tools.len(), 13);
     assert!(
         tools
             .iter()
@@ -129,6 +129,17 @@ fn stdio_process() {
         1
     );
     assert!(data["structuredContent"]["same_epoch_differences"].is_null());
+    let mut params = json!({"sources":[{"id":"old","elements":first},{"id":"new","elements":second},{"id":"more","elements":first}]});
+    let multi = invoke("compare_sources", params.clone());
+    let report = &multi["structuredContent"]["comparison"];
+    assert_eq!(report["reference_source"], "new", "{multi}");
+    assert_eq!(report["verdict"], "agree");
+    assert_eq!(report["entries"].as_array().unwrap().len(), 3);
+    params["sources"][2]["id"] = json!("old");
+    assert_eq!(invoke("compare_sources", params.clone())["isError"], true);
+    params["sources"][2]["id"] = json!("third");
+    params["sources"][2]["elements"]["norad_id"] = json!(43);
+    assert_eq!(invoke("compare_sources", params)["isError"], true);
     second["norad_id"] = json!(43);
     assert_eq!(
         invoke("compare_gp", json!({"first":first,"second":second}))["isError"],

@@ -1,5 +1,6 @@
 //! Two illustrative fits for one object, compared at the later epoch.
 use spacesafety_gp::MeanElements;
+use spacesafety_gp::agreement::{Context, Input, compare};
 
 fn main() {
     let first = MeanElements {
@@ -23,6 +24,16 @@ fn main() {
     assert_eq!(comparison.joint_epoch, second.epoch);
     assert_eq!(comparison.epoch_offset_ns, 60_000_000_000);
     assert!(comparison.separation_km_per_day.is_none());
+    // A missing source stays visible without changing the two usable fits.
+    let sources = [
+        ("first", Input::Elements(first)),
+        ("second", Input::Elements(second)),
+        ("third", Input::Unavailable),
+    ];
+    let report = compare(first.norad_id, &sources, Context::default()).unwrap();
+    assert_eq!(report.reference_source.as_deref(), Some("second"));
+    assert_eq!(report.entries[2].status, "unavailable");
+    assert!((report.worst_delta_km.unwrap() * 1000. - comparison.separation_m).abs() < 1e-6);
     println!(
         "EME2000 at {}: separation {:.3} m",
         comparison.joint_epoch, comparison.separation_m

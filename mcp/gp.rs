@@ -127,6 +127,65 @@ fn decode(input: Source) -> super::tools::Result<(MeanElements, &'static str)> {
     Ok((gp, source))
 }
 
+pub fn sources_schema() -> Value {
+    let elements = &schema()["properties"]["elements"];
+    json!({"type":"object","additionalProperties":false,"required":["sources"],"properties":{
+        "sources":{"type":"array","minItems":2,"maxItems":16,"items":{"type":"object","additionalProperties":false,
+            "required":["id","elements"],"properties":{"id":{"type":"string","pattern":"^[A-Za-z0-9._-]{1,64}$"},"elements":elements}}},
+        "uncontrolled":{"type":"boolean"},"semi_major_axis_km":{"type":"number","exclusiveMinimum":0}
+    }})
+}
+
+pub fn sources(args: Value) -> super::tools::Result<Value> {
+    use spacesafety_gp::agreement::{Context, Input, compare};
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Named {
+        id: String,
+        elements: Source,
+    }
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Query {
+        sources: Vec<Named>,
+        #[serde(default)]
+        uncontrolled: bool,
+        semi_major_axis_km: Option<f64>,
+    }
+    let q: Query = serde_json::from_value(args).map_err(|_| "expected named GP or TLE sources")?;
+    if !(2..=16).contains(&q.sources.len()) {
+        return Err("expected 2 to 16 sources".into());
+    }
+    let mut sources = Vec::new();
+    for item in q.sources {
+        if !(1..=64).contains(&item.id.len())
+            || !item
+                .id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        {
+            return Err("invalid source id".into());
+        }
+        let (g, _) = decode(item.elements)?;
+        Orbit::from_gp(&g).map_err(|_| "invalid GP elements")?;
+        sources.push((item.id, g));
+    }
+    let values = sources
+        .iter()
+        .map(|(k, g)| (k.as_str(), Input::Elements(*g)))
+        .collect::<Vec<_>>();
+    let report = compare(
+        sources[0].1.norad_id,
+        &values,
+        Context {
+            uncontrolled: q.uncontrolled,
+            semi_major_axis_km: q.semi_major_axis_km,
+        },
+    )
+    .map_err(|_| "expected distinct sources for one object and valid context")?;
+    Ok(json!({"frame":"EME2000","comparison":report}))
+}
+
 pub fn comparison_schema() -> Value {
     let input = &schema()["properties"]["elements"];
     json!({"type":"object","additionalProperties":false,"required":["first","second"],"properties":{"first":input,"second":input}})

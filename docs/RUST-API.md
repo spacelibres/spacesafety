@@ -1,5 +1,13 @@
 # SpaceSafety Rust 库与调用入口
 
+## 多来源轨道一致性
+
+Rust 调用 `spacesafety_gp::agreement::compare(norad_id, &sources, context)`，最多 64 个不同来源。通过 reference 取得最新可传播根数的历元，同历元按来源名升序选参考。外部轨迹必须先采样到该时刻并转换为 EME2000 公里，再传入 Input::Sample。样本没有根数历元，不参与按天折算。Input::Unavailable 保留缺失来源。
+
+MCP 工具 compare_sources 接收 sources 数组，每项提供 id 与 elements（沿用 propagate_gp 的 TLE 或 GP），限制 2 至 16 项。可选 uncontrolled 和 semi_major_axis_km 用于分类。返回每个来源相对于参考值的字段差、位置和状态。参考值只用于计算，不决定选源。相同编号不能证明各源独立。
+
+沿用旧脚本的启发式分类。和参考历元相差不足 60 秒且距离超过 5 公里时，判为 suspect，即使混入较早的第三组数据也保留该冲突。其他跨历元比较按最大距离除以参考速率折算飞行时间，至 2 分钟为 agree，至 120 分钟为 stale，更大为 suspect。只有相隔至少六小时的根数才计算按天折算的距离。超过七天拒绝传播。exceeds_five_km 独立显示是否超出 5 公里，无比较值时为 null。务必核对距离、时间差和各源状态。上述分类及原因均为排查提示，不能用来判断碰撞风险、精度或真实机动。
+
 ## 独立轨道刷新
 
 使用 `spacesafety data-schedule --orbits --status` 查看 CelesTrak GP、Spacebook OMM、Space-Track GP 的状态。Windows 上可追加 `--windows-vault` 只读取已保存的 Space-Track 登录信息。缺少凭据时该源标记 credentials_missing，两路公开来源仍可执行。将 --status 换成 --once 或 --loop 时须显式指定数据库。与 --catalogue 分开运行。避免和已覆盖这些源的全量调度重复启动。循环进程关闭后停止，不注册系统服务。
