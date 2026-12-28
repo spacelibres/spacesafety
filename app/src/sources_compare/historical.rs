@@ -81,24 +81,77 @@ pub(super) fn position(samples: &[Sample], t: DateTime<Utc>) -> Option<[f64; 3]>
     }))
 }
 
-fn tle(raw: &str, id: u32, epoch: DateTime<Utc>) -> Option<MeanElements> {
-    let mut lines = raw.lines().filter(|l| !l.trim().is_empty());
-    let first = lines.next()?;
-    let a = if first.starts_with("1 ") {
-        first
-    } else {
-        lines.next()?
-    };
-    let b = lines.next()?;
-    if lines.next().is_some() || a.len() != 69 || b.len() != 69 || !a.is_ascii() || !b.is_ascii() {
-        return None;
+fn tle(
+    raw: &str,
+    id: u32,
+    epoch: DateTime<Utc>,
+    name: &str,
+    object: Option<&fusion::Object>,
+) -> std::result::Result<MeanElements, &'static str> {
+    const INVALID: &str = "invalid_tle_or_identity";
+    let mut lines = raw.lines().filter(|line| !line.trim().is_empty());
+    let last = lines.next_back().ok_or(INVALID)?;
+    let first = lines.next_back().ok_or(INVALID)?;
+    if lines.count() > 1 {
+        return Err(INVALID);
     }
-    let g = MeanElements::from(&Elements::from_tle(None, a.as_bytes(), b.as_bytes()).ok()?);
-    (g.norad_id == u64::from(id) && (g.epoch - epoch).num_nanoseconds()?.unsigned_abs() < 1_000_000)
-        .then_some(g)
+    let (actual, cospar) = spacesafety_gp::tle::identity(first);
+    if actual != Some(id) {
+        return Err(INVALID);
+    }
+    let xp = name == "spacebook-xp-tle";
+    let exact = if name == "space-track" {
+        spacesafety_gp::checked_tle_epoch(id, first, last).map_err(|_| INVALID)?
+    } else {
+        let r = spacesafety_gp::tle::inspect(first, last).map_err(|_| INVALID)?;
+        if (r.ephemeris_type == 4) != xp {
+            return Err("model_mismatch");
+        }
+        r.epoch
+    };
+    if (exact - epoch)
+        .num_nanoseconds()
+        .is_none_or(|v| v.unsigned_abs() >= 1_000_000)
+    {
+        return Err(INVALID);
+    }
+    if let Some(o) = object {
+        let provider = if name == "space-track" {
+            "space-track"
+        } else {
+            "spacebook"
+        };
+        if o.quarantine.contains_key(provider) {
+            return Err("quarantined");
+        }
+        let expected = o
+            .value("cospar_id")
+            .filter(|s| fusion::complete_cospar(s))
+            .ok_or("unconfirmed_identity")?;
+        if cospar.as_deref().ok_or("unconfirmed_identity")? != expected {
+            return Err("identity_conflict");
+        }
+    }
+    if xp {
+        return Err("unsupported_xp");
+    }
+    let elements =
+        Elements::from_tle(None, first.as_bytes(), last.as_bytes()).map_err(|_| INVALID)?;
+    if elements.norad_id != u64::from(id) {
+        return Err(INVALID);
+    }
+    Ok(MeanElements {
+        epoch: exact,
+        ..MeanElements::from(&elements)
+    })
 }
 
-fn legacy(db: &Connection, id: u32, s: &mut Sources) -> Result<()> {
+fn legacy(
+    db: &Connection,
+    id: u32,
+    object: Option<&fusion::Object>,
+    s: &mut Sources,
+) -> Result<()> {
     if !db.table_exists(None, "object_sources")? {
         return Ok(());
     }
@@ -123,7 +176,10 @@ fn legacy(db: &Connection, id: u32, s: &mut Sources) -> Result<()> {
         if s.items.contains_key(name) {
             continue;
         }
-        if !matches!(name, "space-track" | "spacebook-omm" | "spacebook-xp-tle") {
+        if !matches!(
+            name,
+            "space-track" | "spacebook-omm" | "spacebook-entity-tle" | "spacebook-xp-tle"
+        ) {
             s.reject(name, "no_supported_elements");
             continue;
         }
@@ -138,26 +194,50 @@ fn legacy(db: &Connection, id: u32, s: &mut Sources) -> Result<()> {
             s.reject(name, "missing_trajectory");
             continue;
         }
-        let mut stmt=db.prepare("SELECT f.file_text FROM objects o JOIN trajectories t ON t.object_id=o.id AND t.operator_id=o.operator_id JOIN trajectory_files f ON f.trajectory_id=t.id WHERE o.norad_id=? AND t.state_source=? AND t.upload_type='definitive' AND length(CAST(f.file_text AS BLOB)) BETWEEN 139 AND 1024 LIMIT 2")?;
+        // The old bulk importer selected a catalog upload via a directory
+        // pointer. Older definitive snapshots may have no directory at all.
+        let selected = if db.table_exists(None, "catalog")? {
+            "(EXISTS(SELECT 1 FROM catalog c WHERE c.object_id=o.id AND c.state_source=t.state_source AND c.trajectory_id=t.id)
+              OR (t.upload_type='definitive' AND NOT EXISTS(SELECT 1 FROM catalog c WHERE c.object_id=o.id AND c.state_source=t.state_source)))"
+        } else {
+            "t.upload_type='definitive'"
+        };
+        let mut stmt = db.prepare(&format!(
+            "SELECT f.file_text FROM objects o
+            JOIN trajectories t ON t.object_id=o.id AND t.operator_id=o.operator_id
+            JOIN trajectory_files f ON f.trajectory_id=t.id
+            WHERE o.norad_id=? AND t.state_source=? AND t.upload_type IN ('definitive','catalog')
+            AND t.file_format='tle' AND {selected}
+            AND length(CAST(f.file_text AS BLOB)) BETWEEN 139 AND 1024 LIMIT 2"
+        ))?;
         let mut files = stmt.query(rusqlite::params![id, name])?;
         let Some(row) = files.next()? else {
             s.reject(name, "missing_trajectory");
             continue;
         };
-        let g = tle(row.get_ref(0)?.as_str()?, id, epoch);
+        let g = tle(row.get_ref(0)?.as_str()?, id, epoch, name, object);
         if files.next()?.is_some() {
             s.reject(name, "ambiguous");
-        } else if let Some(g) = g {
-            s.items.insert(name.into(), Input::Elements(g));
         } else {
-            s.reject(name, "invalid_tle_or_identity");
+            match g {
+                Ok(g) => {
+                    s.items.insert(name.into(), Input::Elements(g));
+                }
+                Err(reason) => s.reject(name, reason),
+            }
         }
     }
     Ok(())
 }
 
-pub(super) fn append(db: &Connection, id: u32, s: &mut Sources, profile: bool) -> Result<()> {
-    legacy(db, id, s)?;
+pub(super) fn append(
+    db: &Connection,
+    id: u32,
+    object: Option<&fusion::Object>,
+    s: &mut Sources,
+    profile: bool,
+) -> Result<()> {
+    legacy(db, id, object, s)?;
     if !has_selected(db)? {
         return Ok(());
     }

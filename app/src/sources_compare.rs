@@ -153,7 +153,7 @@ fn process(
         if let Some(archives) = extra {
             archives.append(id, object, &mut sources);
         }
-        historical::append(db, id, &mut sources, out.arcs.is_some())?;
+        historical::append(db, id, object, &mut sources, out.arcs.is_some())?;
     }
     if let Some(arcs) = &mut out.arcs {
         arcs.add(id, &mut sources);

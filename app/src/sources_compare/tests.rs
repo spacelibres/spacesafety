@@ -105,7 +105,7 @@ fn legacy_tle() -> Result<()> {
     let mut db = Connection::open_in_memory()?;
     history(&db)?;
     let tle = "1 00005U 58002B   00179.78495062  .00000023  00000-0  28098-4 0  4753\n2 00005  34.2682 348.7242 1859667 331.7664  19.3264 10.82419157413667";
-    for source in ["space-track", "spacebook-xp-tle"] {
+    for source in ["space-track", "spacebook-omm"] {
         db.execute(
             "INSERT INTO object_sources VALUES (5,?,'2000-06-27T18:50:19.733Z')",
             [source],
@@ -124,6 +124,82 @@ fn legacy_tle() -> Result<()> {
         out["source_status"]["space-track"]["invalid_tle_or_identity"],
         1
     );
+    Ok(())
+}
+#[test]
+fn legacy_bulk_import_is_scoped_and_model_checked() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    history(&db)?;
+    let ordinary = "1 TEST NAME\n1 00005U 58002B   00179.78495062  .00000023  00000-0  28098-4 0  4753\n2 00005  34.2682 348.7242 1859667 331.7664  19.3264 10.82419157413667";
+    let xp = ordinary.replace("4 0  4753", "4 4  4757");
+    for name in [
+        "space-track",
+        "spacebook-entity-tle",
+        "spacebook-xp-tle",
+        "spacebook-omm",
+    ] {
+        db.execute(
+            "INSERT INTO object_sources VALUES(5,?,'2000-06-27T18:50:19.733Z')",
+            [name],
+        )?;
+        db.execute("INSERT INTO trajectories VALUES(?1,'obj','provider',?1,'catalog','tle',1,NULL,NULL,NULL)",[name])?;
+        db.execute("INSERT INTO catalog VALUES('obj',?1,?1)", [name])?;
+        db.execute(
+            "INSERT INTO trajectory_files VALUES(?,?)",
+            [
+                name,
+                if name == "spacebook-xp-tle" {
+                    &xp
+                } else {
+                    ordinary
+                },
+            ],
+        )?;
+    }
+    let source = "spacebook-entity-tle";
+    for (change, expected) in [
+        ("", "ok"),
+        (
+            "UPDATE trajectories SET operator_id='another'",
+            "missing_trajectory",
+        ),
+        ("DELETE FROM catalog", "missing_trajectory"),
+        (
+            "UPDATE catalog SET trajectory_id='space-track'",
+            "missing_trajectory",
+        ),
+        (
+            "UPDATE trajectories SET upload_type='candidate'",
+            "missing_trajectory",
+        ),
+        (
+            "UPDATE trajectories SET file_format='itc'",
+            "missing_trajectory",
+        ),
+        (
+            "UPDATE trajectory_files SET file_text=replace(file_text,'4 0  4753','4 4  4757')",
+            "model_mismatch",
+        ),
+        (
+            "UPDATE object_sources SET epoch='2000-06-27T18:50:19.731Z'",
+            "invalid_tle_or_identity",
+        ),
+    ] {
+        let tx = db.transaction()?;
+        tx.execute_batch(change)?;
+        tx.execute_batch("PRAGMA query_only=ON")?;
+        let out = audit(&tx, parse("--all")?)?;
+        assert_eq!(out["source_status"][source][expected], 1, "{out}");
+        if change.is_empty() {
+            assert_eq!(out["agree"], 1);
+            assert_eq!(
+                out["source_status"]["spacebook-xp-tle"]["unsupported_xp"],
+                1
+            );
+        }
+        tx.execute_batch("PRAGMA query_only=OFF")?;
+        tx.rollback()?;
+    }
     Ok(())
 }
 #[test]
