@@ -129,9 +129,14 @@ fn host_database_only() {
     assert!(!path.exists());
     rusqlite::Connection::open(&path).unwrap().execute_batch("CREATE TABLE space_track_satcat(norad_id INTEGER PRIMARY KEY,sat_name TEXT,private TEXT);INSERT INTO space_track_satcat VALUES(42,'Example','never-print');
         ALTER TABLE space_track_satcat ADD COLUMN intl_des;
-        UPDATE space_track_satcat SET intl_des='2000-001A';
-        CREATE TABLE keeptrack_object(norad_id,cospar_id,purpose);
-        INSERT INTO keeptrack_object VALUES(0,'2000-001A','Science');
+        ALTER TABLE space_track_satcat ADD COLUMN object_number TEXT;
+        UPDATE space_track_satcat SET intl_des='2000-001A',object_number='00042';
+        CREATE TABLE keeptrack_object(norad_id,cospar_id,purpose,vmag,mass_raw);
+        INSERT INTO keeptrack_object VALUES(0,'2000-001A','Science',-1.25,'2 t');
+        CREATE TABLE discos_objects(discos_id,norad_id,cospar_id,active);
+        INSERT INTO discos_objects VALUES('123',42,'2000-001A',0);
+        CREATE TABLE keeptrack_pending(source_key,name,vmag);
+        INSERT INTO keeptrack_pending VALUES('pending:'||lower(hex(zeroblob(32))),'review only',-7);
         CREATE TABLE sb_reference(norad_id,cospar_id,comspoc_id);
         INSERT INTO sb_reference VALUES(42,'2000-001A',NULL);
         CREATE TABLE sb_details(norad_id,spacebook_id,updated_at);
@@ -162,8 +167,54 @@ fn host_database_only() {
     );
     assert!(!out[5].to_string().contains("never-print"));
     let linked = &out[5]["result"]["structuredContent"];
+    assert!(!linked.to_string().contains("review only"));
+    let pending = rpc(
+        Some(&path),
+        "catalogue_source",
+        vec![
+            json!({"provider":"keeptrack","source_key":format!("pending:{}", "0".repeat(64))}),
+            json!({"provider":"keeptrack","source_key":"pending:0"}),
+        ],
+    );
+    let row = &pending[1]["result"]["structuredContent"]["records"][0];
+    assert_eq!(row["table"], "keeptrack_pending");
+    assert_eq!(row["fields"]["name"]["value"], "review only");
+    assert_eq!(row["fields"]["keeptrack_vmag"]["value"], "-7");
+    assert_eq!(pending[2]["result"]["isError"], true);
     assert_eq!(linked["identity_link"]["original_norad_id"], 0);
     assert_eq!(linked["fields"]["purpose"]["value"], "Science");
+    assert!(linked["fields"]["mass_kg"].is_null());
+    for (provider, source_key, field, source_path, value) in [
+        (
+            "space-track",
+            "42",
+            "space_track_object_number",
+            "OBJECT_NUMBER",
+            "00042",
+        ),
+        ("keeptrack", "2000-001A", "keeptrack_vmag", "vmag", "-1.25"),
+        (
+            "keeptrack",
+            "2000-001A",
+            "keeptrack_mass_raw",
+            "Mass",
+            "2 t",
+        ),
+        ("discos", "123", "discos_active", "attributes.active", "0"),
+    ] {
+        let source = rpc(
+            Some(&path),
+            "catalogue_source",
+            vec![json!({"provider":provider,"source_key":source_key})],
+        );
+        let raw = &source[1]["result"]["structuredContent"]["records"][0]["fields"][field];
+        assert_eq!(raw["path"], source_path);
+        assert_eq!(raw["value"], value);
+        let merged = &linked["fields"][field];
+        assert_eq!(merged["value"], raw["value"]);
+        assert_eq!(merged["evidence"][0]["provider"], provider);
+        assert_eq!(merged["evidence"][0]["path"], raw["path"]);
+    }
     let rows = rpc(
         Some(&path),
         "catalogue_source",

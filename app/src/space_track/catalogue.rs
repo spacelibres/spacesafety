@@ -110,6 +110,11 @@ impl Snapshot {
             }
             Feed::Satcat => {
                 tx.execute_batch(SATCAT)?;
+                crate::field_audit::input::extend_projection(
+                    tx,
+                    "space_track_satcat",
+                    crate::field_audit::input::TRACK_EXTRA,
+                )?;
                 "space_track_satcat"
             }
             other => return Dataset::for_feed(other)?.publish(tx, self.count),
@@ -128,7 +133,8 @@ impl Snapshot {
             super::omm::publish(tx)?;
         } else {
             tx.execute("DELETE FROM space_track_satcat", [])?;
-            tx.execute("INSERT INTO space_track_satcat SELECT norad_id,intl_des,object_type,sat_name,country,launch,site,decay,period_min,inclination_deg,apogee_km,perigee_km,rcs_value,rcs_size,current,comment,comment_code,file_ref,launch_year,launch_num,launch_piece,? FROM temp.st_stage",[at])?;
+            tx.execute("INSERT INTO space_track_satcat(norad_id,intl_des,object_type,sat_name,country,launch,site,decay,period_min,inclination_deg,apogee_km,perigee_km,rcs_value,rcs_size,current,comment,comment_code,file_ref,launch_year,launch_num,launch_piece,updated_at,object_name,object_id,object_number)
+                SELECT norad_id,intl_des,object_type,sat_name,country,launch,site,decay,period_min,inclination_deg,apogee_km,perigee_km,rcs_value,rcs_size,current,comment,comment_code,file_ref,launch_year,launch_num,launch_piece,?,object_name,object_id,object_number FROM temp.st_stage",[at])?;
         }
         let n: i64 = tx.query_row(&format!("SELECT count(*) FROM main.{table}"), [], |r| {
             r.get(0)
@@ -280,7 +286,10 @@ pub(crate) fn insert_satcat(row: &Value, stmt: &mut rusqlite::Statement) -> Resu
         text("FILE")?,
         integer("LAUNCH_YEAR")?,
         integer("LAUNCH_NUM")?,
-        text("LAUNCH_PIECE")?
+        text("LAUNCH_PIECE")?,
+        text("OBJECT_NAME")?,
+        text("OBJECT_ID")?,
+        text("OBJECT_NUMBER")?
     ])?;
     Ok(())
 }
@@ -293,7 +302,7 @@ impl<'de> Visitor<'de> for Satcat<'_> {
         let mut insert = self
             .0
             .prepare(
-                "INSERT INTO temp.st_stage VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'')",
+                "INSERT INTO temp.st_stage VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'')",
             )
             .map_err(Error::custom)?;
         let mut n = 0;

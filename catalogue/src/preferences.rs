@@ -128,7 +128,7 @@ fn precise_table_mapping_covers_registry() {
             keys.insert(f.key);
         }
     }
-    assert_eq!(keys.len(), 112);
+    assert_eq!(keys.len(), 129);
     assert_eq!(preference("mass_kg", "table:keeptrack_object"), None);
     assert_eq!(preference("decay_date", "table:discos_objects"), None);
     assert_eq!(preference("mass_kg", "keeptrack"), None);

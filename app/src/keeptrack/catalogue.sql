@@ -25,6 +25,16 @@ CREATE TABLE IF NOT EXISTS keeptrack_object (
   source_urls    TEXT,
   tle_epoch      TEXT,
   fetched_at     TEXT NOT NULL,
+  mass_raw TEXT,
+  adcs TEXT,
+  equipment TEXT,
+  launch_pad TEXT,
+  mission TEXT,
+  payload TEXT,
+  stable_date TEXT,
+  status TEXT,
+  transmitter_frequencies TEXT,
+  vmag REAL,
   PRIMARY KEY (norad_id, cospar_id)
 );
 CREATE INDEX IF NOT EXISTS kt_manufacturer_idx ON keeptrack_object(manufacturer);

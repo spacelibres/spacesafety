@@ -48,10 +48,15 @@ fn list(db: &Connection, site: &str, offset: usize) -> Result<Value> {
     } else {
         "typeof(norad_id)<>'integer' OR norad_id NOT BETWEEN 1 AND 999999999"
     };
+    let extra = if site == "keeptrack" && db.table_exists(None, "keeptrack_pending")? {
+        " UNION ALL SELECT source_key,1 FROM main.keeptrack_pending"
+    } else {
+        ""
+    };
     let sql = format!(
         "SELECT {key},count(*) FROM main.{table}
         WHERE {filter}
-        GROUP BY {key} COLLATE BINARY ORDER BY {key} COLLATE BINARY"
+        GROUP BY {key} COLLATE BINARY {extra} ORDER BY 1 COLLATE BINARY"
     );
     let mut stmt = db.prepare(&sql)?;
     let mut rows = stmt.query([])?;
@@ -85,7 +90,7 @@ fn list(db: &Connection, site: &str, offset: usize) -> Result<Value> {
         |r| r.get(0),
     )?;
     Ok(
-        json!({"provider":site,"state":if exists{"present"}else{"empty"},"pending_rows":count,"unaddressable_rows":invalid,"keys":keys,"items":items,"next_offset":(next<keys).then_some(next)}),
+        json!({"provider":site,"state":if exists || count > 0 {"present"}else{"empty"},"pending_rows":count,"unaddressable_rows":invalid,"keys":keys,"items":items,"next_offset":(next<keys).then_some(next)}),
     )
 }
 
@@ -188,6 +193,14 @@ fn review_keeps_only_unlinked() -> Result<()> {
     assert_eq!(r["pending_rows"], 2);
     assert_eq!(r["unaddressable_rows"], 1);
     assert_eq!(r["items"][0]["source_key"], "2002-001A");
+    db.execute_batch("CREATE TABLE keeptrack_pending(source_key TEXT PRIMARY KEY)")?;
+    let key = format!("pending:{}", "a".repeat(64));
+    db.execute("INSERT INTO keeptrack_pending VALUES (?)", [&key])?;
+    let page = list(&db, "keeptrack", 1)?;
+    assert_eq!(page["pending_rows"], 3);
+    assert_eq!(page["items"][0]["source_key"], key);
+    assert_eq!(page["unaddressable_rows"], 1);
+    assert!(!valid("keeptrack", "pending:123"));
     assert_eq!(list(&db, "discos", 0)?["state"], "empty");
     for i in 0..101 {
         db.execute(

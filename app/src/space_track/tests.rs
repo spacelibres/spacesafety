@@ -467,6 +467,7 @@ fn bulk_http_and_sqlite() -> Result<()> {
             |r| r.get::<_, bool>(0)
         )?);
     }
+    crate::catalogue::assert_identity_index(&db, "space_track_satcat", "intl_des")?;
     assert_eq!(
         db.query_row("SELECT name FROM ct_gp WHERE norad=5", [], |r| r
             .get::<_, String>(0))?,
@@ -922,13 +923,14 @@ pub(super) fn export_fixture(id: u32) -> String {
 
 #[test]
 fn omm_export_one_refresh_two_outputs_and_no_early_repeat() -> Result<()> {
-    let (s, t) = server(vec![
+    let (mut s, t) = server(vec![
         (200, "{}"),
         (
             200,
             "gp/decay_date/null-val/epoch/%3Enow-10/format/json|8000",
         ),
     ]);
+    s.client = Client::with_timeout(Duration::from_secs(60));
     let mut db = Connection::open_in_memory()?;
     db.execute_batch(
         "CREATE TABLE objects(norad_id INTEGER);

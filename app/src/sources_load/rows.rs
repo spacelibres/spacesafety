@@ -92,7 +92,11 @@ impl Rows<'_> {
                     f("xSectMin")?,
                     f("xSectAvg")?,
                     t("firstEpoch")?,
-                    t("predDecayDate")?
+                    t("predDecayDate")?,
+                    a["active"].as_bool(),
+                    crate::discos::nonnegative_integer(&a["cataloguedFragments"]),
+                    crate::discos::nonnegative_integer(&a["onOrbitCataloguedFragments"]),
+                    crate::discos::nonnegative_integer(&a["vimpelId"])
                 ])?;
                 self.tally(a, &[("mass", "withMass"), ("xSectAvg", "withCrossSection")])?;
             }

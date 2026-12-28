@@ -44,6 +44,37 @@ pub(crate) struct Input {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     tle_epoch: BTreeMap<String, u64>,
 }
+pub(crate) const TRACK_EXTRA: &[(&str, &str)] = &[
+    ("object_name", "TEXT"),
+    ("object_id", "TEXT"),
+    ("object_number", "TEXT"),
+];
+pub(crate) const DISCOS_EXTRA: &[(&str, &str)] = &[
+    ("active", "INTEGER"),
+    ("catalogued_fragments", "INTEGER"),
+    ("on_orbit_catalogued_fragments", "INTEGER"),
+    ("vimpel_id", "INTEGER"),
+];
+/// Upgrade existing tables inside the same transaction as the complete new snapshot.
+pub(crate) fn extend_projection(
+    tx: &Connection,
+    table: &str,
+    columns: &[(&str, &str)],
+) -> Result<()> {
+    if tx.is_autocommit() {
+        return Err("projection migration requires a transaction".into());
+    }
+    for (column, kind) in columns {
+        if !tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?) WHERE name=?)",
+            params![table, column],
+            |r| r.get::<_, bool>(0),
+        )? {
+            tx.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;
+        }
+    }
+    Ok(())
+}
 impl Input {
     pub(crate) fn new(feed: &str) -> Self {
         let mut input = Self::default();
@@ -94,8 +125,39 @@ impl Input {
             }
         }
     }
-    fn valid(&self, feed: &str) -> bool {
-        let schema = Self::new(feed);
+    pub(crate) fn valid(&self, feed: &str) -> bool {
+        self.valid_schema(&Self::new(feed))
+    }
+    fn previous_projection(&self, feed: &str) -> bool {
+        let mut schema = Self::new(feed);
+        let paths: &[&str] = match feed {
+            TRACK => &["OBJECT_ID", "OBJECT_NAME", "OBJECT_NUMBER"],
+            DISCOS => &[
+                "attributes.active",
+                "attributes.cataloguedFragments",
+                "attributes.onOrbitCataloguedFragments",
+                "attributes.vimpelId",
+            ],
+            KEEP => &[
+                "Mass",
+                "adcs",
+                "equipment",
+                "launchPad",
+                "mission",
+                "payload",
+                "stableDate",
+                "status",
+                "transmitterFrequencies",
+                "vmag",
+            ],
+            _ => return false,
+        };
+        for path in paths {
+            schema.known.remove(*path);
+        }
+        self.valid_schema(&schema)
+    }
+    fn valid_schema(&self, schema: &Self) -> bool {
         let valid = |c: &Counts| {
             c.seen <= self.rows
                 && c.nonempty <= c.seen
@@ -163,7 +225,7 @@ pub(super) fn latest(db: &Connection, tables: &Value) -> Result<Value> {
         }
         let Some(input) = stats
             .and_then(|s| serde_json::from_str::<Input>(&s).ok())
-            .filter(|a| a.valid(feed))
+            .filter(|a| a.valid(feed) || a.previous_projection(feed))
         else {
             out[feed] = json!({"state":"invalid"});
             continue;
@@ -175,14 +237,34 @@ pub(super) fn latest(db: &Connection, tables: &Value) -> Result<Value> {
                 [&at],
                 |r| r.get::<_, bool>(0),
             )?;
-        let state = if !matches {
+        let pending = if feed == KEEP {
+            Some(pending_audit(
+                db,
+                &at,
+                input
+                    .tle_epoch
+                    .get("skipped_identity")
+                    .copied()
+                    .unwrap_or(0),
+            )?)
+        } else {
+            None
+        };
+        let state = if !matches || pending.as_ref().is_some_and(|p| p["state"] == "stale") {
             "stale"
-        } else if input.rows < written as u64 || input.overflow_occurrences > 0 {
+        } else if !input.valid(feed)
+            || pending.as_ref().is_some_and(|p| p["state"] != "same_batch")
+            || input.rows < written as u64
+            || input.overflow_occurrences > 0
+        {
             "partial"
         } else {
             "same_batch"
         };
         out[feed] = json!({"state":state,"recorded_at":at,"projected_rows":written,"input":input});
+        if let Some(pending) = pending {
+            out[feed]["pending"] = pending;
+        }
         if matches {
             for f in CATALOGUE_FIELDS.iter().filter(|f| f.feed == feed) {
                 if let Some((_, col)) = f.projection {
@@ -194,6 +276,58 @@ pub(super) fn latest(db: &Connection, tables: &Value) -> Result<Value> {
     Ok(out)
 }
 
+fn pending_audit(db: &Connection, at: &str, expected: u64) -> Result<Value> {
+    let table = super::table(db, "keeptrack_pending")?;
+    if table["state"] == "missing" {
+        return Ok(json!({"state":"not_recorded","expected":expected}));
+    }
+    let valid = table["rows"] == expected
+        && db.query_row(
+            "SELECT NOT EXISTS(SELECT 1 FROM main.keeptrack_pending WHERE fetched_at IS NOT ?
+         OR norad_id IS NOT NULL OR cospar_id IS NOT NULL OR source_key IS NULL
+         OR length(source_key)<>72 OR substr(source_key,1,8)<>'pending:'
+         OR substr(source_key,9) GLOB '*[^0-9a-f]*')",
+            [at],
+            |r| r.get::<_, bool>(0),
+        )?;
+    let mut result = json!({"state":if valid {"same_batch"} else {"stale"},
+        "expected":expected,"rows":table["rows"]});
+    if valid {
+        for f in CATALOGUE_FIELDS.iter().filter(|f| f.feed == KEEP) {
+            if let Some((_, column)) = f.projection {
+                result["nonempty"][f.key] = table["nonempty"][column].clone();
+            }
+        }
+    }
+    Ok(result)
+}
+
+#[test]
+fn previous_audit_is_partial_and_does_not_grant_coverage() -> Result<()> {
+    let db = Connection::open_in_memory()?;
+    db.execute_batch(
+        "CREATE TABLE space_track_satcat(updated_at);INSERT INTO space_track_satcat VALUES('t');
+        CREATE TABLE catalogue_input_audit(feed,recorded_at,projected_rows,stats);",
+    )?;
+    let mut input = Input::new(TRACK);
+    input.track(&json!({"SATNAME":"example"}));
+    for name in ["OBJECT_NAME", "OBJECT_ID", "OBJECT_NUMBER"] {
+        input.known.remove(name);
+    }
+    db.execute(
+        "INSERT INTO catalogue_input_audit VALUES(?,'t',1,?)",
+        params![TRACK, serde_json::to_string(&input)?],
+    )?;
+    let tables = json!({"space_track_satcat":{"rows":1,"nonempty":{"updated_at":1}}});
+    assert_eq!(latest(&db, &tables)?[TRACK]["state"], "partial");
+    input.known.remove("SATNAME");
+    db.execute(
+        "UPDATE catalogue_input_audit SET stats=?",
+        [serde_json::to_string(&input)?],
+    )?;
+    assert_eq!(latest(&db, &tables)?[TRACK]["state"], "invalid");
+    Ok(())
+}
 #[test]
 fn bounded_redacted_input_and_rollback() -> Result<()> {
     let mut db = Connection::open_in_memory()?;

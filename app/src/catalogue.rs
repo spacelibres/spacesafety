@@ -7,6 +7,20 @@ const SATCAT: &str = "OBJECT_NAME,OBJECT_ID,NORAD_CAT_ID,OBJECT_TYPE,OPS_STATUS_
 const GP: &str = "OBJECT_NAME,OBJECT_ID,EPOCH,MEAN_MOTION,ECCENTRICITY,INCLINATION,RA_OF_ASC_NODE,ARG_OF_PERICENTER,MEAN_ANOMALY,EPHEMERIS_TYPE,CLASSIFICATION_TYPE,NORAD_CAT_ID,ELEMENT_SET_NO,REV_AT_EPOCH,BSTAR,MEAN_MOTION_DOT,MEAN_MOTION_DDOT";
 const SOCRATES: &str = "NORAD_CAT_ID_1,OBJECT_NAME_1,DSE_1,NORAD_CAT_ID_2,OBJECT_NAME_2,DSE_2,TCA,TCA_RANGE,TCA_RELATIVE_SPEED,MAX_PROB,DILUTION";
 
+#[cfg(test)]
+pub(crate) fn assert_identity_index(db: &Connection, table: &str, column: &str) -> Result<()> {
+    assert!(
+        db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_index_list(?1) i JOIN pragma_index_info(i.name) c
+        WHERE i.[unique]=0 AND i.partial=1 AND c.seqno=0 AND c.name=?2)",
+            [table, column],
+            |row| row.get::<_, bool>(0)
+        )?,
+        "missing reverse lookup index on {table}.{column}"
+    );
+    Ok(())
+}
+
 impl Source {
     pub fn table(self) -> Result<&'static str> {
         match self {
@@ -310,6 +324,10 @@ pub fn publish(
     if inserted != count {
         return Err("publication count mismatch".into());
     }
+    if source == Source::Satcat {
+        // Reverse identity checks must see duplicates. Never make the international ID unique.
+        tx.execute_batch("CREATE INDEX IF NOT EXISTS main.ct_satcat_intl_idx ON ct_satcat(intl) WHERE intl IS NOT NULL")?;
+    }
     if source == Source::Socrates {
         let now: String =
             tx.query_row("SELECT fetched_at FROM socrates_event LIMIT 1", [], |r| {
@@ -415,6 +433,7 @@ mod tests {
             "{first}SPUTNIK 1,1957-001B,2,PAY,D,CIS,1957-10-04,TYMSC,1958-01-03,96.10,65.00,938,214,,,EA,IMP\n"
         );
         assert_eq!(load(&mut db, Source::Satcat, &all)?, 2);
+        assert_identity_index(&db, "ct_satcat", "intl")?;
         assert!(load(&mut db, Source::Satcat, &first).is_err());
         load(&mut db, Source::Gp, &format!("{GP}\n{ROW}\n"))?;
         load(

@@ -219,7 +219,33 @@ fn observed_evidence() {
         for (target, n) in expected {
             assert_eq!(html.matches(&format!(r##"href="#{target}""##)).count(), n);
         }
-        assert!(html.contains(&page.t("cat.absent")));
+        let sites = report["enrichment"]["providers"].as_object().unwrap();
+        assert_eq!(sites.len(), 4);
+        for provider in ["space-track", "spacebook", "discos", "keeptrack"] {
+            let title = format!("<strong><bdi>{}</bdi></strong></div>", source(provider));
+            let card = html
+                .split_once("id=\"catalogue-sites\"")
+                .unwrap()
+                .1
+                .split_once(&title)
+                .unwrap()
+                .1
+                .split_once("</div>")
+                .unwrap()
+                .0;
+            let state = sites[provider]["state"].as_str().unwrap();
+            for (status, label) in [
+                ("present", "cat.native"),
+                ("absent", "cat.absent"),
+                ("quarantined", "cat.isolated"),
+            ] {
+                assert_eq!(
+                    card.contains(&page.t(label)),
+                    state == status,
+                    "{id} {provider} {status}"
+                );
+            }
+        }
         assert!(html.contains(&format!(
             "{} / {}",
             report["selected_fields"],

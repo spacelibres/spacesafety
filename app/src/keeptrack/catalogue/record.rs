@@ -9,6 +9,16 @@ pub(super) struct Record {
     pub cospar_id: Option<String>,
     name: Option<String>,
     alt_name: Option<String>,
+    mass_raw: Option<String>,
+    adcs: Option<String>,
+    equipment: Option<String>,
+    launch_pad: Option<String>,
+    mission: Option<String>,
+    payload: Option<String>,
+    stable_date: Option<String>,
+    status: Option<String>,
+    transmitter_frequencies: Option<String>,
+    vmag: Option<f64>,
     #[serde(rename = "type")]
     kind: Option<i64>,
     launch_date: Option<String>,
@@ -122,6 +132,16 @@ impl Record {
             "sources" => !self.source_urls.is_empty(),
             "name" => self.name.is_some(),
             "altName" => self.alt_name.is_some(),
+            "Mass" => self.mass_raw.is_some(),
+            "adcs" => self.adcs.is_some(),
+            "equipment" => self.equipment.is_some(),
+            "launchPad" => self.launch_pad.is_some(),
+            "mission" => self.mission.is_some(),
+            "payload" => self.payload.is_some(),
+            "stableDate" => self.stable_date.is_some(),
+            "status" => self.status.is_some(),
+            "transmitterFrequencies" => self.transmitter_frequencies.is_some(),
+            "vmag" => self.vmag.is_some(),
             "type" => self.kind.is_some(),
             "launchDate" => self.launch_date.is_some(),
             "country" => self.country.is_some(),
@@ -150,6 +170,13 @@ impl Record {
         requested: Option<u32>,
         include_tle: bool,
     ) -> Result<Option<Self>> {
+        let record = Self::project(v, requested, include_tle)?;
+        Ok(record.has_identity().then_some(record))
+    }
+    pub(super) fn has_identity(&self) -> bool {
+        self.norad_id > 0 || self.cospar_id.is_some()
+    }
+    pub(super) fn project(v: &Value, requested: Option<u32>, include_tle: bool) -> Result<Self> {
         if !v.is_object() {
             return Err("invalid catalogue row".into());
         }
@@ -181,9 +208,6 @@ impl Record {
             return Err("different NORAD".into());
         }
         let norad_id = requested.or(numeric).unwrap_or_default();
-        if norad_id == 0 && cospar_id.is_none() {
-            return Ok(None);
-        }
         let (tle_epoch, tle_epoch_status) = epoch(numeric, line.as_deref(), line2.as_deref());
         let mut source_urls = vec![];
         urls(read("sources", "reference_urls"), &mut source_urls);
@@ -196,11 +220,21 @@ impl Record {
                     && !s.contains(['\n', '\r'])
             })
         };
-        Ok(Some(Self {
+        Ok(Self {
             norad_id,
             cospar_id,
             name: text("name", "NAME"),
             alt_name: text("altName", "ALT_NAME"),
+            mass_raw: requested.is_none().then(|| text("Mass", "Mass")).flatten(),
+            adcs: text("adcs", "ADCS"),
+            equipment: text("equipment", "EQUIPMENT"),
+            launch_pad: text("launchPad", "LAUNCH_PAD"),
+            mission: text("mission", "MISSION"),
+            payload: text("payload", "PAYLOAD"),
+            stable_date: text("stableDate", "STABLE_DATE"),
+            status: text("status", "STATUS"),
+            transmitter_frequencies: text("transmitterFrequencies", "TRANSMITTER_FREQUENCIES"),
+            vmag: read("vmag", "VMAG").as_f64().filter(|v| v.is_finite()),
             kind: read("type", "TYPE").as_i64(),
             launch_date: text("launchDate", "LAUNCH_DATE"),
             country: text("country", "COUNTRY"),
@@ -225,6 +259,6 @@ impl Record {
             tle_epoch_status,
             tle1: tle(line, "1 "),
             tle2: tle(line2, "2 "),
-        }))
+        })
     }
 }

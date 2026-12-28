@@ -11,7 +11,14 @@ pub fn valid(provider: &str, key: &str) -> bool {
                 && key.len() <= 9
                 && matches!(key.parse::<u32>(), Ok(1..=999_999_999))
         }
-        "keeptrack" => fusion::complete_cospar(key),
+        "keeptrack" => {
+            fusion::complete_cospar(key)
+                || key.strip_prefix("pending:").is_some_and(|s| {
+                    s.len() == 64
+                        && s.bytes()
+                            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+                })
+        }
         "discos" | "spacebook" => {
             !key.is_empty()
                 && key.len() <= 128
@@ -41,6 +48,7 @@ pub fn lookup_source(
             ("sb_status", "spacebook_id"),
             ("satcat", "entity_id"),
         ],
+        "keeptrack" if key.starts_with("pending:") => &[("keeptrack_pending", "source_key")],
         "keeptrack" => &[("keeptrack_object", "cospar_id")],
         _ => unreachable!(),
     };
@@ -92,7 +100,12 @@ pub fn lookup_source(
         } else {
             &bind
         };
-        let (fields, missing): (Fields, Fields) = defs[table]
+        let definition = if table == "keeptrack_pending" {
+            "keeptrack_object"
+        } else {
+            table
+        };
+        let (fields, missing): (Fields, Fields) = defs[definition]
             .iter()
             .copied()
             .partition(|f| names.contains(&f.projection.unwrap().1));

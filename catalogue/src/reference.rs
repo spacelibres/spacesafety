@@ -104,6 +104,11 @@ mod tests {
             CREATE TABLE ct_satcat(norad,intl,period,inclination,apogee,perigee,data_status,center,orbit_type,decay);
             INSERT INTO ct_satcat VALUES(42,'2011-006D',90,0,300,250,'NEA','EA','ORB',NULL);").unwrap();
         let fetch = || lookup(&db, None, 42).unwrap()["public_orbit_reference"].clone();
+        let before = fetch();
+        db.execute_batch("CREATE INDEX st_satcat_intl_idx ON space_track_satcat(intl_des) WHERE intl_des IS NOT NULL;
+            CREATE INDEX sb_reference_cospar_idx ON sb_reference(cospar_id) WHERE cospar_id IS NOT NULL;
+            CREATE INDEX ct_satcat_intl_idx ON ct_satcat(intl) WHERE intl IS NOT NULL;").unwrap();
+        assert_eq!(fetch(), before);
         let v = find_filtered(&db, None, 42, &|k| k == "inclination_deg")
             .unwrap()
             .unwrap();
@@ -126,6 +131,8 @@ mod tests {
             "UPDATE ct_satcat SET apogee=2000",
             "UPDATE ct_satcat SET decay='2025'",
             "INSERT INTO sb_reference VALUES(43,'2011-006D')",
+            "INSERT INTO space_track_satcat VALUES(43,'2011-006D',NULL)",
+            "INSERT INTO ct_satcat SELECT 43,intl,period,inclination,apogee,perigee,data_status,center,orbit_type,decay FROM ct_satcat",
             "INSERT INTO ct_satcat SELECT * FROM ct_satcat",
             "UPDATE ct_satcat SET data_status='unknown'",
         ] {

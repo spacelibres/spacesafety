@@ -44,7 +44,27 @@ fn replace(tx: &Transaction, at: &str, snapshot: &Snapshot) -> Result<usize> {
         }
     }
     tx.execute_batch(include_str!("catalogue.sql"))?;
-    let count = tx.execute(stage::INSERT, [at])?;
+    crate::field_audit::input::extend_projection(
+        tx,
+        "keeptrack_object",
+        &[
+            ("mass_raw", "TEXT"),
+            ("adcs", "TEXT"),
+            ("equipment", "TEXT"),
+            ("launch_pad", "TEXT"),
+            ("mission", "TEXT"),
+            ("payload", "TEXT"),
+            ("stable_date", "TEXT"),
+            ("status", "TEXT"),
+            ("transmitter_frequencies", "TEXT"),
+            ("vmag", "REAL"),
+        ],
+    )?;
+    let count = stage::publish(tx, at)?;
+    let pending = stage::publish_pending(tx, at)?;
+    if snapshot.report["missing_id"] != pending {
+        return Err("incomplete pending projection".into());
+    }
     if i64::try_from(count)? != snapshot.count {
         return Err("incomplete write".into());
     }
@@ -113,7 +133,7 @@ fn refresh(
         Err(e) => lease.fail(db, crate::transport::failure(e.as_ref())),
         Ok(_) => lease.fail(db, "invalid_response"),
     };
-    db.execute_batch("DROP TABLE IF EXISTS temp.kt_stage")?;
+    db.execute_batch("DROP TABLE IF EXISTS temp.kt_stage; DROP TABLE IF EXISTS temp.kt_unlinked")?;
     result
 }
 fn download(db: &mut Connection, key: &str, archive: bool) -> Result<Response<Snapshot>> {

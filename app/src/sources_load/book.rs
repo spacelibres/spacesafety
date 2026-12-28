@@ -198,6 +198,9 @@ fn replay(
     }
     publish(&tx, Source::Details, details_at, check)?;
     publish_tables(&tx, &["sb_reference"], csv_at, check)?;
+    if !check {
+        tx.execute_batch("CREATE INDEX IF NOT EXISTS main.sb_reference_cospar_idx ON sb_reference(cospar_id) WHERE cospar_id IS NOT NULL")?;
+    }
     publish_tables(&tx, &["sb_status"], status_at, check)?;
     tx.commit()?;
     Ok(
@@ -253,6 +256,7 @@ fn snapshot_is_atomic_and_preserves_flags() -> Result<()> {
         Ok(db.query_row("SELECT EXISTS(SELECT 1 FROM sb_details d JOIN sb_reference r USING(norad_id) JOIN sb_status s ON s.spacebook_id=r.comspoc_id JOIN object_physics p USING(norad_id) WHERE d.gcat_satcat='00042' AND d.total_mass_kg=30 AND d.gcat_mass_flag='?' AND d.gcat_orbit_quality='X' AND p.adopted_mass_kg=20 AND r.inclination_deg='0' AND s.has_covariance_plot=0 AND s.has_sp_covariance_plot IS NULL)",[],|r|r.get(0))?)
     };
     assert!(verify(&db)?);
+    crate::catalogue::assert_identity_index(&db, "sb_reference", "cospar_id")?;
     let surplus = r#"[{"id":"uid","hasCovariancePlotly":false},{"id":"later","status":"new"}]"#;
     save(STATUS, "json", surplus)?;
     assert_eq!(execute(&mut db, root, false)?["pending_status"], 1);

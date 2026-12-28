@@ -17,6 +17,10 @@ CREATE TABLE IF NOT EXISTS discos_objects (
   x_sect_avg REAL,
   first_epoch TEXT,
   pred_decay_date TEXT,
+  active INTEGER,
+  catalogued_fragments INTEGER,
+  on_orbit_catalogued_fragments INTEGER,
+  vimpel_id INTEGER,
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS discos_objects_norad_idx ON discos_objects(norad_id);

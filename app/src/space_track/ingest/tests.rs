@@ -140,13 +140,14 @@ fn split_failure_and_malformed_input_leave_no_partial_rows() -> Result<()> {
 fn one_online_refresh_then_local_snapshot() -> Result<()> {
     let mut db = database(false)?;
     let dir = tempfile::tempdir()?;
-    let (session, t) = server(vec![
+    let (mut session, t) = server(vec![
         (200, "{}"),
         (
             200,
             "gp/decay_date/null-val/epoch/%3Enow-10/format/json|8000",
         ),
     ]);
+    session.client = crate::transport::Client::with_timeout(std::time::Duration::from_secs(60));
     let snapshot = Options {
         snapshot: true,
         ..Default::default()

@@ -69,6 +69,69 @@ mod tests {
         (serde_json::from_slice(&data).unwrap(), data.len())
     }
     #[test]
+    fn source_specific_fields_survive_projection_with_provenance() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(include_str!("../../space_track/satcat.sql"))
+            .unwrap();
+        db.execute_batch(include_str!("../../keeptrack/catalogue.sql"))
+            .unwrap();
+        db.execute_batch(include_str!("../../discos.sql")).unwrap();
+        db.execute_batch(
+            "INSERT INTO space_track_satcat(norad_id,intl_des,object_name,object_id,object_number,updated_at)
+             VALUES(42,'2000-001A','Example','2000-001A','00042','2026-01-01T00:00:00Z');
+             INSERT INTO keeptrack_object(norad_id,cospar_id,mass_raw,adcs,equipment,launch_pad,mission,
+                 payload,stable_date,status,transmitter_frequencies,vmag,fetched_at)
+             VALUES(42,'2000-001A','2 t','spin','camera','pad A','survey','sensor','2020','inactive',
+                 '123 MHz',-1.25,'2026-01-02T00:00:00Z');
+             INSERT INTO discos_objects(discos_id,norad_id,cospar_id,active,catalogued_fragments,
+                 on_orbit_catalogued_fragments,vimpel_id,updated_at)
+             VALUES('123',42,'2000-001A',0,8,0,345,'2026-01-03T00:00:00Z');"
+        ).unwrap();
+        let cases = [
+            ("space_track_object_name", "OBJECT_NAME", "Example"),
+            ("space_track_object_id", "OBJECT_ID", "2000-001A"),
+            ("space_track_object_number", "OBJECT_NUMBER", "00042"),
+            ("keeptrack_mass_raw", "Mass", "2 t"),
+            ("keeptrack_adcs", "adcs", "spin"),
+            ("keeptrack_equipment", "equipment", "camera"),
+            ("keeptrack_launch_pad", "launchPad", "pad A"),
+            ("keeptrack_mission", "mission", "survey"),
+            ("keeptrack_payload", "payload", "sensor"),
+            ("keeptrack_stable_date", "stableDate", "2020"),
+            ("keeptrack_status", "status", "inactive"),
+            (
+                "keeptrack_transmitter_frequencies",
+                "transmitterFrequencies",
+                "123 MHz",
+            ),
+            ("keeptrack_vmag", "vmag", "-1.25"),
+            ("discos_active", "attributes.active", "0"),
+            (
+                "discos_catalogued_fragments",
+                "attributes.cataloguedFragments",
+                "8",
+            ),
+            (
+                "discos_on_orbit_catalogued_fragments",
+                "attributes.onOrbitCataloguedFragments",
+                "0",
+            ),
+            ("discos_vimpel_id", "attributes.vimpelId", "345"),
+        ];
+        let full = spacesafety_catalogue::query::lookup(&db, None, 42).unwrap();
+        assert!(full["fields"]["mass_kg"].is_null());
+        for (key, path, expected) in cases {
+            let (one, _) = read(&db, "42", Some(&format!("fields={key}")));
+            assert_eq!(one["selected_fields"], 1, "{key}");
+            assert_eq!(one["fields"].as_object().unwrap().len(), 1);
+            let field = &one["fields"][key];
+            assert_eq!(field, &full["fields"][key], "{key}");
+            assert_eq!(field["value"], expected, "{key}");
+            assert_eq!(field["evidence"][0]["path"], path, "{key}");
+            assert!(field["evidence"][0]["observed_at"].is_string(), "{key}");
+        }
+    }
+    #[test]
     fn paired_even_when_projected() {
         let db = Connection::open_in_memory().unwrap();
         db.execute_batch(

@@ -6,6 +6,10 @@ pub(super) struct Cursor {
     opened: i64,
     resource: usize,
     pub page: u32,
+    #[serde(default)]
+    ordered_objects: bool,
+    #[serde(default)]
+    last_object_id: Option<u64>,
     total: Option<u32>,
     expected: Option<i64>,
     resource_rows: i64,
@@ -24,6 +28,8 @@ impl Cursor {
             opened: now,
             resource: 0,
             page: 1,
+            ordered_objects: true,
+            last_object_id: None,
             total: None,
             expected: None,
             resource_rows: 0,
@@ -81,6 +87,8 @@ impl Job {
         if let Some((id, state)) = previous {
             let running:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM source_fetches WHERE id=? AND source_id=? AND status='running')",params![id,source],|r|r.get(0))?;
             if let Ok(c) = serde_json::from_str::<Cursor>(&state)
+                && (group != Group::Objects || c.ordered_objects)
+                && c.audit.as_ref().is_none_or(|a| a.valid(DISCOS))
                 && (0..86_400_000).contains(&(now.saturating_sub(c.opened)))
                 && c.resource < group.paths().len()
                 && (1..=MAX_PAGE).contains(&c.page)
@@ -226,6 +234,24 @@ impl Job {
             return Err("incomplete page".into());
         }
         let done = c.total == Some(c.page) || rows.is_empty();
+        if resource == "objects" && (!meta["pageSize"].is_null() || c.last_object_id.is_some()) {
+            if meta["pageSize"].as_u64() != Some(100)
+                || (c.page > 1 && c.last_object_id.is_none())
+                || (!done && c.total.is_some() && rows.len() != 100)
+            {
+                return Err("unexpected DISCOS page size".into());
+            }
+            for row in rows {
+                let id = row["id"]
+                    .as_str()
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .ok_or("invalid DISCOS object id")?;
+                if c.last_object_id.is_some_and(|last| id <= last) {
+                    return Err("DISCOS object order changed".into());
+                }
+                c.last_object_id = Some(id);
+            }
+        }
         if c.archive.is_some() && done && !doc["links"]["next"].is_null() {
             return Err("archive has a continuation".into());
         }

@@ -160,8 +160,13 @@ impl Client {
         page: u32,
         key: &str,
     ) -> Result<crate::discos::Reply> {
+        let order = if resource == "objects" {
+            "&sort=id"
+        } else {
+            ""
+        };
         let url = format!(
-            "https://discosweb.esoc.esa.int/api/{resource}?page%5Bsize%5D=100&page%5Bnumber%5D={page}"
+            "https://discosweb.esoc.esa.int/api/{resource}?page%5Bsize%5D=100&page%5Bnumber%5D={page}{order}"
         );
         self.discos_request(&url, key)
     }
@@ -317,8 +322,25 @@ mod tests {
         ] {
             let server = TcpListener::bind("127.0.0.1:0")?;
             let url = format!("http://{}/file", server.local_addr()?);
+            // A global deadline can expire before connect on a busy host.
+            // Fail the fixture instead of blocking forever in sender.join().
+            server.set_nonblocking(true)?;
             let sender = std::thread::spawn(move || {
-                let (mut socket, _) = server.accept().unwrap();
+                let started = std::time::Instant::now();
+                let mut socket = loop {
+                    match server.accept() {
+                        Ok((s, _)) => break s,
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                            assert!(started.elapsed() < Duration::from_secs(6), "no connection");
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                        Err(e) => panic!("fixture accept failed: {e}"),
+                    }
+                };
+                socket.set_nonblocking(false).unwrap();
+                socket
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .unwrap();
                 for line in BufReader::new(&socket).lines() {
                     if line.unwrap().is_empty() {
                         break;

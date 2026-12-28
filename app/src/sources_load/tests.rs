@@ -14,6 +14,31 @@ fn count(db: &Connection, table: &str) -> i64 {
         .unwrap()
 }
 #[test]
+fn legacy_satcat_replay_preserves_source_identifiers() -> Result<()> {
+    let d = tempfile::tempdir()?;
+    let mut db = Connection::open_in_memory()?;
+    db.execute_batch(Source::Satcat.schema())?;
+    for (c, _) in crate::field_audit::input::TRACK_EXTRA {
+        db.execute_batch(&format!("ALTER TABLE space_track_satcat DROP COLUMN {c}"))?;
+    }
+    let mut rows: Value = serde_json::from_str(TRACK)?;
+    rows[0]["OBJECT_NAME"] = json!("independent");
+    rows[0]["OBJECT_NUMBER"] = json!("044714");
+    rows[0]["OBJECT_ID"] = json!("2019-074B");
+    let file = fixture(d.path(), Source::Satcat, &rows.to_string())?;
+    let (ms, _) = stage(&db, Source::Satcat, &file)?;
+    publish(&db, Source::Satcat, ms, true)?;
+    let tx = db.transaction()?;
+    publish(&tx, Source::Satcat, ms, false)?;
+    assert!(tx.query_row("SELECT sat_name='STARLINK-1008' AND object_name='independent' AND object_number='044714' AND object_id='2019-074B' FROM space_track_satcat WHERE norad_id=44714",[], |r|r.get::<_,bool>(0))?);
+    tx.rollback()?;
+    assert!(
+        db.prepare("SELECT object_name FROM space_track_satcat")
+            .is_err()
+    );
+    Ok(())
+}
+#[test]
 fn compare_physics_and_replay() -> Result<()> {
     let d = tempfile::tempdir()?;
     let mut db = Connection::open_in_memory()?;

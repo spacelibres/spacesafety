@@ -177,9 +177,19 @@ pub(crate) fn stage(db: &Connection, source: Source, path: &Path) -> Result<(i64
 
 fn publish(db: &Connection, source: Source, ms: i64, check: bool) -> Result<()> {
     if !check {
-        db.execute_batch(source.schema())?
+        db.execute_batch(source.schema())?;
+        for table in source.tables() {
+            crate::field_audit::input::extend_projection(db, table, extra_columns(table))?;
+        }
     }
     publish_tables(db, source.tables(), ms, check)
+}
+fn extra_columns(table: &str) -> &'static [(&'static str, &'static str)] {
+    match table {
+        "space_track_satcat" => crate::field_audit::input::TRACK_EXTRA,
+        "discos_objects" => crate::field_audit::input::DISCOS_EXTRA,
+        _ => &[],
+    }
 }
 fn publish_tables(db: &Connection, tables: &[&str], ms: i64, check: bool) -> Result<()> {
     for table in tables {
@@ -206,7 +216,14 @@ fn publish_tables(db: &Connection, tables: &[&str], ms: i64, check: bool) -> Res
             }
         }
         let stmt = db.prepare(&format!("SELECT * FROM temp.replay_{table} LIMIT 0"))?;
-        let names = stmt.column_names();
+        let mut names = stmt.column_names();
+        if check && !extra_columns(table).is_empty() && db.table_exists(Some("main"), table)? {
+            let existing = db.prepare(&format!("SELECT * FROM main.{table} LIMIT 0"))?;
+            let live = existing.column_names();
+            names.retain(|n| {
+                live.contains(n) || !extra_columns(table).iter().any(|(column, _)| column == n)
+            });
+        }
         let cols = names
             .strip_suffix(&["updated_at"])
             .ok_or("unexpected schema")?

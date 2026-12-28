@@ -51,9 +51,16 @@ pub(crate) fn check_numbered(db: &rusqlite::Connection, next: i64) -> Result<()>
     Ok(())
 }
 
+pub(crate) fn nonnegative_integer(value: &Value) -> Option<i64> {
+    value.as_i64().filter(|n| *n >= 0)
+}
 fn object(a: &Value, id: Option<u32>) -> Value {
     json!({"satno":id,"cosparId":text(&a["cosparId"]),"name":text(&a["name"]),
         "objectClass":text(&a["objectClass"]),"mission":text(&a["mission"]),
+        "active":a["active"].as_bool(),
+        "cataloguedFragments":nonnegative_integer(&a["cataloguedFragments"]),
+        "onOrbitCataloguedFragments":nonnegative_integer(&a["onOrbitCataloguedFragments"]),
+        "vimpelId":nonnegative_integer(&a["vimpelId"]),
         "mass":positive(&a["mass"]),"shape":text(&a["shape"]),"width":positive(&a["width"]),
         "height":positive(&a["height"]),"depth":positive(&a["depth"]),"diameter":positive(&a["diameter"]),
         "span":positive(&a["span"]),"xSectMax":positive(&a["xSectMax"]),"xSectMin":num(&a["xSectMin"]).filter(|n|spacesafety::catalogue::fusion::valid_min_cross_section_m2(*n)),
@@ -187,14 +194,21 @@ pub(super) fn publish(tx: &Transaction, group: Group, at: &str, expected: i64) -
                 |r| r.get(0),
             )?;
             check_numbered(tx, numbered)?;
+            crate::field_audit::input::extend_projection(
+                tx,
+                "discos_objects",
+                crate::field_audit::input::DISCOS_EXTRA,
+            )?;
             let old = tx.execute("DELETE FROM discos_objects", [])?;
-            let n=tx.execute("INSERT INTO discos_objects(discos_id,norad_id,cospar_id,name,object_class,mission,mass,shape,width,height,depth,diameter,span,x_sect_max,x_sect_min,x_sect_avg,first_epoch,pred_decay_date,updated_at)
+            let n=tx.execute("INSERT INTO discos_objects(discos_id,norad_id,cospar_id,name,object_class,mission,mass,shape,width,height,depth,diameter,span,x_sect_max,x_sect_min,x_sect_avg,first_epoch,pred_decay_date,active,catalogued_fragments,on_orbit_catalogued_fragments,vimpel_id,updated_at)
                 SELECT id,json_extract(attrs,'$.satno'),json_extract(attrs,'$.cosparId'),json_extract(attrs,'$.name'),
                 json_extract(attrs,'$.objectClass'),json_extract(attrs,'$.mission'),json_extract(attrs,'$.mass'),
                 json_extract(attrs,'$.shape'),json_extract(attrs,'$.width'),json_extract(attrs,'$.height'),
                 json_extract(attrs,'$.depth'),json_extract(attrs,'$.diameter'),json_extract(attrs,'$.span'),
                 json_extract(attrs,'$.xSectMax'),json_extract(attrs,'$.xSectMin'),json_extract(attrs,'$.xSectAvg'),
-                json_extract(attrs,'$.firstEpoch'),json_extract(attrs,'$.predDecayDate'),?
+                json_extract(attrs,'$.firstEpoch'),json_extract(attrs,'$.predDecayDate'),
+                json_extract(attrs,'$.active'),json_extract(attrs,'$.cataloguedFragments'),
+                json_extract(attrs,'$.onOrbitCataloguedFragments'),json_extract(attrs,'$.vimpelId'),?
                 FROM discos_stage WHERE source=?",params![at,source])?;
             (old, n)
         }

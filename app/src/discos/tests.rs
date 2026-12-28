@@ -7,6 +7,45 @@ fn item(id: &str) -> Value {
     json!({"id":id,"attributes":{"name":" A ","satno":"123","mass":2.5,"xSectAvg":"3.1","width":-1,"diameter":0}})
 }
 #[test]
+fn ordered_object_checkpoint() -> Result<()> {
+    for (last, legacy, expected) in [
+        (201, false, "ok"),
+        (199, false, "failed"),
+        (201, true, "ok"),
+    ] {
+        let mut db = Connection::open_in_memory()?;
+        let group = Group::Objects;
+        let reply = |n, rows: Vec<Value>| {
+            let body=serde_json::to_vec(&json!({"data":rows,"meta":{"pagination":{"currentPage":n,"totalPages":2,"pageSize":100}}})).unwrap();
+            Reply::Page(body.clone(), body.len() as i64)
+        };
+        // 199 is out of order but not a duplicate, so the primary key alone cannot reject it.
+        let first = || (1..=100).map(|i| item(&(2 * i).to_string())).collect();
+        assert_eq!(
+            crawl(&mut db, group, 1, |_, _| Ok(reply(1, first())))?["status"],
+            "partial"
+        );
+        if legacy {
+            db.execute("UPDATE discos_work SET cursor=json_remove(cursor,'$.ordered_objects','$.last_object_id')",[])?;
+        }
+        let mut pages = vec![];
+        let result = crawl(&mut db, group, 2, |_, n| {
+            pages.push(n);
+            Ok(reply(
+                n,
+                if n == 1 {
+                    first()
+                } else {
+                    vec![item(&last.to_string())]
+                },
+            ))
+        })?;
+        assert_eq!(pages, if legacy { vec![1, 2] } else { vec![2] });
+        assert_eq!(result["status"], expected);
+    }
+    Ok(())
+}
+#[test]
 fn numbered_minimum_area_is_available_in_catalogue() -> Result<()> {
     let mut db = Connection::open_in_memory()?;
     let mut first = item("min");
@@ -30,6 +69,39 @@ fn numbered_minimum_area_is_available_in_catalogue() -> Result<()> {
     assert_eq!(obj["fields"]["cross_section_avg_m2"]["value"], "3.1");
     let other = spacesafety_catalogue::query::lookup(&db, None, 124)?;
     assert!(other["fields"]["cross_section_min_m2"]["value"].is_null());
+    Ok(())
+}
+#[test]
+fn status_and_fragment_counts_are_independent_of_identity() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    let mut first = item("10");
+    first["attributes"]["active"] = json!(false);
+    first["attributes"]["vimpelId"] = json!(9999);
+    first["attributes"]["cataloguedFragments"] = json!(8);
+    first["attributes"]["onOrbitCataloguedFragments"] = json!(0);
+    let second = json!({"id":"11","attributes":{"active":null,"cataloguedFragments":-1,"onOrbitCataloguedFragments":1.5,"vimpelId":123}});
+    let report = crawl(&mut db, Group::Objects, 1, |_, n| {
+        Ok(page(n, 1, json!([first, second])))
+    })?;
+    assert_eq!(report["numbered"], 1);
+    assert_eq!(
+        report["field_audit"]["known"]["attributes.active"]["nonempty"],
+        1
+    );
+    assert_eq!(
+        report["field_audit"]["known"]["attributes.cataloguedFragments"]["parsed_empty"],
+        1
+    );
+    assert!(db.query_row("SELECT active IS NULL AND catalogued_fragments IS NULL AND on_orbit_catalogued_fragments IS NULL AND norad_id IS NULL AND vimpel_id=123 FROM discos_objects WHERE discos_id='11'",[],|r|r.get::<_,bool>(0))?);
+    let obj = spacesafety_catalogue::query::lookup(&db, None, 123)?;
+    for (field, expected) in [
+        ("discos_active", "0"),
+        ("discos_catalogued_fragments", "8"),
+        ("discos_on_orbit_catalogued_fragments", "0"),
+        ("discos_vimpel_id", "9999"),
+    ] {
+        assert_eq!(obj["fields"][field]["value"], expected);
+    }
     Ok(())
 }
 #[test]

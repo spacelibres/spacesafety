@@ -132,6 +132,7 @@ MCP 工具 `compare_predictions` 接受 1 至 64 条预报，参考和各条预�
 | space-track | 1 至 999999999 的 NORAD 数字串 | space_track_satcat |
 | spacebook | Spacebook 或 COMSPOC ID | sb_reference、sb_details、sb_status、历史 satcat |
 | keeptrack | 完整国际编号 | keeptrack_object，包括零编号和非零编号 |
+| keeptrack | 本轮待核清单返回的 `pending:` 加 64 位小写十六进制摘要 | keeptrack_pending，缺少可解析身份的行 |
 | discos | DISCOS ID | discos_objects，包括无 NORAD 的行 |
 
 仅 Spacebook 可使用 `spacesafety catalogue-source spacebook <ID> --details` 或 MCP 参数 `{"provider":"spacebook","source_key":"<ID>","include_details":true}`。用实际来源 ID 替换占位符。仍在同一只读事务中查询，保留直接命中的行。仅当 sb_details 的来源 ID 和 NORAD 双向唯一、同站标识无冲突、子行唯一且 updated_at 非空并一致时，追加 object_physics 和 object_launch_info 的登记字段。两表分别判定，成功时 tables 下的 linked_via 为 sb_details。无子行显示 no_match。缺少主记录、重号、标识冲突、缺时间和异批分别查看 missing_parent、ambiguous_parent 或 ambiguous_child、identity_conflict、missing_timestamp 和 capture_mismatch。原始值可能包含占位值，选值及隔离依据请用 catalogue-object 检查。
@@ -566,6 +567,10 @@ Rust `catalogue::fusion::Object::difference(key)` 返回可选的 `Difference`�
 当恰有两条合格记录同时提供长度和直径，且同名值不同、交叉值精确相等时，保留 check_dimensions。只提供直径的额外记录不会掩盖该提示。默认采用原长度优先级对应的整对值，不改写轴名。仅一项有生效的人工选择且该来源提供完整合格尺寸时，另一项跟随同一记录。两项人工偏好或仅有单轴的人工来源保留原选择。人工指定项仍标注 manual。交叉尺寸下自动选取同一记录时使用 reason 为 paired_dimensions。单字段请求先完成配对再过滤。各站 native 仍保留本站值。此规则不证明哪种轴向正确，禁止由此推导几何模型或碰撞半径。
 
 ### KeepTrack 身份关联
+
+从 v0.1.238 起，若一行没有可解析的 NORAD 或国际编号，同次事务会将其登记参数写入 keeptrack_pending。仅保存当前批次的列投影。通过 `catalogue-pending keeptrack` 取得来源键，按原样交给 `catalogue-source keeptrack` 或 MCP 的 catalogue_source。键由行序和内容计算，重复行也分别保留。键只定位该批次中的一行，不能用于跨批次追踪、传播或推断卫星身份。正式表和待核表一起替换，失败时保留旧批。
+
+catalogue-fields 的 latest_input 中，KeepTrack 的 pending.expected 对应 input.tle_epoch.skipped_identity。pending.rows 与 pending.nonempty 单独统计，不加入 projected_rows 或覆盖率。pending.state 为 same_batch 表示行数、采集时间和待核键格式通过检查，未验证每个原始值。旧版没有这张表时为 not_recorded。行数或时间不符时状态为 stale。
 
 - 导入使用 [Space-Track 的 Alpha-5](https://www.space-track.org/documentation) 固定宽度编号。旧表中无可用原始 TLE 的零编号仅在三张独立编目投影与 KeepTrack 的关联都唯一且一致时使用。详见 [关联规则](CATALOGUE-FINAL.md#keeptrack-无编号关联规则)。
 - `catalogue-object`、MCP `catalogue_object` 和授权全字段页共享只读查询。identity_link 返回原始编号 0、国际编号和三个核验来源。原始编号的排除代码为 provisional_id。不得由此构造轨道。覆盖报告 tables.keeptrack_object 下的 linked_by_cospar 和 linked_leo 分别表示全量和在轨 LEO 的关联数，unlinked_rows 只计剩余未关联行。quarantine_reasons 按站汇总已编号来源的隔离原因。
@@ -1275,9 +1280,13 @@ counts.by_field 是逐字段缺口数，with_gaps 是去重目标数，eligible 
 
 兼容脚本 supplement:candidates 调用同一 Rust 命令。历史模式用 --wide，保留原宽表的缺口、名单与碎片规则。单传 --db 路径沿用旧宽表语义，指定基础库路径时同时传 --leo。
 
+### 来源专属编目字段
+
+v0.1.238 的字段清单包含 248 项映射和 129 个语义字段。新增的 17 项按站点保留，路径和单位见[四站编目合并目标](CATALOGUE-FINAL.md)。例如，按编号查询时可使用 `?fields=space_track_object_number,keeptrack_mass_raw,discos_active` 查看来源编号、质量原文和活动标志。编号按文本解释，质量单位未经确认，活动标志 0 表示来源明确给出否。旧快照缺列时以未知处理，须在对应站点刷新成功后核对字段覆盖。
+
 ### 平均根数证据
 
-`spacesafety catalogue-object 25544`、MCP `catalogue_object` 与授权的 `/api/v1/catalogue/25544/evidence?fields=gp_elements` 返回 gp_elements。它独立于 112 个语义字段、轨道摘要和 CelesTrak 参考数据。按其他字段投影时不返回根数。操作员证据页显示可核验来源、历元、倾角及采用状态。保持原来源访问边界，不可向无权限的接收方转发。
+`spacesafety catalogue-object 25544`、MCP `catalogue_object` 与授权的 `/api/v1/catalogue/25544/evidence?fields=gp_elements` 返回 gp_elements。它独立于编目语义字段、轨道摘要和 CelesTrak 参考数据。按其他字段投影时不返回根数。操作员证据页显示可核验来源、历元、倾角及采用状态。保持原来源访问边界，不可向无权限的接收方转发。
 
 每个站点的 state 说明可用性，elements 为完整的 `spacesafety_gp::MeanElements` 或 null。Space-Track 核对 SATCAT 国际编号和同编号 GP 配对历元。Spacebook 核对 OMM 与站内编目国际编号。两者都必须符合联合编目选定身份，排除隔离来源，检查整组数值、类型 0 和 SGP4 初始化。不会读取 TLE 文本。缺少匹配编号时不会从另一站借用身份。
 

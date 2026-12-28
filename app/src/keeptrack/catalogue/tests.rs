@@ -49,6 +49,10 @@ fn sample(n: i64) -> Vec<u8> {
     let mut v = Vec::new();
     v.push(b'[');
     for i in 1..=n {
+        if i == 1 {
+            v.extend_from_slice(br#"{"tle1":"1 00001U 26001A  ","name":"N1","manufacturer":"M","launchMass":"2","span":0,"sources":"https://a","Mass":"unspecified","vmag":-1.5,"payload":"Science","stableDate":"2020","status":"X","mission":"Survey","equipment":"Cam","adcs":"A","transmitterFrequencies":"range","launchPad":"pad"},"#);
+            continue;
+        }
         write!(v,r#"{{"tle1":"1 {i:05}U 26001A  ","name":"N{i}","manufacturer":"M","launchMass":"2","span":0,"sources":"https://a"}},"#).unwrap();
     }
     v.extend_from_slice(br#"{"tle1":"1 00000U 26067CY ","name":"same"},{"tle1":"1 00000U 26067CY ","name":"same"},{"name":"none"}]"#);
@@ -85,11 +89,31 @@ fn migrate_and_protect_current_snapshot() -> Result<()> {
     let stats = &result["catalogue"];
     assert_eq!(stats["numbered"], 12000);
     let fields = &stats["field_audit"]["known"];
+    assert_eq!(stats["field_audit"]["unknown_sha256"], json!({}));
+    assert_eq!(fields["Mass"]["nonempty"], 1);
+    assert!(db.query_row("SELECT mass_raw='unspecified' AND launch_mass_kg=2 AND vmag=-1.5 AND payload='Science' AND stable_date='2020' AND status='X' AND mission='Survey' AND equipment='Cam' AND adcs='A' AND transmitter_frequencies='range' AND launch_pad='pad' FROM keeptrack_object WHERE norad_id=1",[],|r|r.get::<_,bool>(0))?);
+    let object = spacesafety_catalogue::query::lookup(&db, None, 1)?;
+    assert_eq!(
+        object["fields"]["keeptrack_mass_raw"]["value"],
+        "unspecified"
+    );
+    assert!(object["fields"]["keeptrack_mass_raw"]["unit"].is_null());
+    assert_eq!(object["fields"]["keeptrack_vmag"]["value"], "-1.5");
     assert_eq!(fields["span"]["parsed_empty"], 12000);
     assert_eq!(fields["name"]["seen"], 12003);
     assert_eq!(fields["name"]["skipped_identity"], 1);
     assert_eq!(fields["sources"]["parsed_empty"], 0);
     assert_eq!(stats["missing_id"], 1);
+    let key: String = db.query_row(
+        "SELECT source_key FROM keeptrack_pending WHERE norad_id IS NULL AND cospar_id IS NULL",
+        [],
+        |r| r.get(0),
+    )?;
+    let row = spacesafety_catalogue::query::source::lookup_source(&db, "keeptrack", &key, false)?;
+    assert_eq!(row["records"][0]["table"], "keeptrack_pending");
+    assert_eq!(row["records"][0]["fields"]["name"]["value"], "none");
+    assert!(row["records"][0]["fields"]["norad_id"]["value"].is_null());
+    assert!(!key.contains("none"));
     assert_eq!(stats["provisional"], 1);
     assert_eq!(stats["duplicates"], 1);
     let latest =
@@ -98,6 +122,18 @@ fn migrate_and_protect_current_snapshot() -> Result<()> {
     assert_eq!(latest["input"]["rows"], 12003);
     assert_eq!(latest["input"]["tle_epoch"]["missing_pair"], 12002);
     assert_eq!(latest["projected_rows"], 12001);
+    assert_eq!(latest["pending"]["state"], "same_batch");
+    assert_eq!(latest["pending"]["rows"], 1);
+    assert_eq!(latest["pending"]["nonempty"]["name"], 1);
+    db.execute("UPDATE keeptrack_pending SET fetched_at='old'", [])?;
+    let stale =
+        crate::field_audit::report(&db, &root)?["latest_input"]["keeptrack-catalogue"].clone();
+    assert_eq!(stale["state"], "stale");
+    assert!(stale["pending"]["nonempty"].is_null());
+    db.execute(
+        "UPDATE keeptrack_pending SET fetched_at=?",
+        [latest["recorded_at"].as_str().unwrap()],
+    )?;
     assert_eq!(latest["projected_nonempty"]["launch_mass_kg"], 12000);
     assert_eq!(stats["coverage"]["manufacturer"]["n"], 12000);
     assert_eq!(stats["coverage"]["span_m"]["n"], 0);
@@ -129,12 +165,17 @@ fn migrate_and_protect_current_snapshot() -> Result<()> {
             "failed"
         );
         assert_eq!(
+            db.query_row("SELECT source_key FROM keeptrack_pending", [], |r| r
+                .get::<_, String>(0))?,
+            key
+        );
+        assert_eq!(
             db.query_row("SELECT count(*) FROM keeptrack_object", [], |r| r
                 .get::<_, i64>(0))?,
             12001
         );
         assert!(db.query_row(
-            "SELECT count(*)=0 FROM sqlite_temp_master WHERE name='kt_stage'",
+            "SELECT count(*)=0 FROM sqlite_temp_master WHERE name IN ('kt_stage','kt_unlinked')",
             [],
             |r| r.get::<_, bool>(0)
         )?);
@@ -197,6 +238,62 @@ const SECOND: &str = "2 00005  34.2682 348.7242 1859667 331.7664  19.3264 10.824
 const EPOCH: &str = "2000-06-27T18:50:19.733568000Z";
 
 #[test]
+fn pending_rows_are_snapshot_local_and_atomic() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    db.execute_batch(include_str!("../catalogue.sql"))?;
+    let identified = json!({"tle1":FIRST, "name":"same"});
+    let unresolved = json!({"name":"same","vmag":0,"Mass":"120 lb","unknown":"not projected"});
+    let raw = json!([identified, unresolved, unresolved]).to_string();
+    for _ in 0..2 {
+        let snap = Snapshot::read(&mut db, &mut raw.as_bytes(), false)?;
+        assert_eq!(snap.count, 1);
+        assert_eq!(snap.report["missing_id"], 2);
+        assert_eq!(snap.report["duplicates"], 0);
+        let tx = db.transaction()?;
+        assert_eq!(stage::publish_pending(&tx, "batch one")?, 2);
+        tx.commit()?;
+    }
+    assert!(db.query_row(
+        "SELECT count(*)=2 AND count(DISTINCT source_key)=2
+        AND count(norad_id)=0 AND count(cospar_id)=0 FROM keeptrack_pending
+        WHERE vmag=0 AND mass_raw='120 lb'",
+        [],
+        |r| r.get::<_, bool>(0)
+    )?);
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM keeptrack_object", [], |r| r
+            .get::<_, i64>(0))?,
+        0
+    );
+    let first: String = db.query_row("SELECT min(source_key) FROM keeptrack_pending", [], |r| {
+        r.get(0)
+    })?;
+    let clean = json!([identified]).to_string();
+    Snapshot::read(&mut db, &mut clean.as_bytes(), false)?;
+    let tx = db.transaction()?;
+    assert_eq!(stage::publish_pending(&tx, "batch two")?, 0);
+    tx.rollback()?;
+    let report =
+        spacesafety_catalogue::query::source::lookup_source(&db, "keeptrack", &first, false)?;
+    assert_eq!(report["records"][0]["observed_at"], "batch one");
+    assert!(!report.to_string().contains("not projected"));
+    let tx = db.transaction()?;
+    assert_eq!(stage::publish_pending(&tx, "batch two")?, 0);
+    tx.commit()?;
+    let report =
+        spacesafety_catalogue::query::source::lookup_source(&db, "keeptrack", &first, false)?;
+    assert_eq!(report["records"], json!([]));
+    let forbidden = json!([identified,{"name":"TRAJ_START"}]).to_string();
+    assert!(Snapshot::read(&mut db, &mut forbidden.as_bytes(), false).is_err());
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM temp.kt_unlinked", [], |r| r
+            .get::<_, i64>(0))?,
+        0
+    );
+    Ok(())
+}
+
+#[test]
 fn epoch_without_retaining_lines() -> Result<()> {
     let mut db = Connection::open_in_memory()?;
     let row = json!({"tle1":FIRST,"tle2":SECOND,"name":"TEST"});
@@ -208,7 +305,7 @@ fn epoch_without_retaining_lines() -> Result<()> {
     let item: String = db.query_row("SELECT item FROM temp.kt_stage", [], |r| r.get(0))?;
     assert!(!item.contains(FIRST) && !item.contains(SECOND));
     db.execute_batch(include_str!("../catalogue.sql"))?;
-    db.execute(stage::INSERT, ["test-time"])?;
+    stage::publish(&db, "test-time")?;
     let got = spacesafety_catalogue::query::lookup(&db, None, 5)?;
     let field = &got["fields"]["tle_epoch"];
     assert_eq!(field["value"], EPOCH);
