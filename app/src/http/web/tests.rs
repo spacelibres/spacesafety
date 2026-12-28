@@ -16,6 +16,10 @@ fn safety_missing_data_and_html() {
         let page = Page::parse("/", &args, "").unwrap();
         assert!(page.all_gp);
         let (badge, html) = page.safety(&db);
+        assert!(
+            badge.contains(&page.t("safety.checked"))
+                && html.contains(&page.t("safety.latestMessage"))
+        );
         assert!(badge.contains("<strong>1</strong>") && html.contains("leo-check"));
         assert!(badge.contains("data-point=\"1\"") && badge.contains("data-point=\"2\""));
         assert!(badge.contains("href=\"#cdm-0\"") && html.contains("id=\"cdm-0\""));

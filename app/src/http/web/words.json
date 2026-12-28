@@ -1,5 +1,7 @@
 {
   "zh-CN": {
+    "safety.checked": "上次核验",
+    "safety.latestMessage": "最新通报",
     "safety.samePass": "轨道输入相同",
     "safety.basePass": "仅首轮",
     "safety.updatedPass": "仅更新后",
@@ -336,6 +338,8 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "safety.checked": "上次核驗",
+    "safety.latestMessage": "最新通報",
     "safety.samePass": "軌道輸入相同",
     "safety.basePass": "僅首輪",
     "safety.updatedPass": "僅更新後",
@@ -672,6 +676,8 @@
     "launch.status": "狀態"
   },
   "en": {
+    "safety.checked": "Last checked",
+    "safety.latestMessage": "Latest message issued",
     "safety.samePass": "Same orbital inputs",
     "safety.basePass": "First pass only",
     "safety.updatedPass": "Updated pass only",
@@ -1008,6 +1014,8 @@
     "launch.status": "Status"
   },
   "ja": {
+    "safety.checked": "最終確認",
+    "safety.latestMessage": "最新の通報発行",
     "safety.samePass": "軌道変更なし",
     "safety.basePass": "初回のみ",
     "safety.updatedPass": "更新後のみ",
@@ -1344,6 +1352,8 @@
     "launch.status": "状態"
   },
   "ko": {
+    "safety.checked": "마지막 확인",
+    "safety.latestMessage": "최신 통보 발행",
     "safety.samePass": "궤도 입력 동일",
     "safety.basePass": "첫 분석만",
     "safety.updatedPass": "갱신 후에만",
@@ -1680,6 +1690,8 @@
     "launch.status": "상태"
   },
   "es": {
+    "safety.checked": "Última comprobación",
+    "safety.latestMessage": "Último aviso emitido",
     "safety.samePass": "Órbitas sin cambios",
     "safety.basePass": "Solo primera pasada",
     "safety.updatedPass": "Solo tras actualizar",
@@ -2016,6 +2028,8 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "safety.checked": "Última verificação",
+    "safety.latestMessage": "Último aviso emitido",
     "safety.samePass": "Órbitas sem alteração",
     "safety.basePass": "Só na primeira análise",
     "safety.updatedPass": "Só após atualização",
@@ -2352,6 +2366,8 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "safety.checked": "Dernière vérification",
+    "safety.latestMessage": "Dernier avis émis",
     "safety.samePass": "Orbites inchangées",
     "safety.basePass": "Premier calcul seul",
     "safety.updatedPass": "Après mise à jour seulement",
@@ -2688,6 +2704,8 @@
     "launch.status": "État"
   },
   "de": {
+    "safety.checked": "Zuletzt geprüft",
+    "safety.latestMessage": "Letzte Meldung",
     "safety.samePass": "Unveränderte Bahnen",
     "safety.basePass": "Nur erster Lauf",
     "safety.updatedPass": "Nur nach Aktualisierung",
@@ -3024,6 +3042,8 @@
     "launch.status": "Status"
   },
   "it": {
+    "safety.checked": "Ultima verifica",
+    "safety.latestMessage": "Ultimo avviso emesso",
     "safety.samePass": "Orbite invariate",
     "safety.basePass": "Solo primo calcolo",
     "safety.updatedPass": "Solo dopo aggiornamento",
@@ -3360,6 +3380,8 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "safety.checked": "Последняя проверка",
+    "safety.latestMessage": "Последнее сообщение",
     "safety.samePass": "Без смены орбитальных данных",
     "safety.basePass": "Только первый расчёт",
     "safety.updatedPass": "Только после обновления",
@@ -3696,6 +3718,8 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "safety.checked": "آخر تحقق",
+    "safety.latestMessage": "آخر إشعار صادر",
     "safety.samePass": "مدخلات مدارية متطابقة",
     "safety.basePass": "الفحص الأول فقط",
     "safety.updatedPass": "بعد التحديث فقط",
@@ -4032,6 +4056,8 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "safety.checked": "पिछली जाँच",
+    "safety.latestMessage": "नवीनतम सूचना जारी",
     "safety.samePass": "समान कक्षीय डेटा",
     "safety.basePass": "केवल पहली जाँच",
     "safety.updatedPass": "केवल अपडेट के बाद",
@@ -4368,6 +4394,8 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "safety.checked": "Terakhir diperiksa",
+    "safety.latestMessage": "Pemberitahuan terakhir diterbitkan",
     "safety.samePass": "Data orbit sama",
     "safety.basePass": "Hanya pemeriksaan awal",
     "safety.updatedPass": "Hanya setelah pembaruan",
@@ -4704,6 +4732,8 @@
     "launch.status": "Status"
   },
   "vi": {
+    "safety.checked": "Kiểm tra gần nhất",
+    "safety.latestMessage": "Thông báo mới nhất",
     "safety.samePass": "Dữ liệu quỹ đạo không đổi",
     "safety.basePass": "Chỉ lần đầu",
     "safety.updatedPass": "Chỉ sau cập nhật",
@@ -5040,6 +5070,8 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "safety.checked": "ตรวจสอบล่าสุด",
+    "safety.latestMessage": "ออกประกาศล่าสุด",
     "safety.samePass": "ข้อมูลวงโคจรเดิม",
     "safety.basePass": "เฉพาะรอบแรก",
     "safety.updatedPass": "เฉพาะหลังอัปเดต",
@@ -5376,6 +5408,8 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "safety.checked": "Son kontrol",
+    "safety.latestMessage": "Son bildirim",
     "safety.samePass": "Aynı yörünge verileri",
     "safety.basePass": "Yalnız ilk tarama",
     "safety.updatedPass": "Yalnız güncelleme sonrası",
@@ -5712,6 +5746,8 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "safety.checked": "Laatst gecontroleerd",
+    "safety.latestMessage": "Laatste melding",
     "safety.samePass": "Ongewijzigde baangegevens",
     "safety.basePass": "Alleen eerste controle",
     "safety.updatedPass": "Alleen na update",
@@ -6048,6 +6084,8 @@
     "launch.status": "Status"
   },
   "pl": {
+    "safety.checked": "Ostatnia kontrola",
+    "safety.latestMessage": "Ostatni komunikat",
     "safety.samePass": "Te same dane orbitalne",
     "safety.basePass": "Tylko pierwszy przebieg",
     "safety.updatedPass": "Tylko po aktualizacji",
@@ -6384,6 +6422,8 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "safety.checked": "آخرین بررسی",
+    "safety.latestMessage": "آخرین اطلاعیه",
     "safety.samePass": "داده‌های مداری یکسان",
     "safety.basePass": "فقط بررسی اول",
     "safety.updatedPass": "فقط پس از به‌روزرسانی",
@@ -6720,6 +6760,8 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "safety.checked": "Остання перевірка",
+    "safety.latestMessage": "Останнє повідомлення",
     "safety.samePass": "Ті самі орбітальні дані",
     "safety.basePass": "Лише перший розрахунок",
     "safety.updatedPass": "Лише після оновлення",
@@ -7056,6 +7098,8 @@
     "launch.status": "Стан"
   },
   "he": {
+    "safety.checked": "בדיקה אחרונה",
+    "safety.latestMessage": "הודעה אחרונה",
     "safety.samePass": "נתוני מסלול זהים",
     "safety.basePass": "רק בבדיקה הראשונה",
     "safety.updatedPass": "רק לאחר העדכון",

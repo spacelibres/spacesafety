@@ -35,6 +35,24 @@ fn population_and_evidence() -> Result<()> {
     Ok(())
 }
 #[test]
+fn confirmation_and_issue_are_separate() -> Result<()> {
+    let (db, at) = fixture()?;
+    db.execute_batch("CREATE TABLE source_fetches(source_id,finished_at,status);
+    INSERT INTO source_fetches VALUES ('space-track-cdm-public','2026-01-01T21:00:00Z','ok'),('space-track-cdm-public','2026-01-04T00:00:00Z','ok'),('space-track-cdm-public','2026-01-01T23:59:00Z','failed'),('public-socrates','2026-01-01T23:00:00Z','unchanged');
+    CREATE TABLE space_track_cdm_public(cdm_id,sat1_norad,sat2_norad,tca,min_range_km,created,pc,emergency);
+    INSERT INTO space_track_cdm_public(created) VALUES('2025-12-31T00:00:00Z'),('2026-02-01T00:00:00Z'),('invalid');")?;
+    let clocks = read(&db, at)?.alert_clocks;
+    assert_eq!(clocks.cdm.state, SyncState::Current);
+    assert_eq!(
+        clocks.cdm.latest_issued,
+        Some("2025-12-31T00:00:00Z".parse()?)
+    );
+    assert_eq!(clocks.tip.state, SyncState::Unconfirmed);
+    assert_eq!(clocks.socrates.state, SyncState::Current);
+    assert_eq!(read(&db, at + 1)?.alert_clocks.cdm.state, SyncState::Stale);
+    Ok(())
+}
+#[test]
 fn encounter_kinds_before_shortlist() -> Result<()> {
     use ObjectKind::*;
     let (db, at) = fixture()?;

@@ -9,7 +9,7 @@ fn orbit_origin(key: &str) -> &'static str {
     }
 }
 use spacesafety_catalogue::assessment::{
-    self, Assessment, CrossCheck, EncounterGroup, Gap, ObjectKind, Review,
+    self, AlertClock, Assessment, CrossCheck, EncounterGroup, Gap, ObjectKind, Review, SyncState,
 };
 use spacesafety_gp::chrono::{DateTime, Utc};
 use std::fmt::Write;
@@ -76,6 +76,35 @@ fn distance(km: Option<f64>) -> String {
     )
 }
 impl Page<'_> {
+    fn sync_warning(&self, clock: &AlertClock) -> String {
+        let label = match clock.state {
+            SyncState::Current => return String::new(),
+            SyncState::Stale => self.t("env.stale"),
+            SyncState::Unconfirmed => format!(
+                "{} · {}",
+                self.t("safety.checked"),
+                self.t("sky.unavailable")
+            ),
+        };
+        format!(r#" <b class="leo-age">{label}</b>"#)
+    }
+    fn alert_time(&self, clock: &AlertClock, with_message: bool) -> String {
+        let mut s = format!(
+            "{} {}{}",
+            self.t("safety.checked"),
+            clock.confirmed.map_or("—".into(), stamp),
+            self.sync_warning(clock)
+        );
+        if with_message {
+            let _ = write!(
+                s,
+                "<br>{} {}",
+                self.t("safety.latestMessage"),
+                clock.latest_issued.map_or("—".into(), stamp)
+            );
+        }
+        s
+    }
     pub(super) fn safety(&self, db: &Connection) -> (String, String) {
         let Ok(now) = store::now_ms() else {
             return Default::default();
@@ -86,11 +115,12 @@ impl Page<'_> {
                 if let Some(c) = &r.cdm {
                     let _ = write!(
                         badge,
-                        r##"<a class="world-alert" href="#leo-cdm"><span>LEO · {}</span><strong>{}</strong><small>{} · {} CDM ↘</small></a>"##,
+                        r##"<a class="world-alert" href="#leo-cdm"><span>LEO · {}</span><strong>{}</strong><small>{} · {} CDM{} ↘</small></a>"##,
                         self.t("safety.soon"),
                         c.within_24h,
                         self.t("safety.horizon"),
-                        c.events
+                        c.events,
+                        self.sync_warning(&r.alert_clocks.cdm)
                     );
                 }
                 self.review_map(&mut badge, &r);
@@ -308,10 +338,11 @@ impl Page<'_> {
                 t("safety.soon"),
                 count(r.cdm.as_ref().map(|v| v.within_24h)),
                 format!(
-                    "72 h · {} CDM · {} {}",
+                    "72 h · {} CDM · {} {}{}",
                     count(r.cdm.as_ref().map(|v| v.events)),
                     count(r.cdm.as_ref().map(|v| v.pairs)),
-                    t("safety.pairs")
+                    t("safety.pairs"),
+                    self.sync_warning(&r.alert_clocks.cdm)
                 ),
             ),
             (
@@ -340,7 +371,7 @@ impl Page<'_> {
                 "#leo-tip",
                 t("safety.entry"),
                 count(r.tip.as_ref().map(Vec::len)),
-                tip,
+                format!("{tip}{}", self.sync_warning(&r.alert_clocks.tip)),
             ),
         ] {
             let _ = write!(
@@ -506,17 +537,12 @@ impl Page<'_> {
             );
         }
         html.push_str("<div class=\"leo-layout\"><article id=\"leo-cdm\">");
-        for (cdm, source, key, review) in [
-            (
-                true,
-                "Space-Track CDM",
-                "space-track-cdm-public",
-                r.cdm.as_ref(),
-            ),
+        for (cdm, source, clock, review) in [
+            (true, "Space-Track CDM", &r.alert_clocks.cdm, r.cdm.as_ref()),
             (
                 false,
                 "CelesTrak SOCRATES · ≤ 1 km · ≥ 1 km/s",
-                "socrates",
+                &r.alert_clocks.socrates,
                 r.socrates_within_1km.as_ref(),
             ),
         ] {
@@ -528,7 +554,7 @@ impl Page<'_> {
                 } else {
                     t("sky.predicted")
                 },
-                age(r.fetched.get(key).copied(), r.as_of, &t("env.stale"))
+                self.alert_time(clock, cdm)
             );
             if let Some(v) = review {
                 if !cdm {
@@ -742,11 +768,7 @@ impl Page<'_> {
             html,
             r#"<header><h3>{}</h3><a href="/reentry">TIP ↗</a></header><small>Space-Track · {}</small>"#,
             t("safety.entry"),
-            age(
-                r.fetched.get("space-track-tip").copied(),
-                r.as_of,
-                &t("env.stale")
-            )
+            self.alert_time(&r.alert_clocks.tip, true)
         );
         if let Some(list) = &r.tip {
             for e in list.iter().take(4) {

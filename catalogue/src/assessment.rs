@@ -5,6 +5,8 @@ use serde::Serialize;
 use spacesafety::catalogue::{Heights, SatcatEntry};
 use spacesafety_gp::chrono::{DateTime, Duration, SecondsFormat, Utc};
 use std::collections::{BTreeMap, BTreeSet};
+mod alerts;
+pub use alerts::{AlertClock, AlertClocks, SyncState};
 mod encounters;
 pub use encounters::{EncounterGroup, ObjectKind};
 mod pod;
@@ -91,6 +93,7 @@ pub struct Weather {
 }
 #[derive(Debug, Serialize)]
 pub struct Assessment {
+    pub alert_clocks: AlertClocks,
     pub recent_including_supgp: Option<usize>,
     pub recent_supgp_only: Option<usize>,
     pub local_sweep: Option<sweep::Summary>,
@@ -275,13 +278,21 @@ fn stamps(db: &Connection, at: Time) -> Result<BTreeMap<String, Time>> {
         }
     }
     if db.table_exists(None, "source_fetches")? {
-        let mut q=db.prepare("SELECT source_id,max(finished_at) FROM source_fetches WHERE source_id IN ('space-track-cdm-public','space-track-tip','space-track-gp','space-track-satcat','public-spacebook-satcat','discos-objects','keeptrack-catalogue') AND status IN ('ok','unchanged') AND finished_at IS NOT NULL GROUP BY source_id")?;
+        let mut q=db.prepare("SELECT source_id,finished_at FROM source_fetches WHERE source_id IN ('public-socrates','space-track-cdm-public','space-track-tip','space-track-gp','space-track-satcat','public-spacebook-satcat','discos-objects','keeptrack-catalogue') AND status IN ('ok','unchanged') AND finished_at IS NOT NULL")?;
         let mut rows = q.query([])?;
         while let Some(r) = rows.next()? {
             if let Ok(t) = r.get_ref(1)?.as_str()?.parse::<Time>()
                 && t <= at
             {
-                out.insert(r.get(0)?, t);
+                let key = r.get_ref(0)?.as_str()?;
+                let key = if key == "public-socrates" {
+                    "socrates"
+                } else {
+                    key
+                };
+                out.entry(key.to_owned())
+                    .and_modify(|old| *old = (*old).max(t))
+                    .or_insert(t);
             }
         }
     }
@@ -406,6 +417,7 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         s.by_kind = Some(encounters::groups(s.map_events.iter().map(|e| e.kinds)));
     }
     Ok(Assessment {
+        alert_clocks: AlertClocks::read(db, at, &fetched)?,
         recent_including_supgp,
         recent_supgp_only,
         local_sweep,

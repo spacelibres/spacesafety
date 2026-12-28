@@ -1,5 +1,9 @@
 # SpaceSafety Rust 库与调用入口
 
+### 预警时间
+
+`Assessment.alert_clocks` 包含 cdm、tip 和 socrates 的 AlertClock。confirmed 为最近成功或未变化的核验时间，SOCRATES 也可使用已接收快照的时间。latest_issued 为 CDM 或 TIP 表内不晚于评估时刻的最新签发时间，与具体交会的 issued 分开；SOCRATES 不提供此字段值。state 仅描述同步，分 current、stale、unconfirmed。超过 limit_minutes（分别 180、1560、960 分钟）标为过期。不能由同步正常推断目标安全或消息仍然有效。
+
 ### 交会分类
 
 `assessment::read` 为 local_sweep、cdm、socrates_within_1km 分别返回 `by_kind`。每个 EncounterGroup 的 kinds 是按 ObjectKind 顺序规范化的无序类型对，events 是来源内归并后的在窗事件数。未出现的组合省略。原始 Batch::summary 缺少编目时 by_kind 为空值。单条事件 kinds 和本地 closest_kinds 按双方编号排列，后者与 closest 同下标。分类读取当前 SATCAT，缺失、重复编号或未识别类型记 unknown。

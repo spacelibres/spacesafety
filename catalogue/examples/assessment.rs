@@ -10,6 +10,11 @@ fn main() -> spacesafety_catalogue::Result<()> {
         .as_millis();
     let tx = db.transaction()?;
     let report = spacesafety_catalogue::assessment::read(&tx, ms.try_into()?)?;
+    let cdm = &report.alert_clocks.cdm;
+    eprintln!(
+        "CDM sync {:?}, checked {:?}, latest issued {:?}",
+        cdm.state, cdm.confirmed, cdm.latest_issued
+    );
     if let Some(s) = &report.local_sweep {
         for g in s.by_kind.iter().flatten() {
             eprintln!("{:?} × {:?} {}", g.kinds[0], g.kinds[1], g.events);

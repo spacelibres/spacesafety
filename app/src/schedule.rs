@@ -278,9 +278,16 @@ enum Lane {
     Remaining,
     Catalogue,
     Orbits,
+    Alerts,
 }
 impl Lane {
     fn accepts(self, e: Endpoint) -> bool {
+        if self == Self::Alerts {
+            return matches!(
+                e,
+                Endpoint::Track(space_track::Feed::Cdm | space_track::Feed::Tip)
+            );
+        }
         if self == Self::Orbits {
             return matches!(
                 e,
@@ -333,7 +340,10 @@ impl Cycle {
             .map(Endpoint::Discos);
         let track = space_track::Feed::ALL
             .into_iter()
-            .filter(|_| matches!(lane, Lane::Catalogue | Lane::Orbits) || auth.track.is_some())
+            .filter(|_| {
+                matches!(lane, Lane::Catalogue | Lane::Orbits | Lane::Alerts)
+                    || auth.track.is_some()
+            })
             .map(Endpoint::Track);
         if auth.track.is_some() {
             cycle.scope.push_str("_space_track");
@@ -342,6 +352,8 @@ impl Cycle {
             cycle.scope = "catalogue".into();
         } else if lane == Lane::Orbits {
             cycle.scope = "orbits".into();
+        } else if lane == Lane::Alerts {
+            cycle.scope = "alerts".into();
         }
         for endpoint in Endpoint::all()
             .chain(
@@ -359,7 +371,7 @@ impl Cycle {
         {
             match endpoint.plan(&tx, now).and_then(|p| Ok((p.row(&tx)?, p))) {
                 Ok((mut row, plan)) => {
-                    if matches!(lane, Lane::Catalogue | Lane::Orbits)
+                    if matches!(lane, Lane::Catalogue | Lane::Orbits | Lane::Alerts)
                         && !catalogue::configured(endpoint, auth)
                     {
                         row["sync_block"] = json!("credentials_missing");
@@ -526,8 +538,17 @@ fn tick(path: &Path, live: bool, auth: Authorization, lane: Lane) -> Result<Cycl
     Ok(cycle)
 }
 pub fn run(args: &[String]) -> Result<()> {
-    if args.first().is_some_and(|s| s == "--orbits") {
-        return orbits::run(&args[1..]);
+    if let [flag, rest @ ..] = args
+        && matches!(flag.as_str(), "--orbits" | "--alerts")
+    {
+        return orbits::run_scoped(
+            rest,
+            if flag == "--alerts" {
+                Lane::Alerts
+            } else {
+                Lane::Orbits
+            },
+        );
     }
     let settings = Settings::load()?;
     let token = settings
@@ -566,7 +587,7 @@ fn execute_schedule(
     }
     if let Mode::Loop(cap) = mode {
         drop(diagnostics::open(&path)?);
-        if lane == Lane::Orbits {
+        if matches!(lane, Lane::Orbits | Lane::Alerts) {
             loop {
                 std::thread::sleep(refresh(&path, auth, lane, cap));
             }
