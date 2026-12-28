@@ -31,6 +31,7 @@ mod http;
 mod itc;
 mod keeptrack;
 mod master;
+mod norad;
 mod observations;
 mod public;
 mod refresh;
@@ -140,6 +141,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("export-3le", options) => export_3le::run(options)?,
         ("itc-import", options) => itc::archive::run(options)?,
         ("itc-batch", options) => itc::archive::ingest(options)?,
+        ("norad-backfill", options) => norad::run(options)?,
         ("fetch-ephemeris", options) => itc::archive::fetch_manifest(options)?,
         ("probe-manifest", options) => itc::archive::probe_manifest(options)?,
         ("itc-screen", options) => batch::run(options)?,

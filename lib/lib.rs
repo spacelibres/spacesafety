@@ -13,6 +13,7 @@ pub mod catalogue;
 pub mod covariance;
 pub mod encounter;
 pub mod manifest;
+pub mod norad;
 pub mod propagation;
 pub mod queue;
 pub mod risk;

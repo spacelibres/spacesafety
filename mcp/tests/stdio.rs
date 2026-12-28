@@ -25,7 +25,7 @@ fn stdio_process() {
     send(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}));
     let list = receive();
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 9);
+    assert_eq!(tools.len(), 10);
     assert!(tools.iter().any(
         |t| t["name"] == "classify_satcat" && t["inputSchema"]["additionalProperties"] == false
     ));
@@ -61,6 +61,13 @@ fn stdio_process() {
         receive()["result"].clone()
     };
     let file = "MEME_50001_STARLINK-7_003_Operational_123_UNCLASSIFIED.txt";
+    let mut request = json!({"object_name":"DEMO","states":[point(0,0),point(60000,0)],"candidates":[{"name":"demo","norad_id":12,"decayed":false,"inclination_deg":0,"apogee_km":530,"perigee_km":510}]});
+    assert_eq!(
+        invoke("check_norad_candidates", request.clone())["structuredContent"]["norad_id"],
+        12
+    );
+    request["states"][1]["epoch_ms"] = json!(0);
+    assert_eq!(invoke("check_norad_candidates", request)["isError"], true);
     let info = invoke(
         "inspect_starlink_manifest",
         json!({"manifest":file,"object_name":"STARLINK-7"}),

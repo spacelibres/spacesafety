@@ -5,6 +5,11 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 # SpaceSafety
 
+## 编目编号核对
+
+- 已有 EME2000 状态与候选时，用 check_norad_candidates 检查名称、首点倾角和采样平均高度。状态按 epoch_ms 升序，位置用 km，速度用 km/s。缺少衰减信息时先核实，不能推定为在轨。返回 null 时不要按排序猜测编号。
+- 本机业务库用 norad-backfill --dry-run 查看候选、时间和冲突。只在获得写入授权后用 --apply 重新核对并提交。不得改写人工编号或以交付序号充当 NORAD 编号。
+
 ## Starlink 交付清单
 
 - 用 inspect_starlink_manifest 检查调用方提供的 manifest 文本和可选 object_name。只接受文本，禁止传路径、URL、凭据或轨迹正文。整条请求超过 1 MiB 时改用本地 Rust 库 spacesafety::manifest::Manifest::parse，清单上限 4 MiB。不要截断清单。vendor_epoch 是厂商字段，Operational 不代表无碰撞风险。

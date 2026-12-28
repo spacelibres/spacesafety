@@ -1313,3 +1313,13 @@ v0.1.238 的字段清单包含 248 项映射和 129 个语义字段。新增的 
 `gp_elements.reason` 为 same_epoch_conflict 时，conflict.fields 列出不同参数。conflict.relation 标识公开参考表或包含碎片组的视图。只查本地已有的 CelesTrak GP，核查 NORAD、国际编号、公开 SATCAT 地球在轨状态、公开分类、历元和元素有效性。reference 可能为 matches_track、matches_book、matches_neither、different_epoch、no_match 或缺表、身份和数据异常原因。对照精确到解析后数值和 UTC 纳秒，不假定不同发布者有独立观测。选取仍为空。
 
 `catalogue-elements` 的 conflict_reference 按目标互斥，conflict_fields 按参数计数，一个目标可涉及多项。仅显式追加 --separation 时统计同历元冲突组共同历元 epoch 和 plus_24h 的位置差，分别给出 samples、failed、max_m 和 rms_m。无有效样本时最大值和均方根为空。报告不表示目标间距离、实测位置误差或碰撞风险。
+
+## 用轨迹核对空缺的 NORAD 编号
+
+用 SPACE_SAFETY_DB 指向同时含业务表和 Space-Track SATCAT 的现有数据库。先执行 `spacesafety norad-backfill --dry-run`。默认只读。查看 items 中的轨迹 ID、候选、快照时间、倾角与高度差和排除原因。确认后执行 `spacesafety norad-backfill --apply`，命令会按执行时的同一数据库快照重新计算并整批提交。resolved 是通过核对的数量，updated 是实际更新数。数据库错误导致整批回滚。旧脚本仍为独立入口，默认写入，两者不可混用。
+
+只核对 alive=1 且编号为空的对象。按上传时间取最新轨迹，时间不明、并列、归属不符、仅光学或无法解码时不退回旧文件。历史 OCM 只读。名称按 ASCII 忽略大小写完整匹配 sat_name。使用首点倾角和所有采样点的平均地心半径减 6378.137 km。目录平均高度取远近地点高度均值。偏差不得超过 1° 和 15 km。缺少要素或已有衰减日期的记录排除。多个候选通过、编号已占用、同批重复和 ITC 来源冲突均留待复核。
+
+本阶段采用两次日刷新周期（48 小时）作为目录最大年龄，拒绝未来快照。轨迹不能已结束或在 21 天以后才开始。这些是本地补全限制，不代表上游保证或轨道预报精度。
+
+纯 Rust 见 examples/norad.rs。MCP 工具 check_norad_candidates 接受 object_name、按 UTC 毫秒递增的 2 至 2048 个 EME2000 状态 states 和 1 至 50 个 candidates。每条候选含 name、norad_id、decayed、inclination_deg、apogee_km、perigee_km。仅按调用方给出的状态与候选检查轨道和名称，不检查数据库占用、时间和所有权。无唯一匹配时 norad_id 为 null。

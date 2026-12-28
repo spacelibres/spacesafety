@@ -103,7 +103,6 @@ fn read_selected(
 }
 
 /// Read only the selected upload. Never substitute another arc or borrow covariance.
-#[cfg(feature = "http")]
 pub(crate) fn owned_samples(db: &Connection, id: &str, owner: &str) -> Result<Vec<Sample>> {
     let object:String=db.query_row(
         "SELECT object_id FROM trajectories WHERE id=? AND operator_id=? AND state_source<>'spacex_optical'",

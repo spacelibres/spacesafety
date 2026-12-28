@@ -107,6 +107,54 @@ fn compare_predictions(args: Value) -> Result<Value> {
 }
 
 pub fn call(name: &str, args: Value) -> Result<Value> {
+    if name == "check_norad_candidates" {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Entry {
+            name: String,
+            norad_id: i64,
+            decayed: bool,
+            inclination_deg: Option<f64>,
+            apogee_km: Option<f64>,
+            perigee_km: Option<f64>,
+        }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Input {
+            object_name: String,
+            states: Vec<Point>,
+            candidates: Vec<Entry>,
+        }
+        let input: Input = serde_json::from_value(args)?;
+        if !(1..=50).contains(&input.candidates.len())
+            || input
+                .states
+                .windows(2)
+                .any(|p| p[0].epoch_ms >= p[1].epoch_ms)
+        {
+            return Err("expected ordered samples and 1-50 candidates".into());
+        }
+        let states = track(input.states)?;
+        let r = spacesafety::norad::resolve(
+            &input.object_name,
+            states.iter().map(|s| s.state),
+            input
+                .candidates
+                .iter()
+                .map(|c| spacesafety::norad::Candidate {
+                    name: &c.name,
+                    norad_id: c.norad_id,
+                    decayed: c.decayed,
+                    inclination_deg: c.inclination_deg,
+                    apogee_km: c.apogee_km,
+                    perigee_km: c.perigee_km,
+                }),
+        )?;
+        let decisions=r.candidates.iter().map(|a|json!({"norad_id":a.norad_id,"decision":a.decision.label(),"inclination_delta_deg":a.inclination_delta_deg,"altitude_delta_km":a.altitude_delta_km})).collect::<Vec<_>>();
+        return Ok(
+            json!({"norad_id":r.norad_id,"inclination_deg":r.inclination_deg,"mean_altitude_km":r.mean_altitude_km,"candidates":decisions}),
+        );
+    }
     if name == "fuse_catalogue" {
         return crate::catalogue::fuse(args);
     }
@@ -235,6 +283,7 @@ pub fn list() -> Value {
  "annotations":{"readOnlyHint":true,"openWorldHint":false,"destructiveHint":false,"idempotentHint":true}})
     };
     let mut list = json!({"tools":[
+    tool("check_norad_candidates","Cross-check supplied names and EME2000 states against supplied SATCAT candidates. A unique orbit match is advisory only. No database or network access.",&json!({"type":"object","additionalProperties":false,"required":["object_name","states","candidates"],"properties":{"object_name":{"type":"string","minLength":1},"states":track,"candidates":{"type":"array","minItems":1,"maxItems":50,"items":{"type":"object","additionalProperties":false,"required":["name","norad_id","decayed"],"properties":{"name":{"type":"string"},"norad_id":{"type":"integer"},"decayed":{"type":"boolean"},"inclination_deg":{"type":["number","null"]},"apogee_km":{"type":["number","null"]},"perigee_km":{"type":["number","null"]}}}}}})),
     tool("inspect_starlink_manifest","Validate supplied Starlink MANIFEST.txt text and look up an optional name. No downloads or file access. Vendor epoch is opaque, not a trajectory timestamp.",&json!({"type":"object","additionalProperties":false,"required":["manifest"],"properties":{"manifest":{"type":"string","minLength":1,"maxLength":1048576},"object_name":{"type":"string","pattern":"^STARLINK-[0-9]{1,10}$"}}})),
     tool("fuse_catalogue","Combine supplied structured catalogue rows for one NORAD number. Returns per-site enrichment (native, filled and extended evidence indices), candidate provenance and difference categories and rejects ambiguous identities. No database access or orbit calculation.",&crate::catalogue::schema(false)),
     tool("classify_satcat","Classify supplied public CelesTrak SATCAT records. Heights in km, snapshot_received_ms is UTC Unix milliseconds of local receipt. Reports sample membership only, no network lookup or operational assessment.",&crate::satcat::schema()),
