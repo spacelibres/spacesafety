@@ -31,7 +31,7 @@ pub struct FitDifference {
     pub supgp_epoch: Time,
     pub separation_km: f64,
 }
-fn input(r: &Row<'_>, idx: usize, id: u32, at: Time) -> Option<MeanElements> {
+pub(super) fn input(r: &Row<'_>, idx: usize, id: u32, at: Time) -> Option<MeanElements> {
     let epoch = r.get_ref(idx).ok()?.as_str().ok()?.parse::<Time>().ok()?;
     if epoch > at || at - epoch > Duration::hours(24) {
         return None;

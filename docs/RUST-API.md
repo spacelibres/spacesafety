@@ -2,6 +2,10 @@
 
 ## 低轨安全总览
 
+`assessment::read` 在同一读事务里给每个 `local_sweep.map_events` 填入 `review`。网页和 Rust 读取全部未发生事件，MCP 和 CLI 通过 `local_sweep.verification.closest` 读取按原始距离排序的前十项。每项记录双目标编号、原始 TCA、各组复算距离和时差、输入历元、SupGP 分组及不可用原因。独立运行 `leo-sweep` 的原始摘要尚未复算，`verification` 为空。
+
+按事件互斥计数，`outside` 为至少一项复算超过 1 公里，`multiple_within` 为至少两组均不超过 1 公里，`single_within` 为唯一一组且不超过 1 公里，`unavailable` 为没有极小值。每组必须来自同一数据产品。两颗卫星可分别来自不同运营方的 SupGP 分组，同历元有冲突则拒用。仅完全相同的双目标输入合并。结果不代表统计独立或轨道精度。
+
 Rust 调用方通过 `assessment::read` 的 `local_sweep.map_events` 读取完整的未发生近距事件，最多 2048 项。每个 `MapEvent` 包含双方 SATCAT 名称及 `approach`，编号、来源和历元按同一下标对应。名称缺失时使用编号。序列化跳过地图列表，`closest` 仍限十项。网页分组展示 CDM 与 GP，同一目标可出现在多个事件里。
 
 `spacesafety_gp::sweep::one_hour(&elements, start, || false)` 接受唯一 NORAD 的整组根数和 UTC 起点，返回相对于输入的索引。排除项见 `excluded_indices`。应用层运行 `spacesafety leo-sweep --dry-run` 只读试算，`--once` 写入唯一批次，`--loop` 每轮结束后等待半小时再算。内核每 512 个对象检查取消条件，90 秒为协作式预算。

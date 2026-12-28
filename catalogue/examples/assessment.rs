@@ -11,6 +11,12 @@ fn main() -> spacesafety_catalogue::Result<()> {
     let tx = db.transaction()?;
     let report = spacesafety_catalogue::assessment::read(&tx, ms.try_into()?)?;
     if let Some(s) = &report.local_sweep {
+        if let Some(v) = &s.verification {
+            eprintln!(
+                "{} of {} local approaches have a fit outside 1 km",
+                v.outside, s.events
+            );
+        }
         for event in s.map_events.iter().take(1) {
             eprintln!(
                 "Nearest pair {:?} at {} UTC, GP sources {:?}",

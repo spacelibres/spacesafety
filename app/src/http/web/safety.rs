@@ -1,9 +1,18 @@
 use super::*;
+use spacesafety_catalogue::assessment::sweep::{FitStatus, PairReview};
 use spacesafety_catalogue::assessment::{self, Assessment, CrossCheck, Gap, Review};
 use spacesafety_gp::chrono::{DateTime, Utc};
 use std::fmt::Write;
 fn stamp(t: DateTime<Utc>) -> String {
     format!("<bdi>{} UTC</bdi>", t.format("%Y-%m-%d %H:%M"))
+}
+fn fit_key(status: FitStatus) -> &'static str {
+    match status {
+        FitStatus::Outside => "safety.outside",
+        FitStatus::MultipleWithin => "safety.multipleWithin",
+        FitStatus::SingleWithin => "safety.singleWithin",
+        FitStatus::Unavailable => "safety.noFit",
+    }
 }
 fn age(t: Option<DateTime<Utc>>, now: DateTime<Utc>, stale: &str) -> String {
     match t {
@@ -195,9 +204,19 @@ impl Page<'_> {
                         t("sky.unavailable")
                     );
                 }
+                let note = if kind == "gp"
+                    && local[k]
+                        .review
+                        .as_ref()
+                        .is_some_and(|v| v.status == FitStatus::Outside)
+                {
+                    format!(r#"<strong> · {}</strong>"#, t("safety.outside"))
+                } else {
+                    String::new()
+                };
                 let _ = write!(
                     rows,
-                    r##"<a href="#{kind}-{k}">{} <bdi>{}</bdi> ↘</a></div>"##,
+                    r##"<a href="#{kind}-{k}">{} <bdi>{}</bdi>{note} ↘</a></div>"##,
                     t("sky.distance"),
                     miss.map_or("—".into(), |v| format!("{:.1} m", 1000. * v))
                 );
@@ -302,6 +321,22 @@ impl Page<'_> {
                 count(s.socrates),
                 t("safety.distanceNote")
             );
+            if let Some(v) = &s.verification {
+                let _ = write!(
+                    html,
+                    r#"<section class="gp-counts" aria-label="{}">"#,
+                    t("safety.recheck")
+                );
+                for (status, n) in [
+                    (FitStatus::Outside, v.outside),
+                    (FitStatus::MultipleWithin, v.multiple_within),
+                    (FitStatus::SingleWithin, v.single_within),
+                    (FitStatus::Unavailable, v.unavailable),
+                ] {
+                    let _ = write!(html, "<span><bdi>{n}</bdi> {}</span>", t(fit_key(status)));
+                }
+                html.push_str("</section>");
+            }
             let offset = r.cdm.as_ref().map_or(0, |c| c.shortlist.len());
             for (k, event) in s.map_events.iter().enumerate() {
                 let e = &event.approach;
@@ -322,7 +357,7 @@ impl Page<'_> {
                 };
                 let _ = write!(
                     html,
-                    r#"<div class="gp-event" id="gp-{k}"><button hidden data-locate="{}">◎ {} ↑</button> <a href="/catalogue/{a}">{} #{a}</a> × <a href="/catalogue/{b}">{} #{b}</a> · <bdi>{} UTC</bdi> · <bdi>{:.1} m</bdi> · <bdi>{}</bdi> · {}<small>{} · #{a} {} · {}　/　#{b} {} · {}</small></div>"#,
+                    r#"<div class="gp-event" id="gp-{k}"><button hidden data-locate="{}">◎ {} ↑</button> <a href="/catalogue/{a}">{} #{a}</a> × <a href="/catalogue/{b}">{} #{b}</a> · <bdi>{} UTC</bdi> · <bdi>{:.1} m</bdi> · <bdi>{}</bdi> · {}<small>{} · #{a} {} · {}　/　#{b} {} · {}</small>"#,
                     offset + k,
                     t("safety.locate"),
                     esc(&event.names[0]),
@@ -337,6 +372,10 @@ impl Page<'_> {
                     provenance(1),
                     stamp(e.epochs[1])
                 );
+                if let Some(v) = &event.review {
+                    self.orbit_check(&mut html, &v.check, Some(v))
+                }
+                html.push_str("</div>");
             }
             html.push_str("</details>");
         }
@@ -666,7 +705,7 @@ impl Page<'_> {
         html += "</article></div></div></section>";
         html
     }
-    fn orbit_check(&self, html: &mut String, check: &CrossCheck) {
+    fn orbit_check(&self, html: &mut String, check: &CrossCheck, local: Option<&PairReview>) {
         let t = |s| self.t(s);
         let value = if check.estimates.is_empty() {
             t("sky.unavailable")
@@ -674,24 +713,47 @@ impl Page<'_> {
             check
                 .estimates
                 .iter()
-                .map(|s| format!("{:.0} m", s.miss_km * 1000.))
+                .map(|s| {
+                    if s.miss_km > 1. && s.miss_km < 1.001 {
+                        "&gt; 1 km".to_owned()
+                    } else {
+                        format!("{:.1} m", s.miss_km * 1000.)
+                    }
+                })
                 .collect::<Vec<_>>()
                 .join(" / ")
         };
+        let status = local.map_or(String::new(), |v| {
+            let label = t(fit_key(v.status));
+            if v.status == FitStatus::Outside {
+                format!(r#" · <strong class="fit-outside">{label}</strong>"#)
+            } else {
+                format!(" · {label}")
+            }
+        });
         let _ = write!(
             html,
-            r#"<details class="leo-check"><summary>{} · <bdi>{value}</bdi></summary><small>SGP4 ±120 s · {}</small>"#,
+            r#"<details class="leo-check"><summary>{}{status} · <bdi>{value}</bdi></summary><small>SGP4 ±120 s · {}</small>"#,
             t("safety.recheck"),
             t("safety.merged")
         );
         for s in &check.estimates {
+            let mut sources = s.sources.join(" + ");
+            if let Some(review) = local
+                && s.sources.contains(&"SupGP")
+            {
+                for f in review.supgp_feeds.iter().flatten() {
+                    sources.push_str(" · ");
+                    sources.push_str(&group(f));
+                }
+            }
             let _ = write!(
                 html,
-                "<p><bdi>{}</bdi><small>{:.1} m · Δt {:+.3} s · {:.2} km/s</small><small>{} · {} / {}</small></p>",
-                s.sources.join(" + "),
+                "<p><bdi>{}</bdi><small>{:.1} m · Δt {:+.3} s · {}</small><small>{} · {} / {}</small></p>",
+                sources,
                 s.miss_km * 1000.,
                 s.offset_s,
-                s.speed_km_s,
+                relative_speed(s.speed_km_s),
                 t("cat.epoch"),
                 stamp(s.epochs[0]),
                 stamp(s.epochs[1])
@@ -702,6 +764,7 @@ impl Page<'_> {
                 Gap::Missing => t("globe.missing"),
                 Gap::Identity => t("safety.unresolved"),
                 Gap::Limit => "Δt &gt; 7 d".into(),
+                Gap::StaleOperator => "Δt &gt; 24 h".into(),
                 Gap::Invalid => t("ops.failed"),
                 Gap::Future => t("globe.future"),
                 Gap::Boundary => t("safety.edge"),
@@ -791,7 +854,7 @@ impl Page<'_> {
                 );
                 let _ = write!(html, "<small>SOCRATES · {other}</small>");
             }
-            self.orbit_check(html, &e.cross_check);
+            self.orbit_check(html, &e.cross_check, None);
             for d in &e.fit_differences {
                 let _ = write!(
                     html,

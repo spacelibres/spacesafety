@@ -6,6 +6,11 @@
 .map-layers button {font:inherit;padding:7px 10px;cursor:pointer;border:1px solid var(--line);background:var(--bg);border-radius:var(--control-radius);color:var(--text)}
 .map-layers [aria-pressed="true"] {color:var(--bg);background:var(--text)}
 .gp-event:target {outline:2px solid var(--warning);scroll-margin-top:160px}
+.gp-counts {display:flex;gap:8px 24px;flex-wrap:wrap;padding-block:12px;font-size:14px}
+.gp-counts bdi {font:700 18px var(--mono)}
+.gp-counts span:first-child bdi,.fit-outside {color:var(--warning)}
+.gp-event .leo-check {padding:4px 0}
+.gp-event .leo-check p {display:inline-block;vertical-align:top;margin:8px 18px 4px 0}
 #review-map small {display:block;color:var(--muted);margin-top:4px}
 #review-map select,[data-review] button,[data-locate] {color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:var(--control-radius);cursor:pointer;font-family:var(--sans)}
 #review-map select {flex:1 1 300px;min-width:0;max-width:100%;text-overflow:ellipsis;padding:9px;font-size:14px}

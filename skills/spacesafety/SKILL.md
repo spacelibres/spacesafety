@@ -7,6 +7,8 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 ## 低轨安全评估
 
+- 优先报告 `local_sweep.verification` 的四类数量，按编号对和原始 TCA 核对 `closest`。outside 表示至少一组复算超过 1 公里，multiple_within 表示多组均在门限内，single_within 只有一组可用且在门限内，unavailable 表示没有可用极小值。注明相同输入已合并，核对双方历元、SupGP 组别和各路缺口。不能把多站数量当独立观测次数，或据差异推断机动、撤警。
+
 - 需要查看全部本批近距事件时，在首页三维地球下选「本地近距筛查」。公共 CDM 和本地筛查可单独切换，圆环标的是地球显示时刻的位置。核对双方编号、根数来源、历元与预计接近时间，未定位目标保留在报告内。
 
 - 读取 `leo_assessment.local_sweep` 时说明筛查起止 UTC、覆盖分母、未入筛数和剩余近距事件数。空值表示暂无有效批次。按距离只列前十项。CDM 和 SOCRATES 匹配有重叠，未匹配不能推断安全。禁止将 GP 近距直接作为碰撞概率或机动依据。

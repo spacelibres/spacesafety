@@ -1,5 +1,85 @@
 use super::*;
 #[test]
+fn local_fits_distinct_pairs_and_gaps() -> crate::Result<()> {
+    use sweep::{Approach as Local, Batch, Coverage, FitStatus};
+    let db = Connection::open_in_memory()?;
+    db.execute_batch("CREATE TABLE ct_satcat(norad INTEGER PRIMARY KEY,intl);
+    INSERT INTO ct_satcat VALUES (1,'2020-001A'),(2,'2020-002B');
+    CREATE TABLE ct_gp(norad,intl,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar);
+    INSERT INTO ct_gp VALUES
+    (1,'2020-001A','2026-01-02T00:00:00Z',15.1,0.0001,50.,0.,0.,0.,0,0.),
+    (2,'2020-002B','2026-01-02T00:00:00Z',15.1,0.0001,110.,0.,0.,0.,0,0.);
+    UPDATE ct_gp SET inclination=90.,anomaly=90.,raan=(norad-1)*180.;
+    CREATE TABLE sb_omm AS SELECT * FROM ct_gp;
+    CREATE TABLE ct_supgp AS SELECT 'supgp-test' feed,* FROM ct_gp;
+    INSERT INTO ct_supgp SELECT 'supgp-future',* FROM ct_gp;
+    UPDATE ct_supgp SET epoch='2026-01-02T00:00:01Z',anomaly=3. WHERE feed='supgp-future';")?;
+    let now = "2026-01-02T00:00:00Z".parse::<Time>()?;
+    let batch = Batch {
+        start: now,
+        until: now + Duration::hours(1),
+        coverage: Coverage {
+            total: 2,
+            screened: 2,
+            celestrak: 2,
+            ..Default::default()
+        },
+        cdm_available: false,
+        socrates_available: false,
+        events: vec![Local {
+            ids: [1, 2],
+            epochs: [now; 2],
+            sources: ["ct_gp".into(), "ct_gp".into()],
+            tca: now + Duration::seconds(1),
+            miss_km: 0.5,
+            speed_km_s: 1.,
+            altitude_km: 400.,
+            cdm: false,
+            socrates: false,
+        }],
+    };
+    let run = || -> crate::Result<sweep::PairReview> {
+        let mut s = batch.summary(now).unwrap();
+        local(&db, &mut s, now)?;
+        let v = s.verification.unwrap();
+        assert_eq!(
+            v.single_within + v.multiple_within + v.outside + v.unavailable,
+            1
+        );
+        assert_eq!(s.closest[0].miss_km, 0.5);
+        Ok(v.closest.into_iter().next().unwrap())
+    };
+    let first = run()?;
+    assert_eq!(first.status, FitStatus::SingleWithin);
+    assert_eq!(
+        first.check.estimates[0].sources,
+        ["CelesTrak", "Spacebook", "SupGP"]
+    );
+    db.execute_batch("UPDATE ct_supgp SET anomaly=90.0001 WHERE norad=1 AND feed='supgp-test'")?;
+    assert_eq!(run()?.status, FitStatus::MultipleWithin);
+    db.execute_batch("UPDATE ct_supgp SET motion=15.2 WHERE norad=1 AND feed='supgp-test'")?;
+    assert_eq!(run()?.status, FitStatus::Outside);
+    db.execute_batch(
+        "UPDATE ct_supgp SET epoch='2026-01-01T00:00:00Z' WHERE norad=1 AND feed='supgp-test'",
+    )?;
+    assert!(
+        operator_fits(&db, now, &batch.summary(now).unwrap().map_events)?[&1]
+            .1
+            .is_ok()
+    );
+    db.execute_batch(
+        "UPDATE ct_supgp SET epoch='2025-12-31T23:59:59Z' WHERE norad=1 AND feed='supgp-test'",
+    )?;
+    assert_eq!(run()?.check.gaps["SupGP"], Gap::StaleOperator);
+    db.execute_batch("UPDATE ct_supgp SET intl='2020-001Z' WHERE norad=1")?;
+    assert_eq!(run()?.check.gaps["SupGP"], Gap::Identity);
+    db.execute_batch("DELETE FROM ct_supgp WHERE norad=1;DELETE FROM sb_omm WHERE norad=2;DELETE FROM ct_gp WHERE norad=1;")?;
+    let missing = run()?;
+    assert_eq!(missing.check.gaps["SupGP"], Gap::Missing);
+    assert_eq!(missing.status, FitStatus::Unavailable);
+    Ok(())
+}
+#[test]
 #[ignore = "requires a local read-only catalogue with Spacebook GP and future CDMs"]
 fn compare_dense_grid() -> crate::Result<()> {
     let mut db = Connection::open_with_flags(

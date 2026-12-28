@@ -1,5 +1,9 @@
 {
   "zh-CN": {
+    "safety.outside": "有结果超过 1 km",
+    "safety.multipleWithin": "多组均 ≤ 1 km",
+    "safety.singleWithin": "仅一组可算且 ≤ 1 km",
+    "safety.noFit": "无法复算",
     "safety.sweep": "本地近距筛查",
     "safety.upcoming": "待发生 · 预计距离 ≤ 1 km",
     "safety.screened": "已筛查",
@@ -326,6 +330,10 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "safety.outside": "有結果超過 1 km",
+    "safety.multipleWithin": "多組均 ≤ 1 km",
+    "safety.singleWithin": "僅一組可算且 ≤ 1 km",
+    "safety.noFit": "無法複算",
     "safety.sweep": "本機近距篩查",
     "safety.upcoming": "尚未發生 · 預計距離 ≤ 1 km",
     "safety.screened": "已篩查",
@@ -652,6 +660,10 @@
     "launch.status": "狀態"
   },
   "en": {
+    "safety.outside": "Some results > 1 km",
+    "safety.multipleWithin": "Multiple fits all ≤ 1 km",
+    "safety.singleWithin": "Only one fit, ≤ 1 km",
+    "safety.noFit": "No estimate",
     "safety.sweep": "Local proximity scan",
     "safety.upcoming": "Upcoming · estimated gap ≤ 1 km",
     "safety.screened": "Screened",
@@ -978,6 +990,10 @@
     "launch.status": "Status"
   },
   "ja": {
+    "safety.outside": "1 km 超の結果あり",
+    "safety.multipleWithin": "複数の解がすべて ≤ 1 km",
+    "safety.singleWithin": "1 組のみ、≤ 1 km",
+    "safety.noFit": "再計算不可",
     "safety.sweep": "ローカル接近解析",
     "safety.upcoming": "今後の予測距離 ≤ 1 km",
     "safety.screened": "解析済み",
@@ -1304,6 +1320,10 @@
     "launch.status": "状態"
   },
   "ko": {
+    "safety.outside": "1 km 초과 결과 있음",
+    "safety.multipleWithin": "여러 결과 모두 ≤ 1 km",
+    "safety.singleWithin": "한 결과만 있음, ≤ 1 km",
+    "safety.noFit": "재계산 불가",
     "safety.sweep": "로컬 근접 분석",
     "safety.upcoming": "예정 · 예상 거리 ≤ 1 km",
     "safety.screened": "분석 완료",
@@ -1630,6 +1650,10 @@
     "launch.status": "상태"
   },
   "es": {
+    "safety.outside": "Algún resultado > 1 km",
+    "safety.multipleWithin": "Varios ajustes, todos ≤ 1 km",
+    "safety.singleWithin": "Un solo ajuste ≤ 1 km",
+    "safety.noFit": "Sin estimación",
     "safety.sweep": "Análisis local de proximidad",
     "safety.upcoming": "Próximos · distancia estimada ≤ 1 km",
     "safety.screened": "Analizados",
@@ -1956,6 +1980,10 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "safety.outside": "Algum resultado > 1 km",
+    "safety.multipleWithin": "Vários ajustes, todos ≤ 1 km",
+    "safety.singleWithin": "Só um ajuste ≤ 1 km",
+    "safety.noFit": "Sem estimativa",
     "safety.sweep": "Análise local de proximidade",
     "safety.upcoming": "Próximos · distância estimada ≤ 1 km",
     "safety.screened": "Analisados",
@@ -2282,6 +2310,10 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "safety.outside": "Au moins un résultat > 1 km",
+    "safety.multipleWithin": "Plusieurs calculs, tous ≤ 1 km",
+    "safety.singleWithin": "Un seul calcul ≤ 1 km",
+    "safety.noFit": "Calcul impossible",
     "safety.sweep": "Analyse locale des rapprochements",
     "safety.upcoming": "À venir · distance estimée ≤ 1 km",
     "safety.screened": "Analysés",
@@ -2608,6 +2640,10 @@
     "launch.status": "État"
   },
   "de": {
+    "safety.outside": "Mindestens ein Wert > 1 km",
+    "safety.multipleWithin": "Mehrere Werte, alle ≤ 1 km",
+    "safety.singleWithin": "Nur ein Wert ≤ 1 km",
+    "safety.noFit": "Keine Berechnung",
     "safety.sweep": "Lokale Annäherungsprüfung",
     "safety.upcoming": "Bevorstehend · Abstand voraussichtlich ≤ 1 km",
     "safety.screened": "Geprüft",
@@ -2934,6 +2970,10 @@
     "launch.status": "Status"
   },
   "it": {
+    "safety.outside": "Almeno un valore > 1 km",
+    "safety.multipleWithin": "Più risultati, tutti ≤ 1 km",
+    "safety.singleWithin": "Un solo risultato ≤ 1 km",
+    "safety.noFit": "Stima non disponibile",
     "safety.sweep": "Analisi locale delle vicinanze",
     "safety.upcoming": "In arrivo · distanza stimata ≤ 1 km",
     "safety.screened": "Analizzati",
@@ -3260,6 +3300,10 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "safety.outside": "Есть результат > 1 км",
+    "safety.multipleWithin": "Несколько оценок, все ≤ 1 км",
+    "safety.singleWithin": "Одна оценка ≤ 1 км",
+    "safety.noFit": "Нет оценки",
     "safety.sweep": "Локальная проверка сближений",
     "safety.upcoming": "Ожидаются · расстояние ≤ 1 км",
     "safety.screened": "Проверено",
@@ -3586,6 +3630,10 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "safety.outside": "نتيجة واحدة على الأقل تتجاوز 1 كم",
+    "safety.multipleWithin": "عدة نتائج كلها ≤ 1 كم",
+    "safety.singleWithin": "نتيجة واحدة فقط ≤ 1 كم",
+    "safety.noFit": "لا تقدير",
     "safety.sweep": "فحص التقارب المحلي",
     "safety.upcoming": "قادم · المسافة المتوقعة ≤ 1 كم",
     "safety.screened": "تم فحصها",
@@ -3912,6 +3960,10 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "safety.outside": "कोई परिणाम 1 किमी से अधिक",
+    "safety.multipleWithin": "कई परिणाम, सभी ≤ 1 किमी",
+    "safety.singleWithin": "सिर्फ़ एक परिणाम ≤ 1 किमी",
+    "safety.noFit": "अनुमान उपलब्ध नहीं",
     "safety.sweep": "स्थानीय निकटता जाँच",
     "safety.upcoming": "आगामी · अनुमानित दूरी ≤ 1 किमी",
     "safety.screened": "जाँचे गए",
@@ -4238,6 +4290,10 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "safety.outside": "Ada hasil > 1 km",
+    "safety.multipleWithin": "Beberapa hasil, semua ≤ 1 km",
+    "safety.singleWithin": "Hanya satu hasil ≤ 1 km",
+    "safety.noFit": "Tanpa estimasi",
     "safety.sweep": "Analisis kedekatan lokal",
     "safety.upcoming": "Mendatang · perkiraan jarak ≤ 1 km",
     "safety.screened": "Diperiksa",
@@ -4564,6 +4620,10 @@
     "launch.status": "Status"
   },
   "vi": {
+    "safety.outside": "Có kết quả > 1 km",
+    "safety.multipleWithin": "Nhiều kết quả đều ≤ 1 km",
+    "safety.singleWithin": "Chỉ một kết quả ≤ 1 km",
+    "safety.noFit": "Không thể tính lại",
     "safety.sweep": "Kiểm tra tiếp cận cục bộ",
     "safety.upcoming": "Sắp tới · khoảng cách dự kiến ≤ 1 km",
     "safety.screened": "Đã kiểm tra",
@@ -4890,6 +4950,10 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "safety.outside": "มีผลเกิน 1 กม.",
+    "safety.multipleWithin": "หลายผล ทุกผล ≤ 1 กม.",
+    "safety.singleWithin": "มีเพียงผลเดียว ≤ 1 กม.",
+    "safety.noFit": "ไม่มีค่าประมาณ",
     "safety.sweep": "ตรวจระยะใกล้ในเครื่อง",
     "safety.upcoming": "กำลังจะเกิด · ระยะคาดการณ์ ≤ 1 กม.",
     "safety.screened": "ตรวจแล้ว",
@@ -5216,6 +5280,10 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "safety.outside": "En az bir sonuç > 1 km",
+    "safety.multipleWithin": "Birden çok sonuç, tümü ≤ 1 km",
+    "safety.singleWithin": "Tek sonuç ≤ 1 km",
+    "safety.noFit": "Tahmin yok",
     "safety.sweep": "Yerel yakınlaşma taraması",
     "safety.upcoming": "Yaklaşan · tahmini mesafe ≤ 1 km",
     "safety.screened": "Tarandı",
@@ -5542,6 +5610,10 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "safety.outside": "Minstens één uitkomst > 1 km",
+    "safety.multipleWithin": "Meerdere uitkomsten, alle ≤ 1 km",
+    "safety.singleWithin": "Eén uitkomst ≤ 1 km",
+    "safety.noFit": "Geen schatting",
     "safety.sweep": "Lokale naderingscontrole",
     "safety.upcoming": "Aanstaand · geschatte afstand ≤ 1 km",
     "safety.screened": "Gecontroleerd",
@@ -5868,6 +5940,10 @@
     "launch.status": "Status"
   },
   "pl": {
+    "safety.outside": "Co najmniej jeden wynik > 1 km",
+    "safety.multipleWithin": "Wiele wyników, wszystkie ≤ 1 km",
+    "safety.singleWithin": "Tylko jeden wynik ≤ 1 km",
+    "safety.noFit": "Brak wyniku",
     "safety.sweep": "Lokalna analiza zbliżeń",
     "safety.upcoming": "Nadchodzące · odległość ≤ 1 km",
     "safety.screened": "Sprawdzone",
@@ -6194,6 +6270,10 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "safety.outside": "حداقل یک نتیجه بیشتر از ۱ کیلومتر",
+    "safety.multipleWithin": "چند نتیجه، همه ≤ ۱ کیلومتر",
+    "safety.singleWithin": "فقط یک نتیجه ≤ ۱ کیلومتر",
+    "safety.noFit": "بدون برآورد",
     "safety.sweep": "بررسی محلی نزدیکی",
     "safety.upcoming": "پیش رو · فاصله تخمینی ≤ ۱ کیلومتر",
     "safety.screened": "بررسی‌شده",
@@ -6520,6 +6600,10 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "safety.outside": "Є результат > 1 км",
+    "safety.multipleWithin": "Кілька оцінок, усі ≤ 1 км",
+    "safety.singleWithin": "Лише одна оцінка ≤ 1 км",
+    "safety.noFit": "Немає оцінки",
     "safety.sweep": "Локальна перевірка зближень",
     "safety.upcoming": "Очікуються · відстань ≤ 1 км",
     "safety.screened": "Перевірено",
@@ -6846,6 +6930,10 @@
     "launch.status": "Стан"
   },
   "he": {
+    "safety.outside": "לפחות תוצאה אחת מעל 1 ק״מ",
+    "safety.multipleWithin": "כמה תוצאות, כולן ≤ 1 ק״מ",
+    "safety.singleWithin": "תוצאה יחידה ≤ 1 ק״מ",
+    "safety.noFit": "אין הערכה",
     "safety.sweep": "בדיקת קרבה מקומית",
     "safety.upcoming": "אירועים צפויים · מרחק משוער ≤ 1 ק״מ",
     "safety.screened": "נבדקו",

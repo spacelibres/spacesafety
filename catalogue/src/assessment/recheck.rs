@@ -1,10 +1,10 @@
 //! Recompute local minima from complete, source-consistent GP pairs only.
-use super::{Approach, Duration, Review, Time};
+use super::{Approach, Duration, Review, Time, sweep};
 use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 use spacesafety::catalogue::fusion::complete_cospar;
 use spacesafety_gp::{Frame, MeanElements, Orbit};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 #[cfg(test)]
 mod tests;
 
@@ -17,6 +17,7 @@ pub enum Gap {
     Limit,
     Invalid,
     Boundary,
+    StaleOperator,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -154,11 +155,82 @@ fn estimate(pair: [MeanElements; 2], tca: Time, sources: Vec<&'static str>) -> C
     })
 }
 
-pub(super) fn populate(db: &Connection, review: &mut Review, now: Time) -> rusqlite::Result<()> {
+type OperatorFits = BTreeMap<u32, (Time, Check<MeanElements>, String)>;
+fn operator_fits(
+    db: &Connection,
+    now: Time,
+    events: &[sweep::MapEvent],
+) -> rusqlite::Result<OperatorFits> {
+    let mut fits = OperatorFits::new();
+    if events.is_empty() || !db.table_exists(None, "ct_supgp")? {
+        return Ok(fits);
+    }
+    let wanted: BTreeSet<_> = events.iter().flat_map(|e| e.approach.ids).collect();
+    let mut q=db.prepare("SELECT s.norad,c.intl,s.intl,s.feed,s.epoch,s.motion,s.eccentricity,s.inclination,s.raan,s.argp,s.anomaly,s.ephemeris,s.bstar
+        FROM ct_supgp s JOIN ct_satcat c USING(norad)")?;
+    let mut rows = q.query([])?;
+    while let Some(r) = rows.next()? {
+        let id = r.get::<_, u32>(0)?;
+        if !wanted.contains(&id) {
+            continue;
+        }
+        let Ok(t) = r.get::<_, String>(4)?.parse::<Time>() else {
+            continue;
+        };
+        if t > now || fits.get(&id).is_some_and(|(epoch, _, _)| *epoch > t) {
+            continue;
+        }
+        let key = r.get_ref(2)?.as_str()?;
+        let fit = if !complete_cospar(key) || r.get_ref(1)?.as_str_or_null()? != Some(key) {
+            Err(Gap::Identity)
+        } else if now - t > Duration::hours(24) {
+            Err(Gap::StaleOperator)
+        } else {
+            super::supplement::input(r, 4, id, now).ok_or(Gap::Invalid)
+        };
+        let feed = r.get::<_, String>(3)?;
+        if let Some((epoch, previous, prior)) = fits.get_mut(&id)
+            && *epoch == t
+        {
+            if *previous != fit {
+                *previous = Err(Gap::Invalid)
+            }
+            if feed < *prior {
+                *prior = feed
+            }
+            continue;
+        }
+        fits.insert(id, (t, fit, feed));
+    }
+    Ok(fits)
+}
+fn checker<'a>(
+    db: &'a Connection,
+    now: Time,
+    operators: Option<&'a OperatorFits>,
+) -> rusqlite::Result<impl FnMut([u32; 2], Time) -> CrossCheck + 'a> {
     let mut statements = vec![];
+    let debris: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='view' AND name='ct_all_gp')",
+        [],
+        |r| r.get(0),
+    )?;
     for (name, table, key, designator) in FEEDS {
+        let relation = if debris && table == "ct_gp" {
+            "ct_all_gp"
+        } else {
+            table
+        };
+        let designator = if operators.is_some()
+            && table == "sb_omm"
+            && db.table_exists(None, "sb_catalogue")?
+        {
+            "(SELECT intl FROM sb_catalogue k WHERE k.norad=g.norad AND k.intl=g.intl AND k.decay IS NULL)"
+        } else {
+            designator
+        };
         let sql=format!("SELECT c.intl,{designator},g.epoch,g.motion,g.eccentricity,g.inclination,g.raan,g.argp,g.anomaly,g.ephemeris,g.bstar
-            FROM {table} g JOIN ct_satcat c ON c.norad=g.{key} WHERE g.{key}=?1");
+            FROM {relation} g JOIN ct_satcat c ON c.norad=g.{key} WHERE g.{key}=?1");
         let stmt = if db.table_exists(None, table)?
             && (table != "space_track_omm" || db.table_exists(None, "space_track_satcat")?)
         {
@@ -168,36 +240,73 @@ pub(super) fn populate(db: &Connection, review: &mut Review, now: Time) -> rusql
         };
         statements.push((name, stmt));
     }
-    let mut check = |e: &mut Approach| {
+    Ok(move |ids: [u32; 2], tca: Time| {
+        let mut check = CrossCheck::default();
         let mut groups: Vec<([MeanElements; 2], Vec<&'static str>)> = vec![];
-        for (name, stmt) in &mut statements {
-            let pair = stmt.as_mut().ok_or(Gap::Missing).and_then(|s| {
-                let [a, b] = e.ids.map(|id| elements(s, id, now, e.tca));
-                Ok([a?, b?])
-            });
-            match pair {
-                Ok(data) => {
-                    if let Some((_, names)) = groups.iter_mut().find(|(p, _)| *p == data) {
-                        names.push(*name)
-                    } else {
-                        groups.push((data, vec![*name]))
-                    }
-                }
-                Err(gap) => {
-                    e.cross_check.gaps.insert(*name, gap);
+        let mut add = |name: &'static str, pair: Check<[MeanElements; 2]>| match pair {
+            Ok(data) => {
+                if let Some((_, names)) = groups.iter_mut().find(|(p, _)| *p == data) {
+                    names.push(name)
+                } else {
+                    groups.push((data, vec![name]))
                 }
             }
+            Err(gap) => {
+                check.gaps.insert(name, gap);
+            }
+        };
+        for (name, stmt) in &mut statements {
+            add(
+                name,
+                stmt.as_mut().ok_or(Gap::Missing).and_then(|s| {
+                    let [a, b] = ids.map(|id| elements(s, id, now, tca));
+                    Ok([a?, b?])
+                }),
+            );
+        }
+        if let Some(fits) = operators {
+            let [a, b] = ids.map(|id| fits.get(&id).ok_or(Gap::Missing).and_then(|v| v.1));
+            add("SupGP", a.and_then(|x| b.map(|y| [x, y])));
         }
         for (pair, sources) in groups {
-            match estimate(pair, e.tca, sources.clone()) {
-                Ok(v) => e.cross_check.estimates.push(v),
-                Err(gap) => e
-                    .cross_check
-                    .gaps
-                    .extend(sources.into_iter().map(|s| (s, gap))),
+            match estimate(pair, tca, sources.clone()) {
+                Ok(v) => check.estimates.push(v),
+                Err(gap) => check.gaps.extend(sources.into_iter().map(|s| (s, gap))),
             }
         }
-    };
+        check
+    })
+}
+pub(super) fn local(db: &Connection, s: &mut sweep::Summary, now: Time) -> rusqlite::Result<()> {
+    let fits = operator_fits(db, now, &s.map_events)?;
+    let mut check = checker(db, now, Some(&fits))?;
+    let mut summary = sweep::Verification::default();
+    for event in &mut s.map_events {
+        let e = &event.approach;
+        let result = check(e.ids, e.tca);
+        let supgp_feeds = e.ids.map(|id| {
+            fits.get(&id)
+                .and_then(|(_, v, feed)| v.is_ok().then(|| feed.chars().take(64).collect()))
+        });
+        let status = summary.record(&result);
+        let review = sweep::PairReview {
+            ids: e.ids,
+            tca: e.tca,
+            status,
+            supgp_feeds,
+            check: result,
+        };
+        if summary.closest.len() < 10 {
+            summary.closest.push(review.clone())
+        }
+        event.review = Some(review);
+    }
+    s.verification = Some(summary);
+    Ok(())
+}
+pub(super) fn populate(db: &Connection, review: &mut Review, now: Time) -> rusqlite::Result<()> {
+    let mut run = checker(db, now, None)?;
+    let mut check = |e: &mut Approach| e.cross_check = run(e.ids, e.tca);
     for e in &mut review.shortlist {
         check(e)
     }

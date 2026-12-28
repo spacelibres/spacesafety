@@ -70,6 +70,8 @@ fn local_map_all_languages_and_offsets() {
         let page = Page::parse("/", &args, "").unwrap();
         let (badge, html) = page.safety(&db);
         assert_eq!(badge.matches("data-point=").count(), 22);
+        assert_eq!(html.matches("class=\"gp-counts\"").count(), 1);
+        assert!(html.contains(&page.t("safety.noFit")));
         assert!(badge.contains("href=\"#gp-10\"") && badge.contains("data-layer-start=\"0\""));
         assert!(html.contains("id=\"gp-10\"") && html.contains("data-locate=\"10\""));
         assert!(html.contains("&lt;one&gt;") && !badge.contains("<one>"));

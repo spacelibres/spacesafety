@@ -39,9 +39,51 @@ pub struct Batch {
 pub struct MapEvent {
     pub approach: Approach,
     pub names: [String; 2],
+    pub review: Option<PairReview>,
+}
+/// Relative to the local 1 km geometric screen. No probability inference.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum FitStatus {
+    Outside,
+    MultipleWithin,
+    SingleWithin,
+    Unavailable,
+}
+#[derive(Debug, Clone, Serialize)]
+pub struct PairReview {
+    pub ids: [u32; 2],
+    pub tca: Time,
+    pub status: FitStatus,
+    pub supgp_feeds: [Option<String>; 2],
+    pub check: super::CrossCheck,
+}
+#[derive(Default, Debug, Serialize)]
+pub struct Verification {
+    pub outside: usize,
+    pub multiple_within: usize,
+    pub single_within: usize,
+    pub unavailable: usize,
+    pub closest: Vec<PairReview>,
+}
+impl Verification {
+    pub(super) fn record(&mut self, check: &super::CrossCheck) -> FitStatus {
+        let (counter, status) = if check.estimates.iter().any(|e| e.miss_km > 1.) {
+            (&mut self.outside, FitStatus::Outside)
+        } else {
+            match check.estimates.len() {
+                0 => (&mut self.unavailable, FitStatus::Unavailable),
+                1 => (&mut self.single_within, FitStatus::SingleWithin),
+                _ => (&mut self.multiple_within, FitStatus::MultipleWithin),
+            }
+        };
+        *counter += 1;
+        status
+    }
 }
 #[derive(Debug, Serialize)]
 pub struct Summary {
+    pub verification: Option<Verification>,
     pub start: Time,
     pub until: Time,
     #[serde(flatten)]
@@ -94,6 +136,7 @@ impl Batch {
         let mut events: Vec<_> = self.events.iter().filter(|e| e.tca > at).collect();
         events.sort_by(|a, b| a.miss_km.total_cmp(&b.miss_km));
         Some(Summary {
+            verification: None,
             start: self.start,
             until: self.until,
             coverage: self.coverage.clone(),
@@ -111,6 +154,7 @@ impl Batch {
             map_events: events
                 .into_iter()
                 .map(|e| MapEvent {
+                    review: None,
                     approach: e.clone(),
                     names: Default::default(),
                 })

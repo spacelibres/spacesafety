@@ -351,6 +351,7 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
     )?;
     let mut local_sweep = sweep::read(db, at)?;
     if let Some(s) = &mut local_sweep {
+        recheck::local(db, s, at)?;
         for event in &mut s.map_events {
             event.names = event
                 .approach
