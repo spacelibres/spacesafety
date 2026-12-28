@@ -190,6 +190,37 @@ fn observed(feed: Extra, lines: &mut Lines<'_>) -> Result<usize> {
 }
 
 fn tle(feed: Extra, lines: &mut Lines<'_>) -> Result<usize> {
+    pairs(feed, lines, |_, _| Ok(()))
+}
+
+pub(crate) fn visit_tle(
+    feed: Extra,
+    input: &mut dyn Read,
+    visit: impl FnMut(&str, &str) -> Result<()>,
+) -> Result<(usize, String)> {
+    if !matches!(feed, Extra::Tle | Extra::Xp) {
+        return Err("expected TLE archive".into());
+    }
+    let mut reader = Hashed {
+        reader: input,
+        hash: Sha256::new(),
+    };
+    let count = pairs(
+        feed,
+        &mut Lines::new(&mut reader, &mut io::sink(), 256),
+        visit,
+    )?;
+    if count < 20000 {
+        return Err("incomplete Spacebook TLE archive".into());
+    }
+    Ok((count, format!("{:x}", reader.hash.finalize())))
+}
+
+fn pairs(
+    feed: Extra,
+    lines: &mut Lines<'_>,
+    mut visit: impl FnMut(&str, &str) -> Result<()>,
+) -> Result<usize> {
     let mut ids = BTreeSet::new();
     let mut first = None;
     while let Some(line) = lines.next()? {
@@ -225,16 +256,17 @@ fn tle(feed: Extra, lines: &mut Lines<'_>) -> Result<usize> {
             if !(1.0..367.0).contains(&d) || !line[18..20].bytes().all(|b| b.is_ascii_digit()) {
                 return Err("invalid element epoch".into());
             }
-            first = Some(id.to_owned())
-        } else if line.starts_with("2 ") && first.as_deref() == Some(id) {
+            first = Some(line.to_owned())
+        } else if line.starts_with("2 ") && first.as_ref().is_some_and(|a| &a[2..7] == id) {
             if !(0.0..=180.).contains(&crate::number(line[8..16].trim())?)
                 || crate::number(line[52..63].trim())? <= 0.
             {
                 return Err("invalid element pair".into());
             }
-            if !ids.insert(first.take().unwrap()) {
+            if !ids.insert(id.to_owned()) {
                 return Err("duplicate element pair".into());
             }
+            visit(&first.take().unwrap(), line)?;
         } else {
             return Err("unpaired element set".into());
         }
@@ -367,6 +399,8 @@ mod tests {
         for f in [Extra::Tle, Extra::Xp] {
             let body = if f == Extra::Xp { xp.as_str() } else { body };
             assert_eq!(inspect(f, body)?, 1);
+            assert!(inspect(f, &body.repeat(2)).is_err());
+            assert!(inspect(f, &body.replace("00000-0", "00001-0")).is_err());
             assert!(inspect(f, &body.replace("2 00005", "2 00006")).is_err());
             assert!(inspect(f, &body[..70]).is_err());
         }

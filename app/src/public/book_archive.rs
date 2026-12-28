@@ -26,6 +26,7 @@ use crate::feeds::upload;
 use tempfile::NamedTempFile;
 mod encodings;
 mod extra;
+pub(crate) use extra::visit_tle;
 
 pub(crate) fn id(source: Source) -> Result<&'static str> {
     match source {

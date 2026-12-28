@@ -1,5 +1,11 @@
 # SpaceSafety Rust 库与调用入口
 
+## Spacebook TLE 归档
+
+通过 `spacesafety sources-download --status --only spacebook-entity-tle,spacebook-xp-tle` 核对可用时间。按授权将 --status 换成 --sweep --concurrency 1 更新到期来源。`spacesafety sources-compare --spacebook-tle --leo --all` 只读 data/archive 下已发布的最新两份归档，按原有入选编号追加对照，不增加主目录记录。单目标使用 --norad 替代 --leo --all。缺档、摘要前缀不符、重复编号、格式与模型错配、校验位错误或记录少于 20,000 组时整份拒绝。每份上限 32 MiB、120,000 组，只保留选中编号的必要参数。
+
+普通 type 0 必须通过编号、国际编号、来源隔离与模型检查。type 4 标为 unsupported_xp，不送入普通 SGP4。spacebook_tle 中的 matched_norad 仅为编号命中，实际可用性见 source_status。later_than_archive 和 older_than_seven_days_at_archive 以归档文件名的 UTC 秒为基准，统计整份归档。历元并非观测时刻。同站 OMM 和 TLE 保留各自精度与发布批次，不能计为独立观测。
+
 ## 运营方轨迹逐点核对
 
 使用 `spacesafety sources-compare --operator-arcs --leo --all` 对当前正式低轨轨迹逐点比较。默认按已选轨迹的 NORAD 采样，单个目标可用 `--operator-arcs --norad 100002`。operator_arcs.candidates 统计正式候选，shared 只计其中有多个来源的目标。skipped 给出缺少根数、缺失轨迹和身份等问题。details 最多返回 20 个对象，汇总统计覆盖全部入选对象。

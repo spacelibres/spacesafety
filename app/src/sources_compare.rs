@@ -19,6 +19,7 @@ use std::{
     ops::ControlFlow,
 };
 mod arcs;
+mod book_tle;
 mod historical;
 mod summary;
 #[cfg(test)]
@@ -26,6 +27,7 @@ mod tests;
 
 #[derive(Default)]
 struct Selection {
+    tle: bool,
     operator_arcs: bool,
     ids: Option<Vec<u32>>,
     sample: Option<usize>,
@@ -39,6 +41,7 @@ impl Selection {
         while let Some(s) = args.next() {
             let free = out.ids.is_none() && out.sample.is_none();
             match s.as_str() {
+                "--spacebook-tle" if !out.tle => out.tle = true,
                 "--verbose" if !out.verbose => out.verbose = true,
                 "--operator-arcs" if !out.operator_arcs => out.operator_arcs = true,
                 "--leo" if !out.leo && out.ids.is_none() => out.leo = true,
@@ -64,7 +67,7 @@ impl Selection {
                 }
                 _ => {
                     return Err(
-                        "expected sources-compare [--operator-arcs] [--norad IDs | [--leo] [--all | --sample N]] [--verbose]"
+                        "expected sources-compare [--spacebook-tle] [--operator-arcs] [--norad IDs | [--leo] [--all | --sample N]] [--verbose]"
                             .into(),
                     );
                 }
@@ -133,6 +136,7 @@ fn process(
     reader: &mut Reader<'_>,
     id: u32,
     object: Option<&fusion::Object>,
+    extra: Option<&book_tle::Archives>,
     out: &mut summary::Summary,
 ) -> Result<()> {
     let mut sources = Sources::default();
@@ -145,6 +149,9 @@ fn process(
             sources.evidence("space-track", gp.track);
             sources.evidence("spacebook-omm", gp.spacebook);
             sources.evidence("celestrak", reader.public_reference(o)?);
+        }
+        if let Some(archives) = extra {
+            archives.append(id, object, &mut sources);
         }
         historical::append(db, id, &mut sources, out.arcs.is_some())?;
     }
@@ -187,6 +194,10 @@ fn audit(tx: &Transaction<'_>, opt: Selection) -> Result<Value> {
     if ids.is_empty() {
         return Err("no shared objects in the local source snapshot".into());
     }
+    let archives = opt
+        .tle
+        .then(|| book_tle::Archives::open(std::path::Path::new("data/archive"), &ids))
+        .transpose()?;
     let mut reader = Reader::new(tx)?;
     let mut out = summary::Summary::new(opt.verbose);
     if opt.operator_arcs {
@@ -208,7 +219,14 @@ fn audit(tx: &Transaction<'_>, opt: Selection) -> Result<Value> {
         scan_snapshot(tx, options, |entry| {
             let id = entry.object.norad_id;
             if remaining.remove(&id) {
-                process(tx, &mut reader, id, Some(entry.object), &mut out)?;
+                process(
+                    tx,
+                    &mut reader,
+                    id,
+                    Some(entry.object),
+                    archives.as_ref(),
+                    &mut out,
+                )?;
             }
             Ok(if remaining.is_empty() {
                 ControlFlow::Break(())
@@ -217,16 +235,26 @@ fn audit(tx: &Transaction<'_>, opt: Selection) -> Result<Value> {
             })
         })?;
         for id in remaining {
-            process(tx, &mut reader, id, None, &mut out)?;
+            process(tx, &mut reader, id, None, archives.as_ref(), &mut out)?;
         }
     } else {
         for &id in &ids {
             let object = query::identity(tx, id)?;
-            process(tx, &mut reader, id, object.as_ref(), &mut out)?;
+            process(
+                tx,
+                &mut reader,
+                id,
+                object.as_ref(),
+                archives.as_ref(),
+                &mut out,
+            )?;
         }
     }
     let arcs = out.arcs.take();
     let mut result = out.finish(shared_count);
+    if let Some(archives) = archives {
+        result["spacebook_tle"] = archives.report();
+    }
     if let Some(arcs) = arcs {
         result["operator_arcs"] = serde_json::to_value(arcs)?;
         result["operator_arcs"]["candidates"] = json!(all.len());
