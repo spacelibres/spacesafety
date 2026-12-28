@@ -2,7 +2,7 @@
 use crate::feeds::Track;
 use spacesafety::{Sample, Vector, encounter::BOX_KM};
 
-pub(super) struct Bounds {
+struct Bounds {
     start: i64,
     end: i64,
     low: Vector,
@@ -20,8 +20,30 @@ impl Bounds {
         (0..3).all(|i| self.low[i] <= b.high[i] + reach && b.low[i] <= self.high[i] + reach)
     }
 }
-pub(super) fn build(tracks: &[Track], ms: i64) -> Vec<Vec<Bounds>> {
-    tracks.iter().map(|t| enclose(&t.samples, ms)).collect()
+pub(super) struct Index {
+    radial: Option<spacesafety::radial::RadialEnvelope>,
+    boxes: Vec<Bounds>,
+}
+impl Index {
+    fn new(samples: &[Sample], ms: i64) -> spacesafety::Result<Self> {
+        Ok(Self {
+            radial: if ms == 0 {
+                None
+            } else {
+                Some(spacesafety::radial::RadialEnvelope::from_samples(samples)?)
+            },
+            boxes: enclose(samples, ms),
+        })
+    }
+    pub(super) fn excludes(&self, other: &Self) -> bool {
+        self.radial
+            .zip(other.radial)
+            .is_some_and(|(a, b)| a.excludes(b))
+            || excluded(&self.boxes, &other.boxes)
+    }
+}
+pub(super) fn build(tracks: &[Track], ms: i64) -> spacesafety::Result<Vec<Index>> {
+    tracks.iter().map(|t| Index::new(&t.samples, ms)).collect()
 }
 fn enclose(samples: &[Sample], ms: i64) -> Vec<Bounds> {
     if ms == 0 {
@@ -47,7 +69,7 @@ fn enclose(samples: &[Sample], ms: i64) -> Vec<Bounds> {
     }
     boxes
 }
-pub(super) fn excluded(a: &[Bounds], b: &[Bounds]) -> bool {
+fn excluded(a: &[Bounds], b: &[Bounds]) -> bool {
     if a.is_empty() || b.is_empty() {
         return false;
     }
@@ -78,6 +100,27 @@ mod tests {
             },
             position_covariance_km2: None,
         }
+    }
+    #[test]
+    fn radial_test_only_when_enabled() {
+        let a = [point(0, 0.), point(60000, 0.)];
+        let mut b = a;
+        // Oblique separation exceeds the RTN diagonal but not any single axis bound.
+        let mut c = a;
+        for (pair, r) in [(&mut b, 6980.), (&mut c, 6900.)] {
+            for sample in pair {
+                sample.state.r = [r / 2_f64.sqrt(), r / 2_f64.sqrt(), 0.];
+            }
+        }
+        let x = Index::new(&b, 120000).unwrap();
+        let y = Index::new(&c, 120000).unwrap();
+        assert!(!excluded(&x.boxes, &y.boxes));
+        assert!(x.excludes(&y));
+        assert!(
+            !Index::new(&b, 0)
+                .unwrap()
+                .excludes(&Index::new(&c, 0).unwrap())
+        );
     }
     #[test]
     fn equal_ends_do_not_compare_stale_boxes_in_one_order() {

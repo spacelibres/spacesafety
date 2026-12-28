@@ -49,7 +49,11 @@ fn stdio_process() {
         assert_eq!(result["result"]["isError"], false);
         match name {
             "closest" => assert_eq!(data["approach"]["tca_epoch_ms"], 30000),
-            "screen" => assert_eq!(data["events"][0]["distance_m"], 0.),
+            "screen" => {
+                assert_eq!(data["events"][0]["distance_m"], 0.);
+                assert_eq!(data["radial"]["secondary_km"]["min"], 6900.);
+                assert_eq!(data["radial"]["excluded"], false);
+            }
             _ => assert!((data["position_km"][0].as_f64().unwrap() - 5443.93713047).abs() < 1e-6),
         }
     }

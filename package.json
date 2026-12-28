@@ -1,6 +1,6 @@
 {
   "name": "spacesafety",
-  "version": "0.1.245",
+  "version": "0.1.246",
   "private": true,
   "description": "Space Safety — satellite orbit safety & conjunction assessment dashboard",
   "scripts": {
@@ -28,7 +28,7 @@
     "vps": "node --conditions=react-server --import tsx scripts/run-vps.ts",
     "cert:issue": "node --conditions=react-server --import tsx scripts/cert.ts",
     "bench": "node --conditions=react-server --import tsx scripts/benchmark.ts",
-    "test:prefilter": "node --conditions=react-server --import tsx tests/prefilter.test.ts",
+    "test:prefilter": "cargo test --locked --lib radial::",
     "test:determinism": "node --conditions=react-server --import tsx tests/determinism.test.ts",
     "test:windows": "node --conditions=react-server --import tsx tests/time-windows.test.ts",
     "test:pool": "node --conditions=react-server --import tsx tests/pool.test.ts",

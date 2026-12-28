@@ -96,7 +96,7 @@ struct Stats {
 }
 struct Block {
     tracks: Vec<Track>,
-    boxes: Vec<Vec<windows::Bounds>>,
+    boxes: Vec<windows::Index>,
 }
 impl Stats {
     fn load(
@@ -119,7 +119,7 @@ impl Stats {
                 .count();
         }
         let start = Instant::now();
-        let boxes = windows::build(&tracks, opt.window_ms);
+        let boxes = windows::build(&tracks, opt.window_ms)?;
         self.indexing += start.elapsed();
         Ok(Block { tracks, boxes })
     }
@@ -179,7 +179,7 @@ pub fn run(args: &[String]) -> Result<Value> {
                     let t = Instant::now();
                     let disjoint =
                         left[u].start.max(right[v].start) >= left[u].end.min(right[v].end);
-                    let pruned = !disjoint && windows::excluded(&a.boxes[u], &b.boxes[v]);
+                    let pruned = !disjoint && a.boxes[u].excludes(&b.boxes[v]);
                     if disjoint {
                         stats.disjoint += 1
                     } else if pruned {

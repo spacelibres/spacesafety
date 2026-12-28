@@ -1350,6 +1350,14 @@ cargo run --release --locked --manifest-path app/Cargo.toml --features worker --
 - time_coverage 按启动时刻 as_of_ms 统计覆盖当前时刻、已过期和未开始的目标数。历史弧段也可回放，当前覆盖数为零时不能作为实时监测结果。
 - 经授权写入时，将 --dry-run 替换为 --apply 加本次预览的 confirmation，保持相同输入和目标范围。计算重新读取同一批输入，输入变更或队列被占用则拒绝写入。命中的事件、CDM 和 ss_catalog_screen 回执一并提交。相同目标对和输入重复执行不重复发报。命令不改变筛查任务和候选晋级状态。仅对明确需要发布的业务时间段应用，不应把历史回放当成当前风险。
 
+### 地心距预筛
+
+在同一地心坐标系中对每条轨迹调用 `spacesafety::radial::RadialEnvelope::from_samples`。min_km 和 max_km 是地心距，单位 km。轨迹改变后必须重算。仅当 a.excludes(b) 为真时才能据此排除该对。其余仍须检查时间交集并调用 screen。示例见 `cargo run --locked --example radial`。
+
+对分段线性位置模型，线段上地心距的最大值在端点，最小值还需检查地心到线段的垂足。两地心距之差不会超过两点间距。仅在区间间隔大于 RTN 筛查框半对角线加 1 mm 时排除。这个结论不直接适用于另一种插值或传播模型。筛查和探针设置非零 --window 时启用两种预筛，pruned 是二者合计且不重复计数，--window 0 同时关闭两者。
+
+MCP `screen` 始终执行完整双目标计算。附带的 radial.primary_km 和 radial.secondary_km 各含 min、max，单位为 km，表示包含线段内部极值的地心半径范围。radial.excluded 为 true 时，两条输入轨迹在当前线性插值模型下的径向间隔足以排除进入筛查框的可能。false 只表示需要进一步计算。
+
 ### 只读筛查测量
 
 screen-catalog 和 screen-parallel 的 block_track_loads 与探针的 loads 都统计分块阶段实际加载的轨迹条数，含重读，不含初次选择。每行先处理本块，再按块号降序处理后续块，最后处理的相邻块直接作为下一行首块。复用范围限于同一事务中的一次分片计算。输出按原始目标对排序。

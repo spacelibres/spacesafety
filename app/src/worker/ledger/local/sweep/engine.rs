@@ -67,7 +67,7 @@ impl Scan {
             |scan, i| {
                 let tracks = targets::load(tx, &targets[i..n.min(i + k)], check)?;
                 scan.loads += tracks.len();
-                let boxes = windows::build(&tracks, opt.window_ms);
+                let boxes = windows::build(&tracks, opt.window_ms)?;
                 Ok((tracks, boxes))
             },
             |scan, i, (left, a_boxes), j, (right, b_boxes)| {
@@ -90,7 +90,7 @@ impl Scan {
                                 scan.disjoint += 1;
                                 continue;
                             }
-                            if windows::excluded(&a_boxes[u], &b_boxes[v]) {
+                            if a_boxes[u].excludes(&b_boxes[v]) {
                                 scan.pairs += 1;
                                 scan.pruned += 1;
                                 continue;
