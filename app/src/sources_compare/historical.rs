@@ -151,6 +151,7 @@ fn legacy(
     id: u32,
     object: Option<&fusion::Object>,
     s: &mut Sources,
+    store: crate::feeds::FileStore,
 ) -> Result<()> {
     if !db.table_exists(None, "object_sources")? {
         return Ok(());
@@ -187,7 +188,7 @@ fn legacy(
             s.reject(name, "invalid_epoch");
             continue;
         };
-        if !db.table_exists(None, "trajectory_files")?
+        if !db.table_exists(Some(store.schema()), "trajectory_files")?
             || !db.table_exists(None, "objects")?
             || !db.table_exists(None, "trajectories")?
         {
@@ -205,10 +206,11 @@ fn legacy(
         let mut stmt = db.prepare(&format!(
             "SELECT f.file_text FROM objects o
             JOIN trajectories t ON t.object_id=o.id AND t.operator_id=o.operator_id
-            JOIN trajectory_files f ON f.trajectory_id=t.id
+            JOIN {}.trajectory_files f ON f.trajectory_id=t.id
             WHERE o.norad_id=? AND t.state_source=? AND t.upload_type IN ('definitive','catalog')
             AND t.file_format='tle' AND {selected}
-            AND length(CAST(f.file_text AS BLOB)) BETWEEN 139 AND 1024 LIMIT 2"
+            AND length(CAST(f.file_text AS BLOB)) BETWEEN 139 AND 1024 LIMIT 2",
+            store.schema()
         ))?;
         let mut files = stmt.query(rusqlite::params![id, name])?;
         let Some(row) = files.next()? else {
@@ -235,9 +237,10 @@ pub(super) fn append(
     id: u32,
     object: Option<&fusion::Object>,
     s: &mut Sources,
+    store: crate::feeds::FileStore,
     profile: bool,
 ) -> Result<()> {
-    legacy(db, id, object, s)?;
+    legacy(db, id, object, s, store)?;
     if !has_selected(db)? {
         return Ok(());
     }
@@ -275,7 +278,7 @@ pub(super) fn append(
         s.reject(label, "no_reference");
         return Ok(());
     };
-    let Ok(samples) = crate::feeds::owned_samples(db, &key, &owner) else {
+    let Ok(samples) = crate::feeds::owned_from(db, &key, &owner, store) else {
         s.reject(label, "invalid_arc");
         return Ok(());
     };

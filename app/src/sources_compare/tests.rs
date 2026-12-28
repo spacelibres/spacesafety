@@ -101,6 +101,42 @@ fn history(db: &Connection) -> Result<()> {
     Ok(())
 }
 #[test]
+fn split_itc_uses_only_the_requested_store() -> Result<()> {
+    use crate::feeds::{FileStore, owned_from};
+    let db = Connection::open_in_memory()?;
+    history(&db)?;
+    db.execute_batch(
+        "ATTACH ':memory:' AS orbits;
+         CREATE TABLE orbits.trajectory_files(trajectory_id,file_text);
+         CREATE TABLE itc_origins(trajectory_id,norad_id,epoch,received_at);
+         INSERT INTO itc_origins VALUES('arc',5,'2026-01-01T00:00:00Z',0);
+         INSERT INTO trajectories VALUES('arc','obj','provider','operator_ephemeris',
+            'definitive','itc',6,'2026-01-01T00:00:00Z','2026-01-01T00:05:00Z',NULL);",
+    )?;
+    let mut text = String::from(
+        "created:2026-01-01 00:00:00 UTC\nephemeris_start:2026-01-01 00:00:00 UTC ephemeris_stop:2026-01-01 00:05:00 UTC step_size:60\nephemeris_source:blend\nUVW\n",
+    );
+    for minute in 0..6 {
+        text.push_str(&format!("2026001000{minute}00.000 6900 0 0 0 7.5 0\n"));
+        text.push_str(&"0 0 0 0 0 0 0\n".repeat(3));
+    }
+    db.execute("INSERT INTO main.trajectory_files VALUES('arc',?)", [&text])?;
+    let read = |store| owned_from(&db, "arc", "provider", store);
+    assert_eq!(read(FileStore::Main)?[0].state.r[0], 6900.);
+    assert!(read(FileStore::Orbits).is_err());
+    let insert = || {
+        db.execute(
+            "INSERT INTO orbits.trajectory_files VALUES('arc',?)",
+            [text.replace("6900", "7000")],
+        )
+    };
+    insert()?;
+    assert_eq!(read(FileStore::Orbits)?[0].state.r[0], 7000.);
+    insert()?;
+    assert!(read(FileStore::Orbits).is_err());
+    Ok(())
+}
+#[test]
 fn legacy_tle() -> Result<()> {
     let mut db = Connection::open_in_memory()?;
     history(&db)?;
@@ -200,6 +236,68 @@ fn legacy_bulk_import_is_scoped_and_model_checked() -> Result<()> {
         tx.execute_batch("PRAGMA query_only=OFF")?;
         tx.rollback()?;
     }
+    Ok(())
+}
+#[test]
+fn split_files_are_authoritative_and_read_only() -> Result<()> {
+    use std::fs;
+    let dir = tempfile::tempdir()?;
+    let base = dir.path().join("base.sqlite");
+    let orbit = dir.path().join("orbit.sqlite");
+    let mut cfg = diagnostics::Settings::default();
+    cfg.temporary("SPACE_SAFETY_BASE_DB", base.display().to_string());
+    cfg.temporary("SPACE_SAFETY_ORBIT_DB", orbit.display().to_string());
+    let db = crate::catalogue_object::coverage::elements::tests::sample()?;
+    history(&db)?;
+    db.execute_batch("ALTER TABLE ct_satcat ADD COLUMN kind; ALTER TABLE ct_satcat ADD COLUMN period;
+        INSERT INTO objects VALUES('other','provider',42);
+        INSERT INTO trajectories VALUES('arc','other','provider','operator_ephemeris','definitive','oem',6,'2026-01-02T00:00:00Z','2026-01-02T00:05:00Z',NULL);
+        INSERT INTO catalog VALUES('other','operator_ephemeris','arc');
+        INSERT INTO trajectories VALUES('track','obj','provider','space-track','catalog','tle',1,NULL,NULL,NULL);
+        INSERT INTO catalog VALUES('obj','space-track','track');
+        INSERT INTO object_sources VALUES(5,'space-track','2000-06-27T18:50:19.733Z');
+        INSERT INTO trajectory_files VALUES('arc','incorrect'),('track','incorrect');")?;
+    db.execute("VACUUM INTO ?", [base.to_str().unwrap()])?;
+    assert!(open_snapshot(&cfg).is_err());
+    assert!(!orbit.exists());
+    let store = Connection::open(&orbit)?;
+    store.execute_batch("CREATE TABLE trajectory_files(wrong)")?;
+    assert!(open_snapshot(&cfg).is_err());
+    store.execute_batch("DROP TABLE trajectory_files;CREATE TABLE trajectory_files(trajectory_id TEXT PRIMARY KEY,file_text TEXT)")?;
+    let tle = "1 00005U 58002B   00179.78495062  .00000023  00000-0  28098-4 0  4753\n2 00005  34.2682 348.7242 1859667 331.7664  19.3264 10.82419157413667";
+    let arc = crate::feeds::tests::fixture("oem").replace("2025-01-01", "2026-01-02");
+    store.execute(
+        "INSERT INTO trajectory_files VALUES('arc',?),('track',?)",
+        [arc.as_str(), tle],
+    )?;
+    drop(store);
+    let original = (fs::read(&base)?, fs::read(&orbit)?);
+    {
+        let mut view = open_snapshot(&cfg)?;
+        assert!(view.is_readonly("main")? && view.is_readonly("orbits")?);
+        let out = audit(&view.transaction()?, parse("--norad 5,42 --verbose")?)?;
+        assert_eq!(out["source_status"]["space-track"]["ok"], 2, "{out}");
+        assert_eq!(out["source_status"]["operator_ephemeris"]["ok"], 1);
+        assert!(
+            view.execute("DELETE FROM orbits.trajectory_files", [])
+                .is_err()
+        );
+    }
+    assert!(original == (fs::read(&base)?, fs::read(&orbit)?));
+    Connection::open(&orbit)?.execute("DELETE FROM trajectory_files", [])?;
+    Connection::open(&base)?.execute(
+        "UPDATE trajectory_files SET file_text=CASE trajectory_id WHEN 'track' THEN ? ELSE ? END",
+        [tle, &arc],
+    )?;
+    let mut view = open_snapshot(&cfg)?;
+    let out = audit(&view.transaction()?, parse("--norad 5,42")?)?;
+    assert_eq!(out["source_status"]["space-track"]["missing_trajectory"], 1);
+    assert_eq!(out["source_status"]["operator_ephemeris"]["invalid_arc"], 1);
+    drop(view);
+    Connection::open(&orbit)?.execute_batch("CREATE TABLE Objects(id)")?;
+    assert!(open_snapshot(&cfg).is_err());
+    cfg.temporary("SPACE_SAFETY_ORBIT_DB", base.display().to_string());
+    assert!(open_snapshot(&cfg).is_err());
     Ok(())
 }
 #[test]

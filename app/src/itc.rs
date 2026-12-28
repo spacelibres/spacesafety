@@ -225,6 +225,15 @@ pub(crate) fn lookup(
     id: i64,
     requested: Option<&str>,
 ) -> Result<(Vec<Sample>, Value)> {
+    lookup_from(db, id, requested, crate::feeds::FileStore::Main)
+}
+
+pub(crate) fn lookup_from(
+    db: &rusqlite::Connection,
+    id: i64,
+    requested: Option<&str>,
+    store: crate::feeds::FileStore,
+) -> Result<(Vec<Sample>, Value)> {
     let mut q = db.prepare(
         "SELECT i.epoch,t.start_at,t.end_at,t.point_count,t.id FROM itc_origins i
  JOIN trajectories t ON t.id=i.trajectory_id WHERE i.norad_id=?1 AND t.file_format='itc' AND (?2 IS NULL OR t.id=?2)
@@ -237,7 +246,11 @@ pub(crate) fn lookup(
     if timestamp(row.get_ref(1)?.as_str()?)?.1 != start {
         return Err("ITC origin epoch mismatch".into());
     }
-    let mut files=db.prepare("SELECT file_text FROM trajectory_files WHERE trajectory_id=?1 AND length(CAST(file_text AS BLOB))<=4194304")?;
+    let mut files = db.prepare(&format!(
+        "SELECT file_text FROM {}.trajectory_files WHERE trajectory_id=?1
+         AND length(CAST(file_text AS BLOB))<=4194304 LIMIT 2",
+        store.schema()
+    ))?;
     let mut file = files.query([row.get_ref(4)?.as_str()?])?;
     let body = file
         .next()?
@@ -272,10 +285,14 @@ pub(crate) fn lookup(
             Ok(())
         },
     )?;
-    Ok((
+    let result = (
         samples,
         json!({"norad_id":id,"epoch":label,"covariance_frame":header.frame,"sha256":format!("{:x}",Sha256::digest(body))}),
-    ))
+    );
+    if file.next()?.is_some() {
+        return Err("ambiguous ITC body".into());
+    }
+    Ok(result)
 }
 
 pub fn closest(a: &str, b: &str, r: Option<f64>) -> Result<Value> {

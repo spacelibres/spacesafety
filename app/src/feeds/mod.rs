@@ -44,6 +44,28 @@ fn read_selected(
     object: &str,
     preview: bool,
 ) -> Result<(Track, Option<String>)> {
+    read_from(db, id, object, preview, FileStore::Main)
+}
+#[derive(Clone, Copy)]
+pub(crate) enum FileStore {
+    Main,
+    Orbits,
+}
+impl FileStore {
+    pub(crate) fn schema(self) -> &'static str {
+        match self {
+            Self::Main => "main",
+            Self::Orbits => "orbits",
+        }
+    }
+}
+fn read_from(
+    db: &Connection,
+    id: &str,
+    object: &str,
+    preview: bool,
+    store: FileStore,
+) -> Result<(Track, Option<String>)> {
     let mut stmt=db.prepare(if !preview || db.table_exists(None,"itc_origins")?{
         "SELECT t.file_format,t.point_count,t.start_at,t.end_at,t.companion_id,i.norad_id
         FROM trajectories t LEFT JOIN itc_origins i ON t.id=i.trajectory_id WHERE t.id=?1 AND t.object_id=?2"
@@ -62,19 +84,24 @@ fn read_selected(
         if format != "itc" {
             return Err("ITC origin format mismatch".into());
         }
-        (itc::lookup(db, norad, Some(id))?.0, false)
+        (itc::lookup_from(db, norad, Some(id), store)?.0, false)
     } else {
-        let mut files = db.prepare(
-            "SELECT file_text FROM trajectory_files WHERE trajectory_id=?1
-            AND length(CAST(file_text AS BLOB)) BETWEEN 1 AND 4194304",
-        )?;
+        let mut files = db.prepare(&format!(
+            "SELECT file_text FROM {}.trajectory_files WHERE trajectory_id=?1
+            AND length(CAST(file_text AS BLOB)) BETWEEN 1 AND 4194304 LIMIT 2",
+            store.schema()
+        ))?;
         let mut file = files.query([id])?;
         let text = file
             .next()?
             .ok_or("missing or oversized trajectory")?
             .get_ref(0)?
             .as_str()?;
-        parse::decode(db, &format, text)?
+        let decoded = parse::decode(db, &format, text)?;
+        if file.next()?.is_some() {
+            return Err("ambiguous trajectory body".into());
+        }
+        decoded
     };
     if samples.len() as i64 != count {
         return Err("sample count mismatch".into());
@@ -105,10 +132,18 @@ fn read_selected(
 
 /// Read only the selected upload. Never substitute another arc or borrow covariance.
 pub(crate) fn owned_samples(db: &Connection, id: &str, owner: &str) -> Result<Vec<Sample>> {
+    owned_from(db, id, owner, FileStore::Main)
+}
+pub(crate) fn owned_from(
+    db: &Connection,
+    id: &str,
+    owner: &str,
+    store: FileStore,
+) -> Result<Vec<Sample>> {
     let object:String=db.query_row(
         "SELECT object_id FROM trajectories WHERE id=? AND operator_id=? AND state_source<>'spacex_optical'",
         [id,owner],|r|r.get(0))?;
-    Ok(read_selected(db, id, &object, true)?.0.samples)
+    Ok(read_from(db, id, &object, true, store)?.0.samples)
 }
 
 fn combine(mut a: Track, mut b: Track) -> Track {

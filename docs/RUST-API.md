@@ -2,9 +2,13 @@
 
 ## 历史多源根数
 
+单库沿用 SPACE_SAFETY_DB。指定 SPACE_SAFETY_BASE_DB 或 SPACE_SAFETY_DATA_DIR 时，`sources-compare` 只读连接 SPACE_SAFETY_ORBIT_DB，默认在数据目录下读取 spacesafety-orbits.sqlite。分库时主库负责账户、身份、目录及轨迹元数据，轨迹库的 trajectory_files 提供历史根数和运营方文件。轨迹库路径错误、缺表或误指含账户及目录表的主库会报错。不会创建空库，也不会把主库旧原文作为备选。
+
 `sources-compare` 先读已核验的来源表和显式指定的归档。缺少该来源时，按 object_sources 的来源、编号和历元匹配历史 TLE。catalog 上传须由同一对象和来源的 catalog 记录选中。definitive 上传在该来源没有目录记录时也可用。两种上传均须匹配对象所属账户。读取 Spacebook 的普通 TLE、OMM 所附的 TLE、XP 和 Space-Track 根数。XP 仅报告 unsupported_xp。模型与来源不符时报告 model_mismatch。历史三行文本的名称不作为身份依据。
 
 ## 单组双行根数
+
+独立示例可用 `cargo run --locked --offline --manifest-path gp/Cargo.toml --example inspect_xp` 验证。需预先缓存依赖。示例不读取本地数据库。
 
 在 Rust 中调用 `spacesafety_gp::tle::inspect(line1, line2)`，两行均保留 69 个 ASCII 字符，不含换行。返回的 `tle::Record<'_>` 借用原行中的三个模型字段。列号从 1 开始，包含两端。fields_34_43、fields_45_52 和 fields_54_61 保留符号与空格，不跨模型转换。其余字段包含 NORAD、可空 COSPAR、分类、UTC 历元、模型编号、根数组号、角度、偏心率、日均圈数和圈次。只需提取候选身份时可用 `tle::identity`，它不验证校验位和第二行。
 

@@ -137,6 +137,7 @@ fn process(
     id: u32,
     object: Option<&fusion::Object>,
     extra: Option<&book_tle::Archives>,
+    files: crate::feeds::FileStore,
     out: &mut summary::Summary,
 ) -> Result<()> {
     let mut sources = Sources::default();
@@ -153,7 +154,7 @@ fn process(
         if let Some(archives) = extra {
             archives.append(id, object, &mut sources);
         }
-        historical::append(db, id, object, &mut sources, out.arcs.is_some())?;
+        historical::append(db, id, object, &mut sources, files, out.arcs.is_some())?;
     }
     if let Some(arcs) = &mut out.arcs {
         arcs.add(id, &mut sources);
@@ -170,6 +171,15 @@ fn process(
 }
 
 fn audit(tx: &Transaction<'_>, opt: Selection) -> Result<Value> {
+    let files = if tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_database_list WHERE name='orbits')",
+        [],
+        |row| row.get(0),
+    )? {
+        crate::feeds::FileStore::Orbits
+    } else {
+        crate::feeds::FileStore::Main
+    };
     let shared_ids = shared(tx)?;
     let mut all = if opt.operator_arcs {
         arcs::selected(tx)?.into_iter().collect::<Vec<_>>()
@@ -225,6 +235,7 @@ fn audit(tx: &Transaction<'_>, opt: Selection) -> Result<Value> {
                     id,
                     Some(entry.object),
                     archives.as_ref(),
+                    files,
                     &mut out,
                 )?;
             }
@@ -235,7 +246,15 @@ fn audit(tx: &Transaction<'_>, opt: Selection) -> Result<Value> {
             })
         })?;
         for id in remaining {
-            process(tx, &mut reader, id, None, archives.as_ref(), &mut out)?;
+            process(
+                tx,
+                &mut reader,
+                id,
+                None,
+                archives.as_ref(),
+                files,
+                &mut out,
+            )?;
         }
     } else {
         for &id in &ids {
@@ -246,6 +265,7 @@ fn audit(tx: &Transaction<'_>, opt: Selection) -> Result<Value> {
                 id,
                 object.as_ref(),
                 archives.as_ref(),
+                files,
                 &mut out,
             )?;
         }
@@ -263,9 +283,44 @@ fn audit(tx: &Transaction<'_>, opt: Selection) -> Result<Value> {
     Ok(result)
 }
 
+fn open_snapshot(settings: &diagnostics::Settings) -> Result<Connection> {
+    let base = settings.database();
+    let db = diagnostics::open(&base)?;
+    let dir = settings.get("SPACE_SAFETY_DATA_DIR");
+    if dir.is_some() || settings.get("SPACE_SAFETY_BASE_DB").is_some() {
+        let path = settings
+            .get("SPACE_SAFETY_ORBIT_DB")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| {
+                std::path::Path::new(dir.as_deref().unwrap_or("data"))
+                    .join("spacesafety-orbits.sqlite")
+            })
+            .canonicalize()
+            .map_err(|_| "orbit store not attached: cannot resolve configured path")?;
+        if path == base.canonicalize()? || !path.is_file() {
+            return Err("expected distinct orbit database".into());
+        }
+        db.execute(
+            "ATTACH DATABASE ?1 AS orbits",
+            [path.to_str().ok_or("invalid orbit path")?],
+        )?;
+        if !db.is_readonly("orbits")? || !db.table_exists(Some("orbits"), "trajectory_files")? {
+            return Err("expected read-only trajectory store".into());
+        }
+        // SQLite resolves a missing unqualified base table against attached
+        // schemas. A misplaced base file must never supply identities or ACLs.
+        if db.query_row("SELECT EXISTS(SELECT 1 FROM orbits.sqlite_schema WHERE type IN ('view','table') AND lower(name) IN
+            ('objects','trajectories','catalog','object_sources','itc_origins','space_track_satcat','sb_catalogue','ct_satcat','satcat','space_track_gp','space_track_omm','sb_omm','ct_gp','ct_all_gp'))",[],|r| r.get::<_,bool>(0))?{
+            return Err("unexpected base tables in orbit store".into())
+        }
+        db.prepare("SELECT trajectory_id,file_text FROM orbits.trajectory_files LIMIT 0")?;
+    }
+    Ok(db)
+}
+
 pub(crate) fn run(args: &[String]) -> Result<Value> {
     let opt = Selection::parse(args)?;
-    let mut db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
+    let mut db = open_snapshot(&diagnostics::Settings::load()?)?;
     let tx = db.transaction()?;
     let result = audit(&tx, opt)?;
     tx.commit()?;
