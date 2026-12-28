@@ -303,6 +303,31 @@ impl Page<'_> {
             r#"</tbody></table></div><small>{}</small></details></article>"#,
             t("pop.note"),
         );
+        if let Some(first) = r.pod_validation.first() {
+            let total: usize = r.pod_validation.iter().map(|v| v.samples).sum();
+            let _ = write!(
+                html,
+                r#"<article id="leo-pod"><h3>{}</h3><p class="leo-line">Sentinel‑1C / 1D<strong>{} {}</strong></p><small>Spacebook TLE · {}</small><p class="sky-note">{}</p><div class="env-scroll"><table><thead><tr><th>UTC</th><th>{}</th><th>1C · RMS</th><th>1D · RMS</th></tr></thead><tbody>"#,
+                t("safety.pod"),
+                total,
+                t("safety.samples"),
+                stamp(first.archived),
+                t("safety.podNote"),
+                t("safety.lead")
+            );
+            for [a, b] in r.pod_validation.as_chunks::<2>().0 {
+                let low = (a.start.min(b.start) - a.archived).num_hours();
+                let high = ((a.end.max(b.end) - a.archived).num_seconds() + 3599) / 3600;
+                let _ = write!(
+                    html,
+                    r#"<tr><td>{}</td><td><bdi>{low}–{high} h</bdi></td><td><bdi>{:.0} m</bdi></td><td><bdi>{:.0} m</bdi></td></tr>"#,
+                    a.start.format("%m-%d"),
+                    a.rms_m,
+                    b.rms_m
+                );
+            }
+            html.push_str(r#"</tbody></table></div><small><a href="https://registry.opendata.aws/s1-orbits/">Copernicus Sentinel‑1 · AUX_RESORB</a></small></article>"#);
+        }
         if let Some(c) = &r.operator_coverage {
             let _ = write!(
                 html,

@@ -19,7 +19,10 @@ pub(crate) struct TleSnapshot {
 
 impl TleSnapshot {
     pub fn open(root: &Path, feed: Extra) -> Result<Self> {
-        let path = archive_capture::latest(&root.join(feed.id()), None, "tle")?
+        Self::on_day(root, feed, None)
+    }
+    pub fn on_day(root: &Path, feed: Extra, day: Option<&str>) -> Result<Self> {
+        let path = archive_capture::latest(&root.join(feed.id()), day, "tle")?
             .ok_or_else(|| format!("missing local {} archive", feed.id()))?;
         let day = path
             .parent()

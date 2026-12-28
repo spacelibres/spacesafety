@@ -33,6 +33,7 @@ mod keeptrack;
 mod master;
 mod norad;
 mod observations;
+mod pod;
 mod public;
 mod refresh;
 mod scenario;
@@ -233,6 +234,9 @@ fn main() -> Result<()> {
         }
         if cmd == "sync-supgp" {
             return public::supplement::run(rest);
+        }
+        if cmd == "pod-validate" {
+            return pod::run(rest);
         }
         if cmd == "daily-refresh" {
             return refresh::run(true, rest);

@@ -179,12 +179,23 @@ impl Transform {
 pub(crate) struct Orientation(Option<Window>);
 impl Orientation {
     pub(crate) fn at(&mut self, db: &Connection, ms: i64) -> Result<Transform> {
+        self.at_precise(db, ms, 0)
+    }
+    pub(crate) fn at_precise(
+        &mut self,
+        db: &Connection,
+        ms: i64,
+        sub_ms_ns: u32,
+    ) -> Result<Transform> {
+        if sub_ms_ns >= 1_000_000 {
+            return Err("invalid submillisecond time".into());
+        }
         let mjd = ms.div_euclid(86400000) + UNIX_MJD;
         if self.0.as_ref().is_none_or(|w| w.mjd != mjd) {
             self.0 = Some(Window::load(db, mjd)?)
         }
         let w = self.0.as_ref().unwrap();
-        let sec = ms.rem_euclid(86400000) as f64 / 1000.;
+        let sec = ms.rem_euclid(86400000) as f64 / 1000. + f64::from(sub_ms_ns) * 1e-9;
         if sec >= w.duration() {
             return Err("invalid UTC second".into());
         }

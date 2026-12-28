@@ -5,8 +5,10 @@ use serde::Serialize;
 use spacesafety::catalogue::{Heights, SatcatEntry};
 use spacesafety_gp::chrono::{DateTime, Duration, SecondsFormat, Utc};
 use std::collections::{BTreeMap, BTreeSet};
+mod pod;
 mod recheck;
 mod supplement;
+pub use pod::PodValidation;
 pub use recheck::{CrossCheck, Estimate, Gap};
 pub use supplement::{FitDifference, FitSummary, OperatorCoverage};
 #[cfg(test)]
@@ -85,6 +87,7 @@ pub struct Weather {
 #[derive(Debug, Serialize)]
 pub struct Assessment {
     pub operator_coverage: Option<OperatorCoverage>,
+    pub pod_validation: Vec<PodValidation>,
     pub as_of: Time,
     pub until: Time,
     pub population: Band,
@@ -346,6 +349,7 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
     )?;
     Ok(Assessment {
         operator_coverage,
+        pod_validation: pod::read(db, at)?,
         as_of: at,
         until,
         population,

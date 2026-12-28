@@ -1,5 +1,9 @@
 {
   "zh-CN": {
+    "safety.pod": "历史轨道回测",
+    "safety.podNote": "预测位置与事后定轨相差多少？仅代表这两颗卫星在所列时段的表现。",
+    "safety.lead": "预测时长",
+    "safety.samples": "样本",
     "safety.separation": "同一目标的位置差",
     "safety.paired": "可对照 / 已匹配",
     "safety.fitNote": "运营方星历拟合与普通轨道预测的差异。两者历元均在近 24 小时内。此数值不能表示两星间距或实测误差。",
@@ -310,6 +314,10 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "safety.pod": "歷史軌道回測",
+    "safety.podNote": "預測位置與事後定軌相差多少？僅代表這兩顆衛星在所列時段的表現。",
+    "safety.lead": "預測時長",
+    "safety.samples": "樣本",
     "safety.separation": "同一目標的位置差",
     "safety.paired": "可對照 / 已匹配",
     "safety.fitNote": "營運方星曆擬合與普通軌道預測的差異。兩者曆元均在近 24 小時內。此值不能表示兩星間距或實測誤差。",
@@ -620,6 +628,10 @@
     "launch.status": "狀態"
   },
   "en": {
+    "safety.pod": "Historical orbit check",
+    "safety.podNote": "How far were predictions from reconstructed orbits? Results cover only these two satellites and time windows.",
+    "safety.lead": "Lead time",
+    "safety.samples": "Samples",
     "safety.separation": "Position difference for one object",
     "safety.paired": "Compared / matched",
     "safety.fitNote": "Operator-derived and standard predictions with epochs in the last 24 h. This difference measures neither distance between satellites nor error against observations.",
@@ -930,6 +942,10 @@
     "launch.status": "Status"
   },
   "ja": {
+    "safety.pod": "軌道予測の検証",
+    "safety.podNote": "予測位置と事後決定軌道の差です。対象はこの2機と表示期間のみです。",
+    "safety.lead": "予測時間",
+    "safety.samples": "標本数",
     "safety.separation": "同一物体の位置の差",
     "safety.paired": "比較済み / 照合済み",
     "safety.fitNote": "過去24時間の軌道要素による運用者由来の予測と通常予測の差。衛星間距離や実測誤差は示しません。",
@@ -1240,6 +1256,10 @@
     "launch.status": "状態"
   },
   "ko": {
+    "safety.pod": "과거 궤도 검증",
+    "safety.podNote": "예측 위치와 사후 결정 궤도의 차이입니다. 표시된 두 위성과 해당 기간에만 적용됩니다.",
+    "safety.lead": "예측 시간",
+    "safety.samples": "표본",
     "safety.separation": "동일 물체의 위치 차이",
     "safety.paired": "비교 / 일치",
     "safety.fitNote": "최근 24시간 이내의 운용자 기반 예측과 일반 예측의 차이입니다. 위성 간 거리나 실측 오차를 뜻하지 않습니다.",
@@ -1550,6 +1570,10 @@
     "launch.status": "상태"
   },
   "es": {
+    "safety.pod": "Verificación histórica",
+    "safety.podNote": "Diferencia entre la posición prevista y la órbita reconstruida. Solo para estos dos satélites y períodos.",
+    "safety.lead": "Antelación",
+    "safety.samples": "Muestras",
     "safety.separation": "Diferencia de posición del mismo objeto",
     "safety.paired": "Comparados / identificados",
     "safety.fitNote": "Predicción del operador y estándar con épocas de las últimas 24 h. No mide distancia entre satélites ni error observado.",
@@ -1860,6 +1884,10 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "safety.pod": "Verificação histórica",
+    "safety.podNote": "Diferença entre a posição prevista e a órbita reconstruída. Apenas para estes dois satélites e períodos.",
+    "safety.lead": "Antecedência",
+    "safety.samples": "Amostras",
     "safety.separation": "Diferença de posição do mesmo objeto",
     "safety.paired": "Comparados / identificados",
     "safety.fitNote": "Previsão do operador e padrão com épocas das últimas 24 h. Não mede distância entre satélites nem erro observado.",
@@ -2170,6 +2198,10 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "safety.pod": "Vérification des prévisions",
+    "safety.podNote": "Écart entre position prévue et orbite reconstituée pour ces deux satellites et ces périodes uniquement.",
+    "safety.lead": "Horizon",
+    "safety.samples": "Échantillons",
     "safety.separation": "Écart de position du même objet",
     "safety.paired": "Comparés / identifiés",
     "safety.fitNote": "Prévisions dérivées des données opérateur et standard des dernières 24 h. Ni distance entre satellites ni erreur mesurée.",
@@ -2480,6 +2512,10 @@
     "launch.status": "État"
   },
   "de": {
+    "safety.pod": "Rückblick auf Bahnprognosen",
+    "safety.podNote": "Abstand zwischen Vorhersage und rekonstruierter Bahn. Gilt nur für diese zwei Satelliten und Zeiträume.",
+    "safety.lead": "Vorlauf",
+    "safety.samples": "Messpunkte",
     "safety.separation": "Positionsabweichung desselben Objekts",
     "safety.paired": "Verglichen / zugeordnet",
     "safety.fitNote": "Betreiberbasierte und reguläre Prognose mit Epochen der letzten 24 h. Weder Satellitenabstand noch gemessener Fehler.",
@@ -2790,6 +2826,10 @@
     "launch.status": "Status"
   },
   "it": {
+    "safety.pod": "Verifica storica delle orbite",
+    "safety.podNote": "Scarto tra posizione prevista e orbita ricostruita, limitato a questi due satelliti e periodi.",
+    "safety.lead": "Anticipo",
+    "safety.samples": "Campioni",
     "safety.separation": "Scarto di posizione dello stesso oggetto",
     "safety.paired": "Confrontati / identificati",
     "safety.fitNote": "Previsioni da dati operatore e standard con epoche nelle ultime 24 ore. Non indica la distanza tra satelliti né un errore misurato.",
@@ -3100,6 +3140,10 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "safety.pod": "Проверка прогнозов орбиты",
+    "safety.podNote": "Отклонение от восстановленной орбиты только для этих двух спутников и указанных периодов.",
+    "safety.lead": "Горизонт",
+    "safety.samples": "Отсчёты",
     "safety.separation": "Расхождение положений одного объекта",
     "safety.paired": "Сравнено / сопоставлено",
     "safety.fitNote": "Прогнозы по данным оператора и стандартным элементам за 24 ч. Это не расстояние между спутниками и не измеренная ошибка.",
@@ -3410,6 +3454,10 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "safety.pod": "التحقق من التنبؤات السابقة",
+    "safety.podNote": "الفرق بين الموقع المتوقع والمدار المعاد بناؤه لهذين القمرين والفترات المحددة فقط.",
+    "safety.lead": "مدة التنبؤ",
+    "safety.samples": "العينات",
     "safety.separation": "فرق الموقع للجسم نفسه",
     "safety.paired": "تمت المقارنة / المطابقة",
     "safety.fitNote": "الفرق بين توقعات مبنية على بيانات المشغل والتوقعات القياسية خلال 24 ساعة. لا يقيس المسافة بين قمرين أو الخطأ المرصود.",
@@ -3720,6 +3768,10 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "safety.pod": "पिछली कक्षाओं की जाँच",
+    "safety.podNote": "अनुमानित स्थिति और पुनर्निर्मित कक्षा का अंतर केवल इन दो उपग्रहों और अवधियों पर लागू है।",
+    "safety.lead": "पूर्वानुमान अवधि",
+    "safety.samples": "नमूने",
     "safety.separation": "एक ही वस्तु की स्थिति का अंतर",
     "safety.paired": "तुलना / मिलान",
     "safety.fitNote": "पिछले 24 घंटों के संचालक और मानक आँकड़ों पर आधारित अनुमानों का अंतर। यह उपग्रहों की दूरी या मापी गई त्रुटि नहीं है।",
@@ -4030,6 +4082,10 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "safety.pod": "Pemeriksaan orbit historis",
+    "safety.podNote": "Selisih posisi prediksi dan orbit hasil rekonstruksi hanya untuk dua satelit dan periode ini.",
+    "safety.lead": "Jeda prediksi",
+    "safety.samples": "Sampel",
     "safety.separation": "Selisih posisi objek yang sama",
     "safety.paired": "Dibandingkan / cocok",
     "safety.fitNote": "Selisih prediksi berbasis data operator dan standar dalam 24 jam. Bukan jarak antarsatelit atau galat terukur.",
@@ -4340,6 +4396,10 @@
     "launch.status": "Status"
   },
   "vi": {
+    "safety.pod": "Kiểm tra dự báo quỹ đạo",
+    "safety.podNote": "Độ lệch giữa vị trí dự báo và quỹ đạo tái dựng chỉ áp dụng cho hai vệ tinh và các khoảng thời gian này.",
+    "safety.lead": "Thời hạn",
+    "safety.samples": "Mẫu",
     "safety.separation": "Chênh lệch vị trí cùng một vật thể",
     "safety.paired": "Đã so sánh / khớp",
     "safety.fitNote": "Hai dự báo từ dữ liệu nhà vận hành và dữ liệu chuẩn trong 24 giờ. Không phải khoảng cách giữa hai vệ tinh hay sai số đo.",
@@ -4650,6 +4710,10 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "safety.pod": "ตรวจสอบวงโคจรย้อนหลัง",
+    "safety.podNote": "ความต่างระหว่างตำแหน่งคาดการณ์กับวงโคจรที่คำนวณย้อนหลัง เฉพาะดาวเทียมสองดวงและช่วงเวลานี้",
+    "safety.lead": "ระยะพยากรณ์",
+    "safety.samples": "ตัวอย่าง",
     "safety.separation": "ความต่างตำแหน่งของวัตถุเดียวกัน",
     "safety.paired": "เปรียบเทียบ / จับคู่",
     "safety.fitNote": "ผลต่างค่าคาดการณ์จากข้อมูลผู้ดำเนินงานและข้อมูลมาตรฐานใน 24 ชั่วโมง ไม่ใช่ระยะระหว่างดาวเทียมหรือค่าคลาดเคลื่อนที่วัดได้",
@@ -4960,6 +5024,10 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "safety.pod": "Geçmiş yörünge kontrolü",
+    "safety.podNote": "Tahmin ile sonradan hesaplanan yörünge arasındaki fark yalnız bu iki uydu ve dönem için geçerlidir.",
+    "safety.lead": "Tahmin süresi",
+    "safety.samples": "Örnekler",
     "safety.separation": "Aynı cismin konum farkı",
     "safety.paired": "Karşılaştırılan / eşleşen",
     "safety.fitNote": "Son 24 saatin işletmeci ve standart verilerinden tahmin farkı. Uydular arası mesafeyi veya ölçülen hatayı göstermez.",
@@ -5270,6 +5338,10 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "safety.pod": "Historische baancontrole",
+    "safety.podNote": "Afwijking van de voorspelling ten opzichte van de gereconstrueerde baan, alleen voor deze twee satellieten en perioden.",
+    "safety.lead": "Vooruitblik",
+    "safety.samples": "Meetpunten",
     "safety.separation": "Positieverschil van hetzelfde object",
     "safety.paired": "Vergeleken / gekoppeld",
     "safety.fitNote": "Voorspellingen uit operatorgegevens en standaardgegevens van de afgelopen 24 uur. Geen afstand tussen satellieten of gemeten fout.",
@@ -5580,6 +5652,10 @@
     "launch.status": "Status"
   },
   "pl": {
+    "safety.pod": "Weryfikacja prognoz orbit",
+    "safety.podNote": "Odchylenie od odtworzonej orbity dotyczy wyłącznie tych dwóch satelitów i podanych okresów.",
+    "safety.lead": "Wyprzedzenie",
+    "safety.samples": "Próbki",
     "safety.separation": "Różnica pozycji tego samego obiektu",
     "safety.paired": "Porównane / dopasowane",
     "safety.fitNote": "Prognozy z danych operatora i standardowych z ostatnich 24 h. To nie odległość między satelitami ani zmierzony błąd.",
@@ -5890,6 +5966,10 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "safety.pod": "بررسی پیش‌بینی‌های گذشته",
+    "safety.podNote": "اختلاف موقعیت پیش‌بینی‌شده با مدار بازسازی‌شده فقط برای این دو ماهواره و بازه‌های زمانی است.",
+    "safety.lead": "افق پیش‌بینی",
+    "safety.samples": "نمونه‌ها",
     "safety.separation": "اختلاف موقعیت یک جسم",
     "safety.paired": "مقایسه‌شده / تطبیق‌یافته",
     "safety.fitNote": "اختلاف پیش‌بینی با داده‌های اپراتور و داده‌های استاندارد در ۲۴ ساعت گذشته. فاصله میان ماهواره‌ها یا خطای اندازه‌گیری نیست.",
@@ -6200,6 +6280,10 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "safety.pod": "Перевірка прогнозів орбіт",
+    "safety.podNote": "Відхилення від відновленої орбіти лише для цих двох супутників і вказаних періодів.",
+    "safety.lead": "Горизонт",
+    "safety.samples": "Відліки",
     "safety.separation": "Розбіжність положень одного об’єкта",
     "safety.paired": "Порівняно / зіставлено",
     "safety.fitNote": "Прогнози за даними оператора та стандартними даними за 24 год. Це не відстань між супутниками чи виміряна похибка.",
@@ -6510,6 +6594,10 @@
     "launch.status": "Стан"
   },
   "he": {
+    "safety.pod": "בדיקת תחזיות מסלול קודמות",
+    "safety.podNote": "הפער בין המיקום החזוי למסלול המשוחזר חל רק על שני הלוויינים והתקופות האלו.",
+    "safety.lead": "טווח התחזית",
+    "safety.samples": "דגימות",
     "safety.separation": "פער מיקום של אותו גוף",
     "safety.paired": "הושוו / הותאמו",
     "safety.fitNote": "הפרש בין תחזית מנתוני המפעיל לתחזית רגילה ב־24 השעות האחרונות. אינו מרחק בין לוויינים או שגיאה שנמדדה.",

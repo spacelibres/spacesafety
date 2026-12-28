@@ -2,6 +2,10 @@
 
 ## 低轨安全总览
 
+使用 `spacesafety pod-validate 2026-12-22` 只读回测，追加 `--apply` 原子更新本地唯一一批摘要。需要对应 UTC 日的 Spacebook 2LE 归档、随后四日及次日零点的实测 EOP 和公开网络。每批读取 8 个列表与 8 份产品，每份分别限制 64 KiB 和 2 MiB。无定时下载，评估接口仅读 SQLite。
+
+`Assessment.pod_validation` 返回按日排列的 Sentinel‑1C、1D 成对窗口。空数组表示无可用回测。起止时刻为实际采样 UTC，页面时长从归档时刻算起并向外取整到小时。SGP4 输出 EME2000 近似 GCRS，再转地固系。每 60 秒比较一次三维位置，RMS 为距离平方均值的平方根，P95 取向上取整的排序位次。结果包含参考产品名和双侧 SHA‑256。事后实测地球定向、参考产品误差和参考系近似均影响结果，不用于厘米级定位或碰撞概率校准。
+
 ### 运营方补充轨道对照
 
 Rust CLI `sync-supgp --once` 逐组下载 [CelesTrak SupGP](https://celestrak.org/NORAD/elements/supplemental/) 的运营方星历拟合根数，`sync-supgp --loop` 前台运行并间隔 6 小时复查。单组使用 `sync-supgp supgp-oneweb`，后缀可选 starlink、oneweb、iridium、planet、kuiper、ast、css、eumetsat、iss。采用既有公开同步台账和 HTTP 条件请求。未到期、停用、失败和下载成功分开。每组独立事务，旧数据在输入被拒绝时保留。只存当前 CSV 的传播字段、身份、来源和 RMS，保留多段，不存原文和 OCM。数据库路径同 sync-public，评估进程必须能在自己的只读快照访问相应表。
