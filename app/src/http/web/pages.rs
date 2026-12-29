@@ -77,8 +77,10 @@ impl Page<'_> {
             && let Ok(globe) = self.globe(db)
             && globe.contains("data-fleet=")
         {
-            let (badge, assessment) = self.safety_view(db, true);
-            return Ok(self.scene(globe, badge, assessment));
+            let preview = store::now_ms()
+                .ok()
+                .and_then(|at| spacesafety_catalogue::assessment::scene_preview(db, at).ok());
+            return Ok(self.scene(globe, preview.as_ref()));
         }
         let s = Summary::read(db)?;
         let hero = format!(

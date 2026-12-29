@@ -93,6 +93,14 @@ fn run(args: &[String]) -> Result<Value> {
                 norad,
             )?)?
         }
+        ("leo-assessment", [mode]) if mode == "--preview" => {
+            let mut db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
+            let tx = db.transaction()?;
+            serde_json::to_value(spacesafety_catalogue::assessment::scene_preview(
+                &tx,
+                store::now_ms()?,
+            )?)?
+        }
         ("leo-assessment", []) => {
             let mut db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
             let tx = db.transaction()?;

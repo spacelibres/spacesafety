@@ -19,33 +19,49 @@ function bindScene(root) {
       if (node) panel(name).append(node);
     }
   };
-  const tips=document.getElementById("tip-panel");
-  if(tips) {
-    panel("entry").prepend(tips);
-    tips.hidden=false;
-    const choice=tips.querySelector("select");
-    if(choice) choice.onchange=()=>{
-      for(const card of tips.querySelectorAll("[data-tip]")) card.hidden=card.dataset.tip!==choice.value;
-    };
-  }
-  move("bands",["#leo-bands"]);
-  if (!panel("bands").querySelector("#leo-bands")) tool("bands").hidden=true;
   move("prefs",[".sky-nav .lang-picker","#prefs"]);
   move("info",[".world-info",".world article>small:last-child"]);
   move("target",[".world article>.sky-line","#transport"]);
   panel("target").querySelector("#target")?.after(panel("target").querySelector(".target-shield"));
-  const alert = dialog.querySelector(".world-alert");
-  if (alert) {
-    const n = alert.querySelector("strong");
-    tool("safety").dataset.heading=tool("safety").getAttribute("aria-label");
-    tool("safety").dataset.count = n.textContent;
-    tool("safety").setAttribute("aria-label",[tool("safety").getAttribute("aria-label"), ...Array.from(alert.children, el => el.textContent.trim())].join(" · "));
-    alert.remove();
+  const safety=tool("safety");
+  const heading=safety.getAttribute("aria-label");
+  safety.dataset.heading=heading;
+  function updateAlert() {
+    const alert=panel("review").querySelector(".world-alert");
+    safety.dataset.count=alert?.querySelector("strong").textContent ?? "?";
+    const values=alert ? Array.from(alert.children, el=>el.textContent.trim()) : [dialog.dataset.error];
+    safety.setAttribute("aria-label",[heading,...values].join(" · "));
+    alert?.remove();
   }
+  updateAlert();
   const back=root.querySelector("#scene-back");
   const history=[];
   const topic=panel("topic");
-  const templates=new Map(Array.from(body.querySelectorAll("template[data-topic]"),node=>[node.dataset.topic,node]));
+  const templates=new Map();
+  function installSafety({badge,report}) {
+    if(typeof badge!=="string" || typeof report!=="string") throw Error();
+    const fragment=document.createElement("template");
+    fragment.innerHTML=report;
+    if(!fragment.content.querySelector("#leo")) throw Error();
+    panel("safety").replaceChildren(fragment.content);
+    fragment.innerHTML=badge;
+    panel("review").prepend(fragment.content);
+    for(const node of body.querySelectorAll("template[data-topic]")) templates.set(node.dataset.topic,node);
+    const tips=document.getElementById("tip-panel");
+    if(tips) {
+      panel("entry").prepend(tips);
+      tips.hidden=false;
+      const choice=tips.querySelector("select");
+      if(choice) choice.onchange=()=>{
+        for(const card of tips.querySelectorAll("[data-tip]")) card.hidden=card.dataset.tip!==choice.value;
+      };
+    }
+    move("bands",["#leo-bands"]);
+    if (!panel("bands").querySelector("#leo-bands")) tool("bands").hidden=true;
+    updateAlert();
+    tool.ready=true;
+    tool.onSafety?.();
+  }
   let current,controller,active,section;
   // Keep the original nodes so selections, form values and disclosure state survive a return.
   function remember() {
@@ -75,6 +91,30 @@ function bindScene(root) {
     else title.focus({preventScroll:true});
     body.scrollTop = 0;
   };
+  const needsSafety=new Set(["safety","review","entry","bands"]);
+  const retry=root.querySelector("#scene-retry");
+  let wanted,flight;
+  retry.onclick=()=>ensureSafety(wanted.name,wanted.label);
+  async function ensureSafety(name,label) {
+    wanted={name,label};
+    show("pending",label);
+    if(flight) return;
+    flight=true;
+    const status=panel("pending").querySelector("output");
+    status.textContent="…";
+    retry.hidden=true;
+    try {
+      const response=await fetch(root.dataset.safety,{
+        mode:"same-origin",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(30000)
+      });
+      if(!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw Error();
+      installSafety(await response.json());
+      if(active==="pending" && dialog.open) show(wanted.name,wanted.label);
+    } catch {
+      status.textContent=dialog.dataset.error;
+      retry.hidden=false;
+    } finally { flight=false; }
+  }
   const load = async (url,label) => {
     if (url.origin !== location.origin) return;
     remember();
@@ -125,6 +165,7 @@ function bindScene(root) {
   for(const b of root.querySelectorAll("[data-panel]")) b.onclick=()=>{
     const name=b.dataset.panel,label=b.dataset.heading||b.getAttribute("aria-label");
     if(name.startsWith("/")) return load(new URL(name,location.href),label);
+    if(!tool.ready && needsSafety.has(name)) return ensureSafety(name,label);
     show(name,label);
   };
   body.addEventListener("click",e=>{
@@ -261,7 +302,7 @@ function bindScene(root) {
   const canvas = el("earth");
   let observer, pending, drag;
   const lifecycle = new AbortController();
-  const review = fleet && el("review-map");
+  let review = fleet && el("review-map");
   function dispose() {
     clearInterval(timer);
     if (el("motion")) el("motion").hidden = true;
@@ -300,169 +341,191 @@ function bindScene(root) {
     });
     scene = new bindings.Globe(JSON.stringify(points),fleet?.dataset.frame || "",new Uint8Array(palette));
     const slots = (tools || review) && new Map(points.map((p,i) => [String(p[0]),i]));
-    if (tools) {
-      const reset=el("band-reset"), dialog=el("scene-dialog"), status=el("band-status");
-      const buttons=Array.from(dialog.querySelectorAll("[data-band]"));
-      for(const card of dialog.querySelectorAll("#tip-panel [data-tip]")) {
-        const button=card.querySelector("[data-tip-point]");
-        const i=slots.get(card.dataset.tip);
-        if(i===undefined) {button.title+=" · "+button.dataset.missing;continue;}
-        button.disabled=false;
-        button.onclick=()=>{resetBand();select(i);dialog.close();};
-      }
-      const participants=el("participants");
-      const sources=Array.from(dialog.querySelectorAll("[data-encounter]"));
-      if (participants) participants.hidden=!sources.length;
-      const gaps=el("unplaced");
-      const omitted=JSON.parse(fleet.dataset.omitted||"{}");
-      const showGaps=(ids,source)=>{
-        if (!gaps) return;
-        const missing=source?ids.filter(id=>!slots.has(String(id))):[];
-        gaps.hidden=!missing.length;
-        const marker=tools("review").dataset;
-        delete marker.count;
-        if (!missing.length) return;
-        marker.count=String(missing.length);
-        gaps.querySelector("bdi").textContent=source+" · "+missing.length;
-        const menu=gaps.querySelector("select");
-        const unchecked=new Set(JSON.parse(gaps.dataset.unchecked));
-        menu.replaceChildren(...missing.map(id=>{
-          const reason=gaps.dataset[omitted[id]] || (unchecked.has(id)?"Spacebook COSPAR · ":"")+gaps.dataset.unknown;
-          return new Option("NORAD "+id+" · "+reason,String(id));
-        }));
-        menu.onchange=()=>{gaps.querySelector("a").href="/catalogue/"+menu.value+"/safety";};
-        menu.onchange();
-      };
-      const age=el("band-age");
-      let flight,applied="";
-      for (const b of buttons) b.dataset.summary=b.title;
-      const size=b=>Number(b.dataset[age.value||"total"]);
-      const describe=b=>age.value ? b.dataset.summary.split(" · ")[0]+" · "+age.selectedOptions[0].textContent+" · "+size(b)+" / "+b.dataset.total : b.dataset.summary;
-      const refresh=()=>{
-        flight?.abort();
-        for(const b of buttons) {
-          b.disabled=!size(b);
-          b.title=describe(b);
-          b.setAttribute("aria-label",b.title);
-          b.setAttribute("aria-pressed",String(!reset.hidden && applied===age.value && reset.dataset.lower===b.dataset.band));
-        }
-        if (buttons.length) status.textContent=describe(buttons.reduce((a,b)=>size(a)>size(b)?a:b));
-      };
-      age.disabled=!buttons.some(b=>b.hasAttribute("data-recent"));
-      age.onchange=refresh;
-      dialog.addEventListener("close",()=>flight?.abort());
-      lifecycle.signal.addEventListener("abort",()=>flight?.abort());
-      reset.onclick=()=>{resetBand();request();};
-      for (const b of [...buttons,...sources]) {
-        const source=b.dataset.encounter;
-        const output=source?participants.querySelector("output"):status;
-        const summary=()=>source?b.title:describe(b);
-        b.onfocus=b.onmouseenter=()=>{output.textContent=summary();};
-        b.onclick=async()=>{
-          flight?.abort();
-          flight=new AbortController();
-          const {signal}=flight;
-          output.textContent="…";
-          const url=source?"/encounters/"+source:"/bands/"+b.dataset.band+(age.value?"/"+age.value:"");
-          try {
-            const response=await fetch(url,{signal,mode:"same-origin",redirect:"error"});
-            if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw Error();
-            const ids=await response.json();
-            if (signal.aborted || !dialog.open || !scene) return;
-            if (!Array.isArray(ids) || !ids.every(id=>Number.isInteger(id)&&id>0)) throw Error();
-            const indices=ids.map(id=>slots.get(String(id))).filter(Number.isInteger);
-            const name=source?b.dataset.name:b.dataset.summary.split(" · ")[0]+(age.value?" · "+age.selectedOptions[0].textContent:"");
-            const label=name+" · "+indices.length+" / "+ids.length;
-            if (source || indices.length) showGaps(ids,source?name:null);
-            if (!indices.length) {output.textContent=label+" · "+dialog.dataset.error;return;}
-            scene.filter_fleet(Uint32Array.from(indices));
-            subset=indices;
-            encounterActive=Boolean(source);
-            updateRings?.();
-            slider.max=indices.length-1;
-            select(indices[0]);
-            reset.querySelector("bdi").textContent=label;
-            reset.dataset.lower=b.dataset.band||"";
-            applied=age.value;
-            reset.hidden=false;
-            [...buttons,...sources].forEach(btn=>btn.setAttribute("aria-pressed",String(btn===b)));
-            output.textContent=summary();
-            dialog.close();
-          } catch { if (!signal.aborted) output.textContent=dialog.dataset.error; }
-        };
-      }
-      refresh();
-    }
-    if (review) {
-      const menu = review.querySelector("select");
-      const rows = Array.from(review.querySelectorAll("[data-review]"));
-      const controls = Array.from(review.querySelectorAll("[data-point]"));
-      const located = controls.filter(b => slots.has(b.dataset.point));
-      const index = b => slots.get(b.dataset.point);
+    const warning = new Uint8Array((()=>{
       ctx.fillStyle = style.getPropertyValue("--warning").trim();
       ctx.fillRect(0,0,1,1);
-      const warning = new Uint8Array(ctx.getImageData(0,0,1,1).data.slice(0,3));
-      const layers = review.querySelectorAll("[data-layer-start]");
-      const groups = Array.from(menu.children);
-      const gapOptions = Array.from(menu.options).filter(o => rows[Number(o.value)].hasAttribute("data-gap")).map(o=>o.cloneNode(true));
-      const layerOf = b => b.hasAttribute("data-gap-layer") ? "gap" : rows[b.dataset.layerStart].dataset.source;
-      let layer;
-      const matchesLayer = b => layer==="gap" ? b.parentElement.hasAttribute("data-gap") : b.parentElement.dataset.source===layer;
-      updateRings=()=>scene.mark_review(encounterActive?new Uint32Array():Uint32Array.from(located.filter(matchesLayer),index),warning);
-      const show = (i,source=rows[i].dataset.source) => {
-        if (layer !== source) {
-          layer = source;
-          menu.replaceChildren(...(source==="gap" ? gapOptions : groups));
-          updateRings();
-          for (const b of layers) b.setAttribute("aria-pressed",String(layerOf(b)===source));
-          request();
+      return ctx.getImageData(0,0,1,1).data.slice(0,3);
+    })());
+    function connectSafety() {
+      if(lifecycle.signal.aborted)return;
+      review=fleet && el("review-map");
+      if (tools) {
+        const reset=el("band-reset"), dialog=el("scene-dialog"), status=el("band-status");
+        const buttons=Array.from(dialog.querySelectorAll("[data-band]"));
+        for(const card of dialog.querySelectorAll("#tip-panel [data-tip]")) {
+          const button=card.querySelector("[data-tip-point]");
+          const i=slots.get(card.dataset.tip);
+          if(i===undefined) {button.title+=" · "+button.dataset.missing;continue;}
+          button.disabled=false;
+          button.onclick=()=>{resetBand();select(i);dialog.close();};
         }
-        menu.value=String(i);
-        rows.forEach((row,k) => row.hidden = k !== i);
-      };
-      for (const b of located) {
-        b.disabled = false;
-        b.querySelector("span").textContent = "◎";
-        b.onclick = () => select(index(b));
-      }
-      const focusRow = (i,source) => {
-        if (encounterActive) {resetBand();request();}
-        show(i,source);
-        const point = rows[i].querySelector("button:enabled");
-        if (point) select(index(point));
-      };
-      menu.onchange = () => focusRow(Number(menu.value),layer==="gap" ? layer : undefined);
-      for (const b of layers) b.onclick = () => focusRow(Number(b.dataset.layerStart),layerOf(b));
-      document.addEventListener("spaceeyes-focus",e => {
-        const matches = located.filter(b => matchesLayer(b) && b.dataset.point === String(e.detail));
-        if (matches.length && matches.every(b => b.parentElement.hidden)) {
-          show(Number(matches[0].parentElement.dataset.review),layer);
-        }
-        located.forEach(b => b.setAttribute("aria-pressed",String(matches.includes(b))));
-      },{signal:lifecycle.signal});
-      for (const b of locateButtons()) {
-        const i = Number(b.dataset.locate);
-        if (!rows[i].querySelector("button:enabled")) continue;
-        b.hidden = false;
-        b.onclick = () => {
-          focusRow(i);
-          if(tools) return;
-          menu.focus({preventScroll:true});
-          review.closest(".world-frame").scrollIntoView({block:"center"});
+        const participants=el("participants");
+        const sources=Array.from(dialog.querySelectorAll("[data-encounter]"));
+        if (participants) participants.hidden=!sources.length;
+        const gaps=el("unplaced");
+        const omitted=JSON.parse(fleet.dataset.omitted||"{}");
+        const showGaps=(ids,source)=>{
+          if (!gaps) return;
+          const missing=source?ids.filter(id=>!slots.has(String(id))):[];
+          gaps.hidden=!missing.length;
+          const marker=tools("review").dataset;
+          delete marker.count;
+          if (!missing.length) return;
+          marker.count=String(missing.length);
+          gaps.querySelector("bdi").textContent=source+" · "+missing.length;
+          const menu=gaps.querySelector("select");
+          const unchecked=new Set(JSON.parse(gaps.dataset.unchecked));
+          menu.replaceChildren(...missing.map(id=>{
+            const reason=gaps.dataset[omitted[id]] || (unchecked.has(id)?"Spacebook COSPAR · ":"")+gaps.dataset.unknown;
+            return new Option("NORAD "+id+" · "+reason,String(id));
+          }));
+          menu.onchange=()=>{gaps.querySelector("a").href="/catalogue/"+menu.value+"/safety";};
+          menu.onchange();
         };
-      }
-      if(!tools) for (const link of review.querySelectorAll("a")) link.onclick = () => {
-        const target = el(link.hash.slice(1));
-        if (link.parentElement.hasAttribute("data-gap")) {
-          const check=target.querySelector(".leo-check");
-          if (check) check.open=true;
+        const age=el("band-age");
+        let flight,applied="";
+        for (const b of buttons) b.dataset.summary=b.title;
+        const size=b=>Number(b.dataset[age.value||"total"]);
+        const describe=b=>age.value ? b.dataset.summary.split(" · ")[0]+" · "+age.selectedOptions[0].textContent+" · "+size(b)+" / "+b.dataset.total : b.dataset.summary;
+        const refresh=()=>{
+          flight?.abort();
+          for(const b of buttons) {
+            b.disabled=!size(b);
+            b.title=describe(b);
+            b.setAttribute("aria-label",b.title);
+            b.setAttribute("aria-pressed",String(!reset.hidden && applied===age.value && reset.dataset.lower===b.dataset.band));
+          }
+          if (buttons.length) status.textContent=describe(buttons.reduce((a,b)=>size(a)>size(b)?a:b));
+        };
+        age.disabled=!buttons.some(b=>b.hasAttribute("data-recent"));
+        age.onchange=refresh;
+        dialog.addEventListener("close",()=>flight?.abort());
+        lifecycle.signal.addEventListener("abort",()=>flight?.abort());
+        reset.onclick=()=>{resetBand();request();};
+        for (const b of [...buttons,...sources]) {
+          const source=b.dataset.encounter;
+          const output=source?participants.querySelector("output"):status;
+          const summary=()=>source?b.title:describe(b);
+          b.onfocus=b.onmouseenter=()=>{output.textContent=summary();};
+          b.onclick=async()=>{
+            flight?.abort();
+            flight=new AbortController();
+            const {signal}=flight;
+            output.textContent="…";
+            const url=source?"/encounters/"+source:"/bands/"+b.dataset.band+(age.value?"/"+age.value:"");
+            try {
+              const response=await fetch(url,{signal,mode:"same-origin",redirect:"error"});
+              if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw Error();
+              const ids=await response.json();
+              if (signal.aborted || !dialog.open || !scene) return;
+              if (!Array.isArray(ids) || !ids.every(id=>Number.isInteger(id)&&id>0)) throw Error();
+              const indices=ids.map(id=>slots.get(String(id))).filter(Number.isInteger);
+              const name=source?b.dataset.name:b.dataset.summary.split(" · ")[0]+(age.value?" · "+age.selectedOptions[0].textContent:"");
+              const label=name+" · "+indices.length+" / "+ids.length;
+              if (source || indices.length) showGaps(ids,source?name:null);
+              if (!indices.length) {output.textContent=label+" · "+dialog.dataset.error;return;}
+              scene.filter_fleet(Uint32Array.from(indices));
+              subset=indices;
+              encounterActive=Boolean(source);
+              updateRings?.();
+              slider.max=indices.length-1;
+              select(indices[0]);
+              reset.querySelector("bdi").textContent=label;
+              reset.dataset.lower=b.dataset.band||"";
+              applied=age.value;
+              reset.hidden=false;
+              [...buttons,...sources].forEach(btn=>btn.setAttribute("aria-pressed",String(btn===b)));
+              output.textContent=summary();
+              dialog.close();
+            } catch { if (!signal.aborted) output.textContent=dialog.dataset.error; }
+          };
         }
-        const more = target.closest("details");
-        if (more) more.open = true;
-      };
-      show(0);
-      review.hidden = false;
+        refresh();
+      }
+      if (review) {
+        const menu = review.querySelector("select");
+        const rows = Array.from(review.querySelectorAll("[data-review]"));
+        const controls = Array.from(review.querySelectorAll("[data-point]"));
+        const located = controls.filter(b => slots.has(b.dataset.point));
+        const index = b => slots.get(b.dataset.point);
+
+        const layers = review.querySelectorAll("[data-layer-start]");
+        const groups = Array.from(menu.children);
+        const gapOptions = Array.from(menu.options).filter(o => rows[Number(o.value)].hasAttribute("data-gap")).map(o=>o.cloneNode(true));
+        const layerOf = b => b.hasAttribute("data-gap-layer") ? "gap" : rows[b.dataset.layerStart].dataset.source;
+        let layer;
+        const matchesLayer = b => layer==="gap" ? b.parentElement.hasAttribute("data-gap") : b.parentElement.dataset.source===layer;
+        updateRings=()=>scene.mark_review(encounterActive?new Uint32Array():Uint32Array.from(located.filter(matchesLayer),index),warning);
+        const show = (i,source=rows[i].dataset.source) => {
+          if (layer !== source) {
+            layer = source;
+            menu.replaceChildren(...(source==="gap" ? gapOptions : groups));
+            updateRings();
+            for (const b of layers) b.setAttribute("aria-pressed",String(layerOf(b)===source));
+            request();
+          }
+          menu.value=String(i);
+          rows.forEach((row,k) => row.hidden = k !== i);
+        };
+        for (const b of located) {
+          b.disabled = false;
+          b.querySelector("span").textContent = "◎";
+          b.onclick = () => select(index(b));
+        }
+        const focusRow = (i,source) => {
+          if (encounterActive) {resetBand();request();}
+          show(i,source);
+          const point = rows[i].querySelector("button:enabled");
+          if (point) select(index(point));
+        };
+        menu.onchange = () => focusRow(Number(menu.value),layer==="gap" ? layer : undefined);
+        for (const b of layers) b.onclick = () => focusRow(Number(b.dataset.layerStart),layerOf(b));
+        document.addEventListener("spaceeyes-focus",e => {
+          const matches = located.filter(b => matchesLayer(b) && b.dataset.point === String(e.detail));
+          if (matches.length && matches.every(b => b.parentElement.hidden)) {
+            show(Number(matches[0].parentElement.dataset.review),layer);
+          }
+          located.forEach(b => b.setAttribute("aria-pressed",String(matches.includes(b))));
+        },{signal:lifecycle.signal});
+        for (const b of locateButtons()) {
+          const i = Number(b.dataset.locate);
+          if (!rows[i].querySelector("button:enabled")) continue;
+          b.hidden = false;
+          b.onclick = () => {
+            focusRow(i);
+            if(tools) return;
+            menu.focus({preventScroll:true});
+            review.closest(".world-frame").scrollIntoView({block:"center"});
+          };
+        }
+        if(!tools) for (const link of review.querySelectorAll("a")) link.onclick = () => {
+          const target = el(link.hash.slice(1));
+          if (link.parentElement.hasAttribute("data-gap")) {
+            const check=target.querySelector(".leo-check");
+            if (check) check.open=true;
+          }
+          const more = target.closest("details");
+          if (more) more.open = true;
+        };
+        show(0);
+        review.hidden = false;
+        document.dispatchEvent(new CustomEvent("spaceeyes-focus",{detail:points[activeIndex()][0]}));
+      } else if(tools) {
+        scene.mark_review(new Uint32Array(),warning);
+        request();
+      }
     }
+    let initialIndex;
+    if(tools) {
+      tools.onSafety=connectSafety;
+      if(tools.ready) connectSafety();
+      else {
+        const pairs=JSON.parse(el("scene").dataset.markers);
+        const index=id=>slots.get(String(id));
+        initialIndex=pairs[0]?.map(index).find(i=>i!==undefined);
+        scene.mark_review(Uint32Array.from(pairs.flat().map(index).filter(i=>i!==undefined)),warning);
+      }
+    } else if(review) connectSafety();
     canvas.hidden = false;
     el("trace")?.setAttribute("hidden","");
     const loading = el("globe-loading");
@@ -515,8 +578,9 @@ function bindScene(root) {
       for (const [id, scale] of [["closer",1.35],["farther",1/1.35]]) {
         el(id).onclick = () => { scene.orbit(0,0,scale); request(); };
       }
-      review?.querySelector("[data-review]:not([hidden]) button:enabled")?.click();
-      scene.orbit(0,0,review && slider.valueAsNumber !== 0 ? 1.12 : 1.5);
+      if(initialIndex!==undefined) select(initialIndex);
+      else review?.querySelector("[data-review]:not([hidden]) button:enabled")?.click();
+      scene.orbit(0,0,(review || initialIndex!==undefined) && slider.valueAsNumber !== 0 ? 1.12 : 1.5);
       request();
     } else draw(activeIndex());
     const motion = el("motion");

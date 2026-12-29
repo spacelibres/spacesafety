@@ -43,36 +43,45 @@ pub struct AlertClocks {
     pub tip: AlertClock,
     pub socrates: AlertClock,
 }
+fn issued(db: &Connection, at: Time, table: &str, column: &str) -> Result<Option<Time>> {
+    if !db.table_exists(None, table)? {
+        return Ok(None);
+    }
+    let mut q = db.prepare(&format!(
+        "SELECT {column} FROM main.{table} WHERE {column} IS NOT NULL ORDER BY {column} DESC"
+    ))?;
+    let mut rows = q.query([])?;
+    while let Some(r) = rows.next()? {
+        if let Ok(s) = r.get_ref(0)?.as_str()
+            && let Ok(t) = s.parse::<Time>()
+            && t <= at
+        {
+            return Ok(Some(t));
+        }
+    }
+    Ok(None)
+}
+pub(super) fn cdm(
+    db: &Connection,
+    at: Time,
+    stamps: &BTreeMap<String, Time>,
+) -> Result<AlertClock> {
+    Ok(AlertClock::new(
+        at,
+        stamps.get("space-track-cdm-public").copied(),
+        issued(db, at, "space_track_cdm_public", "created")?,
+        180,
+    ))
+}
 impl AlertClocks {
     pub(super) fn read(db: &Connection, at: Time, stamps: &BTreeMap<String, Time>) -> Result<Self> {
-        let issued = |table: &str, column: &str| -> Result<Option<Time>> {
-            if !db.table_exists(None, table)? {
-                return Ok(None);
-            }
-            let mut q=db.prepare(&format!("SELECT {column} FROM main.{table} WHERE {column} IS NOT NULL ORDER BY {column} DESC"))?;
-            let mut rows = q.query([])?;
-            while let Some(r) = rows.next()? {
-                if let Ok(s) = r.get_ref(0)?.as_str()
-                    && let Ok(t) = s.parse::<Time>()
-                    && t <= at
-                {
-                    return Ok(Some(t));
-                }
-            }
-            Ok(None)
-        };
         let get = |k: &str| stamps.get(k).copied();
         Ok(Self {
-            cdm: AlertClock::new(
-                at,
-                get("space-track-cdm-public"),
-                issued("space_track_cdm_public", "created")?,
-                180,
-            ),
+            cdm: cdm(db, at, stamps)?,
             tip: AlertClock::new(
                 at,
                 get("space-track-tip"),
-                issued("space_track_tip", "msg_epoch")?,
+                issued(db, at, "space_track_tip", "msg_epoch")?,
                 1560,
             ),
             socrates: AlertClock::new(at, get("socrates"), None, 960),

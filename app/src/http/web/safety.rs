@@ -296,43 +296,45 @@ impl Page<'_> {
         self.safety_view(db, false)
     }
     pub(super) fn safety_view(&self, db: &Connection, scene: bool) -> (String, String) {
-        let Ok(now) = store::now_ms() else {
-            return Default::default();
-        };
-        match assessment::read(db, now) {
-            Ok(r) => {
-                let mut badge = String::new();
-                if let Some(c) = &r.cdm {
-                    let _ = write!(
-                        badge,
-                        r##"<a class="world-alert" href="#leo-cdm"><span>LEO · {}</span><strong>{}</strong><small>{} · {} CDM{} ↘</small></a>"##,
-                        self.t("safety.soon"),
-                        c.within_24h,
-                        self.t("safety.horizon"),
-                        c.events,
-                        self.sync_warning(&r.alert_clocks.cdm)
-                    );
-                }
-                self.tip_context(
-                    &mut badge,
-                    r.tip.as_deref(),
-                    r.last_observed.as_ref(),
-                    &r.alert_clocks.tip,
-                    true,
-                );
-                self.participants(&mut badge, &r, db);
-                self.review_map(&mut badge, &r);
-                (badge, self.safety_report(&r, scene))
-            }
-            Err(_) => (
+        self.safety_sections(db, scene).unwrap_or_else(|_| {
+            (
                 String::new(),
                 format!(
                     "<p class=\"sky-note\">{} · {}</p>",
                     self.t("safety.title"),
                     self.t("sky.unavailable")
                 ),
-            ),
-        }
+            )
+        })
+    }
+    pub(super) fn alert_badge(&self, soon: usize, total: usize, clock: &AlertClock) -> String {
+        format!(
+            r##"<a class="world-alert" href="#leo-cdm"><span>LEO · {}</span><strong>{}</strong><small>{} · {} CDM{} ↘</small></a>"##,
+            self.t("safety.soon"),
+            soon,
+            self.t("safety.horizon"),
+            total,
+            self.sync_warning(clock)
+        )
+    }
+    pub(super) fn safety_sections(&self, db: &Connection, scene: bool) -> Api<(String, String)> {
+        let now = store::now_ms().map_err(|_| Failure::internal())?;
+        let r = assessment::read(db, now).map_err(|_| Failure::internal())?;
+        let mut badge = r
+            .cdm
+            .as_ref()
+            .map(|c| self.alert_badge(c.within_24h, c.events, &r.alert_clocks.cdm))
+            .unwrap_or_default();
+        self.tip_context(
+            &mut badge,
+            r.tip.as_deref(),
+            r.last_observed.as_ref(),
+            &r.alert_clocks.tip,
+            true,
+        );
+        self.participants(&mut badge, &r, db);
+        self.review_map(&mut badge, &r);
+        Ok((badge, self.safety_report(&r, scene)))
     }
     fn kind_label(&self, kind: ObjectKind) -> String {
         self.t(match kind {

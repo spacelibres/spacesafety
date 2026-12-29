@@ -96,7 +96,8 @@ pub(super) fn enabled() -> bool {
 }
 #[cfg(feature = "catalogue")]
 pub(super) fn assessment(args: Value) -> Result<Value> {
-    let norad = if args == json!({}) {
+    let preview = args == json!({"preview":true});
+    let norad = if preview || args == json!({}) {
         None
     } else {
         #[derive(Deserialize)]
@@ -116,6 +117,11 @@ pub(super) fn assessment(args: Value) -> Result<Value> {
         .as_millis();
     let mut db = database()?;
     let tx = db.transaction().map_err(|_| "Snapshot unavailable")?;
+    if preview {
+        let value = spacesafety_catalogue::assessment::scene_preview(&tx, ms as i64)
+            .map_err(|_| "LEO preview unavailable")?;
+        return bounded(serde_json::to_value(value)?);
+    }
     if let Some(id) = norad {
         let value = spacesafety_catalogue::assessment::target_review(&tx, ms as i64, id)
             .map_err(|_| "LEO assessment unavailable")?;

@@ -139,6 +139,20 @@ fn host_database_only() {
         1
     );
     assert_eq!(review[2]["result"]["isError"], true);
+    let preview = rpc(
+        Some(&path),
+        "leo_assessment",
+        vec![
+            json!({"preview":true}),
+            json!({"preview":true,"norad_id":42}),
+            json!({"preview":false}),
+        ],
+    );
+    let data = &preview[1]["result"]["structuredContent"];
+    assert_eq!(data["marker_pairs"], json!([]));
+    assert!(data.get("cdm").unwrap().is_null() && data.get("population").is_none());
+    assert_eq!(preview[2]["result"]["isError"], true);
+    assert_eq!(preview[3]["result"]["isError"], true);
     let target = rpc(
         Some(&path),
         "leo_assessment",

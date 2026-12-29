@@ -1,5 +1,6 @@
 {
   "zh-CN": {
+    "scene.retry": "重试",
     "compare.filtered": "同对同窗，未入严格筛选",
     "compare.other": "同一对，接近时间不同",
     "compare.separate": "两者分别出现，未配成对",
@@ -352,6 +353,7 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "scene.retry": "重試",
     "compare.filtered": "同對同時窗，未納入嚴格篩選",
     "compare.other": "同一對，接近時間不同",
     "compare.separate": "兩者分別出現，未配成對",
@@ -704,6 +706,7 @@
     "launch.status": "狀態"
   },
   "en": {
+    "scene.retry": "Retry",
     "compare.filtered": "Same pair and time window, outside strict selection",
     "compare.other": "Same pair at another time",
     "compare.separate": "Both appear in separate pairs",
@@ -1056,6 +1059,7 @@
     "launch.status": "Status"
   },
   "ja": {
+    "scene.retry": "再試行",
     "compare.filtered": "同じペア・時間枠で厳密な抽出対象外",
     "compare.other": "同じペアで接近時刻が異なる",
     "compare.separate": "両方とも別のペアで出現",
@@ -1408,6 +1412,7 @@
     "launch.status": "状態"
   },
   "ko": {
+    "scene.retry": "다시 시도",
     "compare.filtered": "동일 쌍과 시간대이나 엄격한 선별에서 제외",
     "compare.other": "같은 쌍이 다른 시각에 등장",
     "compare.separate": "두 물체가 서로 다른 쌍에 등장",
@@ -1760,6 +1765,7 @@
     "launch.status": "상태"
   },
   "es": {
+    "scene.retry": "Reintentar",
     "compare.filtered": "Mismo par e intervalo, fuera de la selección estricta",
     "compare.other": "Mismo par en otro momento",
     "compare.separate": "Ambos aparecen en pares distintos",
@@ -2112,6 +2118,7 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "scene.retry": "Tentar novamente",
     "compare.filtered": "Mesmo par e intervalo, fora da seleção estrita",
     "compare.other": "Mesmo par noutro momento",
     "compare.separate": "Ambos aparecem em pares distintos",
@@ -2464,6 +2471,7 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "scene.retry": "Réessayer",
     "compare.filtered": "Même paire et créneau, hors sélection stricte",
     "compare.other": "Même paire à un autre moment",
     "compare.separate": "Les deux apparaissent dans des paires distinctes",
@@ -2816,6 +2824,7 @@
     "launch.status": "État"
   },
   "de": {
+    "scene.retry": "Erneut versuchen",
     "compare.filtered": "Gleiches Paar und Zeitfenster, außerhalb der strengen Auswahl",
     "compare.other": "Gleiches Paar zu anderer Zeit",
     "compare.separate": "Beide in getrennten Paaren",
@@ -3168,6 +3177,7 @@
     "launch.status": "Status"
   },
   "it": {
+    "scene.retry": "Riprova",
     "compare.filtered": "Stessa coppia e intervallo, fuori dalla selezione rigorosa",
     "compare.other": "Stessa coppia in un altro momento",
     "compare.separate": "Entrambi in coppie distinte",
@@ -3520,6 +3530,7 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "scene.retry": "Повторить",
     "compare.filtered": "Та же пара и интервал вне строгой выборки",
     "compare.other": "Та же пара в другое время",
     "compare.separate": "Оба объекта в разных парах",
@@ -3872,6 +3883,7 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "scene.retry": "إعادة المحاولة",
     "compare.filtered": "نفس الزوج والفترة خارج الاختيار الصارم",
     "compare.other": "نفس الزوج في وقت آخر",
     "compare.separate": "كلاهما يظهر في زوجين مختلفين",
@@ -4224,6 +4236,7 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "scene.retry": "फिर कोशिश करें",
     "compare.filtered": "वही जोड़ी और समयावधि, सख्त चयन से बाहर",
     "compare.other": "वही जोड़ी किसी अन्य समय पर",
     "compare.separate": "दोनों अलग-अलग जोड़ियों में दिखे",
@@ -4576,6 +4589,7 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "scene.retry": "Coba lagi",
     "compare.filtered": "Pasangan dan rentang waktu sama, di luar seleksi ketat",
     "compare.other": "Pasangan sama pada waktu lain",
     "compare.separate": "Keduanya muncul dalam pasangan berbeda",
@@ -4928,6 +4942,7 @@
     "launch.status": "Status"
   },
   "vi": {
+    "scene.retry": "Thử lại",
     "compare.filtered": "Cùng cặp và khung giờ, ngoài bộ lọc nghiêm ngặt",
     "compare.other": "Cùng cặp vào thời điểm khác",
     "compare.separate": "Cả hai xuất hiện trong các cặp khác nhau",
@@ -5280,6 +5295,7 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "scene.retry": "ลองอีกครั้ง",
     "compare.filtered": "คู่และช่วงเวลาเดียวกัน แต่อยู่นอกเกณฑ์คัดกรองเข้มงวด",
     "compare.other": "คู่เดียวกันในเวลาอื่น",
     "compare.separate": "ทั้งสองปรากฏในคนละคู่",
@@ -5632,6 +5648,7 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "scene.retry": "Yeniden dene",
     "compare.filtered": "Aynı çift ve zaman aralığı, sıkı seçimin dışında",
     "compare.other": "Aynı çift başka bir zamanda",
     "compare.separate": "İkisi farklı çiftlerde görülüyor",
@@ -5984,6 +6001,7 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "scene.retry": "Opnieuw proberen",
     "compare.filtered": "Zelfde paar en tijdvenster, buiten strikte selectie",
     "compare.other": "Zelfde paar op een ander tijdstip",
     "compare.separate": "Beide in afzonderlijke paren",
@@ -6336,6 +6354,7 @@
     "launch.status": "Status"
   },
   "pl": {
+    "scene.retry": "Spróbuj ponownie",
     "compare.filtered": "Ta sama para i okno czasowe poza ścisłą selekcją",
     "compare.other": "Ta sama para w innym czasie",
     "compare.separate": "Oba obiekty w różnych parach",
@@ -6688,6 +6707,7 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "scene.retry": "تلاش دوباره",
     "compare.filtered": "همان جفت و بازه زمانی، خارج از گزینش سخت‌گیرانه",
     "compare.other": "همان جفت در زمانی دیگر",
     "compare.separate": "هر دو در جفت‌های جداگانه دیده شدند",
@@ -7040,6 +7060,7 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "scene.retry": "Спробувати ще раз",
     "compare.filtered": "Та сама пара й часовий проміжок поза суворим відбором",
     "compare.other": "Та сама пара в інший час",
     "compare.separate": "Обидва об'єкти в різних парах",
@@ -7392,6 +7413,7 @@
     "launch.status": "Стан"
   },
   "he": {
+    "scene.retry": "ניסיון חוזר",
     "compare.filtered": "אותו זוג וחלון זמן מחוץ לסינון המחמיר",
     "compare.other": "אותו זוג בזמן אחר",
     "compare.separate": "שניהם מופיעים בזוגות נפרדים",

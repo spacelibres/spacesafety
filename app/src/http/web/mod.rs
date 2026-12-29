@@ -317,6 +317,16 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
     if let Some(css) = stylesheet(path) {
         return Ok(css);
     }
+    if path == "/scene/safety" {
+        let args = lists::Query::parse(uri.query().unwrap_or_default())?.0;
+        let page = Page::parse("/", &args, cookies)?;
+        let mut db = database(false)?;
+        let tx = db.transaction()?;
+        let (badge, report) = page.safety_sections(&tx, true)?;
+        let data = serde_json::to_vec(&serde_json::json!({"badge":badge,"report":report}))
+            .map_err(|_| Failure::internal())?;
+        return Ok(asset("application/json", data));
+    }
     if let Some(source) = scene::encounter(path) {
         let mut db = database(false)?;
         let tx = db.transaction()?;

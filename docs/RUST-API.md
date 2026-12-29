@@ -43,6 +43,10 @@ fn compared(cdm: &Review) -> Option<usize> {
 }
 ```
 
+首屏轻量查询用 `spacesafety leo-assessment --preview`、MCP `leo_assessment {"preview":true}` 或 Rust `spacesafety_catalogue::assessment::scene_preview(&tx, utc_ms)?`。不与单星编号合用。`cdm` 为近期交会计数，需结合 `cdm_clock` 判断时效。`marker_pairs` 最多取 100 对 CDM，无可用标记时可取最多 2048 对本地筛查结果，来源见 `marker_source`。缺失不代表安全。完整复核使用无参数查询。
+
+三维首页首次打开安全、交会、高度带或再入时才读取 `/scene/safety?lang=zh-CN`，返回同一读事务生成的 `badge` 和 `report`。该结果可能比首帧更新，在本页内复用，刷新页面可重新获取。
+
 单星查询用 `spacesafety leo-assessment 22366` 或 MCP `leo_assessment` 参数 `{"norad_id":22366}`。传 1 至 999999999 的整数，不接受文件路径。Rust 调用 `spacesafety_catalogue::assessment::target_review(&tx, utc_ms, norad)`。公开交会按编号筛选后优先列出最多 100 条 CDM 与 12 条 SOCRATES，另有最早一项。每项 `cross_check` 给出未重复的双目标根数估计和缺口。本地 `local.events` 以距离排序，`local.checks` 按相同顺序核验前十项，可用 ids 与 tca 复核对应关系。SupGP 双目标复算仅用于本地短窗。缺数据不能推断安全，跨来源不加总。MCP 保留 384 KiB 限制。
 
 `leo-assessment` 与 MCP `leo_assessment` 的 `local_sweep` 只返回批次内仍未发生的事件数量及最近距离最小的十项。覆盖缺口按缺根数、身份、历元、传播或参数错误分列。匹配使用计算时库中任一公开 CDM 和 SOCRATES 记录，含修订，CDM 排除未来发布。比较不额外限制上游预测距离或速度。缺表返回空匹配统计，有表时的零只表示本地未匹配，另核对来源更新时间。

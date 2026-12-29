@@ -429,6 +429,69 @@ fn assessment_time(at_ms: i64) -> Result<Time> {
         .filter(|_| (0..=4102444800000).contains(&at_ms))
         .ok_or_else(|| "invalid assessment time".into())
 }
+/// First-frame markers only. Never interpret absent evidence as zero events.
+#[derive(Debug, Serialize)]
+pub struct ScenePreview {
+    pub as_of: Time,
+    pub cdm_clock: AlertClock,
+    pub cdm: Option<PreviewCounts>,
+    pub marker_source: Option<MarkerSource>,
+    pub marker_pairs: Vec<[u32; 2]>,
+}
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MarkerSource {
+    Cdm,
+    Local,
+}
+#[derive(Debug, Serialize)]
+pub struct PreviewCounts {
+    pub within_24h: usize,
+    pub events: usize,
+}
+
+/// Use the same CDM selection and ranking as read(), without cross-fit or full coverage scans.
+pub fn scene_preview(db: &Connection, at_ms: i64) -> Result<ScenePreview> {
+    let at = assessment_time(at_ms)?;
+    let (objects, classes) = inventory(db, |_, _, _, _| {})?;
+    let fetched = stamps(db, at)?;
+    let cdm_clock = alerts::cdm(db, at, &fetched)?;
+    let review = ranked(
+        db,
+        &classes,
+        &objects,
+        at,
+        at + Duration::hours(72),
+        true,
+        None,
+    )?
+    .filter(|events| !events.is_empty() || cdm_clock.confirmed.is_some())
+    .map(|v| summarize(v, at, true));
+    let cdm = review.as_ref().map(|r| PreviewCounts {
+        within_24h: r.within_24h,
+        events: r.events,
+    });
+    let mut marker_pairs: Vec<_> = review
+        .into_iter()
+        .flat_map(|r| r.shortlist)
+        .map(|e| e.ids)
+        .collect();
+    let marker_source = if !marker_pairs.is_empty() {
+        Some(MarkerSource::Cdm)
+    } else if let Some(batch) = sweep::read(db, at)? {
+        marker_pairs.extend(batch.map_events.into_iter().map(|e| e.approach.ids));
+        (!marker_pairs.is_empty()).then_some(MarkerSource::Local)
+    } else {
+        None
+    };
+    Ok(ScenePreview {
+        as_of: at,
+        cdm_clock,
+        cdm,
+        marker_pairs,
+        marker_source,
+    })
+}
 /// Call inside one read transaction. The time window is (as_of, as_of + 72h].
 pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
     let at = assessment_time(at_ms)?;

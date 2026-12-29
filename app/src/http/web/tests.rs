@@ -50,7 +50,15 @@ fn safety_missing_data_and_html() {
             badge.contains(&page.t("safety.checked"))
                 && html.contains(&page.t("safety.latestMessage"))
         );
-        let (_, overview) = page.safety_view(&db, true);
+        let preview =
+            spacesafety_catalogue::assessment::scene_preview(&db, store::now_ms().unwrap())
+                .unwrap();
+        let initial = page.scene("globe".into(), Some(&preview));
+        assert!(
+            initial.contains("data-markers='[[1,2]]'") && initial.contains("<strong>1</strong>")
+        );
+        assert!(!initial.contains("data-topic=") && !initial.contains("id=\"tip-panel\""));
+        let (_, overview) = page.safety_sections(&db, true).unwrap();
         let head = overview.split("<template").next().unwrap();
         assert_eq!(head.matches("data-open=").count(), 6);
         assert!(!head.contains("leo-event") && !head.contains("data-locate"));
@@ -171,6 +179,14 @@ fn local_map_all_languages_and_offsets() {
         events: vec![second],
     });
     batch.save(&mut db).unwrap();
+    let preview =
+        spacesafety_catalogue::assessment::scene_preview(&db, store::now_ms().unwrap()).unwrap();
+    assert!(preview.cdm.is_none());
+    assert_eq!(preview.marker_pairs.len(), 11);
+    assert_eq!(
+        preview.marker_source,
+        Some(spacesafety_catalogue::assessment::MarkerSource::Local)
+    );
     for lang in LANGS.keys() {
         let args = Words::from([("lang".into(), lang.clone())]);
         let page = Page::parse("/", &args, "").unwrap();
@@ -251,7 +267,10 @@ fn scene_tools_in_every_language() {
     for lang in LANGS.keys() {
         let args = Words::from([("lang".into(), lang.clone())]);
         let page = Page::parse("/", &args, "").unwrap();
-        let html = page.scene("globe".into(), "map".into(), "report".into());
+        let html = page.scene("globe".into(), None);
+        assert!(html.contains(&format!("/scene/safety?lang={lang}")));
+        assert!(html.contains("data-markers='[]'") && html.contains(&page.t("scene.retry")));
+        assert!(!html.contains("data-topic=") && !html.contains("id=\"review-map\""));
         assert_eq!(html.matches("aria-haspopup=\"dialog\"").count(), 12);
         assert!(html.contains("data-panel=\"bands\"") && html.contains(&page.t("safety.bands")));
         assert!(html.contains(&page.t("scene.close")));

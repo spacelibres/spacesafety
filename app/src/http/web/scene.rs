@@ -31,7 +31,22 @@ pub(super) fn band(path: &str) -> Option<(u32, Option<EpochAge>)> {
     (n < 2000 && n.is_multiple_of(100) && s == n.to_string()).then_some((n, age))
 }
 impl Page<'_> {
-    pub(super) fn scene(&self, globe: String, badge: String, assessment: String) -> String {
+    pub(super) fn scene(
+        &self,
+        globe: String,
+        preview: Option<&spacesafety_catalogue::assessment::ScenePreview>,
+    ) -> String {
+        let badge = preview
+            .and_then(|p| {
+                p.cdm
+                    .as_ref()
+                    .map(|c| self.alert_badge(c.within_24h, c.events, &p.cdm_clock))
+            })
+            .unwrap_or_default();
+        let markers =
+            serde_json::to_string(preview.map_or(&[][..], |p| p.marker_pairs.as_slice())).unwrap();
+        let lang = self.lang;
+        let retry = self.t("scene.retry");
         let mut tools = String::new();
         for (name, key, path) in [
             (
@@ -100,10 +115,10 @@ impl Page<'_> {
         let t = |k| self.t(k);
         let shield = self.target_shield(None);
         format!(
-            r#"<div id="scene" class="world-frame">{globe}<nav class="scene-tools" aria-label="{}">{tools}</nav>
+            r#"<div id="scene" class="world-frame" data-markers='{markers}' data-safety="/scene/safety?lang={lang}">{globe}<nav class="scene-tools" aria-label="{}">{tools}</nav>
 <button id="band-reset" hidden title="{}" aria-label="{}"><bdi></bdi> ×</button>
 <dialog id="scene-dialog" aria-labelledby="scene-title" data-error="{}"><header><button id="scene-back" hidden aria-label="{}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button><h2 id="scene-title" tabindex="-1"></h2><form method="dialog"><button aria-label="{}">×</button></form></header>
-<div id="scene-body"><section data-view="topic" class="leo"></section><section data-view="safety">{assessment}</section><section data-view="review">{badge}<a href="/screening/socrates">SOCRATES ↗</a></section>
+<div id="scene-body"><section data-view="pending"><output role="status">…</output><button hidden id="scene-retry" aria-label="{retry}" title="{retry}" type="button" class="target-shield"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></section><section data-view="topic" class="leo"></section><section data-view="safety"></section><section data-view="review">{badge}<a href="/screening/socrates">SOCRATES ↗</a></section>
 <section data-view="bands" class="leo"><label class="epoch-filter">{} <select id="band-age" disabled><option value="">{}</option><option value="recent">≤ 24 h</option><option value="delayed">24 &lt; Δt ≤ 72 h</option><option value="old">&gt; 72 h</option><option value="unavailable">{}</option></select></label><output id="band-status" role="status"></output></section><section data-view="entry"><a href="/reentry">{} ↗</a></section><section data-view="prefs"></section><section data-view="target">{shield}</section><section data-view="info"></section><section data-view="remote"></section></div></dialog></div>"#,
             t("sky.overview"),
             t("pop.any"),

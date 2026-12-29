@@ -7,6 +7,9 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 ## 低轨安全评估
 
+首屏轻量查询用 `spacesafety leo-assessment --preview`、MCP `leo_assessment {"preview":true}` 或 Rust `spacesafety_catalogue::assessment::scene_preview(&tx, utc_ms)?`。不与单星编号合用。`cdm` 为近期交会计数，需结合 `cdm_clock` 判断时效。`marker_pairs` 最多取 100 对 CDM，无可用标记时可取最多 2048 对本地筛查结果，来源见 `marker_source`。缺失不代表安全。完整复核使用无参数查询。
+
+
 CDM 的 `screen_counts` 对截短前的未来 72 小时事件做互斥分类。`matched` 与三维匹配图层一致，要求无序编号相同、TCA 差 ≤10 分钟、SOCRATES 距离 ≤1 km 且相对速度 ≥1 km/s，按现有规则归并。原始同窗但未保留为 `not_retained`，同对其他时刻为 `different_time`。无同对记录时用 `separate`、`one`、`neither` 区分两者分开出现、仅一个、都未出现。单事件 `screen_evidence.seen` 顺序与 `ids` 一致。`matching_screen` 优先提供严格匹配，否则可提供同窗原始记录，必须结合 `screen_evidence.status` 阅读。缺源省略字段。出现情况只覆盖本机该时段，不代表双方在役、独立观测或安全结论。
 
 全局与单星 `tip` 为未来 72 小时最新再入预报，缺源为 null。`previous.delta_seconds` 正值表示推迟，`conflicting` 表示同版时刻不一致。`cdm`、`socrates`、`local` 各自提供关联事件数、`next_tca` 与 `after_prediction`。冲突时不计算时差或预报后数量。事件可能重叠，不能相加或自动排除。`last_observed` 是历史环境背景，不能据此推断实际再入。

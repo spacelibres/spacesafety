@@ -354,6 +354,14 @@ fn compare_all_screens_before_truncating() -> Result<()> {
     let c = report.cdm.unwrap();
     let counts = c.screen_counts.unwrap();
     assert_eq!(c.shortlist.len(), 100);
+    let preview = scene_preview(&db, at)?;
+    assert_eq!(preview.marker_source, Some(MarkerSource::Cdm));
+    assert_eq!(
+        preview.marker_pairs,
+        c.shortlist.iter().map(|v| v.ids).collect::<Vec<_>>()
+    );
+    let badge = preview.cdm.unwrap();
+    assert_eq!((badge.within_24h, badge.events), (c.within_24h, c.events));
     assert_eq!(counts.values().sum::<usize>(), c.events);
     assert_eq!(ScreenStatus::ALL.map(|s| counts[&s]), [1, 1, 1, 1, 97, 1]);
     assert_eq!(
@@ -383,6 +391,32 @@ fn compare_all_screens_before_truncating() -> Result<()> {
             .speed_km_s,
         Some(0.99)
     );
+    Ok(())
+}
+#[test]
+fn preview_avoids_unrelated_feeds() -> Result<()> {
+    let (db, at) = fixture()?;
+    db.execute_batch("CREATE TABLE ct_gp(broken);CREATE TABLE space_track_tip(broken);
+    CREATE TABLE socrates_event(broken);
+    CREATE TABLE space_track_cdm_public(cdm_id,sat1_norad,sat2_norad,tca,min_range_km,created,pc,emergency);")?;
+    assert!(scene_preview(&db, at)?.cdm.is_none());
+    db.execute_batch(
+        "CREATE TABLE source_fetches(source_id,finished_at,status);
+    INSERT INTO source_fetches VALUES('space-track-cdm-public','2026-01-01T20:00:00Z','ok');",
+    )?;
+    let empty = scene_preview(&db, at)?;
+    assert_eq!(empty.cdm.unwrap().events, 0);
+    assert_eq!(empty.cdm_clock.state, SyncState::Stale);
+    db.execute_batch(
+        "INSERT INTO space_track_cdm_public VALUES
+    (1,2,1,'2026-01-03T00:00:00Z',0.1,'2026-01-01T20:00:00Z',0.1,0),
+    (2,1,2,'2026-01-03T00:00:01Z',0.1,'2026-01-01T21:00:00Z',0.1,0),
+    (3,1,5,'2026-01-02T12:00:00Z',0.1,'2026-01-02T00:00:01Z',0.1,0);",
+    )?;
+    let p = scene_preview(&db, at)?;
+    assert_eq!(p.marker_pairs, vec![[1, 2]]);
+    let c = p.cdm.unwrap();
+    assert_eq!((c.within_24h, c.events), (0, 1));
     Ok(())
 }
 #[test]
