@@ -202,14 +202,7 @@ impl Page<'_> {
                             probability(prev.pc)
                         );
                     }
-                    if let Some(s) = &e.matching_screen {
-                        let _ = write!(
-                            out,
-                            "<small>SOCRATES · {} · {}</small>",
-                            stamp(s.tca),
-                            distance(Some(s.miss_km))
-                        );
-                    }
+                    self.screen_note(&mut out, e);
                 } else if let Some(speed) = e.speed_km_s {
                     let _ = write!(
                         out,
@@ -747,6 +740,112 @@ impl Page<'_> {
         html.push_str(&rows);
         html.push_str("</section>");
     }
+    fn comparison_label(&self, status: assessment::ScreenStatus) -> String {
+        use assessment::ScreenStatus::*;
+        self.t(match status {
+            Matched => "safety.forecastMatches",
+            NotRetained => "compare.filtered",
+            DifferentTime => "compare.other",
+            Separate => "compare.separate",
+            One => "compare.one",
+            Neither => "compare.neither",
+        })
+    }
+    fn screen_note(&self, out: &mut String, e: &assessment::Approach) {
+        let Some(v) = &e.screen_evidence else {
+            let _ = write!(
+                out,
+                "<small>SOCRATES · {}</small>",
+                self.t("sky.unavailable")
+            );
+            return;
+        };
+        let _ = write!(
+            out,
+            "<small>SOCRATES · {} · 72 h",
+            self.comparison_label(v.status)
+        );
+        if v.status == assessment::ScreenStatus::One {
+            let _ = write!(out, " · <bdi>#{}</bdi>", e.ids[usize::from(v.seen[1])]);
+        }
+        if let Some(s) = &e.matching_screen {
+            let _ = write!(
+                out,
+                " · {} · {} · <bdi>Δt {:+.3} s</bdi>",
+                stamp(s.tca),
+                distance(Some(s.miss_km)),
+                (s.tca - e.tca).num_milliseconds() as f64 / 1000.
+            );
+            if let Some(speed) = s.speed_km_s {
+                let _ = write!(out, " · <bdi>{speed:.3} km/s</bdi>");
+            }
+        }
+        out.push_str("</small>");
+    }
+    fn comparison_panel(&self, html: &mut String, r: &Assessment) {
+        let Some(review) = &r.cdm else { return };
+        let Some(counts) = &review.screen_counts else {
+            return;
+        };
+        let t = |k| self.t(k);
+        let _ = write!(
+            html,
+            r#"<template data-topic="compare"><article class="screen-compare">
+        <header><h3>CDM × SOCRATES · 72 h</h3><button type="button" data-open="review" class="target-shield" title="{0}" aria-label="{0}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4q-8 8 0 16 8-8 0-16"/></svg></button></header>
+        <div><small>{1} → {2}</small></div><div><small>CDM · {3}</small></div><div><small>SOCRATES · {4}</small></div>
+        <p>{5} · <bdi>±10 min · ≤ 1 km · ≥ 1 km/s</bdi></p>"#,
+            t("safety.map"),
+            stamp(r.as_of),
+            stamp(r.until),
+            self.alert_time(&r.alert_clocks.cdm, true),
+            self.alert_time(&r.alert_clocks.socrates, false),
+            t("safety.forecastMatches")
+        );
+        if review.events == 0 {
+            html.push_str(&t("ops.empty"));
+        }
+        for status in assessment::ScreenStatus::ALL {
+            let n = counts[&status];
+            if n == 0 && status != assessment::ScreenStatus::Matched {
+                continue;
+            }
+            let mut links = String::new();
+            for (i, e) in review.shortlist.iter().enumerate().filter(|(_, e)| {
+                e.screen_evidence
+                    .as_ref()
+                    .is_some_and(|v| v.status == status)
+            }) {
+                let _ = write!(
+                    links,
+                    r##"<a href="#cdm-{i}"><bdi>#{} × #{}</bdi> {} ↗</a>"##,
+                    e.ids[0],
+                    e.ids[1],
+                    stamp(e.tca)
+                );
+            }
+            let row = format!(
+                r#"<span>{}</span><bdi>{n}</bdi><progress value="{n}" max="{}" aria-hidden="true"></progress>"#,
+                self.comparison_label(status),
+                review.events.max(1)
+            );
+            if links.is_empty() {
+                let _ = write!(html, r#"<div class="screen-row">{row}</div>"#);
+            } else {
+                let _ = write!(
+                    html,
+                    r#"<details><summary class="screen-row">{row}</summary>{links}</details>"#
+                );
+            }
+        }
+        let _ = write!(
+            html,
+            "<p>{} · {} / {} CDM</p><small>{}</small></article></template>",
+            t("safety.review"),
+            review.shortlist.len(),
+            review.events,
+            t("compare.note")
+        );
+    }
     fn safety_tiles(&self, html: &mut String, r: &Assessment, lower: u32, coverage: String) {
         let t = |k| self.t(k);
         let mut tile = |name: &str, label: String, path: &str, value: String, scope: String| {
@@ -838,8 +937,8 @@ impl Page<'_> {
         if let Some(matched) = &r.encounter_layers.matched {
             let _ = write!(
                 html,
-                r#"<button class="leo-match" data-open="review" type="button" title="{}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6a7 7 0 1 0 0 12M13 6a7 7 0 1 1 0 12M12 7q-6 5 0 10 6-5 0-10"/></svg><span>{}</span><bdi>{} / {} CDM</bdi><small>SOCRATES · ±10 min</small></button>"#,
-                t("safety.map"),
+                r#"<button class="leo-match" data-open="compare" type="button" title="{}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6a7 7 0 1 0 0 12M13 6a7 7 0 1 1 0 12M12 7q-6 5 0 10 6-5 0-10"/></svg><span>{}</span><bdi>{} / {} CDM</bdi><small>SOCRATES · ±10 min</small></button>"#,
+                t("safety.forecastMatches"),
                 t("safety.forecastMatches"),
                 matched.events,
                 count(r.cdm.as_ref().map(|c| c.events))
@@ -866,7 +965,9 @@ impl Page<'_> {
             self.safety_tiles(&mut html, r, top.lower_km, hp);
             html.push_str("</div><small>");
             html += &t("safety.overlap");
-            html.push_str("</small><template data-topic=\"gp\">");
+            html.push_str("</small>");
+            self.comparison_panel(&mut html, r);
+            html.push_str("<template data-topic=\"gp\">");
         } else {
             let tip = r
                 .tip
@@ -1603,17 +1704,7 @@ impl Page<'_> {
                         probability(old.pc)
                     );
                 }
-                let other = e.matching_screen.as_ref().map_or_else(
-                    || {
-                        if report.socrates_within_1km.is_some() {
-                            t("safety.unmatched")
-                        } else {
-                            t("sky.unavailable")
-                        }
-                    },
-                    |s| format!("{} · {:.1} m", stamp(s.tca), s.miss_km * 1000.),
-                );
-                let _ = write!(html, "<small>SOCRATES · {other}</small>");
+                self.screen_note(html, e);
             }
             self.orbit_check(html, &e.cross_check, None);
             for d in &e.fit_differences {

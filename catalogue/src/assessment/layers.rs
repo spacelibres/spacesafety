@@ -65,26 +65,28 @@ impl Public {
             .filter(|v| !v.is_empty() || fetched.contains_key("socrates"));
         Ok(Self { cdm, screens })
     }
-    pub(super) fn reviews(self, at: Time) -> (Option<Review>, Option<Review>) {
-        (
-            self.cdm.map(|v| summarize(v, at, true)),
-            self.screens.map(|v| summarize(v, at, false)),
-        )
+    pub(super) fn reviews(
+        mut self,
+        db: &Connection,
+        at: Time,
+    ) -> Result<(Option<Review>, Option<Review>)> {
+        let counts = match (&mut self.cdm, &self.screens) {
+            (Some(c), Some(s)) => Some(screening::compare(db, at, c, s)?),
+            _ => None,
+        };
+        let cdm = self.cdm.map(|v| {
+            let mut review = summarize(v, at, true);
+            review.screen_counts = counts;
+            review
+        });
+        Ok((cdm, self.screens.map(|v| summarize(v, at, false))))
     }
     fn matched(&self) -> Option<EncounterLayer> {
         let cdm = self.cdm.as_ref()?;
-        let mut times = BTreeMap::<_, Vec<Time>>::new();
-        for e in self.screens.as_ref()? {
-            times.entry(e.ids).or_default().push(e.tca);
-        }
+        let index = screening::Index::strict(self.screens.as_ref()?);
         Some(EncounterLayer::collect(
             cdm.iter()
-                .filter(|e| {
-                    times.get(&e.ids).is_some_and(|ts| {
-                        ts.iter()
-                            .any(|t| (*t - e.tca).abs() <= Duration::minutes(10))
-                    })
-                })
+                .filter(|e| index.nearest(e).is_some())
                 .map(|e| e.ids),
         ))
     }

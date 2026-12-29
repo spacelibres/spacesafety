@@ -111,6 +111,22 @@ fn overview_preserves_confirmed_zero_and_unknown() {
     db.execute_batch("INSERT INTO source_fetches VALUES('space-track-cdm-public',strftime('%Y-%m-%dT%H:%M:%SZ','now','-5 minutes'),'ok');").unwrap();
     let (_, html) = page.safety_view(&db, true);
     assert!(html.contains("<bdi>0 / 0 CDM</bdi>"));
+    assert!(html.contains("data-topic=\"compare\""));
+    db.execute_batch("INSERT INTO space_track_cdm_public VALUES(1,1,2,strftime('%Y-%m-%dT%H:%M:%SZ','now','+1 hour'),0.1,NULL,NULL,0);
+    INSERT INTO socrates_event VALUES(2,1,strftime('%Y-%m-%dT%H:%M:%SZ','now','+1 hour'),2.5,2);").unwrap();
+    for lang in LANGS.keys() {
+        let args = Words::from([("lang".into(), lang.clone())]);
+        let p = Page::parse("/", &args, "").unwrap();
+        let (_, html) = p.safety_view(&db, true);
+        assert!(html.contains("<bdi>0 / 1 CDM</bdi>"));
+        assert!(html.contains("data-open=\"compare\"") && html.contains(&p.t("compare.note")));
+        assert!(html.contains("href=\"#cdm-0\"") && html.contains(&p.t("compare.filtered")));
+        assert!(
+            p.target_safety(&db, 1)
+                .unwrap()
+                .contains(&p.t("compare.filtered"))
+        );
+    }
 }
 #[test]
 fn local_map_all_languages_and_offsets() {

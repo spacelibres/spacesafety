@@ -34,6 +34,15 @@ CDM 与 SOCRATES 的 `fit_coverage` 仅统计 shortlist。unavailable、single�
 
 全局与单星 `tip` 为未来 72 小时最新再入预报，缺源为 null。`previous.delta_seconds` 正值表示推迟，`conflicting` 表示同版时刻不一致。`cdm`、`socrates`、`local` 各自提供关联事件数、`next_tca` 与 `after_prediction`。冲突时不计算时差或预报后数量。事件可能重叠，不能相加或自动排除。`last_observed` 是历史环境背景，不能据此推断实际再入。
 
+CDM 的 `screen_counts` 对截短前的未来 72 小时事件做互斥分类。`matched` 与三维匹配图层一致，要求无序编号相同、TCA 差 ≤10 分钟、SOCRATES 距离 ≤1 km 且相对速度 ≥1 km/s，按现有规则归并。原始同窗但未保留为 `not_retained`，同对其他时刻为 `different_time`。无同对记录时用 `separate`、`one`、`neither` 区分两者分开出现、仅一个、都未出现。单事件 `screen_evidence.seen` 顺序与 `ids` 一致。`matching_screen` 优先提供严格匹配，否则可提供同窗原始记录，必须结合 `screen_evidence.status` 阅读。缺源省略字段。出现情况只覆盖本机该时段，不代表双方在役、独立观测或安全结论。
+
+```rust
+use spacesafety_catalogue::assessment::{Review, ScreenStatus};
+fn compared(cdm: &Review) -> Option<usize> {
+    cdm.screen_counts.as_ref()?.get(&ScreenStatus::Matched).copied()
+}
+```
+
 单星查询用 `spacesafety leo-assessment 22366` 或 MCP `leo_assessment` 参数 `{"norad_id":22366}`。传 1 至 999999999 的整数，不接受文件路径。Rust 调用 `spacesafety_catalogue::assessment::target_review(&tx, utc_ms, norad)`。公开交会按编号筛选后优先列出最多 100 条 CDM 与 12 条 SOCRATES，另有最早一项。每项 `cross_check` 给出未重复的双目标根数估计和缺口。本地 `local.events` 以距离排序，`local.checks` 按相同顺序核验前十项，可用 ids 与 tca 复核对应关系。SupGP 双目标复算仅用于本地短窗。缺数据不能推断安全，跨来源不加总。MCP 保留 384 KiB 限制。
 
 `leo-assessment` 与 MCP `leo_assessment` 的 `local_sweep` 只返回批次内仍未发生的事件数量及最近距离最小的十项。覆盖缺口按缺根数、身份、历元、传播或参数错误分列。匹配使用计算时库中任一公开 CDM 和 SOCRATES 记录，含修订，CDM 排除未来发布。比较不额外限制上游预测距离或速度。缺表返回空匹配统计，有表时的零只表示本地未匹配，另核对来源更新时间。

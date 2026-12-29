@@ -18,6 +18,17 @@ body:has(#scene) {overflow:hidden}
 #scene :is(.scene-tools,.world-zoom,dialog>header) button {position:relative;display:grid;place-items:center;cursor:pointer;color:var(--text);background:none;border:0;width:40px;height:40px;padding:0;font:24px var(--sans);border-radius:var(--control-radius)}
 #scene dialog[open] {display:flex;flex-direction:column}
 #scene dialog>header {flex:none}
+#scene .screen-compare {max-width:760px;margin:auto}
+#scene .screen-compare header button {border:0;cursor:pointer}
+#scene .screen-compare details {margin:0}
+#scene .screen-compare .screen-row {display:grid;grid-template-columns:minmax(0,1fr) auto 16px;align-items:center;gap:5px 14px;padding:12px 4px;border-block-start:1px solid var(--line);overflow-wrap:anywhere}
+#scene summary.screen-row {cursor:pointer}
+#scene summary.screen-row::after {content:"+";grid-row:1;grid-column:3;color:var(--primary)}
+#scene details[open]>summary.screen-row::after {content:"−"}
+#scene .screen-row bdi {font:600 18px var(--mono);color:var(--primary)}
+#scene .screen-row progress {grid-column:1/-1;accent-color:var(--primary);height:6px;width:100%}
+#scene .screen-compare details a {display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;padding:12px;background:var(--bg-elev2);color:var(--primary);font-size:14px}
+#scene .screen-compare details a:is(:focus-visible,:hover) {outline:2px solid var(--primary);outline-offset:-2px}
 #scene #scene-back[hidden] {display:none}
 #scene #scene-back {flex:none}
 #scene #scene-back:is(:hover,:focus-visible)::after {left:100%;right:auto}

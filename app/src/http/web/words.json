@@ -1,5 +1,11 @@
 {
   "zh-CN": {
+    "compare.filtered": "同对同窗，未入严格筛选",
+    "compare.other": "同一对，接近时间不同",
+    "compare.separate": "两者分别出现，未配成对",
+    "compare.one": "仅一方出现",
+    "compare.neither": "双方均未出现",
+    "compare.note": "仅统计本时段的 SOCRATES 记录。缺少对照不能排除风险。",
     "scene.back": "返回",
     "safety.oneFit": "一组可复算",
     "safety.manyFits": "多组可复算",
@@ -346,6 +352,12 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "compare.filtered": "同對同時窗，未納入嚴格篩選",
+    "compare.other": "同一對，接近時間不同",
+    "compare.separate": "兩者分別出現，未配成對",
+    "compare.one": "僅一方出現",
+    "compare.neither": "雙方均未出現",
+    "compare.note": "僅統計本時段的 SOCRATES 紀錄。缺少對照無法排除風險。",
     "scene.back": "返回",
     "safety.oneFit": "一組可複算",
     "safety.manyFits": "多組可複算",
@@ -692,6 +704,12 @@
     "launch.status": "狀態"
   },
   "en": {
+    "compare.filtered": "Same pair and time window, outside strict selection",
+    "compare.other": "Same pair at another time",
+    "compare.separate": "Both appear in separate pairs",
+    "compare.one": "Only one appears",
+    "compare.neither": "Neither appears",
+    "compare.note": "Only SOCRATES records in this period are compared. No match does not rule out risk.",
     "scene.back": "Back",
     "safety.oneFit": "One usable orbit pair",
     "safety.manyFits": "Multiple usable orbit pairs",
@@ -1038,6 +1056,12 @@
     "launch.status": "Status"
   },
   "ja": {
+    "compare.filtered": "同じペア・時間枠で厳密な抽出対象外",
+    "compare.other": "同じペアで接近時刻が異なる",
+    "compare.separate": "両方とも別のペアで出現",
+    "compare.one": "一方のみ出現",
+    "compare.neither": "どちらも出現せず",
+    "compare.note": "この期間の SOCRATES 記録のみを比較します。一致しなくてもリスクは否定できません。",
     "scene.back": "戻る",
     "safety.oneFit": "再計算可能な軌道ペアが1組",
     "safety.manyFits": "再計算可能な軌道ペアが複数",
@@ -1384,6 +1408,12 @@
     "launch.status": "状態"
   },
   "ko": {
+    "compare.filtered": "동일 쌍과 시간대이나 엄격한 선별에서 제외",
+    "compare.other": "같은 쌍이 다른 시각에 등장",
+    "compare.separate": "두 물체가 서로 다른 쌍에 등장",
+    "compare.one": "한쪽만 등장",
+    "compare.neither": "둘 다 없음",
+    "compare.note": "해당 기간의 SOCRATES 기록만 비교합니다. 일치하지 않아도 위험을 배제할 수 없습니다.",
     "scene.back": "뒤로",
     "safety.oneFit": "계산 가능한 궤도 쌍 1개",
     "safety.manyFits": "계산 가능한 궤도 쌍 여러 개",
@@ -1730,6 +1760,12 @@
     "launch.status": "상태"
   },
   "es": {
+    "compare.filtered": "Mismo par e intervalo, fuera de la selección estricta",
+    "compare.other": "Mismo par en otro momento",
+    "compare.separate": "Ambos aparecen en pares distintos",
+    "compare.one": "Solo aparece uno",
+    "compare.neither": "No aparece ninguno",
+    "compare.note": "Solo se comparan registros de SOCRATES de este periodo. La falta de coincidencias no descarta el riesgo.",
     "scene.back": "Volver",
     "safety.oneFit": "Un par de órbitas válido",
     "safety.manyFits": "Varios pares de órbitas válidos",
@@ -2076,6 +2112,12 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "compare.filtered": "Mesmo par e intervalo, fora da seleção estrita",
+    "compare.other": "Mesmo par noutro momento",
+    "compare.separate": "Ambos aparecem em pares distintos",
+    "compare.one": "Apenas um aparece",
+    "compare.neither": "Nenhum aparece",
+    "compare.note": "A comparação usa apenas registos SOCRATES deste período. A falta de correspondência não exclui o risco.",
     "scene.back": "Voltar",
     "safety.oneFit": "Um par de órbitas válido",
     "safety.manyFits": "Vários pares de órbitas válidos",
@@ -2422,6 +2464,12 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "compare.filtered": "Même paire et créneau, hors sélection stricte",
+    "compare.other": "Même paire à un autre moment",
+    "compare.separate": "Les deux apparaissent dans des paires distinctes",
+    "compare.one": "Un seul apparaît",
+    "compare.neither": "Aucun des deux n'apparaît",
+    "compare.note": "Seules les données SOCRATES de cette période sont comparées. Une absence de correspondance n'exclut pas le risque.",
     "scene.back": "Retour",
     "safety.oneFit": "Une paire d'orbites exploitable",
     "safety.manyFits": "Plusieurs paires d'orbites exploitables",
@@ -2768,6 +2816,12 @@
     "launch.status": "État"
   },
   "de": {
+    "compare.filtered": "Gleiches Paar und Zeitfenster, außerhalb der strengen Auswahl",
+    "compare.other": "Gleiches Paar zu anderer Zeit",
+    "compare.separate": "Beide in getrennten Paaren",
+    "compare.one": "Nur ein Objekt erfasst",
+    "compare.neither": "Kein Objekt erfasst",
+    "compare.note": "Nur SOCRATES-Einträge dieses Zeitraums werden verglichen. Ohne Treffer bleibt ein Risiko möglich.",
     "scene.back": "Zurück",
     "safety.oneFit": "Ein nutzbares Bahnpaar",
     "safety.manyFits": "Mehrere nutzbare Bahnpaare",
@@ -3114,6 +3168,12 @@
     "launch.status": "Status"
   },
   "it": {
+    "compare.filtered": "Stessa coppia e intervallo, fuori dalla selezione rigorosa",
+    "compare.other": "Stessa coppia in un altro momento",
+    "compare.separate": "Entrambi in coppie distinte",
+    "compare.one": "Compare un solo oggetto",
+    "compare.neither": "Non compare nessuno dei due",
+    "compare.note": "Il confronto usa solo dati SOCRATES del periodo. L'assenza di corrispondenze non esclude il rischio.",
     "scene.back": "Indietro",
     "safety.oneFit": "Una coppia di orbite valida",
     "safety.manyFits": "Più coppie di orbite valide",
@@ -3460,6 +3520,12 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "compare.filtered": "Та же пара и интервал вне строгой выборки",
+    "compare.other": "Та же пара в другое время",
+    "compare.separate": "Оба объекта в разных парах",
+    "compare.one": "Есть только один объект",
+    "compare.neither": "Нет обоих объектов",
+    "compare.note": "Сравниваются только записи SOCRATES за этот период. Отсутствие совпадений не исключает риск.",
     "scene.back": "Назад",
     "safety.oneFit": "Одна пригодная пара орбит",
     "safety.manyFits": "Несколько пригодных пар орбит",
@@ -3806,6 +3872,12 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "compare.filtered": "نفس الزوج والفترة خارج الاختيار الصارم",
+    "compare.other": "نفس الزوج في وقت آخر",
+    "compare.separate": "كلاهما يظهر في زوجين مختلفين",
+    "compare.one": "يظهر جسم واحد فقط",
+    "compare.neither": "لا يظهر أي منهما",
+    "compare.note": "تقتصر المقارنة على سجلات SOCRATES لهذه الفترة. غياب التطابق لا ينفي الخطر.",
     "scene.back": "رجوع",
     "safety.oneFit": "زوج مدارات صالح واحد",
     "safety.manyFits": "عدة أزواج مدارات صالحة",
@@ -4152,6 +4224,12 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "compare.filtered": "वही जोड़ी और समयावधि, सख्त चयन से बाहर",
+    "compare.other": "वही जोड़ी किसी अन्य समय पर",
+    "compare.separate": "दोनों अलग-अलग जोड़ियों में दिखे",
+    "compare.one": "केवल एक दिखा",
+    "compare.neither": "कोई नहीं दिखा",
+    "compare.note": "केवल इस अवधि के SOCRATES रिकॉर्ड की तुलना की गई है। मिलान न होने पर भी जोखिम हो सकता है।",
     "scene.back": "वापस",
     "safety.oneFit": "एक उपयोगी कक्षा युग्म",
     "safety.manyFits": "कई उपयोगी कक्षा युग्म",
@@ -4498,6 +4576,12 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "compare.filtered": "Pasangan dan rentang waktu sama, di luar seleksi ketat",
+    "compare.other": "Pasangan sama pada waktu lain",
+    "compare.separate": "Keduanya muncul dalam pasangan berbeda",
+    "compare.one": "Hanya satu yang muncul",
+    "compare.neither": "Keduanya tidak muncul",
+    "compare.note": "Hanya catatan SOCRATES periode ini yang dibandingkan. Risiko tetap mungkin ada tanpa kecocokan.",
     "scene.back": "Kembali",
     "safety.oneFit": "Satu pasangan orbit yang dapat digunakan",
     "safety.manyFits": "Beberapa pasangan orbit yang dapat digunakan",
@@ -4844,6 +4928,12 @@
     "launch.status": "Status"
   },
   "vi": {
+    "compare.filtered": "Cùng cặp và khung giờ, ngoài bộ lọc nghiêm ngặt",
+    "compare.other": "Cùng cặp vào thời điểm khác",
+    "compare.separate": "Cả hai xuất hiện trong các cặp khác nhau",
+    "compare.one": "Chỉ một vật thể xuất hiện",
+    "compare.neither": "Cả hai đều không xuất hiện",
+    "compare.note": "Chỉ so sánh bản ghi SOCRATES trong khoảng này. Không trùng khớp vẫn có thể có rủi ro.",
     "scene.back": "Quay lại",
     "safety.oneFit": "Một cặp quỹ đạo dùng được",
     "safety.manyFits": "Nhiều cặp quỹ đạo dùng được",
@@ -5190,6 +5280,12 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "compare.filtered": "คู่และช่วงเวลาเดียวกัน แต่อยู่นอกเกณฑ์คัดกรองเข้มงวด",
+    "compare.other": "คู่เดียวกันในเวลาอื่น",
+    "compare.separate": "ทั้งสองปรากฏในคนละคู่",
+    "compare.one": "ปรากฏเพียงหนึ่งวัตถุ",
+    "compare.neither": "ไม่พบทั้งสองวัตถุ",
+    "compare.note": "เปรียบเทียบเฉพาะข้อมูล SOCRATES ในช่วงนี้ แม้ไม่พบคู่ที่ตรงกันก็ยังมีความเสี่ยงได้",
     "scene.back": "ย้อนกลับ",
     "safety.oneFit": "คู่วงโคจรที่ใช้ได้หนึ่งคู่",
     "safety.manyFits": "คู่วงโคจรที่ใช้ได้หลายคู่",
@@ -5536,6 +5632,12 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "compare.filtered": "Aynı çift ve zaman aralığı, sıkı seçimin dışında",
+    "compare.other": "Aynı çift başka bir zamanda",
+    "compare.separate": "İkisi farklı çiftlerde görülüyor",
+    "compare.one": "Yalnız biri görülüyor",
+    "compare.neither": "İkisi de görünmüyor",
+    "compare.note": "Yalnızca bu döneme ait SOCRATES kayıtları karşılaştırılır. Eşleşme olmaması riski ortadan kaldırmaz.",
     "scene.back": "Geri",
     "safety.oneFit": "Tek kullanılabilir yörünge çifti",
     "safety.manyFits": "Birden fazla kullanılabilir yörünge çifti",
@@ -5882,6 +5984,12 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "compare.filtered": "Zelfde paar en tijdvenster, buiten strikte selectie",
+    "compare.other": "Zelfde paar op een ander tijdstip",
+    "compare.separate": "Beide in afzonderlijke paren",
+    "compare.one": "Slechts één object komt voor",
+    "compare.neither": "Geen van beide komt voor",
+    "compare.note": "Alleen SOCRATES-gegevens uit deze periode worden vergeleken. Geen overeenkomst sluit risico niet uit.",
     "scene.back": "Terug",
     "safety.oneFit": "Eén bruikbaar paar banen",
     "safety.manyFits": "Meerdere bruikbare paren banen",
@@ -6228,6 +6336,12 @@
     "launch.status": "Status"
   },
   "pl": {
+    "compare.filtered": "Ta sama para i okno czasowe poza ścisłą selekcją",
+    "compare.other": "Ta sama para w innym czasie",
+    "compare.separate": "Oba obiekty w różnych parach",
+    "compare.one": "Występuje tylko jeden",
+    "compare.neither": "Nie występuje żaden",
+    "compare.note": "Porównanie dotyczy tylko danych SOCRATES z tego okresu. Brak zgodności nie wyklucza ryzyka.",
     "scene.back": "Wstecz",
     "safety.oneFit": "Jedna użyteczna para orbit",
     "safety.manyFits": "Wiele użytecznych par orbit",
@@ -6574,6 +6688,12 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "compare.filtered": "همان جفت و بازه زمانی، خارج از گزینش سخت‌گیرانه",
+    "compare.other": "همان جفت در زمانی دیگر",
+    "compare.separate": "هر دو در جفت‌های جداگانه دیده شدند",
+    "compare.one": "تنها یکی دیده شد",
+    "compare.neither": "هیچ‌کدام دیده نشدند",
+    "compare.note": "فقط داده‌های SOCRATES این بازه مقایسه شده‌اند. نبود تطابق خطر را رد نمی‌کند.",
     "scene.back": "بازگشت",
     "safety.oneFit": "یک جفت مدار قابل استفاده",
     "safety.manyFits": "چند جفت مدار قابل استفاده",
@@ -6920,6 +7040,12 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "compare.filtered": "Та сама пара й часовий проміжок поза суворим відбором",
+    "compare.other": "Та сама пара в інший час",
+    "compare.separate": "Обидва об'єкти в різних парах",
+    "compare.one": "Є лише один об'єкт",
+    "compare.neither": "Немає жодного з двох",
+    "compare.note": "Порівнюються лише записи SOCRATES за цей період. Відсутність збігів не виключає ризику.",
     "scene.back": "Назад",
     "safety.oneFit": "Одна придатна пара орбіт",
     "safety.manyFits": "Кілька придатних пар орбіт",
@@ -7266,6 +7392,12 @@
     "launch.status": "Стан"
   },
   "he": {
+    "compare.filtered": "אותו זוג וחלון זמן מחוץ לסינון המחמיר",
+    "compare.other": "אותו זוג בזמן אחר",
+    "compare.separate": "שניהם מופיעים בזוגות נפרדים",
+    "compare.one": "רק אחד מופיע",
+    "compare.neither": "אף אחד מהם אינו מופיע",
+    "compare.note": "ההשוואה כוללת רק רשומות SOCRATES בתקופה זו. היעדר התאמה אינו שולל סיכון.",
     "scene.back": "חזרה",
     "safety.oneFit": "זוג מסלולים שמיש אחד",
     "safety.manyFits": "כמה זוגות מסלולים שמישים",

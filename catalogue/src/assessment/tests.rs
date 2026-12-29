@@ -319,6 +319,73 @@ fn revisions_do_not_inflate_or_revive_events() -> Result<()> {
     Ok(())
 }
 #[test]
+fn compare_all_screens_before_truncating() -> Result<()> {
+    use ScreenStatus::*;
+    let (db, at) = fixture()?;
+    db.execute_batch("CREATE TABLE space_track_cdm_public(cdm_id,sat1_norad,sat2_norad,tca,min_range_km,created,pc,emergency);
+    WITH RECURSIVE ids(n) AS (VALUES(10) UNION ALL SELECT n+1 FROM ids WHERE n<109)
+    INSERT INTO space_track_cdm_public SELECT n,1,n,'2026-01-02T12:00:00Z',0.1,NULL,0.01,0 FROM ids;
+    INSERT INTO space_track_cdm_public VALUES
+    (110,110,1,'2026-01-02T13:00:00Z',0.2,NULL,NULL,0),
+    (111,2,111,'2026-01-02T14:00:00Z',0.1,NULL,NULL,0);
+    CREATE TABLE socrates_event(norad1,norad2,tca,min_range_km,rel_speed_kms);")?;
+    assert!(read(&db, at)?.cdm.unwrap().screen_counts.is_none());
+    db.execute_batch(
+        "CREATE TABLE source_fetches(source_id,finished_at,status);
+    INSERT INTO source_fetches VALUES('public-socrates','2026-01-01T23:55:00Z','ok');",
+    )?;
+    assert_eq!(
+        read(&db, at)?.cdm.unwrap().screen_counts.unwrap()[&Neither],
+        102
+    );
+    db.execute_batch(
+        "INSERT INTO socrates_event VALUES
+        (110,1,'2026-01-02T13:10:00Z',1,1),
+        (1,110,'2026-01-02T13:00:01Z',1.1,4),
+        (10,1,'2026-01-02T11:50:00Z',0.1,0.99),
+        (10,1,'2026-01-02T11:50:00Z',0.1,0.99),
+        (1,11,'2026-01-02T12:10:00.001Z',0.1,1),
+        (12,112,'2026-01-05T00:00:00Z',3,2),
+        (2,111,'2026-01-02T00:00:00Z',0.1,2),
+        (111,2,'2026-01-05T00:00:00.001Z',0.1,2),
+        (111,111,'2026-01-02T13:00:00Z',0.1,2);",
+    )?;
+    let report = read(&db, at)?;
+    let c = report.cdm.unwrap();
+    let counts = c.screen_counts.unwrap();
+    assert_eq!(c.shortlist.len(), 100);
+    assert_eq!(counts.values().sum::<usize>(), c.events);
+    assert_eq!(ScreenStatus::ALL.map(|s| counts[&s]), [1, 1, 1, 1, 97, 1]);
+    assert_eq!(
+        report.encounter_layers.matched.unwrap().events,
+        counts[&Matched]
+    );
+    assert_eq!(
+        encounter_layer(&db, at, LayerSource::Matched)?.unwrap().ids,
+        vec![1, 110]
+    );
+    let one = target_review(&db, at, 110)?.cdm.unwrap();
+    assert_eq!(one.screen_counts.unwrap()[&Matched], 1);
+    assert_eq!(one.earliest.unwrap().matching_screen.unwrap().miss_km, 1.);
+    assert_eq!(
+        one.shortlist[0].screen_evidence.as_ref().unwrap().status,
+        Matched
+    );
+    let other = target_review(&db, at, 12)?.cdm.unwrap();
+    assert_eq!(other.screen_counts.unwrap()[&Separate], 1);
+    let raw = target_review(&db, at, 10)?.cdm.unwrap();
+    assert_eq!(raw.screen_counts.unwrap()[&NotRetained], 1);
+    assert_eq!(
+        raw.shortlist[0]
+            .matching_screen
+            .as_ref()
+            .unwrap()
+            .speed_km_s,
+        Some(0.99)
+    );
+    Ok(())
+}
+#[test]
 fn latest_tip_and_observed_weather() -> Result<()> {
     let (db, at) = fixture()?;
     db.execute_batch("CREATE TABLE space_track_tip(norad_id,msg_epoch,decay_epoch,window_min);

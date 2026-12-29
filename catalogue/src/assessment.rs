@@ -14,7 +14,9 @@ pub use layers::{EncounterLayer, EncounterLayers, LayerSource, encounter_layer};
 mod pod;
 mod recheck;
 mod reentry;
+mod screening;
 pub use reentry::{TipChange, TipEncounters};
+pub use screening::{ScreenEvidence, ScreenStatus};
 mod supplement;
 pub mod sweep;
 pub use pod::PodValidation;
@@ -51,7 +53,10 @@ pub struct Approach {
     pub speed_km_s: Option<f64>,
     pub reports: usize,
     pub previous: Option<Revision>,
+    /// Closest retained match preferred; a raw-only comparison is explicitly marked.
     pub matching_screen: Option<Screen>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screen_evidence: Option<ScreenEvidence>,
     pub cross_check: CrossCheck,
     pub fit_differences: Vec<FitDifference>,
 }
@@ -84,6 +89,9 @@ pub struct FitCoverage {
 }
 #[derive(Debug, Serialize, Clone)]
 pub struct Review {
+    /// All merged CDMs before truncation. None when a comparison is unavailable.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screen_counts: Option<BTreeMap<ScreenStatus, usize>>,
     pub fit_coverage: FitCoverage,
     pub by_kind: Vec<EncounterGroup>,
     pub events: usize,
@@ -198,40 +206,6 @@ fn identities(db: &Connection, objects: &Objects) -> Result<BTreeMap<String, Ide
         );
     }
     Ok(out)
-}
-fn match_screen(db: &Connection, cdm: &mut Review) -> Result<()> {
-    let mut q = db.prepare(
-        "SELECT tca,min_range_km,rel_speed_kms FROM socrates_event
-        WHERE ((norad1=?1 AND norad2=?2) OR (norad1=?2 AND norad2=?1))
-        AND tca>=?3 AND tca<?4 ORDER BY tca",
-    )?;
-    for event in &mut cdm.shortlist {
-        let mut rows = q.query(params![
-            event.ids[0],
-            event.ids[1],
-            iso(event.tca - Duration::minutes(11)),
-            iso(event.tca + Duration::minutes(11))
-        ])?;
-        let mut best = Duration::minutes(10);
-        while let Some(r) = rows.next()? {
-            let Ok(tca) = r.get_ref(0)?.as_str()?.parse::<Time>() else {
-                continue;
-            };
-            let Some(miss_km) = finite(r.get(1)?) else {
-                continue;
-            };
-            let dt = (event.tca - tca).abs();
-            if dt <= best {
-                best = dt;
-                event.matching_screen = Some(Screen {
-                    tca,
-                    miss_km,
-                    speed_km_s: finite(r.get(2)?),
-                });
-            }
-        }
-    }
-    Ok(())
 }
 #[derive(Debug, Default, Serialize, Clone)]
 pub struct EpochGaps {
@@ -511,12 +485,7 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         None,
         fetched.contains_key("space-track-tip"),
     )?;
-    let (mut cdm, mut screens) = public.reviews(at);
-    if let Some(v) = &mut cdm
-        && screens.is_some()
-    {
-        match_screen(db, v)?;
-    }
+    let (mut cdm, mut screens) = public.reviews(db, at)?;
     for review in [&mut cdm, &mut screens].into_iter().flatten() {
         recheck::populate(db, review, at)?;
     }
@@ -608,12 +577,7 @@ pub fn target_review(db: &Connection, at_ms: i64, norad: u32) -> Result<TargetRe
         Some(norad),
         fetched.contains_key("space-track-tip"),
     )?;
-    let (mut cdm, mut socrates_within_1km) = public.reviews(at);
-    if let Some(v) = &mut cdm
-        && socrates_within_1km.is_some()
-    {
-        match_screen(db, v)?;
-    }
+    let (mut cdm, mut socrates_within_1km) = public.reviews(db, at)?;
     for review in cdm.iter_mut().chain(socrates_within_1km.iter_mut()) {
         recheck::populate(db, review, at)?;
     }
@@ -723,6 +687,7 @@ fn ranked(
             reports: 1,
             previous: None,
             matching_screen: None,
+            screen_evidence: None,
             cross_check: CrossCheck::default(),
             fit_differences: Vec::new(),
         };
@@ -780,6 +745,7 @@ fn ranked(
 }
 fn summarize(mut list: Vec<Approach>, at: Time, cdm: bool) -> Review {
     let mut result = Review {
+        screen_counts: None,
         fit_coverage: FitCoverage::default(),
         by_kind: encounters::groups(list.iter().map(|e| e.kinds)),
         events: list.len(),

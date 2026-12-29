@@ -7,6 +7,8 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 ## 低轨安全评估
 
+CDM 的 `screen_counts` 对截短前的未来 72 小时事件做互斥分类。`matched` 与三维匹配图层一致，要求无序编号相同、TCA 差 ≤10 分钟、SOCRATES 距离 ≤1 km 且相对速度 ≥1 km/s，按现有规则归并。原始同窗但未保留为 `not_retained`，同对其他时刻为 `different_time`。无同对记录时用 `separate`、`one`、`neither` 区分两者分开出现、仅一个、都未出现。单事件 `screen_evidence.seen` 顺序与 `ids` 一致。`matching_screen` 优先提供严格匹配，否则可提供同窗原始记录，必须结合 `screen_evidence.status` 阅读。缺源省略字段。出现情况只覆盖本机该时段，不代表双方在役、独立观测或安全结论。
+
 全局与单星 `tip` 为未来 72 小时最新再入预报，缺源为 null。`previous.delta_seconds` 正值表示推迟，`conflicting` 表示同版时刻不一致。`cdm`、`socrates`、`local` 各自提供关联事件数、`next_tca` 与 `after_prediction`。冲突时不计算时差或预报后数量。事件可能重叠，不能相加或自动排除。`last_observed` 是历史环境背景，不能据此推断实际再入。
 
 当前公开地球将合格 CelesTrak SupGP 与原有公开轨道按完整记录比较。要求地球在轨、国际编号一致、非未来且不超过 24 小时，同历元冲突不采用。仅在缺少可用主输入或 SupGP 历元严格更新时尝试，传播失败保留可用主输入。受限地球、历史定向快照与 `leo-coverage` 仍用原有口径。交会图层的分子是本次快照能显示的位置数，分母是请求时涉及的唯一编号数。缺位置时在待复核目标对话框展开 3D 项，按编号查看时效、身份核验或传播缺口及单星报告。位置和覆盖数均不代表碰撞概率。
