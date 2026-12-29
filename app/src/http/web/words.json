@@ -1,5 +1,6 @@
 {
   "zh-CN": {
+    "scene.analyst": "临时编号，身份待核",
     "scene.commonNorad": "与 JSON 重合的 NORAD 编号",
     "scene.storageFull": "存储空间不足",
     "scene.storageFailed": "存储失败",
@@ -367,6 +368,7 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "scene.analyst": "臨時編號，身分待核",
     "scene.commonNorad": "與 JSON 重合的 NORAD 編號",
     "scene.storageFull": "儲存空間不足",
     "scene.storageFailed": "儲存失敗",
@@ -734,6 +736,7 @@
     "launch.status": "狀態"
   },
   "en": {
+    "scene.analyst": "Temporary ID, identity unconfirmed",
     "scene.commonNorad": "NORAD IDs also in JSON",
     "scene.storageFull": "Storage full",
     "scene.storageFailed": "Storage failure",
@@ -1101,6 +1104,7 @@
     "launch.status": "Status"
   },
   "ja": {
+    "scene.analyst": "仮番号、識別未確認",
     "scene.commonNorad": "JSON と共通の NORAD 番号",
     "scene.storageFull": "空き容量不足",
     "scene.storageFailed": "保存失敗",
@@ -1468,6 +1472,7 @@
     "launch.status": "状態"
   },
   "ko": {
+    "scene.analyst": "임시 번호, 신원 미확인",
     "scene.commonNorad": "JSON과 일치하는 NORAD 번호",
     "scene.storageFull": "저장 공간 부족",
     "scene.storageFailed": "저장 실패",
@@ -1835,6 +1840,7 @@
     "launch.status": "상태"
   },
   "es": {
+    "scene.analyst": "Identificador temporal, identidad sin confirmar",
     "scene.commonNorad": "Identificadores NORAD también en JSON",
     "scene.storageFull": "Almacenamiento lleno",
     "scene.storageFailed": "Error de almacenamiento",
@@ -2202,6 +2208,7 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "scene.analyst": "Identificador temporário, identidade não confirmada",
     "scene.commonNorad": "IDs NORAD também no JSON",
     "scene.storageFull": "Armazenamento cheio",
     "scene.storageFailed": "Falha de armazenamento",
@@ -2569,6 +2576,7 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "scene.analyst": "Identifiant temporaire, identité non confirmée",
     "scene.commonNorad": "Identifiants NORAD communs avec JSON",
     "scene.storageFull": "Stockage saturé",
     "scene.storageFailed": "Erreur de stockage",
@@ -2936,6 +2944,7 @@
     "launch.status": "État"
   },
   "de": {
+    "scene.analyst": "Vorläufige Kennung, Identität unbestätigt",
     "scene.commonNorad": "Auch in JSON enthaltene NORAD-IDs",
     "scene.storageFull": "Speicherplatz voll",
     "scene.storageFailed": "Speicherfehler",
@@ -3303,6 +3312,7 @@
     "launch.status": "Status"
   },
   "it": {
+    "scene.analyst": "Identificativo provvisorio, identità non confermata",
     "scene.commonNorad": "ID NORAD presenti anche in JSON",
     "scene.storageFull": "Spazio esaurito",
     "scene.storageFailed": "Errore di archiviazione",
@@ -3670,6 +3680,7 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "scene.analyst": "Временный номер, идентификация не подтверждена",
     "scene.commonNorad": "Номера NORAD, общие с JSON",
     "scene.storageFull": "Хранилище заполнено",
     "scene.storageFailed": "Ошибка хранения",
@@ -4037,6 +4048,7 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "scene.analyst": "معرّف مؤقت، الهوية غير مؤكدة",
     "scene.commonNorad": "معرّفات NORAD الموجودة أيضًا في JSON",
     "scene.storageFull": "مساحة التخزين ممتلئة",
     "scene.storageFailed": "فشل التخزين",
@@ -4404,6 +4416,7 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "scene.analyst": "अस्थायी पहचान संख्या, पहचान अपुष्ट",
     "scene.commonNorad": "JSON में भी मौजूद NORAD आईडी",
     "scene.storageFull": "संग्रहण भर गया",
     "scene.storageFailed": "संग्रहण विफल",
@@ -4771,6 +4784,7 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "scene.analyst": "ID sementara, identitas belum dikonfirmasi",
     "scene.commonNorad": "ID NORAD yang juga ada di JSON",
     "scene.storageFull": "Penyimpanan penuh",
     "scene.storageFailed": "Penyimpanan gagal",
@@ -5138,6 +5152,7 @@
     "launch.status": "Status"
   },
   "vi": {
+    "scene.analyst": "Mã tạm thời, chưa xác nhận danh tính",
     "scene.commonNorad": "Mã NORAD cũng có trong JSON",
     "scene.storageFull": "Hết dung lượng lưu trữ",
     "scene.storageFailed": "Lỗi lưu trữ",
@@ -5505,6 +5520,7 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "scene.analyst": "รหัสชั่วคราว ยังไม่ยืนยันตัวตน",
     "scene.commonNorad": "รหัส NORAD ที่พบใน JSON ด้วย",
     "scene.storageFull": "พื้นที่จัดเก็บเต็ม",
     "scene.storageFailed": "จัดเก็บไม่สำเร็จ",
@@ -5872,6 +5888,7 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "scene.analyst": "Geçici kimlik numarası, kimlik doğrulanmadı",
     "scene.commonNorad": "JSON içinde de bulunan NORAD kimlikleri",
     "scene.storageFull": "Depolama alanı dolu",
     "scene.storageFailed": "Depolama hatası",
@@ -6239,6 +6256,7 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "scene.analyst": "Tijdelijk nummer, identiteit onbevestigd",
     "scene.commonNorad": "NORAD-nummers die ook in JSON staan",
     "scene.storageFull": "Opslag vol",
     "scene.storageFailed": "Opslagfout",
@@ -6606,6 +6624,7 @@
     "launch.status": "Status"
   },
   "pl": {
+    "scene.analyst": "Numer tymczasowy, tożsamość niepotwierdzona",
     "scene.commonNorad": "Identyfikatory NORAD obecne też w JSON",
     "scene.storageFull": "Brak miejsca",
     "scene.storageFailed": "Błąd zapisu",
@@ -6973,6 +6992,7 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "scene.analyst": "شناسه موقت، هویت تأیید نشده",
     "scene.commonNorad": "شناسه‌های NORAD مشترک با JSON",
     "scene.storageFull": "فضای ذخیره‌سازی پر است",
     "scene.storageFailed": "خطای ذخیره‌سازی",
@@ -7340,6 +7360,7 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "scene.analyst": "Тимчасовий номер, ідентифікацію не підтверджено",
     "scene.commonNorad": "Номери NORAD, спільні з JSON",
     "scene.storageFull": "Сховище заповнене",
     "scene.storageFailed": "Помилка зберігання",
@@ -7707,6 +7728,7 @@
     "launch.status": "Стан"
   },
   "he": {
+    "scene.analyst": "מזהה זמני, הזהות לא אומתה",
     "scene.commonNorad": "מזהי NORAD שמופיעים גם ב־JSON",
     "scene.storageFull": "שטח האחסון מלא",
     "scene.storageFailed": "כשל באחסון",

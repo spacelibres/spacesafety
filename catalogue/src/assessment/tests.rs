@@ -1,5 +1,22 @@
 use super::*;
 #[test]
+fn temporary_labels_require_explicit_source_names() -> Result<()> {
+    let (db, at) = fixture()?;
+    assert!(target_review(&db, at, 2)?.spacebook_analyst_id.is_none());
+    db.execute_batch(
+        "CREATE TABLE sb_reference(norad_id INTEGER PRIMARY KEY, name);
+        INSERT INTO sb_reference VALUES (85015,'UNKNOWN'),(42,'TBA - TO BE ASSIGNED'),
+        (2,'2 - ANALYST sat'),(5,NULL),(6,'  '),(7,'null');",
+    )?;
+    let names = analyst_names(&db, [85015, 42, 2, 2, 5, 6, 7, 8]).unwrap();
+    assert_eq!(
+        names,
+        BTreeMap::from([(2, true), (42, false), (85015, false)])
+    );
+    assert_eq!(target_review(&db, at, 2)?.spacebook_analyst_id, Some(true));
+    Ok(())
+}
+#[test]
 fn debris_requires_catalogue_and_group_evidence() -> Result<()> {
     let db = Connection::open_in_memory()?;
     db.execute_batch("CREATE TABLE ct_satcat(norad,kind,intl);

@@ -187,6 +187,13 @@ impl Page<'_> {
             stamp(r.as_of),
             stamp(r.until)
         );
+        if r.spacebook_analyst_id == Some(true) {
+            let _ = write!(
+                out,
+                "<p><strong>Spacebook · {}</strong></p>",
+                t("scene.analyst")
+            );
+        }
         self.position_detail(&mut out, &r.orbit_comparison);
         let _ = write!(out, "<details><summary>{}</summary>", t("env.title"));
         self.weather_detail(&mut out, r.last_observed.as_ref(), r.solar_xray.as_ref());

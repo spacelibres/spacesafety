@@ -66,12 +66,15 @@ impl Object {
 }
 
 fn analyst_label(record: &Record) -> bool {
+    record.get("name").is_some_and(is_analyst_name)
+}
+
+/// Explicit analyst designation in a source name. Never infer it from a number.
+pub fn is_analyst_name(name: &str) -> bool {
     const LABEL: &[u8] = b"Analyst Sat";
-    record.get("name").is_some_and(|name| {
-        name.as_bytes()
-            .windows(LABEL.len())
-            .any(|s| s.eq_ignore_ascii_case(LABEL))
-    })
+    name.as_bytes()
+        .windows(LABEL.len())
+        .any(|s| s.eq_ignore_ascii_case(LABEL))
 }
 
 type Issues = BTreeMap<&'static str, &'static str>;

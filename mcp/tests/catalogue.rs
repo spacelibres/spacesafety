@@ -182,6 +182,7 @@ fn host_database_only() {
     );
     let data = &preview[1]["result"]["structuredContent"];
     assert_eq!(data["marker_pairs"], json!([]));
+    assert_eq!(data.get("spacebook_analyst_ids"), Some(&Value::Null));
     assert_eq!(data["feed_summary"]["primary_total"], 11);
     assert_eq!(data["feed_summary"]["primary_attention"], 11);
     assert!(data.get("feed_checks").is_none());

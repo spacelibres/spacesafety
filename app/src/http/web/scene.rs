@@ -64,13 +64,15 @@ impl Page<'_> {
         let build = env!("CARGO_PKG_VERSION");
         let health = preview.and_then(|p| p.feed_summary.as_ref());
         let (indicator, warnings) = match health {
-            Some(h) if h.primary_attention == 0 => (String::new(), String::new()),
+            Some(h) if h.attention == 0 => (String::new(), String::new()),
             Some(h) => (
-                format!(r#" data-count="{}""#, h.primary_attention),
+                format!(r#" data-count="{}""#, h.attention),
                 format!(
-                    " · {} · {} {}/{}",
-                    self.t("safety.title"),
+                    " · {} {}/{} · {} {}/{}",
                     self.t("safety.review"),
+                    h.attention,
+                    h.total,
+                    self.t("safety.title"),
                     h.primary_attention,
                     h.primary_total
                 ),
@@ -155,6 +157,9 @@ impl Page<'_> {
         let t = |k| self.t(k);
         let shield = self.target_shield(None);
         let unplaced = t("scene.unplaced");
+        let analyst_ids =
+            serde_json::to_string(&preview.and_then(|p| p.spacebook_analyst_ids.as_ref())).unwrap();
+        let analyst = t("scene.analyst");
         use spacesafety_catalogue::assessment::MarkerSource;
         let marker_label = match preview.and_then(|p| p.marker_source.as_ref()) {
             Some(MarkerSource::Cdm) => "Space-Track CDM".to_owned(),
@@ -162,7 +167,7 @@ impl Page<'_> {
             None => t("safety.map"),
         };
         let missing_panel = format!(
-            r#"<section id="unplaced" data-view="missing" hidden data-future="{}" data-stale="|Δt| &gt; 7 d" data-missing="{}" data-failed="SGP4 · {}" data-unknown="{}">
+            r#"<section id="unplaced" data-view="missing" hidden data-analysts='{analyst_ids}' data-analyst="Spacebook · {analyst}" data-future="{}" data-stale="|Δt| &gt; 7 d" data-missing="{}" data-failed="SGP4 · {}" data-unknown="{}">
 <output role="status"></output><div class="map-layers"><button type="button" aria-label="{}" hidden>‹</button><select aria-label="NORAD"></select><button type="button" aria-label="{}" hidden>›</button>
 <a class="target-shield" title="{safety_label}" aria-label="{safety_label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6"/></svg></a></div></section>"#,
             t("globe.future"),

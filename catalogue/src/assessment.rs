@@ -454,9 +454,37 @@ fn assessment_time(at_ms: i64) -> Result<Time> {
         .filter(|_| (0..=4102444800000).contains(&at_ms))
         .ok_or_else(|| "invalid assessment time".into())
 }
+// Read only the public reference projection. A marker may occur in many pairs.
+fn analyst_names(
+    db: &Connection,
+    ids: impl IntoIterator<Item = u32>,
+) -> Option<BTreeMap<u32, bool>> {
+    let ids: BTreeSet<_> = ids.into_iter().collect();
+    let mut labels = BTreeMap::new();
+    let mut stmt = db
+        .prepare("SELECT name FROM main.sb_reference WHERE norad_id=?1")
+        .ok()?;
+    for id in ids {
+        let mut rows = stmt.query([id]).ok()?;
+        while let Some(row) = rows.next().ok()? {
+            let Some(name) = row.get_ref(0).ok()?.as_str_or_null().ok()? else {
+                continue;
+            };
+            if name.trim().is_empty() || name.trim().eq_ignore_ascii_case("null") {
+                continue;
+            }
+            let analyst = spacesafety::catalogue::fusion::is_analyst_name(name);
+            *labels.entry(id).or_insert(false) |= analyst;
+        }
+    }
+    Some(labels)
+}
+
 /// First-frame markers only. Never interpret absent evidence as zero events.
 #[derive(Debug, Serialize)]
 pub struct ScenePreview {
+    /// Explicit Spacebook analyst labels among these markers. None if unavailable.
+    pub spacebook_analyst_ids: Option<BTreeSet<u32>>,
     pub feed_summary: Option<feeds::FeedSummary>,
     pub as_of: Time,
     pub cdm_clock: AlertClock,
@@ -511,6 +539,14 @@ pub fn scene_preview(db: &Connection, at_ms: i64) -> Result<ScenePreview> {
         None
     };
     Ok(ScenePreview {
+        spacebook_analyst_ids: analyst_names(db, marker_pairs.iter().flatten().copied()).map(
+            |names| {
+                names
+                    .into_iter()
+                    .filter_map(|(id, flagged)| flagged.then_some(id))
+                    .collect()
+            },
+        ),
         feed_summary: feeds::FeedCheck::read(db, at_ms)
             .ok()
             .map(|c| feeds::FeedSummary::collect(&c)),
@@ -646,6 +682,8 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
 /// Independent source counts for one NORAD ID. Absence is not clearance.
 #[derive(Debug, Serialize)]
 pub struct TargetReview {
+    /// Spacebook designation only. None means no usable name, false is not identity confirmation.
+    pub spacebook_analyst_id: Option<bool>,
     pub orbit_comparison: OrbitComparison,
     pub tip: Option<Vec<Reentry>>,
     pub last_observed: Option<Weather>,
@@ -716,6 +754,8 @@ pub fn target_review(db: &Connection, at_ms: i64, norad: u32) -> Result<TargetRe
         None
     };
     Ok(TargetReview {
+        spacebook_analyst_id: analyst_names(db, [norad])
+            .and_then(|names| names.get(&norad).copied()),
         orbit_comparison: OrbitComparison::read(db, at_ms, norad)?,
         tip,
         last_observed: weather(db, at)?,

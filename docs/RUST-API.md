@@ -97,6 +97,8 @@ fn compared(cdm: &Review) -> Option<usize> {
 
 首屏轻量查询用 `spacesafety leo-assessment --preview`、MCP `leo_assessment {"preview":true}` 或 Rust `spacesafety_catalogue::assessment::scene_preview(&tx, utc_ms)?`。不与单星编号合用。`cdm` 为近期交会计数，需结合 `cdm_clock` 判断时效。`marker_pairs` 最多取 100 对 CDM，无可用标记时可取最多 2048 对本地筛查结果，来源见 `marker_source`。缺失不代表安全。完整复核使用无参数查询。
 
+首屏的 `spacebook_analyst_ids` 只列出本轮标记中被 Spacebook 名称明确标记为 `Analyst Sat` 的临时编号。单目标 `spacebook_analyst_id` 为 true 时应核对身份，false 仅表示名称中没有该标记，null 表示没有可读名称或来源不可用。不能以编号范围、未知名称或多站同号推断正式身份。Rust 可用 `spacesafety::catalogue::fusion::is_analyst_name("42 - Analyst Sat")` 识别来源标记。数据流提示按 `feed_summary.attention` 统计，`primary_attention` 是其中主要来源子集。
+
 三维首页首次打开安全、交会、高度带或再入时才读取 `/scene/safety?lang=zh-CN`，返回同一读事务生成的 `badge` 和 `report`。该结果可能比首帧更新，在本页内复用，刷新页面可重新获取。
 
 单星查询用 `spacesafety leo-assessment 22366` 或 MCP `leo_assessment` 参数 `{"norad_id":22366}`。传 1 至 999999999 的整数，不接受文件路径。Rust 调用 `spacesafety_catalogue::assessment::target_review(&tx, utc_ms, norad)`。公开交会按编号筛选后优先列出最多 100 条 CDM 与 12 条 SOCRATES，另有最早一项。每项 `cross_check` 给出未重复的双目标根数估计和缺口。本地 `local.events` 以距离排序，`local.checks` 按相同顺序核验前十项，可用 ids 与 tca 复核对应关系。SupGP 双目标复算仅用于本地短窗。缺数据不能推断安全，跨来源不加总。MCP 保留 384 KiB 限制。

@@ -9,6 +9,8 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 首屏轻量查询用 `spacesafety leo-assessment --preview`、MCP `leo_assessment {"preview":true}` 或 Rust `spacesafety_catalogue::assessment::scene_preview(&tx, utc_ms)?`。不与单星编号合用。`cdm` 为近期交会计数，需结合 `cdm_clock` 判断时效。`marker_pairs` 最多取 100 对 CDM，无可用标记时可取最多 2048 对本地筛查结果，来源见 `marker_source`。缺失不代表安全。完整复核使用无参数查询。
 
+首屏的 `spacebook_analyst_ids` 只列出本轮标记中被 Spacebook 名称明确标记为 `Analyst Sat` 的临时编号。单目标 `spacebook_analyst_id` 为 true 时应核对身份，false 仅表示名称中没有该标记，null 表示没有可读名称或来源不可用。不能以编号范围、未知名称或多站同号推断正式身份。Rust 可用 `spacesafety::catalogue::fusion::is_analyst_name("42 - Analyst Sat")` 识别来源标记。数据流提示按 `feed_summary.attention` 统计，`primary_attention` 是其中主要来源子集。
+
 
 CDM 的 `screen_counts` 对截短前的未来 72 小时事件做互斥分类。`matched` 与三维匹配图层一致，要求无序编号相同、TCA 差 ≤10 分钟、SOCRATES 距离 ≤1 km 且相对速度 ≥1 km/s，按现有规则归并。原始同窗但未保留为 `not_retained`，同对其他时刻为 `different_time`。无同对记录时用 `separate`、`one`、`neither` 区分两者分开出现、仅一个、都未出现。单事件 `screen_evidence.seen` 顺序与 `ids` 一致。`matching_screen` 优先提供严格匹配，否则可提供同窗原始记录，必须结合 `screen_evidence.status` 阅读。缺源省略字段。出现情况只覆盖本机该时段，不代表双方在役、独立观测或安全结论。
 

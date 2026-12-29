@@ -166,6 +166,7 @@ function bindScene(root) {
   function openMissing(ids,label) {
     omitted??=JSON.parse(root.querySelector("[data-omitted]")?.dataset.omitted||"{}");
     const unchecked=new Set(JSON.parse(root.querySelector("#participants")?.dataset.unchecked||"[]"));
+    const analysts=new Set(JSON.parse(gaps.dataset.analysts));
     let start=0;
     const page=()=>{
       const chunk=ids.slice(start,start+pageSize);
@@ -175,7 +176,8 @@ function bindScene(root) {
       next.disabled=start+pageSize>=ids.length;
       menu.replaceChildren(...chunk.map(id=>{
         const reason=gaps.dataset[omitted[id]] || (unchecked.has(id)?"Spacebook COSPAR · ":"")+gaps.dataset.unknown;
-        return new Option("NORAD "+id+" · "+reason,String(id));
+        const evidence=analysts.has(id)?[gaps.dataset.analyst,gaps.dataset[omitted[id]]].filter(Boolean).join(" · "):reason;
+        return new Option("NORAD "+id+" · "+evidence,String(id));
       }));
       menu.onchange();
     };

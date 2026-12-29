@@ -8,7 +8,7 @@ use spacesafety_catalogue::assessment::{
 use std::fmt::Write;
 
 #[test]
-fn scene_marks_only_primary_sync_gaps() {
+fn scene_counts_all_sync_gaps_and_distinguishes_primary() {
     let db = Connection::open_in_memory().unwrap();
     db.execute_batch("CREATE TABLE ct_satcat(norad INTEGER PRIMARY KEY,name,kind,center,orbit_type,decay,perigee,apogee,intl);
     INSERT INTO ct_satcat VALUES(1,'A','PAY','EA','ORB',NULL,400,410,'2020-001A');
@@ -31,7 +31,11 @@ fn scene_marks_only_primary_sync_gaps() {
         let args = Words::from([("lang".into(), lang.clone())]);
         let p = Page::parse("/observations/checks", &args, "").unwrap();
         let scene = p.scene(String::new(), Some(&snapshot));
-        assert!(scene.contains(r#"data-panel="info" data-count="2""#));
+        assert!(scene.contains(&format!(
+            r#"data-panel="info" data-count="{}""#,
+            snapshot.feed_summary.as_ref().unwrap().attention
+        )));
+        assert!(scene.contains("38/47"));
         assert!(scene.contains("2/11") && !scene.contains("hidden-message"));
         let html = p.render(&db).unwrap();
         for key in [

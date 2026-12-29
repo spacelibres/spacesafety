@@ -57,6 +57,11 @@ fn catalogue_map_matches_all_pages_and_scopes() {
 #[test]
 fn safety_missing_data_and_html() {
     let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(
+        "CREATE TABLE sb_reference(norad_id INTEGER PRIMARY KEY, name);
+        INSERT INTO sb_reference VALUES (1,'UNKNOWN'),(2,'2 - Analyst Sat'),(3,'3 - Analyst Sat');",
+    )
+    .unwrap();
     db.execute_batch("CREATE TABLE ct_satcat(norad INTEGER PRIMARY KEY,name,kind,center,orbit_type,decay,perigee,apogee,intl);
       INSERT INTO ct_satcat VALUES(1,'<test>','PAY','EA','ORB',NULL,400,410,'2020-001A');
       CREATE TABLE space_track_cdm_public(cdm_id,sat1_norad,sat2_norad,tca,min_range_km,created,pc,emergency);
@@ -93,6 +98,8 @@ fn safety_missing_data_and_html() {
             spacesafety_catalogue::assessment::scene_preview(&db, store::now_ms().unwrap())
                 .unwrap();
         let initial = page.scene("globe".into(), Some(&preview));
+        assert!(initial.contains("data-analysts='[2]'"));
+        assert!(single.contains(&format!("Spacebook · {}", page.t("scene.analyst"))));
         assert!(initial.contains(r#"data-marker-label="Space-Track CDM""#));
         assert!(initial.contains(r#"id="missing-tool" type="button" hidden"#));
         assert!(initial.contains(&page.t("scene.unplaced")));
