@@ -157,6 +157,43 @@ function bindScene(root) {
     mount(null);
     panel("remote").replaceChildren();
   };
+  const missing=root.querySelector("#missing-tool"), gaps=panel("missing");
+  root.querySelector(".world-zoom").append(missing);
+  const gapLabel=missing.getAttribute("aria-label");
+  const menu=gaps.querySelector("select"), [prev,next]=gaps.querySelectorAll("button");
+  let omitted;
+  const pageSize=50;
+  function openMissing(ids,label) {
+    omitted??=JSON.parse(root.querySelector("[data-omitted]")?.dataset.omitted||"{}");
+    const unchecked=new Set(JSON.parse(root.querySelector("#participants")?.dataset.unchecked||"[]"));
+    let start=0;
+    const page=()=>{
+      const chunk=ids.slice(start,start+pageSize);
+      gaps.querySelector("output").textContent=label+" · "+(start+1)+"–"+(start+chunk.length)+" / "+ids.length;
+      prev.hidden=next.hidden=ids.length<=pageSize;
+      prev.disabled=start===0;
+      next.disabled=start+pageSize>=ids.length;
+      menu.replaceChildren(...chunk.map(id=>{
+        const reason=gaps.dataset[omitted[id]] || (unchecked.has(id)?"Spacebook COSPAR · ":"")+gaps.dataset.unknown;
+        return new Option("NORAD "+id+" · "+reason,String(id));
+      }));
+      menu.onchange();
+    };
+    menu.onchange=()=>{gaps.querySelector("a").href="/catalogue/"+menu.value+"/safety";};
+    prev.onclick=()=>{start-=pageSize;page();};
+    next.onclick=()=>{start+=pageSize;page();};
+    page();
+    remember();
+    show("missing",gapLabel);
+  }
+  tool.gaps=(ids,label,empty=false)=>{
+    if(empty && ids.length) {openMissing(ids,label);return;}
+    missing.hidden=!ids.length;
+    missing.setAttribute("aria-label",gapLabel+" · "+ids.length);
+    if(ids.length) missing.dataset.count=String(ids.length);
+    else delete missing.dataset.count;
+    missing.onclick=ids.length?()=>openMissing(ids,label):null;
+  };
   function openTopic(name) {
     const button=body.querySelector('[data-open="'+name+'"]');
     remember();
@@ -186,7 +223,8 @@ function bindScene(root) {
       if(!Array.isArray(ids) || !ids.every(id=>Number.isInteger(id) && id>0)) throw Error();
       const placed=tool.filterCatalogue(ids,link.dataset);
       if(placed) dialog.close();
-      else status.textContent=ids.length ? link.dataset.shown+" 0 / "+ids.length+" · "+dialog.dataset.error : link.dataset.empty;
+      else if(ids.length) {status.textContent="";tool.gaps(ids,link.dataset.label,true);}
+      else status.textContent=link.dataset.empty;
     } catch {
       if(!signal.aborted) status.textContent=dialog.dataset.error;
     } finally {
@@ -261,8 +299,7 @@ async function startViewer(version, prepared) {
     slider.value = i;
     el("band-reset").hidden = true;
     encounterActive=false;
-    if (el("unplaced")) el("unplaced").hidden=true;
-    if (tools) delete tools("review").dataset.count;
+    tools?.gaps([]);
     updateRings?.();
     document.querySelectorAll("[data-band],[data-encounter]").forEach(b=>b.setAttribute("aria-pressed","false"));
   }
@@ -377,6 +414,7 @@ async function startViewer(version, prepared) {
         const indices=ids.map(id=>slots.get(String(id))).filter(Number.isInteger);
         if(!indices.length) return false;
         resetBand();
+        tools.gaps(ids.filter(id=>!slots.has(String(id))),label);
         scene.filter_fleet(Uint32Array.from(indices));
         subset=indices;
         slider.max=indices.length-1;
@@ -408,26 +446,7 @@ async function startViewer(version, prepared) {
         const participants=el("participants");
         const sources=Array.from(dialog.querySelectorAll("[data-encounter]"));
         if (participants) participants.hidden=!sources.length;
-        const gaps=el("unplaced");
-        const omitted=JSON.parse(fleet.dataset.omitted||"{}");
-        const showGaps=(ids,source)=>{
-          if (!gaps) return;
-          const missing=source?ids.filter(id=>!slots.has(String(id))):[];
-          gaps.hidden=!missing.length;
-          const marker=tools("review").dataset;
-          delete marker.count;
-          if (!missing.length) return;
-          marker.count=String(missing.length);
-          gaps.querySelector("bdi").textContent=source+" · "+missing.length;
-          const menu=gaps.querySelector("select");
-          const unchecked=new Set(JSON.parse(gaps.dataset.unchecked));
-          menu.replaceChildren(...missing.map(id=>{
-            const reason=gaps.dataset[omitted[id]] || (unchecked.has(id)?"Spacebook COSPAR · ":"")+gaps.dataset.unknown;
-            return new Option("NORAD "+id+" · "+reason,String(id));
-          }));
-          menu.onchange=()=>{gaps.querySelector("a").href="/catalogue/"+menu.value+"/safety";};
-          menu.onchange();
-        };
+
         const age=el("band-age");
         let flight,applied="";
         for (const b of buttons) b.dataset.summary=b.title;
@@ -471,8 +490,8 @@ async function startViewer(version, prepared) {
               const indices=ids.map(id=>slots.get(String(id))).filter(Number.isInteger);
               const name=source?b.dataset.name:b.dataset.summary.split(" · ")[0]+(age.value?" · "+age.selectedOptions[0].textContent:"");
               const label=name+" · "+indices.length+" / "+ids.length;
-              if (source || indices.length) showGaps(ids,source?name:null);
-              if (!indices.length) {output.textContent=label+" · "+dialog.dataset.error;return;}
+              tools.gaps(ids.filter(id=>!slots.has(String(id))),name,!indices.length);
+              if (!indices.length) {output.textContent=label;return;}
               scene.filter_fleet(Uint32Array.from(indices));
               subset=indices;
               encounterActive=Boolean(source);

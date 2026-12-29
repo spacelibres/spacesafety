@@ -3,7 +3,9 @@
 #review-map>div:first-child {flex:1 1 250px}
 #review-map strong {color:var(--warning)}
 #unplaced {padding:8px 0;border-top:1px solid var(--line)}
-#unplaced summary {cursor:pointer;color:var(--warning)}
+#scene #missing-tool[hidden],#unplaced button[hidden] {display:none}
+#scene #missing-tool,#unplaced output {color:var(--warning)}
+#unplaced .map-layers {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
 #unplaced select {max-width:100%;font:inherit;color:var(--text);background:var(--bg);border-radius:var(--control-radius);padding:6px}
 #unplaced a {align-self:center}
 #participants .participant-epochs summary {cursor:pointer;color:var(--primary);font-size:14px;padding:6px 0}

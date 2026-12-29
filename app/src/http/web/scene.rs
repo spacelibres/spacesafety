@@ -154,13 +154,27 @@ impl Page<'_> {
         }
         let t = |k| self.t(k);
         let shield = self.target_shield(None);
+        let unplaced = t("scene.unplaced");
+        let missing_panel = format!(
+            r#"<section id="unplaced" data-view="missing" hidden data-future="{}" data-stale="|Δt| &gt; 7 d" data-missing="{}" data-failed="SGP4 · {}" data-unknown="{}">
+<output role="status"></output><div class="map-layers"><button type="button" aria-label="{}" hidden>‹</button><select aria-label="NORAD"></select><button type="button" aria-label="{}" hidden>›</button>
+<a class="target-shield" title="{safety_label}" aria-label="{safety_label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6"/></svg></a></div></section>"#,
+            t("globe.future"),
+            t("globe.missing"),
+            t("ops.failed"),
+            t("safety.unresolved"),
+            t("catalogue.prev"),
+            t("catalogue.next"),
+            safety_label = t("safety.title")
+        );
         let checks = format!("{}{warnings}", t("safety.checked"));
         format!(
             r#"<div id="scene" class="world-frame" data-build="{build}" data-markers='{markers}' data-safety="/scene/safety?lang={lang}">{globe}<nav class="scene-tools" aria-label="{}">{tools}</nav>
 <button id="scene-refresh" type="button" hidden aria-label="{refresh}" data-stale="{stale}" data-clear="{clear}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button>
+<button id="missing-tool" type="button" hidden aria-label="{unplaced}" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3l18 18M9 5a7 7 0 0 1 10 9M5 7a7 7 0 0 0 0 7l7 8 4-5M10 10a3 3 0 0 0 4 4"/></svg></button>
 <button id="band-reset" hidden title="{}" aria-label="{}"><bdi></bdi> ×</button>
 <dialog id="scene-dialog" aria-labelledby="scene-title" data-error="{}"><header><button id="scene-back" hidden aria-label="{}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button><h2 id="scene-title" tabindex="-1"></h2><form method="dialog"><button aria-label="{}">×</button></form></header>
-<div id="scene-body"><section data-view="pending"><output role="status">…</output><button hidden id="scene-retry" aria-label="{retry}" title="{retry}" type="button" class="target-shield"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></section><section data-view="topic" class="leo"></section><section data-view="safety"></section><section data-view="review">{badge}<a href="/screening/socrates">SOCRATES ↗</a></section>
+<div id="scene-body">{missing_panel}<section data-view="pending"><output role="status">…</output><button hidden id="scene-retry" aria-label="{retry}" title="{retry}" type="button" class="target-shield"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></section><section data-view="topic" class="leo"></section><section data-view="safety"></section><section data-view="review">{badge}<a href="/screening/socrates">SOCRATES ↗</a></section>
 <section data-view="bands" class="leo"><label class="epoch-filter">{} <select id="band-age" disabled><option value="">{}</option><option value="recent">≤ 24 h</option><option value="delayed">24 &lt; Δt ≤ 72 h</option><option value="old">&gt; 72 h</option><option value="unavailable">{}</option></select></label><output id="band-status" role="status"></output></section><section data-view="entry"><a href="/reentry">{} ↗</a></section><section data-view="prefs"></section><section data-view="target">{shield}</section><section data-view="info"><a class="target-shield" href="/observations/checks?lang={lang}" aria-label="{checks}" title="{checks}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h12M4 11h8M4 17h5m3 0 3 3 6-8"/></svg></a></section><section data-view="remote"></section></div></dialog></div>"#,
             t("sky.overview"),
             t("pop.any"),

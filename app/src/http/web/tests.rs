@@ -93,6 +93,10 @@ fn safety_missing_data_and_html() {
             spacesafety_catalogue::assessment::scene_preview(&db, store::now_ms().unwrap())
                 .unwrap();
         let initial = page.scene("globe".into(), Some(&preview));
+        assert!(initial.contains(r#"id="missing-tool" type="button" hidden"#));
+        assert!(initial.contains(&page.t("scene.unplaced")));
+        assert!(initial.contains(r#"id="unplaced" data-view="missing" hidden"#));
+        assert!(initial.contains("data-stale="));
         assert!(
             initial.contains("data-markers='[[1,2]]'") && initial.contains("<strong>1</strong>")
         );
@@ -364,7 +368,13 @@ fn scene_tools_in_every_language() {
         assert!(html.contains(&format!("data-build=\"{}\"", env!("CARGO_PKG_VERSION"))));
         assert!(html.contains("data-markers='[]'") && html.contains(&page.t("scene.retry")));
         assert!(!html.contains("data-topic=") && !html.contains("id=\"review-map\""));
-        assert_eq!(html.matches("aria-haspopup=\"dialog\"").count(), 12);
+        let nav = html.split_once(r#"<nav class="scene-tools""#).unwrap().1;
+        let tools = nav.split_once("</nav>").unwrap().0;
+        assert_eq!(tools.matches("aria-haspopup=\"dialog\"").count(), 12);
+        assert!(html.contains(&format!(
+            r#"id="missing-tool" type="button" hidden aria-label="{}" aria-haspopup="dialog""#,
+            page.t("scene.unplaced")
+        )));
         assert!(html.contains("data-panel=\"bands\"") && html.contains(&page.t("safety.bands")));
         assert!(html.contains(&page.t("scene.close")));
         assert!(html.contains(&page.t("scene.back")) && html.contains("id=\"scene-back\" hidden"));

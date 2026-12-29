@@ -583,7 +583,7 @@ impl Page<'_> {
         let t = |key| self.t(key);
         let _ = write!(
             html,
-            r#"<section id="participants" hidden><strong>{}</strong><div class="map-layers">"#,
+            r#"<section id="participants" hidden data-unchecked='{unchecked}'><strong>{}</strong><div class="map-layers">"#,
             t("safety.locate")
         );
         let coverage = &report.participant_coverage;
@@ -845,16 +845,8 @@ impl Page<'_> {
         }
         let _ = write!(
             html,
-            r#"<output role="status">{}</output>
-<details id="unplaced" hidden data-unchecked='{unchecked}' data-future="{}" data-stale="|Δt| &gt; 7 d" data-missing="{}" data-failed="SGP4 · {}" data-unknown="{}">
-<summary>3D · {} · <bdi></bdi></summary><div class="map-layers"><select aria-label="NORAD"></select><a>{}</a></div></details></section>"#,
-            t("safety.overlap"),
-            t("globe.future"),
-            t("globe.missing"),
-            t("ops.failed"),
-            t("safety.unresolved"),
-            t("sky.unavailable"),
-            t("safety.title")
+            r#"<output role="status">{}</output></section>"#,
+            t("safety.overlap")
         );
     }
     fn review_map(&self, html: &mut String, report: &Assessment) {
