@@ -496,6 +496,60 @@ fn encounter_kinds_before_shortlist() -> Result<()> {
     Ok(())
 }
 #[test]
+fn cdm_window_gaps_precede_truncation_and_follow_time() -> Result<()> {
+    let (db, at) = fixture()?;
+    assert!(read(&db, at)?.cdm_windows.is_none());
+    db.execute_batch("CREATE TABLE space_track_cdm_public(cdm_id,sat1_norad,sat2_norad,tca,min_range_km,created,pc,emergency);
+ INSERT INTO space_track_cdm_public VALUES
+ (1,1,2,'2026-01-02T00:01:00Z',1,'2026-01-01T21:00:00Z',NULL,0),
+ (2,2,1,'2026-01-02T00:02:00Z',1,'2026-01-01T23:00:00Z',0,0),
+ (3,1,5,'2026-01-02T06:00:00Z',1,'2026-01-01T00:00:00Z',NULL,0),
+ (4,2,5,'2026-01-02T06:00:00.001Z',1,NULL,0,0),
+ (5,1,2,'2026-01-03T00:00:00Z',1,'2026-01-01T23:00:00Z',0,0),
+ (6,2,9,'2026-01-03T00:00:00.001Z',1,NULL,NULL,0);
+ WITH RECURSIVE seq(n) AS (VALUES(10) UNION ALL SELECT n+1 FROM seq WHERE n<110)
+ INSERT INTO space_track_cdm_public SELECT n,1,n,'2026-01-02T12:00:00Z',1,'2026-01-01T23:00:00Z',0.1,1 FROM seq;")?;
+    let r = read(&db, at)?;
+    let events = r.cdm.as_ref().unwrap();
+    assert_eq!(events.shortlist.len(), 100);
+    let all = r.cdm_windows.unwrap();
+    assert_eq!(all.within_6h.events, 2);
+    assert_eq!(all.within_24h.events, 105);
+    assert_eq!(all.within_24h.events, events.within_24h);
+    assert_eq!(all.within_6h.ids, [1, 2, 5]);
+    assert_eq!(all.gaps_24h.events, 105);
+    assert_eq!(all.without_pc_24h, 1);
+    assert_eq!(all.unconfirmed_or_old_message_24h, 2);
+    assert_eq!(all.next_gap.unwrap().pc, Some(0.));
+    let (objects, classes) = inventory(&db, |_, _, _, _| {})?;
+    let now = assessment_time(at)?;
+    let events = ranked(
+        &db,
+        &classes,
+        &objects,
+        now,
+        now + Duration::days(3),
+        true,
+        None,
+    )?
+    .unwrap();
+    let w = CdmWindows::collect(&events, now, |id| {
+        if id == 5 {
+            EpochAge::Delayed
+        } else {
+            EpochAge::Recent
+        }
+    });
+    assert_eq!(w.gaps_24h.events, 2);
+    assert_eq!(w.gaps_24h.ids, [1, 5, 2]);
+    let e = w.next_gap.unwrap();
+    assert_eq!(e.ids, [1, 5]);
+    assert!(e.message_gap && e.pc.is_none());
+    assert_eq!(e.recent_epochs, [true, false]);
+    Ok(())
+}
+
+#[test]
 fn revisions_do_not_inflate_or_revive_events() -> Result<()> {
     let (db, at) = fixture()?;
     db.execute_batch("CREATE TABLE space_track_cdm_public(cdm_id,sat1_norad,sat2_norad,tca,min_range_km,created,pc,emergency);

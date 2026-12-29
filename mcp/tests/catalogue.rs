@@ -138,6 +138,10 @@ fn host_database_only() {
         review[1]["result"]["structuredContent"]["debris_families"],
         json!([])
     );
+    assert_eq!(
+        review[1]["result"]["structuredContent"].get("cdm_windows"),
+        Some(&serde_json::Value::Null)
+    );
     let feeds = review[1]["result"]["structuredContent"]["feed_checks"]
         .as_array()
         .unwrap();

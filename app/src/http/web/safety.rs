@@ -666,6 +666,77 @@ impl Page<'_> {
             );
         }
         html.push_str("</div>");
+        if scene && let Some(w) = &report.cdm_windows {
+            let gap = t("safety.gapReview");
+            let label = t("ops.events");
+            let _ = write!(
+                html,
+                r#"<details class="participant-epochs"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6h5"/></svg> CDM · 24 h · {gap} <bdi>{} / {}</bdi></summary><div class="map-layers">"#,
+                w.gaps_24h.events, w.within_24h.events
+            );
+            for (key, caption, layer) in [
+                ("cdm-6h", "≤6 h", &w.within_6h),
+                ("cdm-24h", "≤24 h", &w.within_24h),
+                ("cdm-gaps", gap.as_str(), &w.gaps_24h),
+            ] {
+                let snapshot = members(&layer.ids);
+                let title = format!(
+                    "CDM · {caption} · {label} {} · {} {}",
+                    layer.events,
+                    t("entry.objects"),
+                    layer.objects
+                );
+                let disabled = if layer.ids.is_empty() {
+                    " disabled"
+                } else {
+                    ""
+                };
+                let _ = write!(
+                    html,
+                    r#"<button data-encounter="{key}"{snapshot} data-name="CDM · {caption}" title="{title}" aria-label="{title}" aria-pressed="false"{disabled}><bdi>{caption} · {}</bdi></button>"#,
+                    layer.events
+                );
+            }
+            html.push_str("</div>");
+            if let Some(e) = &w.next_gap {
+                let _ = write!(
+                    html,
+                    r#"<small>{label} · {} ? {} · {} ≥24 h / ? {} · {} &gt;24 h / ? {}</small><p>{gap} · {} · {}<br>"#,
+                    t("ops.pc"),
+                    w.without_pc_24h,
+                    t("safety.issued"),
+                    w.unconfirmed_or_old_message_24h,
+                    t("cat.epoch"),
+                    w.missing_recent_epoch_24h,
+                    t("safety.next"),
+                    issued_stamp(e.tca)
+                );
+                for (index, id) in e.ids.iter().enumerate() {
+                    if index == 1 {
+                        html.push_str(" × ");
+                    }
+                    let _ = write!(
+                        html,
+                        r#"<a href="/catalogue/{id}/safety"><bdi>#{id}</bdi></a>"#
+                    );
+                    if !e.recent_epochs[index] {
+                        let _ = write!(html, " <small>({} &gt;24 h / ?)</small>", t("cat.epoch"));
+                    }
+                }
+                let pc =
+                    e.pc.map_or_else(|| t("safety.unresolved"), |p| probability(Some(p)));
+                let _ = write!(
+                    html,
+                    "<br><small>{} {} · {} <bdi>{pc}</bdi><br>{} {}</small></p>",
+                    t("sky.distance"),
+                    distance(e.miss_km),
+                    t("ops.pc"),
+                    t("safety.issued"),
+                    issue_age(e.issued, report.as_of, &t("env.stale"))
+                );
+            }
+            html.push_str("</details>");
+        }
         if scene && let Some(epochs) = &report.participant_epochs {
             use assessment::EpochAge::*;
             let total = coverage.distinct.unwrap_or_default();

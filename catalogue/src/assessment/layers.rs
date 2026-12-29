@@ -18,7 +18,7 @@ pub struct EncounterLayer {
     pub ids: Vec<u32>,
 }
 impl EncounterLayer {
-    fn collect(pairs: impl Iterator<Item = [u32; 2]>) -> Self {
+    pub(super) fn collect(pairs: impl Iterator<Item = [u32; 2]>) -> Self {
         let mut seen = BTreeSet::new();
         let mut ids = Vec::new();
         let mut events = 0;

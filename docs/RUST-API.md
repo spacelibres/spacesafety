@@ -4,6 +4,10 @@
 
 全局 `assessment::read` 的 `debris_families` 对应公开 CelesTrak 专项分组。每个 `DebrisFamily` 提供 source、name、launch、objects、participants 和 shared。Rust 调用方可直接取 ids、participant_ids、shared_ids，按 NORAD 递增且去重。MCP 不序列化编号数组。用 source 查同一评估的 feed_checks。列表只含至少一条成功核对的组，缺组不能当成零碎片。
 
+### 交会复核时窗
+
+`leo_assessment.cdm_windows` 随 CDM 评估提供。缺失时保留未知状态。`within_6h`、`within_24h`、`gaps_24h` 各提供事件和去重目标数。Rust 保留场景选择所需的 ids，序列化时省略。三项原因计数可重叠。`next_gap` 按最近接近时间、编号对排序取首条，recent_epochs 与 ids 逐项对应。
+
 ### 三维场景来源摘要
 
 `scene_preview` 和全局 `assessment::read` 的 `feed_summary` 提供 total、attention、primary_total、primary_attention 和 primary_issues。每个接口只计一次，预览不返回逐接口详情。预览中缺失摘要表示核验记录不可读，不能解释为无缺口。使用 `FeedCheck::primary`、`FeedCheck::attention` 复用判断。

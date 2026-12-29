@@ -20,6 +20,8 @@ CDM 的 `screen_counts` 对截短前的未来 72 小时事件做互斥分类。`
 
 全局 `debris_families` 对照 CelesTrak 的风云一号 C、铱星 33、宇宙 2251 三组低轨碎片。先按 source 核对 feed_checks。objects 是通过身份核验的目标数，participants 是参与交会的目标数，shared 是至少两个来源涉及的目标数。缺组或空值不可当零。各来源时段可能不同，不能由此推断同一次交会、碰撞概率或 ESA 事件成员关系。三维场景从待复核目标展开碎片图层。
 
+按时间复核时读取 `leo_assessment.cdm_windows`。24 小时包含前 6 小时。资料待核原因可重叠，结合 `next_gap` 说明缺项。缺少概率不能按零处理，近期历元不能证明轨道精度。
+
 先核对 `leo_assessment` 的 `preview:true` 返回的 `feed_summary.primary_issues`，再按需查看全局 feed_checks。主要接口未核验、超期或上次成功后再失败，都会标记。摘要缺失视为状态未知；不要把数量当成交会事件数或风险等级。
 
 全局 `feed_checks` 按 group 查看来源。优先报告 state 不为 current 或 failure_after_confirmation 非空的接口，附上 confirmed 和 limit_minutes。接口时效、观测时间和轨道历元分别核对，不能按接口数推断独立观测数量。三维场景可从信息图标内的核验图标查看。

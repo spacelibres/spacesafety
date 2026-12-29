@@ -100,7 +100,8 @@ fn safety_missing_data_and_html() {
         let (snapshot, overview) = page.safety_sections(&db, true).unwrap();
         assert!(snapshot.contains("data-encounter=\"cdm\" data-ids='[1,2]'"));
         assert!(!badge.contains("data-ids="));
-        assert!(!snapshot.contains("participant-epochs"));
+        // The CDM window and epoch controls share a disclosure style.
+        assert!(!snapshot.contains("data-encounter=\"epoch-"));
         let head = overview.split("<template").next().unwrap();
         assert_eq!(head.matches("data-open=").count(), 7);
         assert!(
@@ -183,6 +184,11 @@ fn overview_preserves_confirmed_zero_and_unknown() {
         assert!(badge.contains(r#"data-encounter="epoch-delayed" data-ids='[1]'"#));
         assert!(badge.contains(r#"data-encounter="epoch-unknown" data-ids='[2]'"#));
         assert!(badge.contains(&p.t("safety.sharedGaps")));
+        assert!(badge.contains(&p.t("safety.gapReview")));
+        for key in ["cdm-6h", "cdm-24h", "cdm-gaps"] {
+            assert!(badge.contains(&format!(r#"data-encounter="{key}" data-ids='[1,2]'"#)));
+        }
+        assert!(badge.contains(r#"href="/catalogue/2/safety""#));
         assert!(badge.contains(r#"data-name="IRIDIUM 33 · ≥2""#));
         assert!(badge.contains(r#"data-encounter="debris-1997-051-all" data-ids='[3]'"#));
         assert!(badge.contains(r#"data-encounter="debris-1997-051-review" data-ids='[]'"#));

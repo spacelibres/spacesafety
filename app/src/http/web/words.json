@@ -1,5 +1,6 @@
 {
   "zh-CN": {
+    "safety.gapReview": "资料待核",
     "scene.checks": "核验的是同步时间，非观测时间。分钟数表示核验时限。",
     "safety.digest": "KeepTrack 摘要与未筛选的 SOCRATES 数据同源，不重复计数。",
     "safety.positionNote": "相同根数合并计算。预测差异不能用作实测误差或两星间距。",
@@ -361,6 +362,7 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "safety.gapReview": "資料待核",
     "scene.checks": "核驗的是同步時間，非觀測時間。分鐘數表示核驗時限。",
     "safety.digest": "KeepTrack 摘要與未篩選的 SOCRATES 資料同源，不重複計數。",
     "safety.positionNote": "相同根數合併計算。預測差異不能用作實測誤差或兩星間距。",
@@ -722,6 +724,7 @@
     "launch.status": "狀態"
   },
   "en": {
+    "safety.gapReview": "Data to verify",
     "scene.checks": "Sync check limits in minutes. Observation times may differ.",
     "safety.digest": "The KeepTrack digest comes from unfiltered SOCRATES. It adds no independent evidence.",
     "safety.positionNote": "Identical inputs count once. Prediction differences cannot establish actual errors or distances between objects.",
@@ -1083,6 +1086,7 @@
     "launch.status": "Status"
   },
   "ja": {
+    "safety.gapReview": "要確認データ",
     "scene.checks": "同期確認の有効期間（分）。観測時刻とは異なります。",
     "safety.digest": "KeepTrack の要約は絞り込み前の SOCRATES と同じ情報源で、重複集計しません。",
     "safety.positionNote": "同じ軌道要素はまとめます。予測の差から実際の誤差や物体間距離は求められません。",
@@ -1444,6 +1448,7 @@
     "launch.status": "状態"
   },
   "ko": {
+    "safety.gapReview": "확인할 데이터",
     "scene.checks": "동기화 확인 유효 기간(분). 관측 시간과 다를 수 있습니다.",
     "safety.digest": "KeepTrack 요약은 필터링 전 SOCRATES와 출처가 같아 중복 집계하지 않습니다.",
     "safety.positionNote": "같은 궤도 요소는 한 번만 셉니다. 예측 차이로 실제 오차나 물체 간 거리를 알 수 없습니다.",
@@ -1805,6 +1810,7 @@
     "launch.status": "상태"
   },
   "es": {
+    "safety.gapReview": "Datos por verificar",
     "scene.checks": "Plazo de verificación de sincronización en minutos. La hora de observación puede variar.",
     "safety.digest": "El resumen de KeepTrack procede de SOCRATES sin filtrar y no se vuelve a contar.",
     "safety.positionNote": "Los datos idénticos se agrupan. La diferencia entre predicciones no mide el error real ni la distancia entre objetos.",
@@ -2166,6 +2172,7 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "safety.gapReview": "Dados a verificar",
     "scene.checks": "Prazo de verificação da sincronização em minutos. A hora da observação pode variar.",
     "safety.digest": "O resumo do KeepTrack vem do SOCRATES sem filtros e não é contado duas vezes.",
     "safety.positionNote": "Dados idênticos são agrupados. A diferença entre previsões não mede o erro real nem a distância entre objetos.",
@@ -2527,6 +2534,7 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "safety.gapReview": "Données à vérifier",
     "scene.checks": "Validité du contrôle de synchronisation en minutes. Les heures des observations peuvent différer.",
     "safety.digest": "Le résumé KeepTrack provient de SOCRATES sans filtre et ne compte pas deux fois.",
     "safety.positionNote": "Les données identiques sont regroupées. Cet écart de prévision ne mesure ni une erreur réelle ni une distance entre objets.",
@@ -2888,6 +2896,7 @@
     "launch.status": "État"
   },
   "de": {
+    "safety.gapReview": "Daten prüfen",
     "scene.checks": "Gültigkeit der Synchronisationsprüfung in Minuten. Beobachtungszeiten können abweichen.",
     "safety.digest": "Die KeepTrack-Übersicht stammt aus ungefilterten SOCRATES-Daten und zählt nicht doppelt.",
     "safety.positionNote": "Gleiche Daten zählen einmal. Die Differenz der Vorhersagen misst weder den tatsächlichen Fehler noch den Abstand zweier Objekte.",
@@ -3249,6 +3258,7 @@
     "launch.status": "Status"
   },
   "it": {
+    "safety.gapReview": "Dati da verificare",
     "scene.checks": "Validità della verifica di sincronizzazione in minuti. Gli orari delle osservazioni possono differire.",
     "safety.digest": "La sintesi KeepTrack proviene da SOCRATES senza filtri e non si conta due volte.",
     "safety.positionNote": "Dati identici contano una volta. Lo scarto fra previsioni non misura errori reali o distanze fra oggetti.",
@@ -3610,6 +3620,7 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "safety.gapReview": "Проверить данные",
     "scene.checks": "Срок проверки синхронизации в минутах. Время наблюдения может отличаться.",
     "safety.digest": "Сводка KeepTrack основана на исходных данных SOCRATES и не учитывается повторно.",
     "safety.positionNote": "Одинаковые данные объединены. Разница прогнозов не показывает реальную ошибку или расстояние между объектами.",
@@ -3971,6 +3982,7 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "safety.gapReview": "بيانات تحتاج إلى تحقق",
     "scene.checks": "مدة صلاحية فحص المزامنة بالدقائق. قد يختلف وقت الرصد.",
     "safety.digest": "ملخص KeepTrack مستمد من بيانات SOCRATES قبل التصفية ولا يُحسب مرتين.",
     "safety.positionNote": "تُحسب البيانات المتطابقة مرة واحدة. لا يقيس فرق التنبؤات الخطأ الفعلي أو المسافة بين جسمين.",
@@ -4332,6 +4344,7 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "safety.gapReview": "जाँच योग्य डेटा",
     "scene.checks": "सिंक जाँच की वैधता मिनटों में। अवलोकन का समय अलग हो सकता है।",
     "safety.digest": "KeepTrack का सारांश मूल SOCRATES से आता है और दोबारा नहीं गिना जाता।",
     "safety.positionNote": "समान डेटा एक बार गिना जाता है। पूर्वानुमानों का अंतर वास्तविक त्रुटि या दो वस्तुओं की दूरी नहीं बताता।",
@@ -4693,6 +4706,7 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "safety.gapReview": "Data perlu diperiksa",
     "scene.checks": "Batas pemeriksaan sinkronisasi dalam menit. Waktu pengamatan dapat berbeda.",
     "safety.digest": "Ringkasan KeepTrack berasal dari SOCRATES tanpa filter dan tidak dihitung dua kali.",
     "safety.positionNote": "Data identik dihitung sekali. Selisih prediksi tidak mengukur galat aktual atau jarak antarobjek.",
@@ -5054,6 +5068,7 @@
     "launch.status": "Status"
   },
   "vi": {
+    "safety.gapReview": "Dữ liệu cần xác minh",
     "scene.checks": "Thời hạn kiểm tra đồng bộ tính bằng phút. Thời điểm quan sát có thể khác.",
     "safety.digest": "Tóm tắt KeepTrack lấy từ SOCRATES chưa lọc và không được tính hai lần.",
     "safety.positionNote": "Dữ liệu trùng chỉ tính một lần. Chênh lệch dự báo không cho biết sai số thực hay khoảng cách giữa hai vật thể.",
@@ -5415,6 +5430,7 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "safety.gapReview": "ข้อมูลที่ต้องตรวจสอบ",
     "scene.checks": "อายุผลตรวจการซิงค์เป็นนาที เวลาสังเกตการณ์อาจต่างกัน",
     "safety.digest": "ข้อมูลสรุป KeepTrack มาจาก SOCRATES ก่อนกรองและไม่นับซ้ำ",
     "safety.positionNote": "นับข้อมูลซ้ำเพียงครั้งเดียว ผลต่างของการคาดการณ์ไม่บอกความคลาดเคลื่อนจริงหรือระยะระหว่างวัตถุ",
@@ -5776,6 +5792,7 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "safety.gapReview": "Doğrulanacak veriler",
     "scene.checks": "Eşitleme denetiminin dakika cinsinden süresi. Gözlem zamanı değişebilir.",
     "safety.digest": "KeepTrack özeti filtrelenmemiş SOCRATES verilerine dayanır ve iki kez sayılmaz.",
     "safety.positionNote": "Aynı veriler bir kez sayılır. Tahmin farkı gerçek hatayı veya cisimler arası uzaklığı ölçmez.",
@@ -6137,6 +6154,7 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "safety.gapReview": "Te controleren gegevens",
     "scene.checks": "Geldigheid van de synchronisatiecontrole in minuten. Observatietijden kunnen afwijken.",
     "safety.digest": "Het KeepTrack-overzicht komt uit ongefilterde SOCRATES-gegevens en telt niet dubbel.",
     "safety.positionNote": "Gelijke gegevens tellen eenmaal. Het verschil tussen voorspellingen meet geen werkelijke fout of afstand tussen objecten.",
@@ -6498,6 +6516,7 @@
     "launch.status": "Status"
   },
   "pl": {
+    "safety.gapReview": "Dane do weryfikacji",
     "scene.checks": "Ważność kontroli synchronizacji w minutach. Czas obserwacji może się różnić.",
     "safety.digest": "Podsumowanie KeepTrack pochodzi z danych SOCRATES przed filtrowaniem i nie jest liczone podwójnie.",
     "safety.positionNote": "Identyczne dane liczą się raz. Różnica prognoz nie określa rzeczywistego błędu ani odległości między obiektami.",
@@ -6859,6 +6878,7 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "safety.gapReview": "داده‌های نیازمند بررسی",
     "scene.checks": "مدت اعتبار بررسی همگام‌سازی به دقیقه. زمان رصد ممکن است متفاوت باشد.",
     "safety.digest": "خلاصه KeepTrack از داده‌های فیلترنشده SOCRATES است و دوباره شمرده نمی‌شود.",
     "safety.positionNote": "داده‌های یکسان یک بار شمرده می‌شوند. اختلاف پیش‌بینی‌ها خطای واقعی یا فاصله دو جسم را نشان نمی‌دهد.",
@@ -7220,6 +7240,7 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "safety.gapReview": "Дані для перевірки",
     "scene.checks": "Строк дії перевірки синхронізації у хвилинах. Час спостереження може відрізнятися.",
     "safety.digest": "Зведення KeepTrack походить із невідфільтрованих даних SOCRATES і не враховується двічі.",
     "safety.positionNote": "Однакові дані враховано раз. Різниця прогнозів не визначає фактичну похибку чи відстань між тілами.",
@@ -7581,6 +7602,7 @@
     "launch.status": "Стан"
   },
   "he": {
+    "safety.gapReview": "נתונים לבדיקה",
     "scene.checks": "תוקף בדיקת הסנכרון בדקות. זמן התצפית עשוי להיות שונה.",
     "safety.digest": "תקציר KeepTrack מבוסס על נתוני SOCRATES לפני סינון ואינו נספר פעמיים.",
     "safety.positionNote": "נתונים זהים נספרים פעם אחת. הפרש התחזיות אינו מודד שגיאה בפועל או מרחק בין עצמים.",

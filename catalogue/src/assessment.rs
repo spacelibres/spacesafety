@@ -6,6 +6,8 @@ use spacesafety::catalogue::{Heights, SatcatEntry};
 use spacesafety_gp::chrono::{DateTime, Duration, SecondsFormat, Utc};
 use std::collections::{BTreeMap, BTreeSet};
 mod alerts;
+mod windows;
+pub use windows::{CdmGap, CdmWindows};
 mod debris;
 pub use debris::DebrisFamily;
 pub mod feeds;
@@ -138,6 +140,7 @@ pub struct Weather {
 }
 #[derive(Debug, Serialize)]
 pub struct Assessment {
+    pub cdm_windows: Option<CdmWindows>,
     pub feed_summary: feeds::FeedSummary,
     pub debris_families: Vec<DebrisFamily>,
     pub feed_checks: Vec<feeds::FeedCheck>,
@@ -556,11 +559,13 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
     let mut local_sweep = sweep::read(db, at)?;
     encounter_layers.local = local_sweep.as_ref().map(EncounterLayer::local);
     let participant_coverage = ParticipantCoverage::collect(&encounter_layers);
-    let participant_epochs = recent_including_supgp.and_then(|_| {
-        ParticipantEpochs::collect(&participant_coverage, |id| {
-            gp.age(id, supplement.as_ref().is_some_and(|s| s.contains_key(&id)))
-        })
-    });
+    let age = |id| gp.age(id, supplement.as_ref().is_some_and(|s| s.contains_key(&id)));
+    let cdm_windows = public
+        .cdm
+        .as_deref()
+        .map(|events| CdmWindows::collect(events, at, age));
+    let participant_epochs =
+        recent_including_supgp.and_then(|_| ParticipantEpochs::collect(&participant_coverage, age));
     let mut recent_by_source: BTreeMap<String, usize> = gp
         .sets
         .into_iter()
@@ -610,6 +615,7 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
     }
     let feed_checks = feeds::FeedCheck::read(db, at_ms)?;
     Ok(Assessment {
+        cdm_windows,
         feed_summary: feeds::FeedSummary::collect(&feed_checks),
         debris_families: debris::read(db, &objects, &participant_coverage)?,
         feed_checks,
