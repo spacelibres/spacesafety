@@ -51,6 +51,10 @@ fn safety_missing_data_and_html() {
         assert!(badge.contains("href=\"#cdm-0\"") && html.contains("id=\"cdm-0\""));
         assert!(badge.contains(&page.t("safety.mapNote")) && !badge.contains("<test>"));
         assert_eq!(html.matches("data-locate=").count(), 1);
+        assert!(badge.contains("data-gap-layer") && badge.contains("data-source=\"cdm\" data-gap"));
+        assert!(
+            html.contains("Spacebook · <bdi>#2</bdi>") && single.contains(&page.t("safety.noFit"))
+        );
         assert!(
             html.contains("&lt;test&gt;")
                 && html.contains("leo-age")

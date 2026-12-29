@@ -159,15 +159,7 @@ impl Page<'_> {
                 v.within_24h,
                 self.alert_time(clock, cdm)
             );
-            if v.events > v.shortlist.len() {
-                let _ = write!(
-                    out,
-                    "<small>{} · {} / {}</small>",
-                    t("safety.review"),
-                    v.shortlist.len(),
-                    v.events
-                );
-            }
+            self.coverage_summary(&mut out, v);
             for e in &v.shortlist {
                 let _ = write!(
                     out,
@@ -339,6 +331,26 @@ impl Page<'_> {
             ObjectKind::Unknown => "risk.unknown",
         })
     }
+    fn coverage_summary(&self, html: &mut String, v: &Review) {
+        if v.shortlist.is_empty() {
+            return;
+        }
+        let c = &v.fit_coverage;
+        let _ = write!(
+            html,
+            r#"<details class="leo-check"><summary>{} · {} / {} · {} {}</summary><small>{}</small><small>{} {} · {} {}</small></details>"#,
+            self.t("safety.review"),
+            v.shortlist.len(),
+            v.events,
+            self.t("safety.noFit"),
+            c.unavailable,
+            self.t("safety.merged"),
+            self.t("safety.oneFit"),
+            c.single,
+            self.t("safety.manyFits"),
+            c.multiple
+        );
+    }
     fn encounter_groups(
         &self,
         html: &mut String,
@@ -395,6 +407,19 @@ impl Page<'_> {
                 cdm.len(),
                 c.events
             );
+            if let Some(i) = cdm.iter().position(|e| e.cross_check.estimates.is_empty()) {
+                let label = format!(
+                    "CDM · {} · {} / {}",
+                    t("safety.noFit"),
+                    c.fit_coverage.unavailable,
+                    cdm.len()
+                );
+                let _ = write!(
+                    html,
+                    r#"<button data-layer-start="{i}" data-gap-layer aria-label="{label}" title="{label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 2 21h20L12 2Zm0 7v5m0 3v1"/></svg> {}</button>"#,
+                    c.fit_coverage.unavailable
+                );
+            }
         }
         if !local.is_empty() {
             let _ = write!(
@@ -467,9 +492,11 @@ impl Page<'_> {
                     name(0),
                     name(1)
                 );
+                let no_fit = kind == "cdm" && cdm[k].cross_check.estimates.is_empty();
+                let gap = if no_fit { " data-gap" } else { "" };
                 let _ = write!(
                     rows,
-                    r#"<div hidden data-review="{i}" data-source="{kind}">"#
+                    r#"<div hidden data-review="{i}" data-source="{kind}"{gap}>"#
                 );
                 for j in 0..2 {
                     let _ = write!(
@@ -481,7 +508,9 @@ impl Page<'_> {
                         t("sky.unavailable")
                     );
                 }
-                let note = if kind == "gp"
+                let note = if no_fit {
+                    format!(r#"<strong> · {}</strong>"#, t("safety.noFit"))
+                } else if kind == "gp"
                     && local[k]
                         .review
                         .as_ref()
@@ -778,6 +807,7 @@ impl Page<'_> {
                     if cdm { "cdm" } else { "soc" },
                     v.shortlist.iter().map(|e| e.kinds),
                 );
+                self.coverage_summary(&mut html, v);
                 self.event_list(&mut html, v, cdm, r);
             } else {
                 let _ = write!(html, "<p>{}</p>", t("sky.unavailable"));
@@ -1096,17 +1126,31 @@ impl Page<'_> {
                 issued_stamp(s.epochs[1])
             );
         }
+        let reason = |gap: Gap| match gap {
+            Gap::Missing => t("globe.missing"),
+            Gap::Identity => format!("COSPAR · {}", t("safety.unresolved")),
+            Gap::Limit => "Δt &gt; 7 d".into(),
+            Gap::StaleOperator => "Δt &gt; 24 h".into(),
+            Gap::Invalid => t("ops.failed"),
+            Gap::Future => t("globe.future"),
+            Gap::Boundary => t("safety.edge"),
+        };
         for (site, gap) in &check.gaps {
-            let reason = match gap {
-                Gap::Missing => t("globe.missing"),
-                Gap::Identity => t("safety.unresolved"),
-                Gap::Limit => "Δt &gt; 7 d".into(),
-                Gap::StaleOperator => "Δt &gt; 24 h".into(),
-                Gap::Invalid => t("ops.failed"),
-                Gap::Future => t("globe.future"),
-                Gap::Boundary => t("safety.edge"),
-            };
-            let _ = write!(html, "<small>{site} · {reason}</small>");
+            if let Some(inputs) = check.input_gaps.get(site) {
+                for input in inputs {
+                    let epoch = input
+                        .epoch
+                        .map_or_else(String::new, |t| format!(" · {}", issued_stamp(t)));
+                    let _ = write!(
+                        html,
+                        "<small>{site} · <bdi>#{}</bdi> · {}{epoch}</small>",
+                        input.norad_id,
+                        reason(input.reason)
+                    );
+                }
+            } else {
+                let _ = write!(html, "<small>{site} · {}</small>", reason(*gap));
+            }
         }
         *html += "</details>";
     }

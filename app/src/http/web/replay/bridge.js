@@ -213,17 +213,20 @@ function bindScene(root) {
       ctx.fillRect(0,0,1,1);
       const warning = new Uint8Array(ctx.getImageData(0,0,1,1).data.slice(0,3));
       const layers = review.querySelectorAll("[data-layer-start]");
-      const sourceOf = b => b.parentElement.dataset.source;
+      const groups = Array.from(menu.children);
+      const gapOptions = Array.from(menu.options).filter(o => rows[Number(o.value)].hasAttribute("data-gap")).map(o=>o.cloneNode(true));
+      const layerOf = b => b.hasAttribute("data-gap-layer") ? "gap" : rows[b.dataset.layerStart].dataset.source;
       let layer;
-      const show = i => {
-        const source = rows[i].dataset.source;
+      const matchesLayer = b => layer==="gap" ? b.parentElement.hasAttribute("data-gap") : b.parentElement.dataset.source===layer;
+      const show = (i,source=rows[i].dataset.source) => {
         if (layer !== source) {
           layer = source;
-          scene.mark_review(Uint32Array.from(located.filter(b => sourceOf(b) === source),index),warning);
-          for (const b of layers) b.setAttribute("aria-pressed",String(rows[b.dataset.layerStart].dataset.source === source));
+          menu.replaceChildren(...(source==="gap" ? gapOptions : groups));
+          scene.mark_review(Uint32Array.from(located.filter(matchesLayer),index),warning);
+          for (const b of layers) b.setAttribute("aria-pressed",String(layerOf(b)===source));
           request();
         }
-        menu.selectedIndex = i;
+        menu.value=String(i);
         rows.forEach((row,k) => row.hidden = k !== i);
       };
       for (const b of located) {
@@ -231,16 +234,17 @@ function bindScene(root) {
         b.querySelector("span").textContent = "◎";
         b.onclick = () => select(index(b));
       }
-      const focusRow = i => {
-        show(i);
-        rows[i].querySelector("button:enabled")?.click();
+      const focusRow = (i,source) => {
+        show(i,source);
+        const point = rows[i].querySelector("button:enabled");
+        if (point) select(index(point));
       };
-      menu.onchange = () => focusRow(menu.selectedIndex);
-      for (const b of layers) b.onclick = () => focusRow(Number(b.dataset.layerStart));
+      menu.onchange = () => focusRow(Number(menu.value),layer==="gap" ? layer : undefined);
+      for (const b of layers) b.onclick = () => focusRow(Number(b.dataset.layerStart),layerOf(b));
       document.addEventListener("spaceeyes-focus",e => {
-        const matches = located.filter(b => sourceOf(b) === layer && b.dataset.point === String(e.detail));
+        const matches = located.filter(b => matchesLayer(b) && b.dataset.point === String(e.detail));
         if (matches.length && matches.every(b => b.parentElement.hidden)) {
-          show(Number(matches[0].parentElement.dataset.review));
+          show(Number(matches[0].parentElement.dataset.review),layer);
         }
         located.forEach(b => b.setAttribute("aria-pressed",String(matches.includes(b))));
       },{signal:lifecycle.signal});
@@ -257,6 +261,10 @@ function bindScene(root) {
       }
       for (const link of review.querySelectorAll("a")) link.onclick = () => {
         const target = el(link.hash.slice(1));
+        if (link.parentElement.hasAttribute("data-gap")) {
+          const check=target.querySelector(".leo-check");
+          if (check) check.open=true;
+        }
         const more = target.closest("details");
         if (more) more.open = true;
       };

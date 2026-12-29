@@ -200,5 +200,27 @@ fn whole_pairs_only() -> Result<()> {
     let check = run()?;
     assert!(check.estimates.is_empty());
     assert!(check.gaps.values().all(|g| *g == Gap::Missing));
+    assert_eq!(check.input_gaps["Spacebook"][0].norad_id, 1);
+    assert_eq!(check.input_gaps["CelesTrak"][0].norad_id, 2);
+    db.execute_batch(
+        "DELETE FROM ct_satcat WHERE norad=2;
+      UPDATE ct_gp SET epoch='2025-12-20T00:00:00Z' WHERE norad=1;
+      INSERT INTO ct_gp SELECT * FROM sb_omm WHERE norad=2;
+      CREATE TABLE space_track_omm AS SELECT norad AS norad_id,* FROM ct_gp;",
+    )?;
+    let check = run()?;
+    assert!(check.estimates.is_empty());
+    let pair = &check.input_gaps["CelesTrak"];
+    assert_eq!(pair.len(), 2);
+    assert_eq!((pair[0].norad_id, pair[0].reason), (1, Gap::Limit));
+    assert_eq!((pair[1].norad_id, pair[1].reason), (2, Gap::Identity));
+    assert_eq!(pair[1].epoch, Some(now));
+    assert_eq!(check.gaps["CelesTrak"], Gap::Limit);
+    assert_eq!(check.input_gaps["Spacebook"][1].reason, Gap::Identity);
+    assert!(
+        check.input_gaps["Space-Track"]
+            .iter()
+            .all(|v| v.reason == Gap::Identity)
+    );
     Ok(())
 }

@@ -20,6 +20,13 @@ fn target_before_ranking() -> Result<()> {
     PRAGMA query_only=ON;")?;
     let global = read(&db, at)?.socrates_within_1km.unwrap();
     assert_eq!(global.events, 15);
+    assert_eq!(
+        (
+            global.fit_coverage.unavailable,
+            global.fit_coverage.unlisted
+        ),
+        (12, 3)
+    );
     assert!(!global.shortlist.iter().any(|e| e.ids.contains(&2)));
     let one = target_review(&db, at, 2)?;
     assert_eq!(one.alert_clocks.socrates.state, SyncState::Stale);
@@ -81,6 +88,14 @@ fn target_checks_are_source_consistent_and_ranked_after_filtering() -> Result<()
     batch.save(&mut db)?;
     let target = target_review(&db, at, 2)?;
     let public = target.socrates_within_1km.unwrap();
+    assert_eq!(
+        (
+            public.fit_coverage.single,
+            public.fit_coverage.multiple,
+            public.fit_coverage.unlisted
+        ),
+        (1, 0, 0)
+    );
     for event in [&public.shortlist[0], public.earliest.as_ref().unwrap()] {
         assert_eq!(event.cross_check.estimates.len(), 1);
         assert_eq!(

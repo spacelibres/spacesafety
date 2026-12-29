@@ -2,6 +2,7 @@
 #review-map:not([hidden]) {display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px;background:var(--bg-elev);border-block:1px solid var(--line);padding:12px 3vw;font-size:14px}
 #review-map>div:first-child {flex:1 1 250px}
 #review-map strong {color:var(--warning)}
+.map-layers [data-gap-layer] svg {width:18px;height:18px;vertical-align:middle;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
 .map-layers {display:flex;gap:6px;flex-wrap:wrap}
 .map-layers button {font:inherit;padding:7px 10px;cursor:pointer;border:1px solid var(--line);background:var(--bg);border-radius:var(--control-radius);color:var(--text)}
 .map-layers [aria-pressed="true"] {color:var(--bg);background:var(--text)}

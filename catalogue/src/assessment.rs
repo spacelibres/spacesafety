@@ -14,7 +14,7 @@ mod recheck;
 mod supplement;
 pub mod sweep;
 pub use pod::PodValidation;
-pub use recheck::{CrossCheck, Estimate, Gap, operator_inputs};
+pub use recheck::{CrossCheck, Estimate, Gap, InputGap, operator_inputs};
 pub use supplement::{FitDifference, FitSummary, OperatorCoverage};
 #[cfg(test)]
 mod tests;
@@ -66,8 +66,17 @@ pub struct IdentityCheck {
     pub conflict: usize,
     pub unresolved: usize,
 }
+/// Counts refer to distinct successful element pairs, not independent observations.
+#[derive(Debug, Serialize, Clone, Default)]
+pub struct FitCoverage {
+    pub unavailable: usize,
+    pub single: usize,
+    pub multiple: usize,
+    pub unlisted: usize,
+}
 #[derive(Debug, Serialize, Clone)]
 pub struct Review {
+    pub fit_coverage: FitCoverage,
     pub by_kind: Vec<EncounterGroup>,
     pub events: usize,
     pub pairs: usize,
@@ -646,6 +655,7 @@ fn review(
             .then(a.tca.cmp(&b.tca))
     });
     let mut result = Review {
+        fit_coverage: FitCoverage::default(),
         by_kind: encounters::groups(list.iter().map(|e| e.kinds)),
         events: list.len(),
         earliest: list.iter().min_by_key(|e| e.tca).cloned(),

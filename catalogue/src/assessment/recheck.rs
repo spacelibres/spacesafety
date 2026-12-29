@@ -29,8 +29,16 @@ pub struct Estimate {
     pub miss_km: f64,
     pub speed_km_s: f64,
 }
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct InputGap {
+    pub norad_id: u32,
+    pub reason: Gap,
+    pub epoch: Option<Time>,
+}
 #[derive(Default, Debug, Clone, Serialize)]
 pub struct CrossCheck {
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub input_gaps: BTreeMap<&'static str, Vec<InputGap>>,
     pub estimates: Vec<Estimate>,
     pub gaps: BTreeMap<&'static str, Gap>,
 }
@@ -52,7 +60,8 @@ fn elements(
     id: u32,
     now: Time,
     tca: Time,
-) -> Check<MeanElements> {
+) -> Result<MeanElements, InputGap> {
+    let mut seen = None;
     let row = stmt
         .query_row([id], |r| {
             let valid = r
@@ -62,6 +71,7 @@ fn elements(
             let Some(epoch) = r.get::<_, String>(2)?.parse::<Time>().ok() else {
                 return Ok(Err(Gap::Invalid));
             };
+            seen = Some(epoch);
             if !valid {
                 return Ok(Err(Gap::Identity));
             }
@@ -89,8 +99,12 @@ fn elements(
             Ok(Ok(e))
         })
         .optional()
-        .map_err(|_| Gap::Invalid)?;
-    row.unwrap_or(Err(Gap::Missing))
+        .unwrap_or(Some(Err(Gap::Invalid)));
+    row.unwrap_or(Err(Gap::Missing)).map_err(|reason| InputGap {
+        norad_id: id,
+        reason,
+        epoch: seen,
+    })
 }
 
 // Scan the complete interval, then refine the best interior bracket in microseconds.
@@ -188,7 +202,7 @@ fn collect_fits(
         return Ok(fits);
     }
     let mut q=db.prepare("SELECT s.norad,c.intl,s.intl,s.feed,s.epoch,s.motion,s.eccentricity,s.inclination,s.raan,s.argp,s.anomaly,s.ephemeris,s.bstar
-        FROM ct_supgp s JOIN ct_satcat c USING(norad)")?;
+        FROM ct_supgp s LEFT JOIN ct_satcat c USING(norad)")?;
     let mut rows = q.query([])?;
     while let Some(r) = rows.next()? {
         let id = r.get::<_, u32>(0)?;
@@ -242,7 +256,11 @@ fn checker<'a>(
         } else {
             table
         };
-        let designator = if operators.is_some()
+        let designator = if table == "space_track_omm"
+            && !db.table_exists(None, "space_track_satcat")?
+        {
+            "NULL"
+        } else if operators.is_some()
             && table == "sb_omm"
             && db.table_exists(None, "sb_catalogue")?
         {
@@ -251,10 +269,8 @@ fn checker<'a>(
             designator
         };
         let sql=format!("SELECT c.intl,{designator},g.epoch,g.motion,g.eccentricity,g.inclination,g.raan,g.argp,g.anomaly,g.ephemeris,g.bstar
-            FROM {relation} g JOIN ct_satcat c ON c.norad=g.{key} WHERE g.{key}=?1");
-        let stmt = if db.table_exists(None, table)?
-            && (table != "space_track_omm" || db.table_exists(None, "space_track_satcat")?)
-        {
+            FROM {relation} g LEFT JOIN ct_satcat c ON c.norad=g.{key} WHERE g.{key}=?1");
+        let stmt = if db.table_exists(None, table)? {
             Some(db.prepare(&sql)?)
         } else {
             None
@@ -264,30 +280,47 @@ fn checker<'a>(
     Ok(move |ids: [u32; 2], tca: Time| {
         let mut check = CrossCheck::default();
         let mut groups: Vec<([MeanElements; 2], Vec<&'static str>)> = vec![];
-        let mut add = |name: &'static str, pair: Check<[MeanElements; 2]>| match pair {
-            Ok(data) => {
+        let mut add = |name: &'static str, pair: [Result<MeanElements, InputGap>; 2]| {
+            if let [Ok(a), Ok(b)] = pair {
+                let data = [a, b];
                 if let Some((_, names)) = groups.iter_mut().find(|(p, _)| *p == data) {
                     names.push(name)
                 } else {
                     groups.push((data, vec![name]))
                 }
+            } else {
+                for failure in pair.into_iter().filter_map(Result::err) {
+                    check.gaps.entry(name).or_insert(failure.reason);
+                    check.input_gaps.entry(name).or_default().push(failure);
+                }
             }
-            Err(gap) => {
-                check.gaps.insert(name, gap);
-            }
+        };
+        let missing = |norad_id| InputGap {
+            norad_id,
+            reason: Gap::Missing,
+            epoch: None,
         };
         for (name, stmt) in &mut statements {
             add(
                 name,
-                stmt.as_mut().ok_or(Gap::Missing).and_then(|s| {
-                    let [a, b] = ids.map(|id| elements(s, id, now, tca));
-                    Ok([a?, b?])
+                ids.map(|id| match stmt.as_mut() {
+                    Some(s) => elements(s, id, now, tca),
+                    None => Err(missing(id)),
                 }),
             );
         }
         if let Some(fits) = operators {
-            let [a, b] = ids.map(|id| fits.get(&id).ok_or(Gap::Missing).and_then(|v| v.1));
-            add("SupGP", a.and_then(|x| b.map(|y| [x, y])));
+            add(
+                "SupGP",
+                ids.map(|id| match fits.get(&id) {
+                    None => Err(missing(id)),
+                    Some((epoch, fit, _)) => fit.map_err(|reason| InputGap {
+                        norad_id: id,
+                        reason,
+                        epoch: Some(*epoch),
+                    }),
+                }),
+            );
         }
         for (pair, sources) in groups {
             match estimate(pair, tca, sources.clone()) {
@@ -328,9 +361,19 @@ pub(super) fn local(db: &Connection, s: &mut sweep::Summary, now: Time) -> rusql
 pub(super) fn populate(db: &Connection, review: &mut Review, now: Time) -> rusqlite::Result<()> {
     let mut run = checker(db, now, None)?;
     let mut check = |e: &mut Approach| e.cross_check = run(e.ids, e.tca);
+    let mut coverage = super::FitCoverage {
+        unlisted: review.events - review.shortlist.len(),
+        ..Default::default()
+    };
     for e in &mut review.shortlist {
-        check(e)
+        check(e);
+        match e.cross_check.estimates.len() {
+            0 => coverage.unavailable += 1,
+            1 => coverage.single += 1,
+            _ => coverage.multiple += 1,
+        }
     }
+    review.fit_coverage = coverage;
     if let Some(first) = &mut review.earliest {
         if let Some(e) = review
             .shortlist
