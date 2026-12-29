@@ -125,6 +125,10 @@ impl ParticipantCoverage {
 #[derive(Debug, Serialize)]
 pub struct ParticipantEpochs {
     pub recent: usize,
+    /// Partition of recent participants by GP distribution site, not by alert source.
+    pub recent_providers: RecentProviders,
+    #[serde(skip)]
+    providers: BTreeMap<RecentProvider, Vec<u32>>,
     pub over_24_to_72h: usize,
     pub over_72h: usize,
     pub unavailable: usize,
@@ -140,12 +144,20 @@ impl ParticipantEpochs {
     pub(super) fn collect(
         coverage: &ParticipantCoverage,
         age: impl Fn(u32) -> EpochAge,
+        provider: impl Fn(u32) -> Option<RecentProvider>,
     ) -> Option<Self> {
         coverage.distinct?;
         let mut buckets = BTreeMap::<EpochAge, Vec<u32>>::new();
         let mut shared_gaps = Vec::new();
+        let mut recent_providers = RecentProviders::default();
+        let mut providers = BTreeMap::<RecentProvider, Vec<u32>>::new();
         for (&id, mask) in &coverage.members {
             let group = age(id);
+            if group == EpochAge::Recent {
+                let source = provider(id)?;
+                providers.entry(source).or_default().push(id);
+                recent_providers.record(source);
+            }
             buckets.entry(group).or_default().push(id);
             if mask.count_ones() >= 2 && group != EpochAge::Recent {
                 shared_gaps.push(id);
@@ -154,6 +166,8 @@ impl ParticipantEpochs {
         let count = |group| buckets.get(&group).map_or(0, Vec::len);
         Some(Self {
             recent: count(EpochAge::Recent),
+            recent_providers,
+            providers,
             over_24_to_72h: count(EpochAge::Delayed),
             over_72h: count(EpochAge::Old),
             unavailable: count(EpochAge::Unavailable),
@@ -165,6 +179,10 @@ impl ParticipantEpochs {
     /// Unique NORAD IDs in ascending order from the same evaluation snapshot.
     pub fn ids(&self, age: EpochAge) -> &[u32] {
         self.buckets.get(&age).map_or(&[], Vec::as_slice)
+    }
+    /// Deduplicated recent participants, including non-LEO counterparties.
+    pub fn provider_ids(&self, source: RecentProvider) -> &[u32] {
+        self.providers.get(&source).map_or(&[], Vec::as_slice)
     }
     pub fn shared_gaps(&self) -> Option<&[u32]> {
         self.shared_without_recent

@@ -64,7 +64,17 @@ pub struct RecentProviders {
     pub spacebook_only: usize,
     pub multiple: usize,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+impl RecentProviders {
+    fn record(&mut self, source: RecentProvider) {
+        match source {
+            RecentProvider::CelesTrakOnly => self.celestrak_only += 1,
+            RecentProvider::SpaceTrackOnly => self.space_track_only += 1,
+            RecentProvider::SpacebookOnly => self.spacebook_only += 1,
+            RecentProvider::Multiple => self.multiple += 1,
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RecentProvider {
     CelesTrakOnly,
     SpaceTrackOnly,
@@ -299,12 +309,7 @@ impl Band {
         provider: Option<RecentProvider>,
     ) {
         if let (Some(counts), Some(source)) = (&mut self.recent_providers, provider) {
-            match source {
-                RecentProvider::CelesTrakOnly => counts.celestrak_only += 1,
-                RecentProvider::SpaceTrackOnly => counts.space_track_only += 1,
-                RecentProvider::SpacebookOnly => counts.spacebook_only += 1,
-                RecentProvider::Multiple => counts.multiple += 1,
-            }
+            counts.record(source);
         }
         let recent = age == EpochAge::Recent;
         if let Some(gaps) = &mut self.epoch_gaps {
@@ -667,8 +672,11 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         .cdm
         .as_deref()
         .map(|events| CdmWindows::collect(events, at, age));
-    let participant_epochs =
-        recent_including_supgp.and_then(|_| ParticipantEpochs::collect(&participant_coverage, age));
+    let participant_epochs = recent_including_supgp.and_then(|_| {
+        ParticipantEpochs::collect(&participant_coverage, age, |id| {
+            gp.provider(id, supplement.as_ref().is_some_and(|s| s.contains_key(&id)))
+        })
+    });
     let mut recent_by_source: BTreeMap<String, usize> = gp
         .sets
         .into_iter()

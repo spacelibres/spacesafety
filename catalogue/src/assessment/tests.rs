@@ -77,13 +77,13 @@ fn source_membership_is_not_pair_matching() -> Result<()> {
     };
     let none = ParticipantCoverage::collect(&layers);
     assert_eq!(none.ids(Distinct), None);
-    assert!(ParticipantEpochs::collect(&none, |_| EpochAge::Recent).is_none());
+    assert!(ParticipantEpochs::collect(&none, |_| EpochAge::Recent, |_| None).is_none());
     layers.cdm = layer(vec![3, 1, 2, 1]);
     let one = ParticipantCoverage::collect(&layers);
     assert_eq!(one.ids(Distinct), Some(vec![1, 2, 3]));
     assert_eq!(one.ids(Shared), None);
     assert!(
-        ParticipantEpochs::collect(&one, |_| EpochAge::Unavailable)
+        ParticipantEpochs::collect(&one, |_| EpochAge::Unavailable, |_| None)
             .unwrap()
             .shared_gaps()
             .is_none()
@@ -99,18 +99,22 @@ fn source_membership_is_not_pair_matching() -> Result<()> {
     assert_eq!(c.ids(Distinct), Some(vec![1, 2, 3, 4, 5, 6]));
     assert_eq!(c.ids(Shared), Some(vec![1, 3, 4]));
     assert_eq!(c.ids(Triple), Some(vec![1]));
-    let p = ParticipantEpochs::collect(&c, |id| match id {
-        1 | 5 => EpochAge::Recent,
-        2 => EpochAge::Delayed,
-        3 => EpochAge::Old,
-        _ => EpochAge::Unavailable,
-    })
+    let p = ParticipantEpochs::collect(
+        &c,
+        |id| match id {
+            1 | 5 => EpochAge::Recent,
+            2 => EpochAge::Delayed,
+            3 => EpochAge::Old,
+            _ => EpochAge::Unavailable,
+        },
+        |_| Some(RecentProvider::SpaceTrackOnly),
+    )
     .unwrap();
     assert_eq!(p.ids(EpochAge::Unavailable), &[4, 6]);
     assert_eq!(p.shared_gaps(), Some([3, 4].as_slice()));
     assert_eq!(
         serde_json::to_value(p)?,
-        serde_json::json!({"recent":2,"over_24_to_72h":1,"over_72h":1,"unavailable":2,"shared_without_recent":2})
+        serde_json::json!({"recent":2,"recent_providers":{"celestrak_only":0,"multiple":0,"space_track_only":2,"spacebook_only":0},"over_24_to_72h":1,"over_72h":1,"unavailable":2,"shared_without_recent":2})
     );
     assert_eq!(
         serde_json::to_value(c)?,
@@ -291,6 +295,17 @@ fn participant_age_windows() -> Result<()> {
     )?;
     let p = read(&db, at)?.participant_epochs.unwrap();
     assert_eq!(p.ids(EpochAge::Recent), &[1, 5]);
+    assert_eq!(p.provider_ids(RecentProvider::CelesTrakOnly), &[1, 5]);
+    db.execute_batch(
+        "CREATE TABLE sb_omm AS SELECT * FROM ct_gp WHERE norad IN (1,99);
+    UPDATE sb_omm SET epoch='2026-01-02T00:00:00Z';
+    INSERT INTO sb_omm SELECT * FROM sb_omm WHERE norad=1;",
+    )?;
+    let p = read(&db, at)?.participant_epochs.unwrap();
+    assert_eq!(p.provider_ids(RecentProvider::Multiple), &[1]);
+    assert_eq!(p.provider_ids(RecentProvider::SpacebookOnly), &[99]);
+    assert_eq!(p.provider_ids(RecentProvider::CelesTrakOnly), &[5]);
+    assert_eq!(p.recent, 3);
     assert_eq!(p.over_72h, 0);
     Ok(())
 }

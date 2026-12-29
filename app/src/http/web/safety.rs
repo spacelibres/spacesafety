@@ -784,9 +784,43 @@ impl Page<'_> {
             if let Some(ids) = epochs.shared_gaps() {
                 button("epoch-shared-gap", "≥2 · ⚠", t("safety.sharedGaps"), ids);
             }
+            html.push_str("</div>");
+            if epochs.recent > 0 {
+                use assessment::RecentProvider::*;
+                let _ = write!(
+                    html,
+                    r#"<div class="map-layers" role="group" aria-label="{} · ≤24 h">"#,
+                    t("safety.recent")
+                );
+                for (key, source, site) in [
+                    ("celestrak", CelesTrakOnly, "CelesTrak"),
+                    ("track", SpaceTrackOnly, "Space-Track"),
+                    ("book", SpacebookOnly, "Spacebook"),
+                    ("multiple", Multiple, ""),
+                ] {
+                    let ids = epochs.provider_ids(source);
+                    if ids.is_empty() {
+                        continue;
+                    }
+                    let caption = if source == Multiple {
+                        t("scene.multiple")
+                    } else {
+                        t("scene.sole").replace("{source}", site)
+                    };
+                    let name = format!("≤24 h · {caption}");
+                    let title = format!("{name} · {} {}", t("entry.objects"), ids.len());
+                    let _ = write!(
+                        html,
+                        r#"<button data-encounter="provider-{key}"{} data-name="{name}" title="{title}" aria-label="{title}" aria-pressed="false"><bdi>{caption} · {}</bdi></button>"#,
+                        members(ids),
+                        ids.len()
+                    );
+                }
+                let _ = write!(html, "</div><small>{}</small><br>", t("scene.providerNote"));
+            }
             let _ = write!(
                 html,
-                "</div><small>GP + SupGP · {}</small></details>",
+                "<small>GP + SupGP · {}</small></details>",
                 stamp(report.as_of)
             );
         }
