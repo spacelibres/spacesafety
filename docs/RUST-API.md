@@ -28,6 +28,8 @@ CDM 与 SOCRATES 的 `fit_coverage` 仅统计 shortlist。unavailable、single�
 
 时效筛选使用 `epoch_gaps`。按 NORAD 取三站最新、可解析、非未来的 GP 历元，合格 SupGP 只补近 24 小时。与 `recent_including_supgp` 互斥的三项分别为 `over_24_to_72h`、`over_72h` 和 `unavailable`，合计加近期数等于目标数。未接入时整个字段为空。按请求时间查询 `GET /bands/{lower_km}/{recent|delayed|old|unavailable}` 或调用 `assessment::band_by_age`。时效不验证身份和传播能力。弹窗柱高保留总体数量，选定时效后淡化无匹配的高度带，点击后显示可定位数量与该组总数。
 
+当前公开地球将合格 CelesTrak SupGP 与原有公开轨道按完整记录比较。要求地球在轨、国际编号一致、非未来且不超过 24 小时，同历元冲突不采用。仅在缺少可用主输入或 SupGP 历元严格更新时尝试，传播失败保留可用主输入。受限地球、历史定向快照与 `leo-coverage` 仍用原有口径。交会图层的分子是本次快照能显示的位置数，分母是请求时涉及的唯一编号数。缺位置时在待复核目标对话框展开 3D 项，按编号查看时效、身份核验或传播缺口及单星报告。位置和覆盖数均不代表碰撞概率。
+
 完整交会目标用 `leo_assessment.encounter_layers`，按 `cdm`、`socrates`、`matched`、`local` 分开读 `events` 和 `objects`。前两项覆盖未来 72 小时，SOCRATES 限 ≤1 km 且 ≥1 km/s。matched 统计同一无序目标对且接近时刻相差 ≤10 分钟的 CDM，每条归并后的 CDM 最多计一次。双方都须在窗口内。local 使用最近有效批次的剩余时段。双方编号去重，可能含非低轨对方。未接入或无可用批次为 null，零条不能推断安全。交会预报匹配不证明观测独立。MCP 省略编号数组。按需用 `assessment::encounter_layer` 或 `GET /encounters/{cdm|socrates|matched|local}` 读取编号，按请求 UTC 计算，快照位置不能当成交会位置。
 
 单星查询用 `spacesafety leo-assessment 22366` 或 MCP `leo_assessment` 参数 `{"norad_id":22366}`。传 1 至 999999999 的整数，不接受文件路径。Rust 调用 `spacesafety_catalogue::assessment::target_review(&tx, utc_ms, norad)`。公开交会按编号筛选后优先列出最多 100 条 CDM 与 12 条 SOCRATES，另有最早一项。每项 `cross_check` 给出未重复的双目标根数估计和缺口。本地 `local.events` 以距离排序，`local.checks` 按相同顺序核验前十项，可用 ids 与 tca 复核对应关系。SupGP 双目标复算仅用于本地短窗。缺数据不能推断安全，跨来源不加总。MCP 保留 384 KiB 限制。

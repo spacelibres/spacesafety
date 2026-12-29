@@ -69,6 +69,14 @@ pub(crate) fn query(
     protected: bool,
     all: bool,
 ) -> rusqlite::Result<Option<String>> {
+    query_with_operators(db, protected, all, false)
+}
+fn query_with_operators(
+    db: &Connection,
+    protected: bool,
+    all: bool,
+    operators: bool,
+) -> rusqlite::Result<Option<String>> {
     let ct = db.table_exists(None, "ct_gp")?;
     let mut prefix = String::new();
     let mut backup = "";
@@ -117,6 +125,9 @@ pub(crate) fn query(
         "NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL"
     };
     let satcat = db.table_exists(None, "ct_satcat")?;
+    if operators && all && satcat {
+        sets.push("SELECT DISTINCT norad FROM ct_supgp WHERE norad BETWEEN 1 AND 999999999");
+    }
     let extra = protected && db.table_exists(None, "space_track_satcat")?;
     if !all {
         sets.clear();
@@ -253,6 +264,9 @@ pub(crate) struct Coverage {
     pub track: usize,
     pub book: usize,
     pub supplement: usize,
+    pub supgp: usize,
+    operators: std::collections::BTreeMap<u32, MeanElements>,
+    pub omitted: std::collections::BTreeMap<u32, &'static str>,
 }
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Outcome {
@@ -263,8 +277,34 @@ enum Outcome {
     Failed,
 }
 impl Coverage {
+    #[cfg(feature = "http")]
+    pub fn scene_query(
+        &mut self,
+        db: &Connection,
+        protected: bool,
+        all: bool,
+        at: DateTime<Utc>,
+        current: bool,
+    ) -> rusqlite::Result<Option<String>> {
+        self.operators.clear();
+        if current {
+            self.cutoff = Cutoff(at);
+        }
+        if current
+            && !protected
+            && db.table_exists(None, "ct_satcat")?
+            && db.table_exists(None, "ct_supgp")?
+        {
+            self.operators = spacesafety_catalogue::assessment::operator_inputs(db, at)?;
+        }
+        if self.operators.is_empty() {
+            query(db, protected, all)
+        } else {
+            query_with_operators(db, protected, all, true)
+        }
+    }
     pub fn shown_ct(&self) -> usize {
-        self.counts.shown - self.book - self.track
+        self.counts.shown - self.book - self.track - self.supgp
     }
     pub fn scan(
         &mut self,
@@ -314,6 +354,15 @@ impl Coverage {
                     }
                 }
             }
+            let id = r.get::<_, u32>(0)?;
+            let regular = r.get::<_, bool>(22)?;
+            let operator = self
+                .operators
+                .get(&id)
+                .filter(|_| public && text(12) == "EA" && text(16) == "ORB" && text(17).is_empty());
+            if all && !regular && operator.is_none() {
+                continue;
+            }
             if self.counts.total() >= limit {
                 return Ok(false);
             }
@@ -325,37 +374,60 @@ impl Coverage {
             .classify()
             .object_class;
             let index = CLASSES.iter().position(|c| *c == class).unwrap();
-            let outcome = if !r.get::<_, bool>(22)? {
-                Outcome::Missing
+            let primary = if regular {
+                selected(r, instant, self.cutoff.0)
             } else {
-                match selected(r, instant, self.cutoff.0) {
-                    Err(reason) => {
-                        if let Some(gp) = alternate(r, instant, self.cutoff.0) {
-                            if let Ok(p) = project(&gp, instant, transform) {
-                                self.book += 1;
-                                plot(p.norad, p.metres, p.height_km, p.inertial_cm_s);
-                                Outcome::Shown(gp.epoch > instant)
-                            } else {
-                                Outcome::Failed
-                            }
-                        } else {
-                            reason
-                        }
-                    }
-                    Ok((epoch, track)) => {
-                        let gp = track.map_or_else(|| elements(r, epoch, 0), Ok);
-                        match gp.and_then(|e| project(&e, instant, transform)) {
-                            Ok(p) => {
-                                self.track += usize::from(track.is_some());
-                                self.book += usize::from(track.is_none() && r.get::<_, bool>(23)?);
-                                plot(p.norad, p.metres, p.height_km, p.inertial_cm_s);
-                                Outcome::Shown(epoch > instant)
-                            }
-                            Err(_) => Outcome::Failed,
-                        }
-                    }
-                }
+                Err(Outcome::Missing)
             };
+            let mut reason = primary.as_ref().err().copied().unwrap_or(Outcome::Failed);
+            let base = match primary {
+                Ok((epoch, track)) => {
+                    let from_book = track.is_none() && r.get::<_, bool>(23)?;
+                    track
+                        .map_or_else(|| elements(r, epoch, 0), Ok)
+                        .ok()
+                        .map(|gp| (gp, track.is_some(), from_book))
+                }
+                Err(_) if regular => {
+                    alternate(r, instant, self.cutoff.0).map(|gp| (gp, false, true))
+                }
+                Err(_) => None,
+            };
+            // Try a strictly newer operator fit first. Never splice fields or lose a
+            // previously displayable point when propagation of a candidate fails.
+            let newer =
+                operator.filter(|fit| base.as_ref().is_none_or(|(gp, _, _)| fit.epoch > gp.epoch));
+            let mut outcome = None;
+            for (gp, track, book, supgp) in newer
+                .map(|fit| (fit, false, false, true))
+                .into_iter()
+                .chain(
+                    base.as_ref()
+                        .map(|(gp, track, book)| (gp, *track, *book, false)),
+                )
+            {
+                if let Ok(p) = project(gp, instant, transform) {
+                    self.track += usize::from(track);
+                    self.book += usize::from(book);
+                    self.supgp += usize::from(supgp);
+                    plot(p.norad, p.metres, p.height_km, p.inertial_cm_s);
+                    outcome = Some(Outcome::Shown(gp.epoch > instant));
+                    break;
+                }
+                reason = Outcome::Failed;
+            }
+            let outcome = outcome.unwrap_or(reason);
+            if !matches!(outcome, Outcome::Shown(_)) {
+                self.omitted.insert(
+                    id,
+                    match outcome {
+                        Outcome::Future => "future",
+                        Outcome::Missing => "missing",
+                        Outcome::Stale => "stale",
+                        _ => "failed",
+                    },
+                );
+            }
             for c in [&mut self.counts, &mut self.classes[index]] {
                 match outcome {
                     Outcome::Shown(back) => {
@@ -369,6 +441,7 @@ impl Coverage {
                 }
             }
         }
+        self.operators.clear();
         Ok(true)
     }
 }

@@ -2,6 +2,10 @@
 #review-map:not([hidden]) {display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px;background:var(--bg-elev);border-block:1px solid var(--line);padding:12px 3vw;font-size:14px}
 #review-map>div:first-child {flex:1 1 250px}
 #review-map strong {color:var(--warning)}
+#unplaced {padding:8px 0;border-top:1px solid var(--line)}
+#unplaced summary {cursor:pointer;color:var(--warning)}
+#unplaced select {max-width:100%;font:inherit;color:var(--text);background:var(--bg);border-radius:var(--control-radius);padding:6px}
+#unplaced a {align-self:center}
 #participants .map-layers {margin:10px 0}
 #participants button:disabled {opacity:.6;cursor:default}
 #participants button:is(:hover,:focus-visible) {outline:2px solid var(--primary)}

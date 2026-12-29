@@ -1,6 +1,6 @@
 //! One shared epoch. Earth orientation forecasts remain strictly display-only.
 use super::*;
-use crate::fleet::{Coverage, observed, query};
+use crate::fleet::{Coverage, observed};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use spacesafety_gp::chrono::{DateTime, Utc};
 use std::fmt::Write;
@@ -31,7 +31,7 @@ impl Snapshot {
         instant: DateTime<Utc>,
         transform: &crate::frames::Transform,
     ) -> Api<Self> {
-        Self::collect(db, q, all, instant, transform, false)
+        Self::collect(db, q, all, instant, transform, false, false)
     }
     fn collect(
         db: &Connection,
@@ -40,9 +40,12 @@ impl Snapshot {
         instant: DateTime<Utc>,
         transform: &crate::frames::Transform,
         protected: bool,
+        current: bool,
     ) -> Api<Self> {
         let mut snapshot = Self::default();
-        let sql = query(db, protected, all)?
+        let sql = snapshot
+            .coverage
+            .scene_query(db, protected, all, instant, current)?
             .ok_or_else(|| Failure::missing("no catalogue snapshot".into()))?;
         let mut stmt = db.prepare(&sql)?;
         let complete = snapshot.coverage.scan(
@@ -137,7 +140,15 @@ impl Page<'_> {
         }) else {
             return Ok(out + &format!("<p>EOP · {unavailable}</p></section>"));
         };
-        let snapshot = Snapshot::collect(db, self.q, self.all_gp, instant, &transform, protected)?;
+        let snapshot = Snapshot::collect(
+            db,
+            self.q,
+            self.all_gp,
+            instant,
+            &transform,
+            protected,
+            instant == now,
+        )?;
         let home = self.path == "/";
         let mut feeds = if protected {
             format!(
@@ -145,7 +156,7 @@ impl Page<'_> {
                 snapshot.coverage.shown_ct(),
                 snapshot.coverage.track
             )
-        } else if snapshot.coverage.book > 0 {
+        } else if snapshot.coverage.book > 0 || snapshot.coverage.supgp > 0 {
             format!(
                 "CelesTrak GP {} · SATCAT · EOP",
                 snapshot.coverage.shown_ct()
@@ -155,6 +166,9 @@ impl Page<'_> {
         };
         if snapshot.coverage.book > 0 {
             write!(feeds, " · Spacebook OMM {}", snapshot.coverage.book).unwrap();
+        }
+        if snapshot.coverage.supgp > 0 {
+            write!(feeds, " · CelesTrak SupGP {}", snapshot.coverage.supgp).unwrap();
         }
         let motion = instant == now && snapshot.dots.len() <= 38000 && !snapshot.dots.is_empty();
         let mode = if let Some(date) = issued {
@@ -284,10 +298,15 @@ impl Page<'_> {
                 r#"<svg id="trace" viewBox="0 0 360 180" role="img" aria-label="{title}"><path d="M0 90H360M180 0V180" stroke="var(--text)" opacity=".25"/><path d="{path}" stroke="var(--primary)" fill="none"/></svg>"#
             )
         };
+        let excluded = if home && !protected {
+            serde_json::to_string(&snapshot.coverage.omitted).unwrap()
+        } else {
+            "{}".to_owned()
+        };
         let fallback_hidden = if home { " hidden" } else { "" };
         let frame = serde_json::json!({"ms":instant.timestamp_millis(),"axes":transform.axes(false),"motion":motion});
         let id = first.norad;
-        write!(out,r#"<div class="sky-stage" data-frame='{frame}' data-fleet='{data}' dir="ltr">{preview}<canvas id="earth" hidden aria-label="{title}"></canvas></div>
+        write!(out,r#"<div class="sky-stage" data-frame='{frame}' data-fleet='{data}' data-omitted='{excluded}' dir="ltr">{preview}<canvas id="earth" hidden aria-label="{title}"></canvas></div>
 <div class="sky-line"><a id="target" href="/catalogue/{id}">NORAD {id} →</a><span>{} ≈ <bdi id="height">{} km</bdi></span></div>
 <div id="transport" hidden dir="ltr"><button id="back">−1</button><input type="range" min="0" max="{}" value="0" aria-label="NORAD"><button id="forward">+1</button></div>
 <small id="fallback"{fallback_hidden}>Wasm · {unavailable}</small><small id="flat" hidden>3D · {unavailable}</small><small> · SpaceEyes / Natural Earth</small></article></section>"#,t("orbit.Alt"),first.height_km,snapshot.dots.len()-1).unwrap();

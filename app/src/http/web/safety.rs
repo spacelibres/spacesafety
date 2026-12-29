@@ -310,7 +310,7 @@ impl Page<'_> {
                         self.sync_warning(&r.alert_clocks.cdm)
                     );
                 }
-                self.participants(&mut badge, &r);
+                self.participants(&mut badge, &r, db);
                 self.review_map(&mut badge, &r);
                 (badge, self.safety_report(&r))
             }
@@ -379,8 +379,22 @@ impl Page<'_> {
         }
         html.push_str("</span>");
     }
-    fn participants(&self, html: &mut String, report: &Assessment) {
+    fn participants(&self, html: &mut String, report: &Assessment, db: &Connection) {
         let layers = &report.encounter_layers;
+        // Only label already public participants with a known designator gap.
+        let mut unchecked = std::collections::BTreeSet::new();
+        if let Ok(mut q) = db.prepare("SELECT norad FROM sb_omm WHERE intl='' OR intl='UNKNOWN'")
+            && let Ok(ids) = q.query_map([], |row| row.get::<_, u32>(0))
+        {
+            let participants: std::collections::BTreeSet<_> =
+                [&layers.cdm, &layers.socrates, &layers.local]
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|v| v.ids.iter().copied())
+                    .collect();
+            unchecked.extend(ids.flatten().filter(|id| participants.contains(id)));
+        }
+        let unchecked = serde_json::to_string(&unchecked).unwrap();
         let t = |key| self.t(key);
         let _ = write!(
             html,
@@ -426,8 +440,16 @@ impl Page<'_> {
         }
         let _ = write!(
             html,
-            r#"</div><output role="status">{}</output></section>"#,
-            t("safety.overlap")
+            r#"</div><output role="status">{}</output>
+<details id="unplaced" hidden data-unchecked='{unchecked}' data-future="{}" data-stale="|Δt| &gt; 7 d" data-missing="{}" data-failed="SGP4 · {}" data-unknown="{}">
+<summary>3D · {} · <bdi></bdi></summary><div class="map-layers"><select aria-label="NORAD"></select><a>{}</a></div></details></section>"#,
+            t("safety.overlap"),
+            t("globe.future"),
+            t("globe.missing"),
+            t("ops.failed"),
+            t("safety.unresolved"),
+            t("sky.unavailable"),
+            t("safety.title")
         );
     }
     fn review_map(&self, html: &mut String, report: &Assessment) {

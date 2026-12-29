@@ -38,7 +38,7 @@ fn mixed_scope_and_epoch_priority() {
     let tr = crate::frames::Orientation::default()
         .at(&db, dt.timestamp_millis())
         .unwrap();
-    let read = |q, auth| Snapshot::collect(&db, q, false, dt, &tr, auth).unwrap();
+    let read = |q, auth| Snapshot::collect(&db, q, false, dt, &tr, auth, false).unwrap();
     assert_eq!(read("", false).total(), 0);
     assert_eq!(read("AUTH", true).coverage.track, 1);
     db.execute_batch("INSERT INTO ct_gp(norad,name,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar) VALUES(5,'OPEN','2025-01-01T00:00:00Z',15.5,0.001,51,1,2,3,0,0);
@@ -60,6 +60,68 @@ fn mixed_scope_and_epoch_priority() {
     assert_eq!(read("", true).total(), 0);
 }
 
+#[test]
+fn public_operators_at_scene_time() {
+    let db = super::super::tests::fixture();
+    db.execute_batch("CREATE TABLE environment_snapshot(source,last_observed);
+    INSERT INTO environment_snapshot VALUES('CelesTrak EOP CSV','2025-01-02');
+    CREATE TABLE earth_orientation(mjd INTEGER,x_arcsec,y_arcsec,dx_arcsec,dy_arcsec,ut1_utc_s,lod_s,dat_s);
+    INSERT INTO earth_orientation VALUES(60676,0,0,0,0,0,0,37),(60677,0,0,0,0,0,0,37);
+    INSERT INTO ct_satcat(norad,name,intl,center,perigee,apogee,orbit_type) VALUES
+    (1,'A','2020-001A','EA',410,420,'ORB'),(2,'B','2020-001B','EA',410,420,'ORB'),(3,'C','2020-001C','EA',410,420,'ORB');
+    INSERT INTO ct_gp(norad,name,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar)
+    VALUES(1,'A','2025-01-01T00:00:00Z',15.5,0.001,51.6,5,30,90,0,0),(3,'C','2024-12-01T00:00:00Z',15.5,0.001,51.6,5,30,90,0,0);
+    INSERT INTO ct_supgp SELECT 'op',norad,intl,'2025-01-01T11:00:00Z',15.5,0.001,51.6,5,30,95,0,0,NULL FROM ct_satcat;").unwrap();
+    let dt = observed(&db).unwrap().unwrap();
+    let tr = crate::frames::Orientation::default()
+        .at(&db, dt.timestamp_millis())
+        .unwrap();
+    let read = |q, auth, current| Snapshot::collect(&db, q, true, dt, &tr, auth, current).unwrap();
+    let current = read("", false, true);
+    assert_eq!(current.coverage.supgp, 3);
+    assert_eq!(current.total(), 3);
+    assert_eq!(current.coverage.shown_ct(), 0);
+    assert_eq!(read("B", false, true).dots[0].norad, 2);
+    for old in [read("", false, false), read("", true, true)] {
+        assert_eq!(old.dots.len(), 1);
+        assert_eq!(old.coverage.omitted[&3], "stale");
+        assert_ne!(old.dots[0].metres, current.dots[0].metres);
+    }
+    db.execute_batch(
+        "UPDATE ct_supgp SET epoch='2025-01-01T00:00:00Z' WHERE norad=1;
+    UPDATE ct_supgp SET intl='2020-001D' WHERE norad=2;
+    UPDATE ct_satcat SET decay='2025-01-01' WHERE norad=3;",
+    )
+    .unwrap();
+    let tied = read("", false, true);
+    assert_eq!(
+        (tied.coverage.supgp, tied.coverage.shown_ct(), tied.total()),
+        (0, 1, 2)
+    );
+    db.execute_batch(
+        "UPDATE ct_supgp SET intl='2020-001B',epoch='2024-12-31T23:59:59Z' WHERE norad=2;",
+    )
+    .unwrap();
+    assert_eq!(read("2", false, true).coverage.supgp, 1);
+    for epoch in ["2024-12-31T23:59:58Z", "2025-01-02T00:00:00Z"] {
+        db.execute("UPDATE ct_supgp SET epoch=? WHERE norad=2", [epoch])
+            .unwrap();
+        assert!(read("2", false, true).dots.is_empty());
+    }
+    db.execute_batch("UPDATE ct_supgp SET epoch='2025-01-01T11:00:00Z' WHERE norad=1;
+    INSERT INTO ct_supgp SELECT 'other',norad,intl,epoch,motion,eccentricity,inclination,raan,argp,anomaly+1,ephemeris,bstar,NULL FROM ct_supgp WHERE norad=1;").unwrap();
+    assert_eq!(read("1", false, true).coverage.shown_ct(), 1);
+    db.execute_batch(
+        "DELETE FROM ct_supgp WHERE feed='other';UPDATE ct_supgp SET bstar=1e20 WHERE norad=1;",
+    )
+    .unwrap();
+    assert!(
+        spacesafety_catalogue::assessment::operator_inputs(&db, dt)
+            .unwrap()
+            .contains_key(&1)
+    );
+    assert_eq!(read("1", false, true).coverage.shown_ct(), 1);
+}
 #[test]
 fn scope_age_gaps_and_limits() {
     let db = super::super::tests::fixture();
@@ -179,7 +241,7 @@ fn observed_multi_constellation() {
         .unwrap();
     let snapshot = Snapshot::read(&db, "", false, dt, &tr).unwrap();
     for authorized in [false, true] {
-        let scoped = Snapshot::collect(&db, "", false, dt, &tr, authorized).unwrap();
+        let scoped = Snapshot::collect(&db, "", false, dt, &tr, authorized, false).unwrap();
         let c = scoped.coverage.counts;
         assert_eq!(
             c.total(),

@@ -117,6 +117,8 @@ function bindScene(root) {
     slider.value = i;
     el("band-reset").hidden = true;
     encounterActive=false;
+    if (el("unplaced")) el("unplaced").hidden=true;
+    if (tools) delete tools("review").dataset.count;
     updateRings?.();
     document.querySelectorAll("[data-band],[data-encounter]").forEach(b=>b.setAttribute("aria-pressed","false"));
   }
@@ -229,6 +231,26 @@ function bindScene(root) {
       const participants=el("participants");
       const sources=Array.from(dialog.querySelectorAll("[data-encounter]"));
       if (participants) participants.hidden=!sources.length;
+      const gaps=el("unplaced");
+      const omitted=JSON.parse(fleet.dataset.omitted||"{}");
+      const showGaps=(ids,source)=>{
+        if (!gaps) return;
+        const missing=source?ids.filter(id=>!slots.has(String(id))):[];
+        gaps.hidden=!missing.length;
+        const marker=tools("review").dataset;
+        delete marker.count;
+        if (!missing.length) return;
+        marker.count=String(missing.length);
+        gaps.querySelector("bdi").textContent=source+" · "+missing.length;
+        const menu=gaps.querySelector("select");
+        const unchecked=new Set(JSON.parse(gaps.dataset.unchecked));
+        menu.replaceChildren(...missing.map(id=>{
+          const reason=gaps.dataset[omitted[id]] || (unchecked.has(id)?"Spacebook COSPAR · ":"")+gaps.dataset.unknown;
+          return new Option("NORAD "+id+" · "+reason,String(id));
+        }));
+        menu.onchange=()=>{gaps.querySelector("a").href="/catalogue/"+menu.value+"/safety";};
+        menu.onchange();
+      };
       const age=el("band-age");
       let flight,applied="";
       for (const b of buttons) b.dataset.summary=b.title;
@@ -269,6 +291,7 @@ function bindScene(root) {
             const indices=ids.map(id=>slots.get(String(id))).filter(Number.isInteger);
             const name=source?b.dataset.name:b.dataset.summary.split(" · ")[0]+(age.value?" · "+age.selectedOptions[0].textContent:"");
             const label=name+" · "+indices.length+" / "+ids.length;
+            if (source || indices.length) showGaps(ids,source?name:null);
             if (!indices.length) {output.textContent=label+" · "+dialog.dataset.error;return;}
             scene.filter_fleet(Uint32Array.from(indices));
             subset=indices;
