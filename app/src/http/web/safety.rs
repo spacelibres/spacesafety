@@ -1714,7 +1714,14 @@ impl Page<'_> {
         for b in &r.bands {
             let lo = b.lower_km;
             let hi = lo + 100;
-            let epochs=b.epoch_gaps.as_ref().map(|g| format!(r#" data-recent="{}" data-delayed="{}" data-old="{}" data-unavailable="{}""#,count(b.recent_including_supgp),g.over_24_to_72h,g.over_72h,g.unavailable)).unwrap_or_default();
+            let mut epochs=b.epoch_gaps.as_ref().map(|g| format!(r#" data-recent="{}" data-delayed="{}" data-old="{}" data-unavailable="{}""#,count(b.recent_including_supgp),g.over_24_to_72h,g.over_72h,g.unavailable)).unwrap_or_default();
+            if let Some(s) = b.recent_providers {
+                let _ = write!(
+                    epochs,
+                    r#" data-celestrak="{}" data-track="{}" data-book="{}" data-multiple="{}""#,
+                    s.celestrak_only, s.space_track_only, s.spacebook_only, s.multiple
+                );
+            }
             let label = format!(
                 "{lo}–{hi} km · {} {} · {} {} · {} {} / {}",
                 t("entry.objects"),
@@ -1749,7 +1756,7 @@ impl Page<'_> {
                     r#"<rect x="1" width="18" y="{y:.3}" height="{h:.3}" class="{class}"/>"#
                 );
             }
-            html.push_str("</svg></button>");
+            html.push_str(r#"<rect class="band-selection" x="1" width="18" y="100" height="0"/></svg></button>"#);
         }
         let _ = write!(
             html,

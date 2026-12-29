@@ -43,6 +43,8 @@ type Time = DateTime<Utc>;
 const DAY: i64 = 86_400_000;
 #[derive(Debug, Default, Serialize, Clone)]
 pub struct Band {
+    /// Disjoint 24 h feed coverage by distributor, not independent observations.
+    pub recent_providers: Option<RecentProviders>,
     /// Remaining objects outside recent_including_supgp. None without feeds.
     pub epoch_gaps: Option<EpochGaps>,
     pub lower_km: u32,
@@ -54,6 +56,20 @@ pub struct Band {
     pub recent_elements: Option<usize>,
     pub recent_supgp_only: Option<usize>,
     pub recent_including_supgp: Option<usize>,
+}
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct RecentProviders {
+    pub celestrak_only: usize,
+    pub space_track_only: usize,
+    pub spacebook_only: usize,
+    pub multiple: usize,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecentProvider {
+    CelesTrakOnly,
+    SpaceTrackOnly,
+    SpacebookOnly,
+    Multiple,
 }
 #[derive(Debug, Serialize, Clone)]
 pub struct Approach {
@@ -252,6 +268,20 @@ struct Coverage {
     ages: BTreeMap<u32, EpochAge>,
 }
 impl Coverage {
+    fn provider(&self, id: u32, supplemental: bool) -> Option<RecentProvider> {
+        let has = |key: &str| self.sets.get(key).is_some_and(|ids| ids.contains(&id));
+        match (
+            supplemental || has("gp"),
+            has("space-track"),
+            has("spacebook-omm"),
+        ) {
+            (false, false, false) => None,
+            (true, false, false) => Some(RecentProvider::CelesTrakOnly),
+            (false, true, false) => Some(RecentProvider::SpaceTrackOnly),
+            (false, false, true) => Some(RecentProvider::SpacebookOnly),
+            _ => Some(RecentProvider::Multiple),
+        }
+    }
     fn age(&self, id: u32, supplemental: bool) -> EpochAge {
         if supplemental {
             EpochAge::Recent
@@ -261,7 +291,21 @@ impl Coverage {
     }
 }
 impl Band {
-    fn add(&mut self, kind: &str, age: EpochAge, supplemental: bool) {
+    fn add(
+        &mut self,
+        kind: &str,
+        age: EpochAge,
+        supplemental: bool,
+        provider: Option<RecentProvider>,
+    ) {
+        if let (Some(counts), Some(source)) = (&mut self.recent_providers, provider) {
+            match source {
+                RecentProvider::CelesTrakOnly => counts.celestrak_only += 1,
+                RecentProvider::SpaceTrackOnly => counts.space_track_only += 1,
+                RecentProvider::SpacebookOnly => counts.spacebook_only += 1,
+                RecentProvider::Multiple => counts.multiple += 1,
+            }
+        }
         let recent = age == EpochAge::Recent;
         if let Some(gaps) = &mut self.epoch_gaps {
             match if supplemental { EpochAge::Recent } else { age } {
@@ -435,6 +479,27 @@ pub fn band_members(db: &Connection, lower_km: u32) -> Result<Vec<u32>> {
 }
 /// Restrict public band members to one epoch class, using the same UTC as read.
 pub fn band_by_age(db: &Connection, lower_km: u32, at_ms: i64, age: EpochAge) -> Result<Vec<u32>> {
+    filter_band(db, lower_km, at_ms, |gp, id, extra| {
+        gp.age(id, extra) == age
+    })
+}
+/// Only public SATCAT identifiers. Multiple feeds may share upstream elements.
+pub fn band_by_provider(
+    db: &Connection,
+    lower_km: u32,
+    at_ms: i64,
+    source: RecentProvider,
+) -> Result<Vec<u32>> {
+    filter_band(db, lower_km, at_ms, |gp, id, extra| {
+        gp.provider(id, extra) == Some(source)
+    })
+}
+fn filter_band(
+    db: &Connection,
+    lower_km: u32,
+    at_ms: i64,
+    matches: impl Fn(&Coverage, u32, bool) -> bool,
+) -> Result<Vec<u32>> {
     let at = assessment_time(at_ms)?;
     let mut ids = band_members(db, lower_km)?;
     let gp = coverage(db, at)?;
@@ -446,7 +511,7 @@ pub fn band_by_age(db: &Connection, lower_km: u32, at_ms: i64, age: EpochAge) ->
     if gp.sets.is_empty() && fits.is_none() {
         return Err("epoch coverage unavailable".into());
     }
-    ids.retain(|&id| gp.age(id, fits.as_ref().is_some_and(|s| s.contains_key(&id))) == age);
+    ids.retain(|&id| matches(&gp, id, fits.as_ref().is_some_and(|s| s.contains_key(&id))));
     Ok(ids)
 }
 fn assessment_time(at_ms: i64) -> Result<Time> {
@@ -569,6 +634,7 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         None
     };
     let mut population = Band {
+        recent_providers: (!sets.is_empty() || supplement.is_some()).then(RecentProviders::default),
         epoch_gaps: (!sets.is_empty() || supplement.is_some()).then(EpochGaps::default),
         recent_supgp_only: supplement.as_ref().map(|_| 0),
         recent_including_supgp: (!sets.is_empty() || supplement.is_some()).then_some(0),
@@ -584,8 +650,9 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
     let (objects, classes) = inventory(db, |id, kind, p, a| {
         let recent = gp.age(id, false);
         let supplemental = supplement.as_ref().is_some_and(|s| s.contains_key(&id));
-        population.add(kind, recent, supplemental);
-        bands[band_index(p, a)].add(kind, recent, supplemental);
+        let provider = gp.provider(id, supplemental);
+        population.add(kind, recent, supplemental, provider);
+        bands[band_index(p, a)].add(kind, recent, supplemental, provider);
     })?;
     let recent_supgp_only = population.recent_supgp_only;
     let recent_including_supgp = population.recent_including_supgp;

@@ -361,12 +361,18 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
             serde_json::to_vec(&ids).map_err(|_| Failure::internal())?,
         ));
     }
-    if let Some((lower, age)) = scene::band(path) {
+    if let Some((lower, filter)) = scene::band(path) {
         use spacesafety_catalogue::assessment;
         let mut db = database(false)?;
         let tx = db.transaction()?;
-        let ids = match age {
-            Some(age) => assessment::band_by_age(
+        let ids = match filter {
+            Some(scene::BandFilter::Provider(source)) => assessment::band_by_provider(
+                &tx,
+                lower,
+                crate::store::now_ms().map_err(|_| Failure::internal())?,
+                source,
+            ),
+            Some(scene::BandFilter::Age(age)) => assessment::band_by_age(
                 &tx,
                 lower,
                 crate::store::now_ms().map_err(|_| Failure::internal())?,

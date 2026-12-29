@@ -1,6 +1,6 @@
 //! Scene actions and accessible labels are rendered by Rust.
 use super::*;
-use spacesafety_catalogue::assessment::EpochAge;
+use spacesafety_catalogue::assessment::{EpochAge, RecentProvider};
 use std::fmt::Write;
 pub(super) fn participants(
     path: &str,
@@ -23,17 +23,26 @@ pub(super) fn encounter(path: &str) -> Option<spacesafety_catalogue::assessment:
         _ => return None,
     })
 }
-pub(super) fn band(path: &str) -> Option<(u32, Option<EpochAge>)> {
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum BandFilter {
+    Age(EpochAge),
+    Provider(RecentProvider),
+}
+pub(super) fn band(path: &str) -> Option<(u32, Option<BandFilter>)> {
     let suffix = path.strip_prefix("/bands/")?;
     let (s, age) = match suffix.split_once('/') {
         None => (suffix, None),
         Some((s, k)) => (
             s,
             Some(match k {
-                "recent" => EpochAge::Recent,
-                "delayed" => EpochAge::Delayed,
-                "old" => EpochAge::Old,
-                "unavailable" => EpochAge::Unavailable,
+                "recent" => BandFilter::Age(EpochAge::Recent),
+                "delayed" => BandFilter::Age(EpochAge::Delayed),
+                "old" => BandFilter::Age(EpochAge::Old),
+                "unavailable" => BandFilter::Age(EpochAge::Unavailable),
+                "celestrak" => BandFilter::Provider(RecentProvider::CelesTrakOnly),
+                "track" => BandFilter::Provider(RecentProvider::SpaceTrackOnly),
+                "book" => BandFilter::Provider(RecentProvider::SpacebookOnly),
+                "multiple" => BandFilter::Provider(RecentProvider::Multiple),
                 _ => return None,
             }),
         ),
@@ -186,7 +195,7 @@ impl Page<'_> {
 <button id="band-reset" hidden title="{}" aria-label="{}"><bdi></bdi> ×</button>
 <dialog id="scene-dialog" aria-labelledby="scene-title" data-error="{}"><header><button id="scene-back" hidden aria-label="{}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button><h2 id="scene-title" tabindex="-1"></h2><form method="dialog"><button aria-label="{}">×</button></form></header>
 <div id="scene-body">{missing_panel}<section data-view="pending"><output role="status">…</output><button hidden id="scene-retry" aria-label="{retry}" title="{retry}" type="button" class="target-shield"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></section><section data-view="topic" class="leo"></section><section data-view="safety"></section><section data-view="review">{badge}<a href="/screening/socrates">SOCRATES ↗</a></section>
-<section data-view="bands" class="leo"><label class="epoch-filter">{} <select id="band-age" disabled><option value="">{}</option><option value="recent">≤ 24 h</option><option value="delayed">24 &lt; Δt ≤ 72 h</option><option value="old">&gt; 72 h</option><option value="unavailable">{}</option></select></label><output id="band-status" role="status"></output></section><section data-view="entry"><a href="/reentry">{} ↗</a></section><section data-view="prefs"></section><section data-view="target">{shield}</section><section data-view="info"><a class="target-shield" href="/observations/checks?lang={lang}" aria-label="{checks}" title="{checks}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h12M4 11h8M4 17h5m3 0 3 3 6-8"/></svg></a></section><section data-view="remote"></section></div></dialog></div>"#,
+<section data-view="bands" class="leo"><label class="epoch-filter">{} <select id="band-age" disabled><option value="">{}</option><option value="recent">≤ 24 h</option><option value="delayed">24 &lt; Δt ≤ 72 h</option><option value="old">&gt; 72 h</option><option value="unavailable">{}</option><optgroup label="{}"><option value="celestrak">{}</option><option value="track">{}</option><option value="book">{}</option><option value="multiple">{}</option></optgroup></select></label><output id="band-status" role="status"></output><small id="provider-note" hidden>{}</small></section><section data-view="entry"><a href="/reentry">{} ↗</a></section><section data-view="prefs"></section><section data-view="target">{shield}</section><section data-view="info"><a class="target-shield" href="/observations/checks?lang={lang}" aria-label="{checks}" title="{checks}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h12M4 11h8M4 17h5m3 0 3 3 6-8"/></svg></a></section><section data-view="remote"></section></div></dialog></div>"#,
             t("sky.overview"),
             t("pop.any"),
             t("pop.any"),
@@ -196,6 +205,12 @@ impl Page<'_> {
             t("cat.epoch"),
             t("pop.any"),
             t("safety.unresolved"),
+            t("safety.recent"),
+            t("scene.sole").replace("{source}", "CelesTrak"),
+            t("scene.sole").replace("{source}", "Space-Track"),
+            t("scene.sole").replace("{source}", "Spacebook"),
+            t("scene.multiple"),
+            t("scene.providerNote"),
             t("entry.title")
         )
     }

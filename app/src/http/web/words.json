@@ -1,5 +1,8 @@
 {
   "zh-CN": {
+    "scene.sole": "仅 {source}",
+    "scene.multiple": "多个来源",
+    "scene.providerNote": "按近 24 小时的根数统计。同站只计一次，多站可能使用相同数据。",
     "scene.analyst": "临时编号，身份待核",
     "scene.commonNorad": "与 JSON 重合的 NORAD 编号",
     "scene.storageFull": "存储空间不足",
@@ -368,6 +371,9 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "scene.sole": "僅 {source}",
+    "scene.multiple": "多個來源",
+    "scene.providerNote": "依近 24 小時的軌道根數統計。同站只計一次，多站可能使用相同資料。",
     "scene.analyst": "臨時編號，身分待核",
     "scene.commonNorad": "與 JSON 重合的 NORAD 編號",
     "scene.storageFull": "儲存空間不足",
@@ -736,6 +742,9 @@
     "launch.status": "狀態"
   },
   "en": {
+    "scene.sole": "{source} only",
+    "scene.multiple": "Multiple sources",
+    "scene.providerNote": "Elements from the last 24 hours. Each site counts once. Sites may share data.",
     "scene.analyst": "Temporary ID, identity unconfirmed",
     "scene.commonNorad": "NORAD IDs also in JSON",
     "scene.storageFull": "Storage full",
@@ -1104,6 +1113,9 @@
     "launch.status": "Status"
   },
   "ja": {
+    "scene.sole": "{source} のみ",
+    "scene.multiple": "複数の提供元",
+    "scene.providerNote": "過去24時間の軌道要素が対象です。各サイトは1回だけ数えます。複数のサイトが同じデータを使う場合があります。",
     "scene.analyst": "仮番号、識別未確認",
     "scene.commonNorad": "JSON と共通の NORAD 番号",
     "scene.storageFull": "空き容量不足",
@@ -1472,6 +1484,9 @@
     "launch.status": "状態"
   },
   "ko": {
+    "scene.sole": "{source}만",
+    "scene.multiple": "여러 출처",
+    "scene.providerNote": "최근 24시간의 궤도 요소를 기준으로 사이트마다 한 번만 집계합니다. 여러 사이트에서 같은 데이터를 사용할 수 있습니다.",
     "scene.analyst": "임시 번호, 신원 미확인",
     "scene.commonNorad": "JSON과 일치하는 NORAD 번호",
     "scene.storageFull": "저장 공간 부족",
@@ -1840,6 +1855,9 @@
     "launch.status": "상태"
   },
   "es": {
+    "scene.sole": "Solo {source}",
+    "scene.multiple": "Varias fuentes",
+    "scene.providerNote": "Elementos orbitales de las últimas 24 h. Cada sitio cuenta una vez. Los sitios pueden compartir datos.",
     "scene.analyst": "Identificador temporal, identidad sin confirmar",
     "scene.commonNorad": "Identificadores NORAD también en JSON",
     "scene.storageFull": "Almacenamiento lleno",
@@ -2208,6 +2226,9 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "scene.sole": "Apenas {source}",
+    "scene.multiple": "Várias fontes",
+    "scene.providerNote": "Elementos orbitais das últimas 24 h. Cada site conta uma vez. Os sites podem compartilhar dados.",
     "scene.analyst": "Identificador temporário, identidade não confirmada",
     "scene.commonNorad": "IDs NORAD também no JSON",
     "scene.storageFull": "Armazenamento cheio",
@@ -2576,6 +2597,9 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "scene.sole": "{source} uniquement",
+    "scene.multiple": "Plusieurs sources",
+    "scene.providerNote": "Éléments orbitaux des dernières 24 h. Chaque site compte une fois. Les sites peuvent partager les mêmes données.",
     "scene.analyst": "Identifiant temporaire, identité non confirmée",
     "scene.commonNorad": "Identifiants NORAD communs avec JSON",
     "scene.storageFull": "Stockage saturé",
@@ -2944,6 +2968,9 @@
     "launch.status": "État"
   },
   "de": {
+    "scene.sole": "Nur {source}",
+    "scene.multiple": "Mehrere Quellen",
+    "scene.providerNote": "Bahnelemente der letzten 24 Stunden. Jede Website zählt einmal. Mehrere Websites können dieselben Daten verwenden.",
     "scene.analyst": "Vorläufige Kennung, Identität unbestätigt",
     "scene.commonNorad": "Auch in JSON enthaltene NORAD-IDs",
     "scene.storageFull": "Speicherplatz voll",
@@ -3312,6 +3339,9 @@
     "launch.status": "Status"
   },
   "it": {
+    "scene.sole": "Solo {source}",
+    "scene.multiple": "Più fonti",
+    "scene.providerNote": "Elementi orbitali delle ultime 24 ore. Ogni sito conta una volta. Più siti possono usare gli stessi dati.",
     "scene.analyst": "Identificativo provvisorio, identità non confermata",
     "scene.commonNorad": "ID NORAD presenti anche in JSON",
     "scene.storageFull": "Spazio esaurito",
@@ -3680,6 +3710,9 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "scene.sole": "Только {source}",
+    "scene.multiple": "Несколько источников",
+    "scene.providerNote": "Элементы орбиты за 24 часа. Каждый сайт учитывается один раз. Данные разных сайтов могут совпадать.",
     "scene.analyst": "Временный номер, идентификация не подтверждена",
     "scene.commonNorad": "Номера NORAD, общие с JSON",
     "scene.storageFull": "Хранилище заполнено",
@@ -4048,6 +4081,9 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "scene.sole": "{source} فقط",
+    "scene.multiple": "مصادر متعددة",
+    "scene.providerNote": "عناصر المدار خلال آخر 24 ساعة. يُحسب كل موقع مرة واحدة وقد تتشارك المواقع البيانات.",
     "scene.analyst": "معرّف مؤقت، الهوية غير مؤكدة",
     "scene.commonNorad": "معرّفات NORAD الموجودة أيضًا في JSON",
     "scene.storageFull": "مساحة التخزين ممتلئة",
@@ -4416,6 +4452,9 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "scene.sole": "केवल {source}",
+    "scene.multiple": "एकाधिक स्रोत",
+    "scene.providerNote": "पिछले 24 घंटों के कक्षीय तत्व। हर साइट एक बार गिनी जाती है। अलग-अलग साइटों के आँकड़े समान हो सकते हैं।",
     "scene.analyst": "अस्थायी पहचान संख्या, पहचान अपुष्ट",
     "scene.commonNorad": "JSON में भी मौजूद NORAD आईडी",
     "scene.storageFull": "संग्रहण भर गया",
@@ -4784,6 +4823,9 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "scene.sole": "Hanya {source}",
+    "scene.multiple": "Beberapa sumber",
+    "scene.providerNote": "Elemen orbit 24 jam terakhir. Tiap situs dihitung sekali. Beberapa situs dapat memakai data yang sama.",
     "scene.analyst": "ID sementara, identitas belum dikonfirmasi",
     "scene.commonNorad": "ID NORAD yang juga ada di JSON",
     "scene.storageFull": "Penyimpanan penuh",
@@ -5152,6 +5194,9 @@
     "launch.status": "Status"
   },
   "vi": {
+    "scene.sole": "Chỉ {source}",
+    "scene.multiple": "Nhiều nguồn",
+    "scene.providerNote": "Các phần tử quỹ đạo trong 24 giờ qua. Mỗi trang chỉ tính một lần. Nhiều trang có thể dùng cùng dữ liệu.",
     "scene.analyst": "Mã tạm thời, chưa xác nhận danh tính",
     "scene.commonNorad": "Mã NORAD cũng có trong JSON",
     "scene.storageFull": "Hết dung lượng lưu trữ",
@@ -5520,6 +5565,9 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "scene.sole": "เฉพาะ {source}",
+    "scene.multiple": "หลายแหล่ง",
+    "scene.providerNote": "ข้อมูลวงโคจรใน 24 ชั่วโมงล่าสุด นับแต่ละเว็บไซต์ครั้งเดียว หลายเว็บไซต์อาจใช้ข้อมูลชุดเดียวกัน",
     "scene.analyst": "รหัสชั่วคราว ยังไม่ยืนยันตัวตน",
     "scene.commonNorad": "รหัส NORAD ที่พบใน JSON ด้วย",
     "scene.storageFull": "พื้นที่จัดเก็บเต็ม",
@@ -5888,6 +5936,9 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "scene.sole": "Yalnızca {source}",
+    "scene.multiple": "Birden çok kaynak",
+    "scene.providerNote": "Son 24 saatin yörünge elemanları. Her site bir kez sayılır. Siteler aynı verileri kullanabilir.",
     "scene.analyst": "Geçici kimlik numarası, kimlik doğrulanmadı",
     "scene.commonNorad": "JSON içinde de bulunan NORAD kimlikleri",
     "scene.storageFull": "Depolama alanı dolu",
@@ -6256,6 +6307,9 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "scene.sole": "Alleen {source}",
+    "scene.multiple": "Meerdere bronnen",
+    "scene.providerNote": "Baanelementen van de laatste 24 uur. Elke site telt één keer. Sites kunnen dezelfde gegevens gebruiken.",
     "scene.analyst": "Tijdelijk nummer, identiteit onbevestigd",
     "scene.commonNorad": "NORAD-nummers die ook in JSON staan",
     "scene.storageFull": "Opslag vol",
@@ -6624,6 +6678,9 @@
     "launch.status": "Status"
   },
   "pl": {
+    "scene.sole": "Tylko {source}",
+    "scene.multiple": "Wiele źródeł",
+    "scene.providerNote": "Elementy orbity z ostatnich 24 godzin. Każdy serwis liczy się raz. Serwisy mogą korzystać z tych samych danych.",
     "scene.analyst": "Numer tymczasowy, tożsamość niepotwierdzona",
     "scene.commonNorad": "Identyfikatory NORAD obecne też w JSON",
     "scene.storageFull": "Brak miejsca",
@@ -6992,6 +7049,9 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "scene.sole": "فقط {source}",
+    "scene.multiple": "چند منبع",
+    "scene.providerNote": "عناصر مداری ۲۴ ساعت گذشته. هر وبگاه یک بار شمرده می‌شود. داده‌های چند وبگاه ممکن است یکسان باشند.",
     "scene.analyst": "شناسه موقت، هویت تأیید نشده",
     "scene.commonNorad": "شناسه‌های NORAD مشترک با JSON",
     "scene.storageFull": "فضای ذخیره‌سازی پر است",
@@ -7360,6 +7420,9 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "scene.sole": "Лише {source}",
+    "scene.multiple": "Кілька джерел",
+    "scene.providerNote": "Елементи орбіти за останні 24 години. Кожен сайт враховано один раз. Сайти можуть використовувати однакові дані.",
     "scene.analyst": "Тимчасовий номер, ідентифікацію не підтверджено",
     "scene.commonNorad": "Номери NORAD, спільні з JSON",
     "scene.storageFull": "Сховище заповнене",
@@ -7728,6 +7791,9 @@
     "launch.status": "Стан"
   },
   "he": {
+    "scene.sole": "רק {source}",
+    "scene.multiple": "כמה מקורות",
+    "scene.providerNote": "נתוני מסלול מ־24 השעות האחרונות. כל אתר נספר פעם אחת. אתרים עשויים להשתמש באותם נתונים.",
     "scene.analyst": "מזהה זמני, הזהות לא אומתה",
     "scene.commonNorad": "מזהי NORAD שמופיעים גם ב־JSON",
     "scene.storageFull": "שטח האחסון מלא",

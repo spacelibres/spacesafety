@@ -99,6 +99,8 @@ fn safety_missing_data_and_html() {
                 .unwrap();
         let initial = page.scene("globe".into(), Some(&preview));
         assert!(initial.contains("data-analysts='[2]'"));
+        assert!(initial.contains(&page.t("scene.sole").replace("{source}", "Spacebook")));
+        assert!(initial.contains(&page.t("scene.providerNote")));
         assert!(single.contains(&format!("Spacebook · {}", page.t("scene.analyst"))));
         assert!(initial.contains(r#"data-marker-label="Space-Track CDM""#));
         assert!(initial.contains(r#"id="missing-tool" type="button" hidden"#));
@@ -356,7 +358,16 @@ fn encounter_routes() {
 fn valid_band_routes() {
     for n in (0..2000).step_by(100) {
         assert_eq!(scene::band(&format!("/bands/{n}")), Some((n, None)));
-        for suffix in ["recent", "delayed", "old", "unavailable"] {
+        for suffix in [
+            "recent",
+            "delayed",
+            "old",
+            "unavailable",
+            "celestrak",
+            "track",
+            "book",
+            "multiple",
+        ] {
             assert!(
                 matches!(scene::band(&format!("/bands/{n}/{suffix}")), Some((k,Some(_))) if k==n)
             );
@@ -365,6 +376,8 @@ fn valid_band_routes() {
     for p in [
         "/bands/800/old/",
         "/bands/300/missing",
+        "/bands/400/multiple/track",
+        "/bands/400/Book",
         "/bands/42",
         "/bands/2000",
         "/bands/-100",

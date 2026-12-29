@@ -462,16 +462,37 @@ async function startViewer(version, prepared) {
         let flight,applied="";
         for (const b of buttons) b.dataset.summary=b.title;
         const size=b=>Number(b.dataset[age.value||"total"]);
-        const describe=b=>age.value ? b.dataset.summary.split(" · ")[0]+" · "+age.selectedOptions[0].textContent+" · "+size(b)+" / "+b.dataset.total : b.dataset.summary;
+        const chart=el("leo-bands");
+        for (const opt of age.options) {
+          const key=opt.value||"total";
+          if (buttons.length && buttons.every(b=>b.hasAttribute("data-"+key))) {
+            opt.dataset.label=opt.textContent;
+            opt.textContent+=" · "+buttons.reduce((sum,b)=>sum+Number(b.dataset[key]),0);
+          }
+        }
+        const filterLabel=()=>age.selectedOptions[0].dataset.label||age.selectedOptions[0].textContent;
+        const describe=b=>age.value ? b.dataset.summary.split(" · ")[0]+" · "+filterLabel()+" · "+size(b)+" / "+b.dataset.total : b.dataset.summary;
         const refresh=()=>{
           flight?.abort();
+          chart?.toggleAttribute("data-filtered",Boolean(age.value));
+          el("provider-note").hidden=!age.selectedOptions[0].closest("optgroup");
+          const peak=Math.max(1,...buttons.map(size));
           for(const b of buttons) {
             b.disabled=!size(b);
             b.title=describe(b);
             b.setAttribute("aria-label",b.title);
+            const svg=b.querySelector("svg"), bar=svg.querySelector(".band-selection");
+            svg.setAttribute("aria-label",b.title);
+            svg.querySelector("title").textContent=b.title;
+            const height=age.value?100*size(b)/peak:0;
+            bar.setAttribute("y",100-height);
+            bar.setAttribute("height",height);
             b.setAttribute("aria-pressed",String(!reset.hidden && applied===age.value && reset.dataset.lower===b.dataset.band));
           }
-          if (buttons.length) status.textContent=describe(buttons.reduce((a,b)=>size(a)>size(b)?a:b));
+          if (buttons.length) {
+            const largest=buttons.reduce((a,b)=>size(a)>size(b)?a:b);
+            status.textContent=size(largest)?describe(largest):age.selectedOptions[0].textContent;
+          }
         };
         age.disabled=!buttons.some(b=>b.hasAttribute("data-recent"));
         age.onchange=refresh;
@@ -499,7 +520,7 @@ async function startViewer(version, prepared) {
               if (signal.aborted || !dialog.open || !scene) return;
               if (!Array.isArray(ids) || !ids.every(id=>Number.isInteger(id)&&id>0)) throw Error();
               const indices=ids.map(id=>slots.get(String(id))).filter(Number.isInteger);
-              const name=source?b.dataset.name:b.dataset.summary.split(" · ")[0]+(age.value?" · "+age.selectedOptions[0].textContent:"");
+              const name=source?b.dataset.name:b.dataset.summary.split(" · ")[0]+(age.value?" · "+filterLabel():"");
               const label=name+" · "+indices.length+" / "+ids.length;
               tools.gaps(ids.filter(id=>!slots.has(String(id))),name,!indices.length);
               if (!indices.length) {output.textContent=label;return;}

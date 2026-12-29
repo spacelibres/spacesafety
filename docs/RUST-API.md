@@ -97,6 +97,8 @@ fn compared(cdm: &Review) -> Option<usize> {
 
 首屏轻量查询用 `spacesafety leo-assessment --preview`、MCP `leo_assessment {"preview":true}` 或 Rust `spacesafety_catalogue::assessment::scene_preview(&tx, utc_ms)?`。不与单星编号合用。`cdm` 为近期交会计数，需结合 `cdm_clock` 判断时效。`marker_pairs` 最多取 100 对 CDM，无可用标记时可取最多 2048 对本地筛查结果，来源见 `marker_source`。缺失不代表安全。完整复核使用无参数查询。
 
+在同一只读事务中用 `assessment::read(&tx, at_ms)?`、CLI `leo-assessment` 或 MCP `leo_assessment {}` 读取 `population.recent_providers` 和各项 `bands[].recent_providers`。按编目编号归并近 24 小时非未来历元，`celestrak_only`、`space_track_only`、`spacebook_only`、`multiple` 互斥，合计为 `recent_including_supgp`。无可用来源表时为 null。CelesTrak GP、碎片补充和 SupGP 共算一站。这里只统计本机已有分发渠道，不能推断独立观测、轨道一致或碰撞概率。按需查询 800–900 km 的多站编号用 `assessment::band_by_provider(&tx, 800, at_ms, assessment::RecentProvider::Multiple)?`。网页对应 `/bands/800/multiple`，其他后缀为 `celestrak`、`track`、`book`。
+
 首屏的 `spacebook_analyst_ids` 只列出本轮标记中被 Spacebook 名称明确标记为 `Analyst Sat` 的临时编号。单目标 `spacebook_analyst_id` 为 true 时应核对身份，false 仅表示名称中没有该标记，null 表示没有可读名称或来源不可用。不能以编号范围、未知名称或多站同号推断正式身份。Rust 可用 `spacesafety::catalogue::fusion::is_analyst_name("42 - Analyst Sat")` 识别来源标记。数据流提示按 `feed_summary.attention` 统计，`primary_attention` 是其中主要来源子集。
 
 三维首页首次打开安全、交会、高度带或再入时才读取 `/scene/safety?lang=zh-CN`，返回同一读事务生成的 `badge` 和 `report`。该结果可能比首帧更新，在本页内复用，刷新页面可重新获取。

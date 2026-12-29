@@ -404,6 +404,54 @@ fn full_layers_match_after_revision_and_window_filter() -> Result<()> {
     Ok(())
 }
 #[test]
+fn provider_filters_match_population_and_do_not_double_count() -> Result<()> {
+    use RecentProvider::*;
+    let (db, at) = fixture()?;
+    assert!(read(&db, at)?.population.recent_providers.is_none());
+    assert!(band_by_provider(&db, 400, at, Multiple).is_err());
+    db.execute_batch(
+        "CREATE TABLE ct_gp(norad,epoch);
+        INSERT INTO ct_gp VALUES (1,'2026-01-01T00:00:00Z'),(1,'2026-01-01T01:00:00Z'),
+        (2,'2026-01-02T00:00:01Z'),(5,'2026-01-01T22:00:00Z'),
+        (4,'2026-01-01T22:00:00Z'),(99,'2026-01-01T22:00:00Z');
+        CREATE TABLE space_track_omm(norad_id,epoch);
+        INSERT INTO space_track_omm VALUES (2,'2026-01-01T00:00:00Z'),(5,'bad');
+        CREATE TABLE sb_omm(norad,epoch);
+        INSERT INTO sb_omm VALUES (1,'2025-12-31T23:59:59Z'),(5,'2026-01-01T22:00:00Z');",
+    )?;
+    let gp = coverage(&db, assessment_time(at)?)?;
+    assert_eq!(gp.provider(1, true), Some(CelesTrakOnly));
+    assert_eq!(gp.provider(2, true), Some(Multiple));
+    assert_eq!(gp.provider(3, true), Some(CelesTrakOnly));
+    let report = read(&db, at)?;
+    let p = report.population.recent_providers.unwrap();
+    assert_eq!(
+        p,
+        RecentProviders {
+            celestrak_only: 1,
+            space_track_only: 1,
+            spacebook_only: 0,
+            multiple: 1
+        }
+    );
+    assert_eq!(band_by_provider(&db, 400, at, CelesTrakOnly)?, [1]);
+    assert_eq!(band_by_provider(&db, 800, at, SpaceTrackOnly)?, [2]);
+    assert!(band_by_provider(&db, 800, at + 1, SpaceTrackOnly)?.is_empty());
+    assert_eq!(band_by_provider(&db, 1000, at, Multiple)?, [5]);
+    assert!(band_by_provider(&db, 1001, at, Multiple).is_err());
+    for b in report.bands {
+        let c = b.recent_providers.unwrap();
+        assert_eq!(
+            Some(c.celestrak_only + c.space_track_only + c.spacebook_only + c.multiple),
+            b.recent_including_supgp
+        );
+    }
+    db.execute("DELETE FROM ct_gp WHERE norad=5", [])?;
+    assert_eq!(band_by_provider(&db, 1000, at, SpacebookOnly)?, [5]);
+    Ok(())
+}
+
+#[test]
 fn epoch_age_partitions() -> Result<()> {
     use EpochAge::*;
     let (db, at) = fixture()?;

@@ -135,6 +135,10 @@ fn host_database_only() {
     );
     assert!(advertised(&review[0], "leo_assessment"));
     assert_eq!(
+        review[1]["result"]["structuredContent"]["population"].get("recent_providers"),
+        Some(&Value::Null)
+    );
+    assert_eq!(
         review[1]["result"]["structuredContent"]["debris_families"],
         json!([])
     );
