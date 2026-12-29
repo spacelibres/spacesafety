@@ -159,6 +159,10 @@ fn host_database_only() {
         Some(&serde_json::Value::Null)
     );
     assert_eq!(
+        review[1]["result"]["structuredContent"].get("participant_positions"),
+        Some(&serde_json::Value::Null)
+    );
+    assert_eq!(
         review[1]["result"]["structuredContent"].get("participant_epochs"),
         Some(&serde_json::Value::Null)
     );

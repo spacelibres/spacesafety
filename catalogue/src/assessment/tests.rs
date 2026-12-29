@@ -162,6 +162,7 @@ fn target_before_ranking() -> Result<()> {
     let coverage = ParticipantCoverage::read(&db, at)?;
     assert_eq!(coverage.distinct, Some(17));
     assert!(report.participant_epochs.is_none());
+    assert!(report.participant_positions.is_none());
     assert_eq!(coverage.ids(ParticipantGroup::Shared), Some(vec![2, 5]));
     assert_eq!(coverage.triple, None);
     assert_eq!(
@@ -270,6 +271,43 @@ fn single_orbit_comparison_without_encounters() -> Result<()> {
     assert_eq!(none.gaps["CelesTrak"].reason, Gap::Limit);
     assert_eq!(none.gaps["Spacebook"].reason, Gap::Future);
     assert!(none.groups.is_empty());
+    Ok(())
+}
+#[test]
+fn participant_positions_rank_distinct_fits_at_one_instant() -> Result<()> {
+    let (db, ms) = fixture()?;
+    db.execute_batch("CREATE TABLE ct_gp(norad INTEGER PRIMARY KEY,intl,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar);
+    CREATE TABLE space_track_cdm_public(cdm_id,sat1_norad,sat2_norad,tca,min_range_km,created,pc,emergency);")?;
+    for id in 10..25 {
+        db.execute("INSERT INTO ct_satcat VALUES(?1,'X','DEB','EA','ORB',NULL,400,410,printf('2020-%03dA',?1))",[id])?;
+        db.execute("INSERT INTO ct_gp SELECT norad,intl,'2026-01-01T23:00:00Z',15.1,0.0001,90.,0.,0.,90.,0,0. FROM ct_satcat WHERE norad=?1",[id])?;
+        db.execute("INSERT INTO space_track_cdm_public VALUES(?1,1,?1,'2026-01-02T01:00:00Z',0.1,NULL,NULL,0)",[id])?;
+    }
+    db.execute_batch(
+        "CREATE TABLE sb_omm AS SELECT * FROM ct_gp;
+        UPDATE sb_omm SET anomaly=91 WHERE norad BETWEEN 11 AND 22;
+        UPDATE sb_omm SET intl='2020-099A' WHERE norad=23;
+        UPDATE sb_omm SET epoch='2026-01-02T00:00:01Z' WHERE norad=24;
+        CREATE TABLE ct_supgp AS SELECT 'supgp-test' feed,* FROM ct_gp WHERE norad=22;
+        UPDATE ct_supgp SET anomaly=92;",
+    )?;
+    let report = read(&db, ms)?;
+    let p = report.participant_positions.unwrap();
+    assert_eq!(p.as_of, report.as_of);
+    assert_eq!(p.compared, 12);
+    assert_eq!(p.one_fit_ids(), &[10, 23, 24]);
+    assert_eq!(p.unavailable_ids(), &[1]);
+    assert_eq!(p.largest.len(), 10);
+    assert_eq!(p.largest[0].norad, 22);
+    assert_eq!(p.largest[0].sources[1], ["SupGP"]);
+    assert_eq!(p.largest[1].norad, 11);
+    assert_eq!(p.largest[9].norad, 19);
+    for peak in &p.largest {
+        let one = OrbitComparison::read(&db, ms, peak.norad)?;
+        assert_eq!(Some(peak.separation_km), one.max_separation_km);
+    }
+    let json = serde_json::to_string(&p)?;
+    assert!(!json.contains("_ids") && !json.contains("position_km"));
     Ok(())
 }
 #[test]

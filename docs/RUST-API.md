@@ -97,6 +97,8 @@ fn compared(cdm: &Review) -> Option<usize> {
 
 首屏轻量查询用 `spacesafety leo-assessment --preview`、MCP `leo_assessment {"preview":true}` 或 Rust `spacesafety_catalogue::assessment::scene_preview(&tx, utc_ms)?`。不与单星编号合用。`cdm` 为近期交会计数，需结合 `cdm_clock` 判断时效。`marker_pairs` 最多取 100 对 CDM，无可用标记时可取最多 2048 对本地筛查结果，来源见 `marker_source`。缺失不代表安全。完整复核使用无参数查询。
 
+用 Rust `assessment::read`、CLI `leo-assessment` 或 MCP `leo_assessment {}` 的 `participant_positions` 查看全部去重交会目标在 `as_of` 时刻的预报分歧，包含非低轨对端。未接入交会来源或根数表时为 null。普通 GP 限七天、SupGP 限 24 小时，排除未来历元、身份不符和无法传播的输入，相同根数合并。三组 `compared`、`one_fit`、`unavailable` 合计等于参与目标数。Rust 通过对应的 `*_ids()` 获取成员。仅有一组无法比较，不能记作零差异。按 `largest` 检查最多十项同一目标 SGP4/TEME 三维最大位置差（km），展开距离可查两组来源和历元。此差值与最近接近距离、实测误差和碰撞概率均不同。单星另查可能使用更晚的时刻。
+
 交会复核窗口的时钟图标下可按近期根数来源定位目标。读取 `participant_epochs.recent_providers`，四项之和等于 `participant_epochs.recent`，仅在有交会与历元覆盖信息时提供。Rust 用 `provider_ids(RecentProvider::Multiple)` 等取得该组去重编号，包含非低轨交会对端。根数分发站点和预警来源分开看。切勿把多站覆盖当成独立观测或轨道一致。
 
 在同一只读事务中用 `assessment::read(&tx, at_ms)?`、CLI `leo-assessment` 或 MCP `leo_assessment {}` 读取 `population.recent_providers` 和各项 `bands[].recent_providers`。按编目编号归并近 24 小时非未来历元，`celestrak_only`、`space_track_only`、`spacebook_only`、`multiple` 互斥，合计为 `recent_including_supgp`。无可用来源表时为 null。CelesTrak GP、碎片补充和 SupGP 共算一站。这里只统计本机已有分发渠道，不能推断独立观测、轨道一致或碰撞概率。按需查询 800–900 km 的多站编号用 `assessment::band_by_provider(&tx, 800, at_ms, assessment::RecentProvider::Multiple)?`。网页对应 `/bands/800/multiple`，其他后缀为 `celestrak`、`track`、`book`。

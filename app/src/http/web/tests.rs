@@ -223,12 +223,17 @@ fn overview_preserves_confirmed_zero_and_unknown() {
     }
     db.execute_batch("UPDATE ct_gp SET epoch=strftime('%Y-%m-%dT%H:%M:%SZ','now','-1 hour');
         CREATE TABLE sb_omm AS SELECT * FROM ct_gp;
+        UPDATE sb_omm SET anomaly=91;
         INSERT INTO sb_omm SELECT 2,'2020-002A',epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar FROM ct_gp;").unwrap();
     for lang in LANGS.keys() {
         let args = Words::from([("lang".into(), lang.clone())]);
         let p = Page::parse("/", &args, "").unwrap();
         let (badge, _) = p.safety_sections(&db, true).unwrap();
         assert!(badge.contains(r#"data-encounter="provider-multiple" data-ids='[1]'"#));
+        assert!(badge.contains(r#"data-encounter="position-compared" data-ids='[1]'"#));
+        assert!(badge.contains(r#"data-encounter="position-none" data-ids='[2]'"#));
+        assert!(badge.contains(r#"data-encounter="peak-1" data-ids='[1]'"#));
+        assert!(badge.contains(&p.t("safety.positionNote")));
         assert!(badge.contains(r#"data-encounter="provider-book" data-ids='[2]'"#));
         assert!(!badge.contains("data-encounter=\"provider-track\""));
         assert!(badge.contains(&p.t("scene.providerNote")));

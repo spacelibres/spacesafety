@@ -33,8 +33,8 @@ mod supplement;
 pub mod sweep;
 pub use pod::PodValidation;
 pub use recheck::{
-    CrossCheck, Estimate, Gap, InputGap, OrbitComparison, OrbitGroup, PositionDifference,
-    operator_inputs,
+    CrossCheck, Estimate, Gap, InputGap, OrbitComparison, OrbitGroup, ParticipantPositions,
+    PositionDifference, PositionPeak, operator_inputs,
 };
 pub use supplement::{FitDifference, FitSummary, OperatorCoverage};
 #[cfg(test)]
@@ -173,6 +173,7 @@ pub struct Assessment {
     pub keeptrack_summary: Option<KeepTrackSummary>,
     pub participant_coverage: ParticipantCoverage,
     pub participant_epochs: Option<ParticipantEpochs>,
+    pub participant_positions: Option<ParticipantPositions>,
     pub encounter_layers: EncounterLayers,
     pub alert_clocks: AlertClocks,
     pub recent_including_supgp: Option<usize>,
@@ -677,6 +678,11 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
             gp.provider(id, supplement.as_ref().is_some_and(|s| s.contains_key(&id)))
         })
     });
+    let participant_positions = participant_epochs
+        .as_ref()
+        .and_then(|_| participant_coverage.ids(ParticipantGroup::Distinct))
+        .map(|ids| ParticipantPositions::collect(db, at, ids, supplement.as_ref()))
+        .transpose()?;
     let mut recent_by_source: BTreeMap<String, usize> = gp
         .sets
         .into_iter()
@@ -733,6 +739,7 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         keeptrack_summary: keeptrack::compare(db, at, &objects, fetched.get("socrates").copied())?,
         participant_coverage,
         participant_epochs,
+        participant_positions,
         encounter_layers,
         alert_clocks: AlertClocks::read(db, at, &fetched)?,
         recent_including_supgp,

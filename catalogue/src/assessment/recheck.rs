@@ -8,7 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 mod position;
 #[cfg(test)]
 mod tests;
-pub use position::{OrbitComparison, OrbitGroup, PositionDifference};
+pub use position::{
+    OrbitComparison, OrbitGroup, ParticipantPositions, PositionDifference, PositionPeak,
+};
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]

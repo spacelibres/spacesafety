@@ -132,13 +132,16 @@ impl Page<'_> {
             Gap::Boundary => t("safety.edge"),
         }
     }
+    fn position_distance(km: Option<f64>) -> String {
+        match km {
+            Some(km) if km > 0. && km < 0.0005 => "&lt;1 m".into(),
+            km => distance(km),
+        }
+    }
     fn position_detail(&self, out: &mut String, r: &assessment::OrbitComparison) {
         let name = self.t("safety.positionSpread");
         let note = self.t("safety.positionNote");
-        let separation = |km| match km {
-            Some(km) if km > 0. && km < 0.0005 => "&lt;1 m".into(),
-            km => distance(km),
-        };
+        let separation = Self::position_distance;
         let value = separation(r.max_separation_km);
         let _ = write!(
             out,
@@ -824,6 +827,9 @@ impl Page<'_> {
                 stamp(report.as_of)
             );
         }
+        if scene && let Some(p) = &report.participant_positions {
+            self.position_filters(html, p);
+        }
         if scene && !report.debris_families.is_empty() {
             let _ = write!(
                 html,
@@ -889,6 +895,55 @@ impl Page<'_> {
             r#"<output role="status">{}</output></section>"#,
             t("safety.overlap")
         );
+    }
+    fn position_filters(&self, html: &mut String, p: &assessment::ParticipantPositions) {
+        let total = p.compared + p.one_fit + p.unavailable;
+        if total == 0 {
+            return;
+        }
+        let name = self.t("safety.positionSpread");
+        let note = self.t("safety.positionNote");
+        let _ = write!(
+            html,
+            r#"<details class="participant-epochs"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="4"/><circle cx="18" cy="12" r="4"/><path d="M5 5h14M8 2 5 5l3 3m8-6 3 3-3 3"/></svg> {name} · <bdi>{} / {total}</bdi></summary><small>{note}</small><small>SGP4 · TEME · {}</small><div class="map-layers">"#,
+            p.compared,
+            stamp(p.as_of)
+        );
+        for (key, label, ids) in [
+            ("compared", self.t("safety.manyFits"), p.compared_ids()),
+            ("one", self.t("safety.oneFit"), p.one_fit_ids()),
+            ("none", self.t("sky.unavailable"), p.unavailable_ids()),
+        ] {
+            if ids.is_empty() {
+                continue;
+            }
+            let title = format!("{name} · {label} · {}", ids.len());
+            let _ = write!(
+                html,
+                r#"<button data-encounter="position-{key}" data-ids='{ids:?}' data-name="{label}" title="{title}" aria-label="{title}" aria-pressed="false"><bdi>{label} · {}</bdi></button>"#,
+                ids.len()
+            );
+        }
+        html.push_str("</div>");
+        let locate = self.t("safety.locate");
+        for peak in &p.largest {
+            let id = peak.norad;
+            let delta = Self::position_distance(Some(peak.separation_km));
+            let sources = |i: usize| {
+                format!(
+                    "{} · {}",
+                    peak.sources[i].join(" + "),
+                    stamp(peak.epochs[i])
+                )
+            };
+            let _ = write!(
+                html,
+                r##"<div class="map-layers"><button data-encounter="peak-{id}" data-ids='[{id}]' data-name="#{id} · {name} · {delta}" title="{locate} · #{id}" aria-label="{locate} · #{id}" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></svg></button><a href="/catalogue/{id}/safety"><bdi>#{id}</bdi></a><details><summary><bdi>{delta}</bdi></summary><small><bdi>{}</bdi><br><bdi>{}</bdi></small></details></div>"##,
+                sources(0),
+                sources(1)
+            );
+        }
+        html.push_str("</details>");
     }
     pub(super) fn pair_control(&self, [a, b]: [u32; 2]) -> String {
         if a == b || a == 0 || b == 0 {
