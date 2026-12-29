@@ -55,7 +55,11 @@ body:has(#scene) {overflow:hidden}
 #scene .leo-numbers .leo-match {grid-template-columns:26px 1fr auto}
 #scene .leo-numbers .leo-match small {grid-column:1/-1}
 }
-#scene .scene-tools svg {width:21px;height:21px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#scene #scene-refresh[hidden] {display:none}
+#scene #scene-refresh[aria-busy=true] {cursor:progress;color:var(--primary)}
+#scene #scene-refresh[aria-disabled=true] {cursor:default;color:var(--muted)}
+#scene #scene-refresh[data-count] {color:var(--warning)}
+#scene #scene-refresh svg,#scene .scene-tools svg {width:21px;height:21px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
 #scene :is(.scene-tools,.world-zoom,dialog>header) button:is(:hover,:focus-visible) {color:var(--primary);background:var(--bg-elev2)}
 #scene [data-count]::before {content:attr(data-count);position:absolute;top:0;right:-3px;min-width:17px;padding:2px;border-radius:12px;font:700 11px var(--mono);color:var(--bg);background:var(--warning)}
 #scene :is(.scene-tools,.world-zoom,dialog>header) button:is(:hover,:focus-visible)::after {content:attr(aria-label);position:absolute;left:calc(100% + 13px);top:50%;transform:translateY(-50%);width:max-content;max-width:min(260px,58vw);font:14px/1.4 var(--sans);background:var(--text);color:var(--bg);border-radius:var(--control-radius);padding:7px 11px;z-index:9;pointer-events:none}

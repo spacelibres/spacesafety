@@ -58,6 +58,10 @@ impl Page<'_> {
             serde_json::to_string(preview.map_or(&[][..], |p| p.marker_pairs.as_slice())).unwrap();
         let lang = self.lang;
         let retry = self.t("scene.retry");
+        let refresh = self.t("globe.refresh");
+        let stale = self.t("env.stale");
+        let clear = self.t("scene.clearRefresh");
+        let build = env!("CARGO_PKG_VERSION");
         let mut tools = String::new();
         for (name, key, path) in [
             (
@@ -126,7 +130,8 @@ impl Page<'_> {
         let t = |k| self.t(k);
         let shield = self.target_shield(None);
         format!(
-            r#"<div id="scene" class="world-frame" data-markers='{markers}' data-safety="/scene/safety?lang={lang}">{globe}<nav class="scene-tools" aria-label="{}">{tools}</nav>
+            r#"<div id="scene" class="world-frame" data-build="{build}" data-markers='{markers}' data-safety="/scene/safety?lang={lang}">{globe}<nav class="scene-tools" aria-label="{}">{tools}</nav>
+<button id="scene-refresh" type="button" hidden aria-label="{refresh}" data-stale="{stale}" data-clear="{clear}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button>
 <button id="band-reset" hidden title="{}" aria-label="{}"><bdi></bdi> ×</button>
 <dialog id="scene-dialog" aria-labelledby="scene-title" data-error="{}"><header><button id="scene-back" hidden aria-label="{}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button><h2 id="scene-title" tabindex="-1"></h2><form method="dialog"><button aria-label="{}">×</button></form></header>
 <div id="scene-body"><section data-view="pending"><output role="status">…</output><button hidden id="scene-retry" aria-label="{retry}" title="{retry}" type="button" class="target-shield"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></section><section data-view="topic" class="leo"></section><section data-view="safety"></section><section data-view="review">{badge}<a href="/screening/socrates">SOCRATES ↗</a></section>

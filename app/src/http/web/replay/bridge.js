@@ -20,6 +20,7 @@ function bindScene(root) {
     }
   };
   move("prefs",[".sky-nav .lang-picker","#prefs"]);
+  root.querySelector(".world-zoom").append(root.querySelector("#scene-refresh"));
   move("info",[".world-info",".world article>small:last-child"]);
   move("target",[".world article>.sky-line","#transport"]);
   panel("target").querySelector("#target")?.after(panel("target").querySelector(".target-shield"));
@@ -108,7 +109,9 @@ function bindScene(root) {
         mode:"same-origin",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(30000)
       });
       if(!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw Error();
-      installSafety(await response.json());
+      const snapshot=await response.json();
+      if(!root.isConnected) return;
+      installSafety(snapshot);
       if(active==="pending" && dialog.open) show(wanted.name,wanted.label);
     } catch {
       status.textContent=dialog.dataset.error;
@@ -234,17 +237,16 @@ function bindScene(root) {
   return tool;
 }
 
-(async () => {
+async function startViewer(version, prepared) {
   const el = id => document.getElementById(id);
-  const version = new URL(document.currentScript.src).search;
   const tools = el("scene") && bindScene(el("scene"));
   const fleet = document.querySelector("[data-fleet]");
-  const points = JSON.parse(fleet ? fleet.dataset.fleet : document.querySelector("[data-track]").dataset.track);
+  const points = prepared?.points ?? JSON.parse(fleet ? fleet.dataset.fleet : document.querySelector("[data-track]").dataset.track);
   const slider = el("transport").querySelector("input");
   const toggle = el("toggle");
   const last = points.length - 1;
-  const { instance } = await WebAssembly.instantiateStreaming(fetch("/viewer/clock.wasm" + version), {
-    env: { epoch: i => points[i].ms }
+  const { instance } = prepared ?? await WebAssembly.instantiateStreaming(fetch("/viewer/clock.wasm" + version), {
+    env: { epoch: fleet ? Number : i => points[i].ms }
   });
   const { tick, step } = instance.exports;
   let draw, frame, start, base, scene, timer;
@@ -264,7 +266,7 @@ function bindScene(root) {
     updateRings?.();
     document.querySelectorAll("[data-band],[data-encounter]").forEach(b=>b.setAttribute("aria-pressed","false"));
   }
-  function select(i) {
+  function select(i,center=true) {
     const p = points[i];
     const slot = subset ? subset.indexOf(i) : i;
     if (slot < 0) resetBand();
@@ -278,7 +280,7 @@ function bindScene(root) {
       const shield=el("target").parentElement.querySelector(".target-shield");
       if(shield) {shield.href=el("target").href+"/safety";shield.hidden=false;}
       el("height").textContent = (scene ? scene.altitude(i) : p[4]) + " km";
-      if (draw) draw(i);
+      if (draw && center) draw(i);
       return;
     }
     const label = new Date(p.ms).toISOString().replace("T"," ").replace(".000Z"," UTC");
@@ -317,17 +319,17 @@ function bindScene(root) {
   el("forward").onclick = () => move(1);
   slider.oninput = () => move(0);
   if (!fleet) document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
+  const lifecycle = new AbortController();
   if (tools) document.addEventListener("spaceeyes-find",e=>{
     const i=points.findIndex(p=>p[0]===e.detail);
     if(i>=0)select(i);
-  });
+  },{signal:lifecycle.signal});
   select(0);
   el("fallback").hidden = true;
   el("transport").hidden = false;
 
   const canvas = el("earth");
   let observer, pending, drag;
-  const lifecycle = new AbortController();
   let review = fleet && el("review-map");
   function dispose() {
     clearInterval(timer);
@@ -356,8 +358,8 @@ function bindScene(root) {
     }
   }
   try {
-    const bindings = await import("/viewer/spaceeyes.js" + version);
-    await bindings.default({module_or_path:"/viewer/spaceeyes_bg.wasm" + version});
+    const bindings = prepared?.bindings ?? await import("/viewer/spaceeyes.js" + version);
+    if(!prepared) await bindings.default({module_or_path:"/viewer/spaceeyes_bg.wasm" + version});
     const ctx = canvas.getContext("2d", {alpha:false});
     const style = getComputedStyle(document.documentElement);
     const palette = ["--bg-elev2","--primary","--text"].flatMap(key => {
@@ -365,7 +367,7 @@ function bindScene(root) {
       ctx.fillRect(0,0,1,1);
       return Array.from(ctx.getImageData(0,0,1,1).data.slice(0,3));
     });
-    scene = new bindings.Globe(JSON.stringify(points),fleet?.dataset.frame || "",new Uint8Array(palette));
+    scene = prepared?.globe ?? new bindings.Globe(JSON.stringify(points),fleet?.dataset.frame || "",new Uint8Array(palette));
     const slots = (tools || review) && new Map(points.map((p,i) => [String(p[0]),i]));
     if(tools) {
       const reset=el("band-reset");
@@ -625,24 +627,115 @@ function bindScene(root) {
       for (const [id, scale] of [["closer",1.35],["farther",1/1.35]]) {
         el(id).onclick = () => { scene.orbit(0,0,scale); request(); };
       }
-      if(initialIndex!==undefined) select(initialIndex);
-      else review?.querySelector("[data-review]:not([hidden]) button:enabled")?.click();
-      scene.orbit(0,0,(review || initialIndex!==undefined) && slider.valueAsNumber !== 0 ? 1.12 : 1.5);
-      request();
+      if(prepared) {
+        // Preserve camera orientation. Re-resolve the selected NORAD ID rather
+        // than reusing a positional index from the previous catalogue.
+        const index=slots.get(String(prepared.id));
+        if(index!==undefined) select(index,false);
+        paint();
+      } else {
+        if(initialIndex!==undefined) select(initialIndex);
+        else review?.querySelector("[data-review]:not([hidden]) button:enabled")?.click();
+        scene.orbit(0,0,(review || initialIndex!==undefined) && slider.valueAsNumber !== 0 ? 1.12 : 1.5);
+        request();
+      }
     } else draw(activeIndex());
     const motion = el("motion");
     if (fleet && motion) {
       const epoch = JSON.parse(fleet.dataset.frame).ms;
       const time = el("globe-time");
-      let paused = false, lastSecond = 0;
+      const root = el("scene");
+      const refreshButton = el("scene-refresh");
+      const label = refreshButton?.getAttribute("aria-label");
+      let paused=false, lastSecond=0, loadingFrame=false, failed=false, retryAt=0;
+      let reloadRequired=false;
+      const signal=lifecycle.signal;
+      const held=()=>document.hidden || paused || subset || drag || el("scene-dialog")?.open;
+      function indicate(seconds) {
+        if(!refreshButton) return;
+        const stale=seconds>300 || seconds<0 || failed;
+        const state=subset ? refreshButton.dataset.clear : paused ? motion.dataset.play : label;
+        const description=(stale ? refreshButton.dataset.stale+" · " : "")+state+" · "+new Date(epoch).toISOString().replace("T"," ").replace(".000Z"," UTC");
+        refreshButton.setAttribute("aria-label",description);
+        refreshButton.setAttribute("aria-disabled",String(Boolean(subset || paused)));
+        refreshButton.setAttribute("aria-busy",String(loadingFrame));
+        if(stale || paused) refreshButton.dataset.count=paused ? "Ⅱ" : "!";
+        else delete refreshButton.dataset.count;
+      }
+      async function renew() {
+        if(loadingFrame || signal.aborted || held() || reloadRequired) return;
+        loadingFrame=true;
+        let candidate;
+        indicate(Math.floor((Date.now()-epoch)/1000));
+        try {
+          const response=await fetch(location.href,{
+            cache:"no-store",mode:"same-origin",redirect:"error",
+            signal:AbortSignal.any([signal,AbortSignal.timeout(30000)])
+          });
+          if(!response.ok || !response.headers.get("content-type")?.includes("text/html")) throw Error();
+          const doc=new DOMParser().parseFromString(await response.text(),"text/html");
+          if(signal.aborted || held()) return;
+          const next=doc.getElementById("scene");
+          if(!next) throw Error();
+          if(next.dataset.build!==root.dataset.build || next.dataset.safety!==root.dataset.safety) {
+            reloadRequired=true;
+            throw Error();
+          }
+          next.querySelectorAll("script,link").forEach(n=>n.remove());
+          const stage=next.querySelector("[data-fleet]");
+          const frame=JSON.parse(stage.dataset.frame);
+          if(!frame.motion || !Number.isSafeInteger(frame.ms) || frame.ms<=epoch ||
+             Math.abs(Date.now()-frame.ms)>30000 || !next.querySelector("#motion")) throw Error();
+          const targets=JSON.parse(stage.dataset.fleet);
+          candidate=new bindings.Globe(stage.dataset.fleet,stage.dataset.frame,new Uint8Array(palette));
+          candidate.inherit_view(scene);
+          const id=points[activeIndex()][0];
+          const index=targets.findIndex(p=>p[0]===id);
+          if(index<0) {
+            // Never silently substitute another target. Offer a full refresh.
+            reloadRequired=true;
+            throw Error();
+          }
+          // Validate a render before retiring the displayed Wasm instance.
+          candidate.render(canvas.width,canvas.height,index);
+          const focus=document.activeElement?.id;
+          const control=document.activeElement?.dataset.panel;
+          next.querySelector('[data-view="prefs"]').append(...root.querySelector('[data-view="prefs"]').childNodes);
+          dispose();
+          root.replaceWith(next);
+          const globe=candidate;
+          candidate=undefined;
+          await startViewer(version,{instance,bindings,points:targets,globe,id});
+          if(control) next.querySelector('[data-panel="'+CSS.escape(control)+'"]')?.focus({preventScroll:true});
+          else if(focus) next.querySelector("#"+CSS.escape(focus))?.focus({preventScroll:true});
+        } catch {
+          if(!signal.aborted) {
+            failed=true;
+            retryAt=Date.now()+30000;
+          }
+        } finally {
+          candidate?.free();
+          loadingFrame=false;
+          if(!signal.aborted) indicate(Math.floor((Date.now()-epoch)/1000));
+        }
+      }
       const refresh = () => {
-        if (paused || document.hidden || !scene) return;
+        if (document.hidden || !scene) return;
         const seconds = Math.floor((Date.now()-epoch)/1000);
-        if (seconds === lastSecond) return;
+        if(refreshButton) {
+          indicate(seconds);
+          if((seconds>=270 || failed) && Date.now()>=retryAt) renew();
+        }
+        if(paused || seconds===lastSecond) return;
         if (seconds < 0 || seconds > 300 || !scene.advance(seconds)) {
-          clearInterval(timer);
-          motion.disabled = true;
-          motion.textContent = motion.dataset.stopped;
+          if(refreshButton) {
+            failed=true;
+            indicate(seconds);
+          } else {
+            clearInterval(timer);
+            motion.disabled = true;
+            motion.textContent = motion.dataset.stopped;
+          }
           return;
         }
         lastSecond = seconds;
@@ -650,6 +743,14 @@ function bindScene(root) {
         el("height").textContent = scene.altitude(activeIndex()) + " km";
         request();
       };
+      if(refreshButton) {
+        refreshButton.hidden=false;
+        refreshButton.onclick=()=>{
+          if(reloadRequired && !held()) location.reload();
+          else renew();
+        };
+        document.addEventListener("visibilitychange",refresh,{signal});
+      }
       motion.hidden = false;
       motion.onclick = () => {
         paused = !paused;
@@ -660,7 +761,8 @@ function bindScene(root) {
       refresh();
     }
   } catch (err) { fallback(err); }
-})().catch(err => {
+}
+startViewer(new URL(document.currentScript.src).search).catch(err => {
   console.warn(err);
   const loading = document.getElementById("globe-loading");
   if (loading) loading.textContent = loading.dataset.error;

@@ -52,6 +52,18 @@ impl Globe {
         view.center(0);
         Ok(view)
     }
+    /// Keep the camera across validated fleet snapshots. Point indices, masks,
+    /// pixels and motion belong to the new epoch and must never be inherited.
+    pub fn inherit_view(&mut self, previous: &Globe) -> Result<(), String> {
+        if !self.fleet || !previous.fleet {
+            return Err("expected fleet".into());
+        }
+        self.yaw = previous.yaw;
+        self.pitch = previous.pitch;
+        self.zoom = previous.zoom;
+        self.screen.clear();
+        Ok(())
+    }
     pub fn advance(&mut self, seconds: u32) -> bool {
         self.motion
             .as_mut()
@@ -291,6 +303,14 @@ mod tests {
         let old = g.points.clone();
         assert!(!g.advance(301));
         assert_eq!(old, g.points);
+        g.orbit(0.3, -0.1, 1.25);
+        g.filter_fleet(&[1]).unwrap();
+        let mut next = make();
+        let initial = next.points.clone();
+        next.inherit_view(&g).unwrap();
+        assert_eq!((next.yaw, next.pitch, next.zoom), (g.yaw, g.pitch, g.zoom));
+        assert_eq!(next.points, initial);
+        assert!(next.visible.is_empty() && next.advance(1));
         assert!(Globe::new("[[1,7000000,0,0,629]]", frame, &[0; 9]).is_err());
     }
     #[test]

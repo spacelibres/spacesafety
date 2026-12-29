@@ -321,6 +321,12 @@ fn scene_tools_in_every_language() {
         let page = Page::parse("/", &args, "").unwrap();
         let html = page.scene("globe".into(), None);
         assert!(html.contains(&format!("/scene/safety?lang={lang}")));
+        assert!(
+            html.contains("id=\"scene-refresh\"")
+                && html.contains(&page.t("scene.clearRefresh"))
+                && html.contains(&page.t("env.stale"))
+        );
+        assert!(html.contains(&format!("data-build=\"{}\"", env!("CARGO_PKG_VERSION"))));
         assert!(html.contains("data-markers='[]'") && html.contains(&page.t("scene.retry")));
         assert!(!html.contains("data-topic=") && !html.contains("id=\"review-map\""));
         assert_eq!(html.matches("aria-haspopup=\"dialog\"").count(), 12);
