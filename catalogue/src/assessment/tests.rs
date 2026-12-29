@@ -17,10 +17,17 @@ fn source_membership_is_not_pair_matching() -> Result<()> {
     };
     let none = ParticipantCoverage::collect(&layers);
     assert_eq!(none.ids(Distinct), None);
+    assert!(ParticipantEpochs::collect(&none, |_| EpochAge::Recent).is_none());
     layers.cdm = layer(vec![3, 1, 2, 1]);
     let one = ParticipantCoverage::collect(&layers);
     assert_eq!(one.ids(Distinct), Some(vec![1, 2, 3]));
     assert_eq!(one.ids(Shared), None);
+    assert!(
+        ParticipantEpochs::collect(&one, |_| EpochAge::Unavailable)
+            .unwrap()
+            .shared_gaps()
+            .is_none()
+    );
     layers.matched = layer(vec![1, 2]);
     layers.socrates = layer(vec![]);
     let empty = ParticipantCoverage::collect(&layers);
@@ -32,6 +39,19 @@ fn source_membership_is_not_pair_matching() -> Result<()> {
     assert_eq!(c.ids(Distinct), Some(vec![1, 2, 3, 4, 5, 6]));
     assert_eq!(c.ids(Shared), Some(vec![1, 3, 4]));
     assert_eq!(c.ids(Triple), Some(vec![1]));
+    let p = ParticipantEpochs::collect(&c, |id| match id {
+        1 | 5 => EpochAge::Recent,
+        2 => EpochAge::Delayed,
+        3 => EpochAge::Old,
+        _ => EpochAge::Unavailable,
+    })
+    .unwrap();
+    assert_eq!(p.ids(EpochAge::Unavailable), &[4, 6]);
+    assert_eq!(p.shared_gaps(), Some([3, 4].as_slice()));
+    assert_eq!(
+        serde_json::to_value(p)?,
+        serde_json::json!({"recent":2,"over_24_to_72h":1,"over_72h":1,"unavailable":2,"shared_without_recent":2})
+    );
     assert_eq!(
         serde_json::to_value(c)?,
         serde_json::json!({"sources":3,"distinct":6,"shared":3,"triple":1})
@@ -77,6 +97,7 @@ fn target_before_ranking() -> Result<()> {
     assert_eq!((all.events, all.objects), (15, 17));
     let coverage = ParticipantCoverage::read(&db, at)?;
     assert_eq!(coverage.distinct, Some(17));
+    assert!(report.participant_epochs.is_none());
     assert_eq!(coverage.ids(ParticipantGroup::Shared), Some(vec![2, 5]));
     assert_eq!(coverage.triple, None);
     assert_eq!(
@@ -112,6 +133,32 @@ fn target_before_ranking() -> Result<()> {
             .events,
         0
     );
+    Ok(())
+}
+#[test]
+fn participant_age_windows() -> Result<()> {
+    let (db, at) = fixture()?;
+    db.execute_batch("CREATE TABLE ct_gp(norad,intl,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar);
+    INSERT INTO ct_gp VALUES
+    (1,'2020-001A','2026-01-01T00:00:00Z',15.1,0.0001,90.,0.,0.,90.,0,0.),
+    (2,'2020-002A','2025-12-30T00:00:00Z',15.1,0.0001,90.,180.,0.,90.,0,0.),
+    (5,'2020-005A','2025-12-29T23:59:59Z',15.1,0.0001,90.,180.,0.,90.,0,0.),
+    (99,'','2026-01-02T00:00:01Z',15.1,0.0001,90.,180.,0.,90.,0,0.);
+    CREATE TABLE space_track_cdm_public(cdm_id,sat1_norad,sat2_norad,tca,min_range_km,created,pc,emergency);
+    INSERT INTO space_track_cdm_public VALUES
+    (1,1,2,'2026-01-02T01:00:00Z',0.1,NULL,NULL,0),(2,5,99,'2026-01-02T01:00:00Z',0.1,NULL,NULL,0);")?;
+    let p = read(&db, at)?.participant_epochs.unwrap();
+    assert_eq!(p.ids(EpochAge::Recent), &[1]);
+    assert_eq!(p.ids(EpochAge::Delayed), &[2]);
+    assert_eq!(p.ids(EpochAge::Old), &[5]);
+    assert_eq!(p.ids(EpochAge::Unavailable), &[99]);
+    db.execute_batch(
+        "CREATE TABLE ct_supgp AS SELECT 'supgp-css' feed,* FROM ct_gp WHERE norad=5;
+        UPDATE ct_supgp SET epoch='2026-01-02T00:00:00Z'",
+    )?;
+    let p = read(&db, at)?.participant_epochs.unwrap();
+    assert_eq!(p.ids(EpochAge::Recent), &[1, 5]);
+    assert_eq!(p.over_72h, 0);
     Ok(())
 }
 #[test]

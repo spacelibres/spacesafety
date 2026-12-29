@@ -120,6 +120,58 @@ impl ParticipantCoverage {
     }
 }
 
+/// Epoch coverage across all unique encounter participants, including
+/// counterparties outside the LEO catalogue. Not a propagation quality test.
+#[derive(Debug, Serialize)]
+pub struct ParticipantEpochs {
+    pub recent: usize,
+    pub over_24_to_72h: usize,
+    pub over_72h: usize,
+    pub unavailable: usize,
+    /// Overlaps the last three groups. None without two encounter sources.
+    pub shared_without_recent: Option<usize>,
+    #[serde(skip)]
+    buckets: BTreeMap<EpochAge, Vec<u32>>,
+    #[serde(skip)]
+    shared_gaps: Vec<u32>,
+}
+
+impl ParticipantEpochs {
+    pub(super) fn collect(
+        coverage: &ParticipantCoverage,
+        age: impl Fn(u32) -> EpochAge,
+    ) -> Option<Self> {
+        coverage.distinct?;
+        let mut buckets = BTreeMap::<EpochAge, Vec<u32>>::new();
+        let mut shared_gaps = Vec::new();
+        for (&id, mask) in &coverage.members {
+            let group = age(id);
+            buckets.entry(group).or_default().push(id);
+            if mask.count_ones() >= 2 && group != EpochAge::Recent {
+                shared_gaps.push(id);
+            }
+        }
+        let count = |group| buckets.get(&group).map_or(0, Vec::len);
+        Some(Self {
+            recent: count(EpochAge::Recent),
+            over_24_to_72h: count(EpochAge::Delayed),
+            over_72h: count(EpochAge::Old),
+            unavailable: count(EpochAge::Unavailable),
+            shared_without_recent: coverage.shared.map(|_| shared_gaps.len()),
+            buckets,
+            shared_gaps,
+        })
+    }
+    /// Unique NORAD IDs in ascending order from the same evaluation snapshot.
+    pub fn ids(&self, age: EpochAge) -> &[u32] {
+        self.buckets.get(&age).map_or(&[], Vec::as_slice)
+    }
+    pub fn shared_gaps(&self) -> Option<&[u32]> {
+        self.shared_without_recent
+            .map(|_| self.shared_gaps.as_slice())
+    }
+}
+
 pub(super) struct Public {
     pub(super) cdm: Option<Vec<Approach>>,
     pub(super) screens: Option<Vec<Approach>>,

@@ -604,9 +604,56 @@ impl Page<'_> {
                 v.objects
             );
         }
+        html.push_str("</div>");
+        if scene && let Some(epochs) = &report.participant_epochs {
+            use assessment::EpochAge::*;
+            let total = coverage.distinct.unwrap_or_default();
+            let _ = write!(
+                html,
+                r#"<details class="participant-epochs"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 3"/></svg> {} · <bdi>{} / {total}</bdi></summary><div class="map-layers">"#,
+                t("safety.recent"),
+                epochs.recent
+            );
+            let mut button = |key: &str, caption: &str, label: String, ids: &[u32]| {
+                let n = ids.len();
+                let snapshot = members(ids);
+                let title = format!("{} · {label} · {} {n}", t("cat.epoch"), t("entry.objects"));
+                let disabled = if n == 0 { " disabled" } else { "" };
+                let _ = write!(
+                    html,
+                    r#"<button data-encounter="{key}"{snapshot} data-name="{label}" title="{title}" aria-label="{title}" aria-pressed="false"{disabled}><bdi>{caption} · {n}</bdi></button>"#
+                );
+            };
+            for (key, age, caption) in [
+                ("epoch-recent", Recent, "≤24 h"),
+                ("epoch-delayed", Delayed, "24–72 h"),
+                ("epoch-old", Old, "&gt;72 h"),
+            ] {
+                button(
+                    key,
+                    caption,
+                    format!("GP + SupGP · {caption}"),
+                    epochs.ids(age),
+                );
+            }
+            button(
+                "epoch-unknown",
+                "—",
+                t("sky.unavailable"),
+                epochs.ids(Unavailable),
+            );
+            if let Some(ids) = epochs.shared_gaps() {
+                button("epoch-shared-gap", "≥2 · ⚠", t("safety.sharedGaps"), ids);
+            }
+            let _ = write!(
+                html,
+                "</div><small>GP + SupGP · {}</small></details>",
+                stamp(report.as_of)
+            );
+        }
         let _ = write!(
             html,
-            r#"</div><output role="status">{}</output>
+            r#"<output role="status">{}</output>
 <details id="unplaced" hidden data-unchecked='{unchecked}' data-future="{}" data-stale="|Δt| &gt; 7 d" data-missing="{}" data-failed="SGP4 · {}" data-unknown="{}">
 <summary>3D · {} · <bdi></bdi></summary><div class="map-layers"><select aria-label="NORAD"></select><a>{}</a></div></details></section>"#,
             t("safety.overlap"),

@@ -95,6 +95,7 @@ fn safety_missing_data_and_html() {
         let (snapshot, overview) = page.safety_sections(&db, true).unwrap();
         assert!(snapshot.contains("data-encounter=\"cdm\" data-ids='[1,2]'"));
         assert!(!badge.contains("data-ids="));
+        assert!(!snapshot.contains("participant-epochs"));
         let head = overview.split("<template").next().unwrap();
         assert_eq!(head.matches("data-open=").count(), 7);
         assert!(
@@ -163,10 +164,15 @@ fn overview_preserves_confirmed_zero_and_unknown() {
     assert!(html.contains("data-topic=\"compare\""));
     db.execute_batch("INSERT INTO space_track_cdm_public VALUES(1,1,2,strftime('%Y-%m-%dT%H:%M:%SZ','now','+1 hour'),0.1,NULL,NULL,0);
     INSERT INTO socrates_event VALUES(2,1,strftime('%Y-%m-%dT%H:%M:%SZ','now','+1 hour'),2.5,2);").unwrap();
+    db.execute_batch("CREATE TABLE ct_gp(norad,intl,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar);
+    INSERT INTO ct_gp VALUES(1,'2020-001A',strftime('%Y-%m-%dT%H:%M:%SZ','now','-36 hours'),15.1,0.0001,90.,0.,0.,90.,0,0.);").unwrap();
     for lang in LANGS.keys() {
         let args = Words::from([("lang".into(), lang.clone())]);
         let p = Page::parse("/", &args, "").unwrap();
-        let (_, html) = p.safety_view(&db, true);
+        let (badge, html) = p.safety_sections(&db, true).unwrap();
+        assert!(badge.contains(r#"data-encounter="epoch-delayed" data-ids='[1]'"#));
+        assert!(badge.contains(r#"data-encounter="epoch-unknown" data-ids='[2]'"#));
+        assert!(badge.contains(&p.t("safety.sharedGaps")));
         assert!(html.contains("<bdi>0 / 1 CDM</bdi>"));
         assert!(html.contains("data-open=\"compare\"") && html.contains(&p.t("compare.note")));
         assert!(html.contains("href=\"#cdm-0\"") && html.contains(&p.t("compare.filtered")));

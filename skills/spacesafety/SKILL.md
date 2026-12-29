@@ -18,6 +18,8 @@ CDM 的 `screen_counts` 对截短前的未来 72 小时事件做互斥分类。`
 
 环境对照用 `last_observed`（日 Kp 最大值、Ap、距今天数）和 `solar_xray`（GOES 最新及近 24 小时峰值，W/m²）。核对 stale、cached 与 sampled_minutes_24h，缺测不按零处理，不能据此判断碰撞概率。
 
+用 `participant_epochs` 检查去重交会目标的根数时效，四组之和应等于 `participant_coverage.distinct`。优先复核 `shared_without_recent`，这是多源涉及且缺少近 24 小时历元的子集，不能另加，也不代表多源证实同一事件。null 表示缺少来源。时效不保证轨道精度。
+
 全局 `leo_assessment` 或 `spacesafety leo-assessment` 中，`participant_coverage` 给出可用来源数 `sources`，以及至少 1、2、3 个来源涉及的独立目标数 `distinct`、`shared`、`triple`。三项是包含关系，不可相加。CDM、严格 SOCRATES、有效本地短窗的对象分别去重后，对全部参与者按 NORAD 统计来自至少一个、两个、三个来源的目标数。只取各自原有时窗，来源不一定独立。matched 是事件对照结果，不能作为第四个来源。不同时间或不同对手也会产生同一目标，不能据此断言交会一致或风险高低。参与来源不足时返回缺失，区分确认空集。 Rust 读取编号用 `use spacesafety_catalogue::assessment::{ParticipantCoverage, ParticipantGroup};`，在同一读事务调用 `ParticipantCoverage::read(&tx, utc_ms)?.ids(ParticipantGroup::Shared)`，或复用已有报告的 `participant_coverage.ids(...)`。编号不随 MCP 返回。
 
 完整交会目标用 `leo_assessment.encounter_layers`，按 `cdm`、`socrates`、`matched`、`local` 分开读 `events` 和 `objects`。前两项覆盖未来 72 小时，SOCRATES 限 ≤1 km 且 ≥1 km/s。matched 统计同一无序目标对且接近时刻相差 ≤10 分钟的 CDM，每条归并后的 CDM 最多计一次。双方都须在窗口内。local 使用最近有效批次的剩余时段。双方编号去重，可能含非低轨对方。未接入或无可用批次为 null，零条不能推断安全。交会预报匹配不证明观测独立。MCP 省略编号数组。按需用 `assessment::encounter_layer` 或 `GET /encounters/{cdm|socrates|matched|local}` 读取编号，按请求 UTC 计算，快照位置不能当成交会位置。

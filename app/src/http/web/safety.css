@@ -6,6 +6,7 @@
 #unplaced summary {cursor:pointer;color:var(--warning)}
 #unplaced select {max-width:100%;font:inherit;color:var(--text);background:var(--bg);border-radius:var(--control-radius);padding:6px}
 #unplaced a {align-self:center}
+#participants .participant-epochs summary {cursor:pointer;color:var(--primary);font-size:14px;padding:6px 0}
 #participants .map-layers {margin:10px 0}
 #participants button:disabled {opacity:.6;cursor:default}
 #participants button:is(:hover,:focus-visible) {outline:2px solid var(--primary)}

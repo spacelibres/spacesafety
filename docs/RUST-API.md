@@ -1,5 +1,9 @@
 # SpaceSafety Rust 库与调用入口
 
+### 交会目标的轨道时效
+
+`assessment::read(&tx, utc_ms)?.participant_epochs` 对完整交会参与目标去重，包含非低轨对端。无交会来源或未接入根数表时为 None。取不晚于评估时刻的最新普通历元，合格 SupGP 可补入近期组。用 `ids(EpochAge::Recent)`、`Delayed`、`Old`、`Unavailable` 读取 ≤24 h、(24,72] h、>72 h、无可用历元四组编号。只有一个交会来源时 `shared_gaps()` 为 None，否则返回至少两源涉及且不属于近期组的编号。该子集与后三组重叠，不能相加。历元存在不保证可传播或可在公开地球定位。
+
 ### 环境对照
 
 全局与单星评估均提供 `last_observed` 和 `solar_xray`。也可在同一只读事务调用 `assessment::SolarFlux::read(&tx, utc_ms)?`。NOAA GOES 0.1–0.8 nm 的 `flux_w_m2` 以 W/m² 表示。过去 24 小时从评估时刻向前分 1440 个一分钟区间，计有样本的区间数。超过 30 分钟标旧，窗口外仍可查到最后观测，峰值为空。Rust 提供窗口内曲线样本，序列化仅保留摘要。地磁采用最近完整观测日，超过两天标旧。

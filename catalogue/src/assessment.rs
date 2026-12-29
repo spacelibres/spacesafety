@@ -11,8 +11,8 @@ mod encounters;
 mod layers;
 pub use encounters::{EncounterGroup, ObjectKind};
 pub use layers::{
-    EncounterLayer, EncounterLayers, LayerSource, ParticipantCoverage, ParticipantGroup,
-    encounter_layer,
+    EncounterLayer, EncounterLayers, LayerSource, ParticipantCoverage, ParticipantEpochs,
+    ParticipantGroup, encounter_layer,
 };
 mod pod;
 mod recheck;
@@ -131,6 +131,7 @@ pub struct Weather {
 #[derive(Debug, Serialize)]
 pub struct Assessment {
     pub participant_coverage: ParticipantCoverage,
+    pub participant_epochs: Option<ParticipantEpochs>,
     pub encounter_layers: EncounterLayers,
     pub alert_clocks: AlertClocks,
     pub recent_including_supgp: Option<usize>,
@@ -533,6 +534,17 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
     })?;
     let recent_supgp_only = population.recent_supgp_only;
     let recent_including_supgp = population.recent_including_supgp;
+    let fetched = stamps(db, at)?;
+    let public = layers::Public::read(db, &classes, &objects, at, &fetched, None)?;
+    let mut encounter_layers = public.layers();
+    let mut local_sweep = sweep::read(db, at)?;
+    encounter_layers.local = local_sweep.as_ref().map(EncounterLayer::local);
+    let participant_coverage = ParticipantCoverage::collect(&encounter_layers);
+    let participant_epochs = recent_including_supgp.and_then(|_| {
+        ParticipantEpochs::collect(&participant_coverage, |id| {
+            gp.age(id, supplement.as_ref().is_some_and(|s| s.contains_key(&id)))
+        })
+    });
     let mut recent_by_source: BTreeMap<String, usize> = gp
         .sets
         .into_iter()
@@ -544,10 +556,6 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
             fits.keys().filter(|id| objects.contains_key(*id)).count(),
         );
     }
-    let fetched = stamps(db, at)?;
-    let public = layers::Public::read(db, &classes, &objects, at, &fetched, None)?;
-    let mut encounter_layers = public.layers();
-    let mut local_sweep = sweep::read(db, at)?;
     let tip = reentry::read(
         db,
         at,
@@ -584,9 +592,9 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
             .collect();
         s.by_kind = Some(encounters::groups(s.map_events.iter().map(|e| e.kinds)));
     }
-    encounter_layers.local = local_sweep.as_ref().map(EncounterLayer::local);
     Ok(Assessment {
-        participant_coverage: ParticipantCoverage::collect(&encounter_layers),
+        participant_coverage,
+        participant_epochs,
         encounter_layers,
         alert_clocks: AlertClocks::read(db, at, &fetched)?,
         recent_including_supgp,
