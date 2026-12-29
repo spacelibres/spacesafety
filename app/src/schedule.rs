@@ -253,6 +253,9 @@ fn epoch(db: &Connection, stamp: &str) -> Result<i64> {
     )?)
 }
 impl Plan {
+    pub(crate) fn next_ms(&self) -> Option<i64> {
+        self.next
+    }
     fn wait(&mut self, until: i64, reason: &'static str) {
         if self.next.is_some_and(|x| until > x) {
             self.next = Some(until);

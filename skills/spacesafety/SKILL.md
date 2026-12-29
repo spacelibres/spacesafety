@@ -20,6 +20,8 @@ CDM 的 `screen_counts` 对截短前的未来 72 小时事件做互斥分类。`
 
 全局 `debris_families` 对照 CelesTrak 的风云一号 C、铱星 33、宇宙 2251 三组低轨碎片。先按 source 核对 feed_checks。objects 是通过身份核验的目标数，participants 是参与交会的目标数，shared 是至少两个来源涉及的目标数。缺组或空值不可当零。各来源时段可能不同，不能由此推断同一次交会、碰撞概率或 ESA 事件成员关系。三维场景从待复核目标展开碎片图层。
 
+检查低轨碎片时，结合 feed_checks 和 debris_families 判读。sync-debris --status 只读，--loop 必须显式启用。遇到 review_required 时先核查故障，禁止反复重启或提前重试。三组公开数据无法代表全部碎片。
+
 核对一对 SOCRATES 目标时，使用复核弹窗中的双点地球图标或从预报分页进入。先说明快照可定位数及缺口，再报告预报的交会时刻和距离。socrates_within_1km.shortlist 只代表候选，全部事件数取 events，不以球面视距估计风险。
 
 三维画面停在旧时刻时，先核对 SPACE_SAFETY_DB、Spacebook EOP 的成功时间及 CelesTrak 观测覆盖。参考调度同时维护地球定向与空间天气。预报片段仅供显示，不能用于交会评估。

@@ -40,9 +40,15 @@ storage_full 表示 SQLite 报告容量上限，可能来自卷、临时库或�
 
 先同步 CelesTrak SATCAT、GP 和碎片组。Spacebook 只填补公开 GP 中完全没有的编号，要求两套编目与 OMM 的国际编号完全相同，双方均无再入日期。原有 GP 过期仍显示超窗。地球和 `spacesafety leo-coverage` 以相同的实测 EOP 参考时刻推算，按实际成功数量标注来源。分母仍为 CelesTrak 低轨编目。该补充不改变匿名 TLE、编目导出、跨源比对和交会筛查输入。
 
+## v0.1.302 定时更新低轨碎片
+
+显式设置 SPACE_SAFETY_DB 并确认 SATCAT 有碎片记录。先执行 `spacesafety sync-debris --status`，确认无待核查错误后运行 `spacesafety sync-debris --loop`。各组按最早到期时刻唤醒，每组间隔至少 120 分钟。未到期的任务不发请求。需要更长间隔时沿用 data_sources 中的 refresh_minutes。该进程独立于 data-schedule，休眠时释放数据库连接。
+
+当任一启用分组的 last_error 非空，定时模式停止，状态报告标记 review_required。核查网络、上游错误或存储状态，待冷却结束后使用 `sync-debris --only GROUP` 手动验证故障分组，成功后重新启动循环。遵循 [CelesTrak 使用规则](https://celestrak.org/usage-policy.php)，请求不发送条件头，非 200 响应按失败处理，内容相同的成功响应由摘要去重。
+
 ## v0.1.167 公开低轨碎片
 
-先同步 SATCAT。用 `spacesafety sync-debris --status` 只读检查，再用 `spacesafety sync-debris --once` 按顺序刷新到期分组。也可用 `--only` 指定 `fengyun-1c-debris`、`iridium-33-debris` 或 `cosmos-2251-debris`。不加入后台轮询。遵循 [CelesTrak 目录](https://celestrak.org/NORAD/elements/) 和[使用限制](https://celestrak.org/usage-policy.php)，每组至少间隔两小时，失败后暂停本轮并排查原因。
+先同步 SATCAT。用 `spacesafety sync-debris --status` 只读检查，再用 `spacesafety sync-debris --once` 按顺序刷新到期分组。也可用 `--only` 指定 `fengyun-1c-debris`、`iridium-33-debris` 或 `cosmos-2251-debris`。默认不加入后台轮询。遵循 [CelesTrak 目录](https://celestrak.org/NORAD/elements/) 和[使用限制](https://celestrak.org/usage-policy.php)，每组至少间隔两小时，失败后暂停本轮并排查原因。
 
 各组独立提交。ct_all_gp 优先保留 ct_gp，仅补充 SATCAT 中同号、国际编号一致且类型为 DEB 的记录。未同步的库沿用 ct_gp。执行 `spacesafety leo-coverage` 时核对参考时刻、缺根数及超窗数。三组数据只覆盖部分碎片，无法代表整体碰撞风险。授权源和 OCM 均不进入此视图。
 

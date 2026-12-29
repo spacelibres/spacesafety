@@ -387,9 +387,17 @@ fn poll_inner(db: &mut Connection, source: Source, nodes: &[ureq::Proxy]) -> Res
         return Ok(json!({"status":status,"last_error":error,"wire_bytes":0}));
     };
     let result = if nodes.is_empty() {
+        // Debris automation requires HTTP 200. Omit conditional headers so
+        // an unchanged snapshot is identified by digest rather than a 304.
+        let unconditional = Validators::default();
+        let validators = if matches!(source, Source::Debris(_)) {
+            &unconditional
+        } else {
+            &lease.validators
+        };
         source
             .client()
-            .stream(source.url(), &lease.validators, source.limit(), |r| {
+            .stream(source.url(), validators, source.limit(), |r| {
                 stage(db, source, r)
             })
     } else {
