@@ -327,11 +327,23 @@ impl Page<'_> {
             out += &link(filter, self.view, key)
         }
         out += &format!(
-            r#"<a href="/globe?q={q}">{}</a><a href="/statistics">{}</a><a href="/browse?q={q}">{}</a><a href="/models">{}</a></nav><nav class="sky-switch">"#,
+            r#"<a href="/globe?q={q}" data-catalogue-map="/scene/catalogue?tracked={}&amp;q={q}" data-label="{}" data-shown="{}" data-empty="{7}" title="{3}" aria-label="{3}"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg></a><output role="status"></output><a href="/statistics">{4}</a><a href="/browse?q={q}">{5}</a><a href="/models">{6}</a></nav><nav class="sky-switch">"#,
+            self.tracked,
+            esc(&if self.q.is_empty() {
+                self.t(match self.tracked {
+                    "1" => "sky.tracked",
+                    "gp" => "sky.elements",
+                    _ => "sky.all",
+                })
+            } else {
+                self.q.to_owned()
+            }),
+            t("globe.shown"),
             t("globe.title"),
             t("pop.stats"),
             t("pop.browse"),
-            t("mesh.title")
+            t("mesh.title"),
+            t("ops.empty")
         );
         for (view, key) in [("grid", "sky.grid"), ("list", "sky.list")] {
             out += &link(self.tracked, view, key)
@@ -340,13 +352,7 @@ impl Page<'_> {
         out += &self.cards(db, false)?;
         Ok(out + "</section>")
     }
-    fn cards(&self, db: &Connection, home: bool) -> Api<String> {
-        let t = |k| self.t(k);
-        let mut out = if !home && self.view == "list" {
-            String::from(r#"<div class="sky-cards compact">"#)
-        } else {
-            String::from(r#"<div class="sky-cards">"#)
-        };
+    fn catalogue_hits(&self, db: &Connection, home: bool) -> Api<String> {
         // Only trusted SQL constants are composed. Search and page inputs remain bound.
         let arcs = trajectories::arcs_sql(db)?;
         let source = match (home, self.tracked) {
@@ -356,8 +362,31 @@ impl Page<'_> {
             (_, "gp") => "SELECT norad,name FROM ct_gp",
             _ => "SELECT norad,name FROM public_index",
         };
-        let mut stmt=db.prepare(&format!("WITH arcs AS ({arcs}), pool AS ({source}),
-        hits AS (SELECT norad,name FROM pool WHERE ?1='' OR instr(upper(name),upper(?1))>0 OR CAST(norad AS TEXT)=?1 ORDER BY CAST(norad AS TEXT)=?1 DESC,norad LIMIT ?2 OFFSET ?3)
+        Ok(format!("WITH arcs AS ({arcs}), pool AS ({source}),
+        hits AS (SELECT norad,name FROM pool WHERE ?1='' OR instr(upper(name),upper(?1))>0 OR CAST(norad AS TEXT)=?1 ORDER BY CAST(norad AS TEXT)=?1 DESC,norad"))
+    }
+
+    pub(super) fn catalogue_ids(&self, db: &Connection) -> Api<Vec<u32>> {
+        let hits = self.catalogue_hits(db, false)?;
+        let sql =
+            format!("{hits}) SELECT norad FROM hits ORDER BY CAST(norad AS TEXT)=?1 DESC,norad")
+                .replace("ct_gp", crate::debris::relation(db)?);
+        let mut stmt = db.prepare(&sql)?;
+        let ids = stmt
+            .query_map([self.q], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(ids)
+    }
+
+    fn cards(&self, db: &Connection, home: bool) -> Api<String> {
+        let t = |k| self.t(k);
+        let mut out = if !home && self.view == "list" {
+            String::from(r#"<div class="sky-cards compact">"#)
+        } else {
+            String::from(r#"<div class="sky-cards">"#)
+        };
+        let hits = self.catalogue_hits(db, home)?;
+        let mut stmt=db.prepare(&format!("{hits} LIMIT ?2 OFFSET ?3)
 SELECT h.norad,h.name,c.launch,c.decay,c.perigee,c.apogee,coalesce(g.inclination,c.inclination),g.epoch,a.id,a.end_at,g.motion,g.eccentricity,g.raan,g.argp,g.anomaly,
  c.norad IS NOT NULL OR g.norad IS NOT NULL OR EXISTS(SELECT 1 FROM sl_index m WHERE m.norad=h.norad)
  FROM hits h LEFT JOIN ct_satcat c USING(norad) LEFT JOIN ct_gp g USING(norad) LEFT JOIN arcs a USING(norad)

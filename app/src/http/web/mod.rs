@@ -317,6 +317,15 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
     if let Some(css) = stylesheet(path) {
         return Ok(css);
     }
+    if path == "/scene/catalogue" {
+        let args = lists::Query::parse(uri.query().unwrap_or_default())?.0;
+        let page = Page::parse("/catalogue", &args, cookies)?;
+        let ids = page.catalogue_ids(&database(false)?)?;
+        return Ok(asset(
+            "application/json",
+            serde_json::to_vec(&ids).map_err(|_| Failure::internal())?,
+        ));
+    }
     if path == "/scene/safety" {
         let args = lists::Query::parse(uri.query().unwrap_or_default())?.0;
         let page = Page::parse("/", &args, cookies)?;

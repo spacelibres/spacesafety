@@ -21,6 +21,40 @@ fn target_route_rejects_invalid_ids() {
     );
 }
 #[test]
+fn catalogue_map_matches_all_pages_and_scopes() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE public_index(norad INTEGER PRIMARY KEY, name);
+        WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<30)
+        INSERT INTO public_index SELECT n,'FLEET '||n FROM seq;
+        UPDATE public_index SET name='FLEET 23%' WHERE norad=1;
+        CREATE TABLE ct_gp(norad INTEGER PRIMARY KEY,name);
+        INSERT INTO ct_gp VALUES (8,'FLEET 8');
+        CREATE VIEW ct_all_gp AS SELECT * FROM ct_gp UNION ALL SELECT 9,'FLEET 9';
+        CREATE TABLE itc_origins(norad_id,trajectory_id);
+        CREATE TABLE trajectories(id,end_at,uploaded_at,file_format,upload_type);
+        INSERT INTO itc_origins VALUES(4,'a'),(4,'b'),(5,'c'),(6,'d');
+        INSERT INTO trajectories VALUES('a',1,1,'itc','definitive'),('b',2,2,'itc','definitive'),('c',2,2,'ocm','definitive'),('d',2,2,'itc','predictive');").unwrap();
+    let search = |q: &str, tracked: &str| {
+        let args = Words::from([
+            ("page".into(), "2".into()),
+            ("q".into(), q.into()),
+            ("tracked".into(), tracked.into()),
+        ]);
+        Page::parse("/catalogue", &args, "")
+            .unwrap()
+            .catalogue_ids(&db)
+            .unwrap()
+    };
+    assert_eq!(search("fleet", ""), (1..=30).collect::<Vec<_>>());
+    assert_eq!(search("23", ""), [23, 1]);
+    assert_eq!(search("%", ""), [1]);
+    assert!(search("' OR 1=1 --", "").is_empty());
+    assert_eq!(search("fleet", "gp"), [8, 9]);
+    assert_eq!(search("fleet", "1"), [4]);
+    assert!(search("23", "1").is_empty());
+}
+
+#[test]
 fn safety_missing_data_and_html() {
     let db = Connection::open_in_memory().unwrap();
     db.execute_batch("CREATE TABLE ct_satcat(norad INTEGER PRIMARY KEY,name,kind,center,orbit_type,decay,perigee,apogee,intl);

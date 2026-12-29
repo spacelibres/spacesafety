@@ -5,6 +5,11 @@
 .target-report summary {cursor:pointer}
 .target-report small {display:block;color:var(--muted);margin-block:5px;overflow-wrap:anywhere}
 .target-report article {padding-block:10px;border-top:1px solid var(--line)}
+#scene [data-catalogue-map] {display:inline-grid;place-items:center;color:var(--primary);min-width:36px;min-height:36px}
+#scene [data-catalogue-map]+output:empty {display:none}
+#scene [data-catalogue-map]+output {color:var(--muted);font-size:14px}
+#scene #band-reset bdi {display:inline-block;max-width:calc(100vw - 310px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+@media(max-width:560px){#scene #band-reset bdi {max-width:calc(100vw - 140px)}}
 /* Full viewport, one persistent SpaceEyes canvas. */
 body:has(#scene) {overflow:hidden}
 .app:has(#scene) .sky-nav {position:fixed;inset:16px auto auto 16px;width:auto;background:none;border:0;box-shadow:none;z-index:5}

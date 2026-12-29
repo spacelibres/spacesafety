@@ -168,12 +168,38 @@ function bindScene(root) {
     if(!tool.ready && needsSafety.has(name)) return ensureSafety(name,label);
     show(name,label);
   };
+  async function mapCatalogue(link) {
+    const status=link.nextElementSibling;
+    controller?.abort();
+    controller=new AbortController();
+    const {signal}=controller;
+    status.textContent="…";
+    try {
+      if(!tool.filterCatalogue) throw Error();
+      const response=await fetch(link.dataset.catalogueMap,{signal,mode:"same-origin",redirect:"error"});
+      if(!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw Error();
+      const ids=await response.json();
+      if(signal.aborted || !link.isConnected || !dialog.open) return;
+      if(!Array.isArray(ids) || !ids.every(id=>Number.isInteger(id) && id>0)) throw Error();
+      const placed=tool.filterCatalogue(ids,link.dataset);
+      if(placed) dialog.close();
+      else status.textContent=ids.length ? link.dataset.shown+" 0 / "+ids.length+" · "+dialog.dataset.error : link.dataset.empty;
+    } catch {
+      if(!signal.aborted) status.textContent=dialog.dataset.error;
+    } finally {
+      if(signal.aborted && status.textContent==="…") status.textContent="";
+    }
+  }
   body.addEventListener("click",e=>{
     if(e.target.closest("[data-locate],[data-point]:enabled")) {dialog.close();return;}
     const action=e.target.closest("[data-open]");
     if(action) {openTopic(action.dataset.open);return;}
     const a=e.target.closest("a[href]");
     if(!a || e.ctrlKey || e.metaKey || e.shiftKey || a.hasAttribute("download"))return;
+    if(a.dataset.catalogueMap) {
+      e.preventDefault();
+      return mapCatalogue(a);
+    }
     const href=a.getAttribute("href");
     if(!href)return;
     if(href.startsWith("#")) {
@@ -341,6 +367,24 @@ function bindScene(root) {
     });
     scene = new bindings.Globe(JSON.stringify(points),fleet?.dataset.frame || "",new Uint8Array(palette));
     const slots = (tools || review) && new Map(points.map((p,i) => [String(p[0]),i]));
+    if(tools) {
+      const reset=el("band-reset");
+      reset.onclick=()=>{resetBand();request();};
+      tools.filterCatalogue=(ids,{label,shown})=>{
+        if(lifecycle.signal.aborted) throw Error();
+        const indices=ids.map(id=>slots.get(String(id))).filter(Number.isInteger);
+        if(!indices.length) return false;
+        resetBand();
+        scene.filter_fleet(Uint32Array.from(indices));
+        subset=indices;
+        slider.max=indices.length-1;
+        select(indices[0]);
+        reset.querySelector("bdi").textContent=label+" · "+shown+" "+indices.length+" / "+ids.length;
+        reset.dataset.lower="";
+        reset.hidden=false;
+        return true;
+      };
+    }
     const warning = new Uint8Array((()=>{
       ctx.fillStyle = style.getPropertyValue("--warning").trim();
       ctx.fillRect(0,0,1,1);
@@ -401,7 +445,6 @@ function bindScene(root) {
         age.onchange=refresh;
         dialog.addEventListener("close",()=>flight?.abort());
         lifecycle.signal.addEventListener("abort",()=>flight?.abort());
-        reset.onclick=()=>{resetBand();request();};
         for (const b of [...buttons,...sources]) {
           const source=b.dataset.encounter;
           const output=source?participants.querySelector("output"):status;
