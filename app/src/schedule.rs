@@ -226,6 +226,9 @@ impl Endpoint {
                 if matches!(s, Source::BookCat | Source::BookOmm) {
                     db.execute_batch(crate::spacebook::SCHEMA)?;
                 }
+                if public::reference::SOURCES.contains(&s) {
+                    return public::reference::poll(db, s);
+                }
                 public::poll(db, s)
             }
             Self::Environment(f) => sync::poll_one(db, f),
@@ -279,9 +282,21 @@ enum Lane {
     Catalogue,
     Orbits,
     Alerts,
+    Reference,
 }
 impl Lane {
     fn accepts(self, e: Endpoint) -> bool {
+        if self == Self::Reference {
+            return match e {
+                Endpoint::Public(s) => public::reference::SOURCES.contains(&s),
+                Endpoint::Track(
+                    space_track::Feed::Decay
+                    | space_track::Feed::LaunchSite
+                    | space_track::Feed::Boxscore,
+                ) => true,
+                _ => false,
+            };
+        }
         if self == Self::Alerts {
             return matches!(
                 e,
@@ -341,14 +356,18 @@ impl Cycle {
         let track = space_track::Feed::ALL
             .into_iter()
             .filter(|_| {
-                matches!(lane, Lane::Catalogue | Lane::Orbits | Lane::Alerts)
-                    || auth.track.is_some()
+                matches!(
+                    lane,
+                    Lane::Catalogue | Lane::Orbits | Lane::Alerts | Lane::Reference
+                ) || auth.track.is_some()
             })
             .map(Endpoint::Track);
         if auth.track.is_some() {
             cycle.scope.push_str("_space_track");
         }
-        if lane == Lane::Catalogue {
+        if lane == Lane::Reference {
+            cycle.scope = "reference".into();
+        } else if lane == Lane::Catalogue {
             cycle.scope = "catalogue".into();
         } else if lane == Lane::Orbits {
             cycle.scope = "orbits".into();
@@ -364,6 +383,12 @@ impl Cycle {
                     })
                     .map(Endpoint::Public),
             )
+            .chain(
+                public::reference::SOURCES
+                    .into_iter()
+                    .filter(|_| lane == Lane::Reference)
+                    .map(Endpoint::Public),
+            )
             .chain(groups)
             .chain(esa)
             .chain(track)
@@ -371,8 +396,10 @@ impl Cycle {
         {
             match endpoint.plan(&tx, now).and_then(|p| Ok((p.row(&tx)?, p))) {
                 Ok((mut row, plan)) => {
-                    if matches!(lane, Lane::Catalogue | Lane::Orbits | Lane::Alerts)
-                        && !catalogue::configured(endpoint, auth)
+                    if matches!(
+                        lane,
+                        Lane::Catalogue | Lane::Orbits | Lane::Alerts | Lane::Reference
+                    ) && !catalogue::configured(endpoint, auth)
                     {
                         row["sync_block"] = json!("credentials_missing");
                     } else {
@@ -540,11 +567,13 @@ fn tick(path: &Path, live: bool, auth: Authorization, lane: Lane) -> Result<Cycl
 }
 pub fn run(args: &[String]) -> Result<()> {
     if let [flag, rest @ ..] = args
-        && matches!(flag.as_str(), "--orbits" | "--alerts")
+        && matches!(flag.as_str(), "--orbits" | "--alerts" | "--reference")
     {
         return orbits::run_scoped(
             rest,
-            if flag == "--alerts" {
+            if flag == "--reference" {
+                Lane::Reference
+            } else if flag == "--alerts" {
                 Lane::Alerts
             } else {
                 Lane::Orbits
@@ -588,7 +617,7 @@ fn execute_schedule(
     }
     if let Mode::Loop(cap) = mode {
         drop(diagnostics::open(&path)?);
-        if matches!(lane, Lane::Orbits | Lane::Alerts) {
+        if matches!(lane, Lane::Orbits | Lane::Alerts | Lane::Reference) {
             loop {
                 std::thread::sleep(refresh(&path, auth, lane, cap));
             }

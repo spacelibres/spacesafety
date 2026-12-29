@@ -1,5 +1,9 @@
 # SpaceSafety Rust 库与调用入口
 
+### Spacebook 跨格式覆盖
+
+`feed_checks[].orbit_reference` 对应 `assessment::feeds::OrbitReference`。objects 是当前格式的编号数，json_objects 是对照时 JSON 投影的编号数，shared 是交集大小，json_received 是基准接收时刻。仅展示与该来源最近成功请求匹配的结果，不按不同格式累加卫星数量。
+
 ### 来源写入状态
 
 全局评估的 `feed_checks[].publication_failure` 对应 `assessment::feeds::PublicationFailure`。仅在最后确认之后有可明确归类的最新失败时提供，取值为 storage_full、storage_failed 或 snapshot_rejected。若同刻存在互相矛盾的失败类型则省略，成功重新确认后清除。缺失该字段时仍应核对 failure_after_confirmation 和 state。

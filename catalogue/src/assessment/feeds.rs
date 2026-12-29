@@ -218,6 +218,15 @@ pub enum PublicationFailure {
     SnapshotRejected,
 }
 
+/// Same-provider membership only. Never a claim of equal or independent orbits.
+#[derive(Debug, Serialize)]
+pub struct OrbitReference {
+    pub objects: u32,
+    pub json_objects: u32,
+    pub shared: u32,
+    pub json_received: Time,
+}
+
 #[derive(Debug, Serialize)]
 pub struct FeedCheck {
     pub id: &'static str,
@@ -227,6 +236,8 @@ pub struct FeedCheck {
     pub failure_after_confirmation: Option<Time>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub publication_failure: Option<PublicationFailure>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub orbit_reference: Option<OrbitReference>,
     pub limit_minutes: i64,
     pub state: SyncState,
 }
@@ -390,6 +401,7 @@ impl FeedCheck {
                     confirmed: None,
                     failure_after_confirmation: None,
                     publication_failure: None,
+                    orbit_reference: None,
                     limit_minutes: threshold(id),
                     state: SyncState::Unconfirmed,
                 },
@@ -446,6 +458,38 @@ impl FeedCheck {
                     } else {
                         c.confirmed = c.confirmed.max(Some(t));
                     }
+                }
+            }
+        }
+        if db.table_exists(None, "orbit_reference")? && db.table_exists(None, "source_fetches")? {
+            let mut q=db.prepare("SELECT r.source_id,f.finished_at,r.objects,r.json_objects,r.shared,r.json_received
+                FROM main.orbit_reference r JOIN main.source_fetches f ON f.id=r.fetch_id AND f.source_id=r.source_id
+                WHERE f.status='ok' AND f.path IS NULL AND f.records=r.objects AND r.shared IS NOT NULL
+                AND r.source_id IN ('spacebook-omm-kvn','spacebook-omm-xml','spacebook-entity-tle','spacebook-xp-tle')")?;
+            let mut rows = q.query([])?;
+            while let Some(r) = rows.next()? {
+                if let Some(c) = checks.get_mut(r.get_ref(0)?.as_str()?)
+                    && let Ok(time) = r.get_ref(1)?.as_str()?.parse::<Time>()
+                    && Some(time) == c.confirmed
+                    && let (Ok(objects), Ok(json_objects), Ok(shared), Ok(ms)) = (
+                        r.get::<_, u32>(2),
+                        r.get::<_, u32>(3),
+                        r.get::<_, u32>(4),
+                        r.get::<_, i64>(5),
+                    )
+                    && objects > 0
+                    && json_objects > 0
+                    && shared <= objects.min(json_objects)
+                    && ms > 0
+                    && let Some(json_received) = Time::from_timestamp_millis(ms)
+                    && json_received <= time
+                {
+                    c.orbit_reference = Some(OrbitReference {
+                        objects,
+                        json_objects,
+                        shared,
+                        json_received,
+                    });
                 }
             }
         }

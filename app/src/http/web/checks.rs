@@ -120,6 +120,10 @@ impl Page<'_> {
                 };
                 let time = c.confirmed.map(stamp).unwrap_or_default();
                 write!(out,r#"<div class="sky-line"><strong><bdi>{}</bdi></strong><span>{label} {time} · <bdi>{} min</bdi></span>"#,c.label,c.limit_minutes).unwrap();
+                if let Some(reference) = &c.orbit_reference {
+                    write!(out,"<span>{} · <bdi>{} / {}</bdi><small>Spacebook OMM JSON · <bdi>{} · {}</bdi></small></span>",
+                        t("scene.commonNorad"),reference.shared,reference.objects,reference.json_objects,stamp(reference.json_received)).unwrap();
+                }
                 if let Some(failed) = c.failure_after_confirmation {
                     let reason = match c.publication_failure {
                         Some(PublicationFailure::StorageFull) => "scene.storageFull",

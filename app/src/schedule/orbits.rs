@@ -12,7 +12,7 @@ pub(super) fn run_scoped(args: &[String], lane: Lane) -> Result<()> {
         .iter()
         .any(|s| !matches!(s.as_str(), "--once" | "--loop" | "--dry-run" | "--status"))
     {
-        return Err("expected --orbits or --alerts followed by [--windows-vault] --status | --once | --loop".into());
+        return Err("expected --reference, --orbits or --alerts followed by [--windows-vault] --status | --once | --loop".into());
     }
     let settings = space_track::configured_settings(vault)?;
     let mode = Mode::parse(&flags, &settings)?;
@@ -53,6 +53,41 @@ mod tests {
         });
         ids.sort();
         assert_eq!(ids, ["public-gp", "public-spacebook-omm"]);
+        Ok(())
+    }
+
+    #[test]
+    fn references_are_isolated() -> Result<()> {
+        let mut db = Connection::open_in_memory()?;
+        let mut cycle = Cycle::read(&mut db, Authorization::default(), Lane::Reference)?;
+        assert_eq!(cycle.scope, "reference");
+        assert_eq!(cycle.rows.len(), 7);
+        assert_eq!(
+            cycle
+                .rows
+                .iter()
+                .filter(|r| r["sync_block"] == "credentials_missing")
+                .count(),
+            3
+        );
+        let mut ids = Vec::new();
+        cycle.execute(|e| {
+            assert!(
+                !Lane::Alerts.accepts(e) && !Lane::Orbits.accepts(e) && !Lane::Catalogue.accepts(e)
+            );
+            ids.push(e.id().to_string());
+            Ok(json!({"status":"ok"}))
+        });
+        ids.sort();
+        assert_eq!(
+            ids,
+            [
+                "spacebook-entity-tle",
+                "spacebook-omm-kvn",
+                "spacebook-omm-xml",
+                "spacebook-xp-tle"
+            ]
+        );
         Ok(())
     }
 

@@ -1,4 +1,4 @@
-//! Alternate OMM encodings only provide independent archive evidence.
+//! Alternate OMM encodings from the same provider.
 //! Do not overwrite the propagation table produced by the JSON endpoint.
 use super::{Batch, Source, upload};
 use crate::{Result, public::Hashed};
@@ -12,13 +12,13 @@ use std::{
 const MAX: usize = 65536;
 fn insert(ids: &mut BTreeSet<u32>, text: &str) -> Result<()> {
     let n = text.trim().parse::<u32>()?;
-    if n == 0 || !ids.insert(n) {
+    if !(1..=999999999).contains(&n) || ids.len() >= 120000 || !ids.insert(n) {
         return Err("invalid or repeated NORAD identifier".into());
     }
     Ok(())
 }
 
-fn kvn(input: &mut dyn Read, out: &mut dyn Write) -> Result<usize> {
+fn kvn(input: &mut dyn Read, out: &mut dyn Write) -> Result<BTreeSet<u32>> {
     let mut reader = BufReader::new(input);
     let mut line = Vec::new();
     let mut ids = BTreeSet::new();
@@ -62,6 +62,7 @@ fn kvn(input: &mut dyn Read, out: &mut dyn Write) -> Result<usize> {
                     return Err("multiple KVN identifiers".into());
                 }
                 "NORAD_CAT_ID" => insert(&mut ids, v)?,
+                "EPOCH" if epoch => return Err("duplicate KVN epoch".into()),
                 "EPOCH" => {
                     crate::utc::timestamp(v.trim())?;
                     epoch = true
@@ -74,7 +75,7 @@ fn kvn(input: &mut dyn Read, out: &mut dyn Write) -> Result<usize> {
     if count != ids.len() || !epoch {
         return Err("incomplete KVN".into());
     }
-    Ok(ids.len())
+    Ok(ids)
 }
 
 // Record exactly what the XML tokenizer consumed, including whitespace.
@@ -105,7 +106,7 @@ impl BufRead for Record<'_> {
     }
 }
 
-fn xml(input: &mut dyn Read, out: &mut dyn Write) -> Result<usize> {
+fn xml(input: &mut dyn Read, out: &mut dyn Write) -> Result<BTreeSet<u32>> {
     let mut reader = quick_xml::Reader::from_reader(Record {
         inner: BufReader::new(input),
         raw: vec![],
@@ -114,7 +115,8 @@ fn xml(input: &mut dyn Read, out: &mut dyn Write) -> Result<usize> {
     let mut buf = vec![];
     let mut depth = 0usize;
     let mut root = false;
-    let mut omm = false;
+    let mut record = None;
+    let mut records = 0;
     let mut field = None;
     let mut epochs = 0;
     loop {
@@ -136,7 +138,14 @@ fn xml(input: &mut dyn Read, out: &mut dyn Write) -> Result<usize> {
                     return Err("invalid XML structure".into());
                 }
                 if name.eq_ignore_ascii_case(b"omm") {
-                    omm = true
+                    if record.is_some() {
+                        return Err("nested OMM".into());
+                    }
+                    record = Some(depth);
+                    records += 1;
+                }
+                if matches!(name, b"NORAD_CAT_ID" | b"EPOCH") && record.is_none() {
+                    return Err("field outside OMM".into());
                 }
                 if name == b"NORAD_CAT_ID" {
                     field = Some(true)
@@ -151,6 +160,12 @@ fn xml(input: &mut dyn Read, out: &mut dyn Write) -> Result<usize> {
                     return Err("missing OMM field".into());
                 }
                 depth = depth.checked_sub(1).ok_or("unbalanced XML")?;
+                if record == Some(depth) {
+                    if ids.len() != records || epochs != records {
+                        return Err("incomplete OMM record".into());
+                    }
+                    record = None;
+                }
             }
             Event::Text(e) => {
                 let text = std::str::from_utf8(e.as_ref())?.trim();
@@ -183,30 +198,42 @@ fn xml(input: &mut dyn Read, out: &mut dyn Write) -> Result<usize> {
             break;
         }
     }
-    if !root || !omm || depth != 0 || ids.len() != epochs {
+    if !root || records == 0 || depth != 0 || ids.len() != epochs {
         return Err("incomplete OMM XML".into());
     }
-    Ok(ids.len())
+    Ok(ids)
 }
 
 pub(super) fn parse(source: Source, input: &mut dyn Read, output: &mut dyn Write) -> Result<Batch> {
+    Ok(inspect(source, input, output)?.0)
+}
+
+pub(in crate::public) fn inspect(
+    source: Source,
+    input: &mut dyn Read,
+    output: &mut dyn Write,
+) -> Result<(Batch, BTreeSet<u32>)> {
     let mut reader = Hashed {
         reader: input,
         hash: Sha256::new(),
     };
-    let count = match source {
+    let ids = match source {
         Source::BookKvn => kvn(&mut reader, output)?,
         Source::BookXml => xml(&mut reader, output)?,
         _ => return Err("unexpected encoding".into()),
     };
+    let count = ids.len();
     if count < Source::BookOmm.min_rows() {
         return Err("too few OMM records".into());
     }
-    Ok(Batch {
-        count,
-        digest: format!("{:x}", reader.hash.finalize()),
-        payload: None,
-    })
+    Ok((
+        Batch {
+            count,
+            digest: format!("{:x}", reader.hash.finalize()),
+            payload: None,
+        },
+        ids,
+    ))
 }
 
 #[cfg(test)]
@@ -220,19 +247,21 @@ mod tests {
     #[test]
     fn keeps_exact_encodings_and_rejects_partial_or_foreign_bodies() -> Result<()> {
         let mut out = vec![];
-        assert_eq!(xml(&mut XML.as_bytes(), &mut out)?, 1);
+        assert_eq!(xml(&mut XML.as_bytes(), &mut out)?.len(), 1);
         assert_eq!(out, XML.as_bytes());
         out.clear();
-        assert_eq!(kvn(&mut KVN.as_bytes(), &mut out)?, 1);
+        assert_eq!(kvn(&mut KVN.as_bytes(), &mut out)?.len(), 1);
         assert_eq!(out, KVN.as_bytes());
         let sections =
             KVN.replace("EPOCH", "META_START\nMETA_STOP\nEPOCH") + "DATA_START\nDATA_STOP\n";
-        assert_eq!(kvn(&mut sections.as_bytes(), &mut io::sink())?, 1);
+        assert_eq!(kvn(&mut sections.as_bytes(), &mut io::sink())?.len(), 1);
         for bad in [
             XML.replace("</omm>", ""),
             XML.replace("<body>", "<ocm>"),
             XML.replace("42", "0"),
             XML.repeat(2),
+            XML.replace("<EPOCH>", "</body></omm><omm><body><EPOCH>"),
+            XML.replace("42", "1000000000"),
             "<html/>".into(),
             "<ndm><omm><!DOCTYPE x></omm></ndm>".into(),
         ] {
@@ -240,6 +269,7 @@ mod tests {
         }
         for bad in [
             KVN.repeat(2),
+            KVN.to_owned() + "EPOCH = 2026-01-02T00:00:00Z\n",
             KVN.replace("OMM", "OCM"),
             KVN.replace("EPOCH", "TRAJ_REF_FRAME"),
             KVN.replace("42", "0"),

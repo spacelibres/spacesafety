@@ -1,5 +1,13 @@
 # SpaceSafety 多源同步计划与验收
 
+### 参考数据与轨道格式核验
+
+显式指定 SPACE_SAFETY_DB 后运行 `spacesafety data-schedule --reference --status` 只读查看计划。换成 `--once` 仅请求到期接口，`--loop` 持续运行。Windows 追加 `--windows-vault` 可读取系统中已有的 Space-Track 配置。无 Space-Track 配置时只核验 Spacebook 公共接口。此任务独立于轨道传播和交会通报调度。
+
+任务包含 Space-Track DECAY、BOXSCORE、LAUNCH_SITE 和 Spacebook 普通 TLE、XP-TLE、OMM KVN、OMM XML。Spacebook 核验流式读取完整响应，使用现有体积限制、格式检查、频率和请求互斥。内存中按编号去重比对，不生成归档文件，不覆盖 JSON 根数。与原归档流程共用请求间隔，需留原文供离线处理的部署应协调两者时间。
+
+检查 source_fetches 的状态、记录数与空路径，并对照 orbit_reference 的最新汇总。未取得完整 JSON 基准时没有重合数。不同格式的抓取时刻可能不同。
+
 ### Space-Track 轨道更新与存储
 
 继续按原周期核验全量 GP，保留完整性检查和原子提交。GP 按历元、名称和两行 TLE 比较，OMM 按历元和全部传播字段比较。同历元也允许更正。仅 OMM 变化时不改 GP 时间。判断来源新鲜度使用 source_fetches 的成功确认，不能取 GP 行 updated_at 代替。

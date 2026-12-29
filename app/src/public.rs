@@ -1,5 +1,6 @@
 //! Public feeds share the previous site's refresh claims, including failed attempts.
 pub(crate) mod book_archive;
+pub(crate) mod reference;
 pub(crate) mod supplement;
 use crate::{
     Result, catalogue, observations, sync,

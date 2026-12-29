@@ -1,5 +1,6 @@
 {
   "zh-CN": {
+    "scene.commonNorad": "与 JSON 重合的 NORAD 编号",
     "scene.storageFull": "存储空间不足",
     "scene.storageFailed": "存储失败",
     "scene.snapshotRejected": "快照未应用",
@@ -366,6 +367,7 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "scene.commonNorad": "與 JSON 重合的 NORAD 編號",
     "scene.storageFull": "儲存空間不足",
     "scene.storageFailed": "儲存失敗",
     "scene.snapshotRejected": "快照未套用",
@@ -732,6 +734,7 @@
     "launch.status": "狀態"
   },
   "en": {
+    "scene.commonNorad": "NORAD IDs also in JSON",
     "scene.storageFull": "Storage full",
     "scene.storageFailed": "Storage failure",
     "scene.snapshotRejected": "Snapshot not applied",
@@ -1098,6 +1101,7 @@
     "launch.status": "Status"
   },
   "ja": {
+    "scene.commonNorad": "JSON と共通の NORAD 番号",
     "scene.storageFull": "空き容量不足",
     "scene.storageFailed": "保存失敗",
     "scene.snapshotRejected": "スナップショット未適用",
@@ -1464,6 +1468,7 @@
     "launch.status": "状態"
   },
   "ko": {
+    "scene.commonNorad": "JSON과 일치하는 NORAD 번호",
     "scene.storageFull": "저장 공간 부족",
     "scene.storageFailed": "저장 실패",
     "scene.snapshotRejected": "스냅샷 미적용",
@@ -1830,6 +1835,7 @@
     "launch.status": "상태"
   },
   "es": {
+    "scene.commonNorad": "Identificadores NORAD también en JSON",
     "scene.storageFull": "Almacenamiento lleno",
     "scene.storageFailed": "Error de almacenamiento",
     "scene.snapshotRejected": "Instantánea no aplicada",
@@ -2196,6 +2202,7 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "scene.commonNorad": "IDs NORAD também no JSON",
     "scene.storageFull": "Armazenamento cheio",
     "scene.storageFailed": "Falha de armazenamento",
     "scene.snapshotRejected": "Captura não aplicada",
@@ -2562,6 +2569,7 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "scene.commonNorad": "Identifiants NORAD communs avec JSON",
     "scene.storageFull": "Stockage saturé",
     "scene.storageFailed": "Erreur de stockage",
     "scene.snapshotRejected": "Instantané non appliqué",
@@ -2928,6 +2936,7 @@
     "launch.status": "État"
   },
   "de": {
+    "scene.commonNorad": "Auch in JSON enthaltene NORAD-IDs",
     "scene.storageFull": "Speicherplatz voll",
     "scene.storageFailed": "Speicherfehler",
     "scene.snapshotRejected": "Datenstand nicht übernommen",
@@ -3294,6 +3303,7 @@
     "launch.status": "Status"
   },
   "it": {
+    "scene.commonNorad": "ID NORAD presenti anche in JSON",
     "scene.storageFull": "Spazio esaurito",
     "scene.storageFailed": "Errore di archiviazione",
     "scene.snapshotRejected": "Istantanea non applicata",
@@ -3660,6 +3670,7 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "scene.commonNorad": "Номера NORAD, общие с JSON",
     "scene.storageFull": "Хранилище заполнено",
     "scene.storageFailed": "Ошибка хранения",
     "scene.snapshotRejected": "Снимок не применён",
@@ -4026,6 +4037,7 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "scene.commonNorad": "معرّفات NORAD الموجودة أيضًا في JSON",
     "scene.storageFull": "مساحة التخزين ممتلئة",
     "scene.storageFailed": "فشل التخزين",
     "scene.snapshotRejected": "لم تُطبّق اللقطة",
@@ -4392,6 +4404,7 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "scene.commonNorad": "JSON में भी मौजूद NORAD आईडी",
     "scene.storageFull": "संग्रहण भर गया",
     "scene.storageFailed": "संग्रहण विफल",
     "scene.snapshotRejected": "स्नैपशॉट लागू नहीं हुआ",
@@ -4758,6 +4771,7 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "scene.commonNorad": "ID NORAD yang juga ada di JSON",
     "scene.storageFull": "Penyimpanan penuh",
     "scene.storageFailed": "Penyimpanan gagal",
     "scene.snapshotRejected": "Snapshot tidak diterapkan",
@@ -5124,6 +5138,7 @@
     "launch.status": "Status"
   },
   "vi": {
+    "scene.commonNorad": "Mã NORAD cũng có trong JSON",
     "scene.storageFull": "Hết dung lượng lưu trữ",
     "scene.storageFailed": "Lỗi lưu trữ",
     "scene.snapshotRejected": "Chưa áp dụng bản chụp",
@@ -5490,6 +5505,7 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "scene.commonNorad": "รหัส NORAD ที่พบใน JSON ด้วย",
     "scene.storageFull": "พื้นที่จัดเก็บเต็ม",
     "scene.storageFailed": "จัดเก็บไม่สำเร็จ",
     "scene.snapshotRejected": "ไม่ได้นำสแนปชอตมาใช้",
@@ -5856,6 +5872,7 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "scene.commonNorad": "JSON içinde de bulunan NORAD kimlikleri",
     "scene.storageFull": "Depolama alanı dolu",
     "scene.storageFailed": "Depolama hatası",
     "scene.snapshotRejected": "Anlık görüntü uygulanmadı",
@@ -6222,6 +6239,7 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "scene.commonNorad": "NORAD-nummers die ook in JSON staan",
     "scene.storageFull": "Opslag vol",
     "scene.storageFailed": "Opslagfout",
     "scene.snapshotRejected": "Momentopname niet toegepast",
@@ -6588,6 +6606,7 @@
     "launch.status": "Status"
   },
   "pl": {
+    "scene.commonNorad": "Identyfikatory NORAD obecne też w JSON",
     "scene.storageFull": "Brak miejsca",
     "scene.storageFailed": "Błąd zapisu",
     "scene.snapshotRejected": "Nie zastosowano migawki",
@@ -6954,6 +6973,7 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "scene.commonNorad": "شناسه‌های NORAD مشترک با JSON",
     "scene.storageFull": "فضای ذخیره‌سازی پر است",
     "scene.storageFailed": "خطای ذخیره‌سازی",
     "scene.snapshotRejected": "تصویر لحظه‌ای اعمال نشد",
@@ -7320,6 +7340,7 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "scene.commonNorad": "Номери NORAD, спільні з JSON",
     "scene.storageFull": "Сховище заповнене",
     "scene.storageFailed": "Помилка зберігання",
     "scene.snapshotRejected": "Знімок не застосовано",
@@ -7686,6 +7707,7 @@
     "launch.status": "Стан"
   },
   "he": {
+    "scene.commonNorad": "מזהי NORAD שמופיעים גם ב־JSON",
     "scene.storageFull": "שטח האחסון מלא",
     "scene.storageFailed": "כשל באחסון",
     "scene.snapshotRejected": "תמונת המצב לא הוחלה",

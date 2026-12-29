@@ -25,6 +25,7 @@ use std::{
 use crate::feeds::upload;
 use tempfile::NamedTempFile;
 mod encodings;
+pub(super) use encodings::inspect as inspect_omm;
 mod extra;
 pub(crate) use extra::visit_tle;
 mod tle_snapshot;
