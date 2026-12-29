@@ -30,6 +30,8 @@ CDM 与 SOCRATES 的 `fit_coverage` 仅统计 shortlist。unavailable、single�
 
 当前公开地球将合格 CelesTrak SupGP 与原有公开轨道按完整记录比较。要求地球在轨、国际编号一致、非未来且不超过 24 小时，同历元冲突不采用。仅在缺少可用主输入或 SupGP 历元严格更新时尝试，传播失败保留可用主输入。受限地球、历史定向快照与 `leo-coverage` 仍用原有口径。交会图层的分子是本次快照能显示的位置数，分母是请求时涉及的唯一编号数。缺位置时在待复核目标对话框展开 3D 项，按编号查看时效、身份核验或传播缺口及单星报告。位置和覆盖数均不代表碰撞概率。
 
+全局 `leo_assessment` 或 `spacesafety leo-assessment` 中，`participant_coverage` 给出可用来源数 `sources`，以及至少 1、2、3 个来源涉及的独立目标数 `distinct`、`shared`、`triple`。三项是包含关系，不可相加。CDM、严格 SOCRATES、有效本地短窗的对象分别去重后，对全部参与者按 NORAD 统计来自至少一个、两个、三个来源的目标数。只取各自原有时窗，来源不一定独立。matched 是事件对照结果，不能作为第四个来源。不同时间或不同对手也会产生同一目标，不能据此断言交会一致或风险高低。参与来源不足时返回缺失，区分确认空集。 Rust 读取编号用 `use spacesafety_catalogue::assessment::{ParticipantCoverage, ParticipantGroup};`，在同一读事务调用 `ParticipantCoverage::read(&tx, utc_ms)?.ids(ParticipantGroup::Shared)`，或复用已有报告的 `participant_coverage.ids(...)`。编号不随 MCP 返回。
+
 完整交会目标用 `leo_assessment.encounter_layers`，按 `cdm`、`socrates`、`matched`、`local` 分开读 `events` 和 `objects`。前两项覆盖未来 72 小时，SOCRATES 限 ≤1 km 且 ≥1 km/s。matched 统计同一无序目标对且接近时刻相差 ≤10 分钟的 CDM，每条归并后的 CDM 最多计一次。双方都须在窗口内。local 使用最近有效批次的剩余时段。双方编号去重，可能含非低轨对方。未接入或无可用批次为 null，零条不能推断安全。交会预报匹配不证明观测独立。MCP 省略编号数组。按需用 `assessment::encounter_layer` 或 `GET /encounters/{cdm|socrates|matched|local}` 读取编号，按请求 UTC 计算，快照位置不能当成交会位置。
 
 全局与单星 `tip` 为未来 72 小时最新再入预报，缺源为 null。`previous.delta_seconds` 正值表示推迟，`conflicting` 表示同版时刻不一致。`cdm`、`socrates`、`local` 各自提供关联事件数、`next_tca` 与 `after_prediction`。冲突时不计算时差或预报后数量。事件可能重叠，不能相加或自动排除。`last_observed` 是历史环境背景，不能据此推断实际再入。

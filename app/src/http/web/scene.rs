@@ -2,6 +2,17 @@
 use super::*;
 use spacesafety_catalogue::assessment::EpochAge;
 use std::fmt::Write;
+pub(super) fn participants(
+    path: &str,
+) -> Option<spacesafety_catalogue::assessment::ParticipantGroup> {
+    use spacesafety_catalogue::assessment::ParticipantGroup::*;
+    Some(match path {
+        "/encounters/distinct" => Distinct,
+        "/encounters/shared" => Shared,
+        "/encounters/triple" => Triple,
+        _ => return None,
+    })
+}
 pub(super) fn encounter(path: &str) -> Option<spacesafety_catalogue::assessment::LayerSource> {
     use spacesafety_catalogue::assessment::LayerSource::*;
     Some(match path {

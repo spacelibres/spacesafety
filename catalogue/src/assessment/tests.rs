@@ -1,5 +1,45 @@
 use super::*;
 #[test]
+fn source_membership_is_not_pair_matching() -> Result<()> {
+    use ParticipantGroup::*;
+    let layer = |ids: Vec<u32>| {
+        Some(EncounterLayer {
+            events: 2,
+            objects: ids.len(),
+            ids,
+        })
+    };
+    let mut layers = EncounterLayers {
+        cdm: None,
+        socrates: None,
+        local: None,
+        matched: None,
+    };
+    let none = ParticipantCoverage::collect(&layers);
+    assert_eq!(none.ids(Distinct), None);
+    layers.cdm = layer(vec![3, 1, 2, 1]);
+    let one = ParticipantCoverage::collect(&layers);
+    assert_eq!(one.ids(Distinct), Some(vec![1, 2, 3]));
+    assert_eq!(one.ids(Shared), None);
+    layers.matched = layer(vec![1, 2]);
+    layers.socrates = layer(vec![]);
+    let empty = ParticipantCoverage::collect(&layers);
+    assert_eq!(empty.ids(Shared), Some(vec![]));
+    assert_eq!(empty.triple, None);
+    layers.socrates = layer(vec![1, 4, 5]);
+    layers.local = layer(vec![1, 3, 4, 6]);
+    let c = ParticipantCoverage::collect(&layers);
+    assert_eq!(c.ids(Distinct), Some(vec![1, 2, 3, 4, 5, 6]));
+    assert_eq!(c.ids(Shared), Some(vec![1, 3, 4]));
+    assert_eq!(c.ids(Triple), Some(vec![1]));
+    assert_eq!(
+        serde_json::to_value(c)?,
+        serde_json::json!({"sources":3,"distinct":6,"shared":3,"triple":1})
+    );
+    Ok(())
+}
+
+#[test]
 fn target_before_ranking() -> Result<()> {
     let (db, at) = fixture()?;
     assert!(target_review(&db, at, 0).is_err());
@@ -35,6 +75,14 @@ fn target_before_ranking() -> Result<()> {
     assert_eq!(global.events, 15);
     let all = encounter_layer(&db, at, LayerSource::Socrates)?.unwrap();
     assert_eq!((all.events, all.objects), (15, 17));
+    let coverage = ParticipantCoverage::read(&db, at)?;
+    assert_eq!(coverage.distinct, Some(17));
+    assert_eq!(coverage.ids(ParticipantGroup::Shared), Some(vec![2, 5]));
+    assert_eq!(coverage.triple, None);
+    assert_eq!(
+        serde_json::to_value(&coverage)?,
+        serde_json::to_value(&report.participant_coverage)?
+    );
     assert!(all.ids.contains(&2) && all.ids.contains(&5) && !all.ids.contains(&99));
     let matches = encounter_layer(&db, at, LayerSource::Matched)?.unwrap();
     assert_eq!((matches.events, matches.ids), (1, vec![2, 5]));

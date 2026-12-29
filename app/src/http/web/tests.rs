@@ -92,7 +92,9 @@ fn safety_missing_data_and_html() {
             initial.contains("data-markers='[[1,2]]'") && initial.contains("<strong>1</strong>")
         );
         assert!(!initial.contains("data-topic=") && !initial.contains("id=\"tip-panel\""));
-        let (_, overview) = page.safety_sections(&db, true).unwrap();
+        let (snapshot, overview) = page.safety_sections(&db, true).unwrap();
+        assert!(snapshot.contains("data-encounter=\"cdm\" data-ids='[1,2]'"));
+        assert!(!badge.contains("data-ids="));
         let head = overview.split("<template").next().unwrap();
         assert_eq!(head.matches("data-open=").count(), 6);
         assert!(!head.contains("leo-event") && !head.contains("data-locate"));
@@ -247,11 +249,27 @@ fn local_map_all_languages_and_offsets() {
     INSERT INTO space_track_cdm_public VALUES(1,1,2,strftime('%Y-%m-%dT%H:%M:%SZ','now','+1 hour'),0.5,strftime('%Y-%m-%dT%H:%M:%SZ','now','-1 hour'),0.00001,1);").unwrap();
     let (badge, html) = Page::parse("/", &Words::new(), "").unwrap().safety(&db);
     assert!(badge.contains("data-layer-start=\"1\"") && badge.contains("href=\"#cdm-0\""));
+    assert!(
+        badge.contains("data-encounter=\"shared\"")
+            && badge.contains("data-encounter=\"distinct\"")
+    );
+    assert!(!badge.contains("data-encounter=\"triple\""));
     assert_eq!(html.matches("data-locate=").count(), 12);
     assert!(html.contains("data-locate=\"11\""));
 }
 #[test]
 fn encounter_routes() {
+    use spacesafety_catalogue::assessment::ParticipantGroup;
+    for (key, group) in [
+        ("distinct", ParticipantGroup::Distinct),
+        ("shared", ParticipantGroup::Shared),
+        ("triple", ParticipantGroup::Triple),
+    ] {
+        let path = format!("/encounters/{key}");
+        assert_eq!(scene::participants(&path), Some(group));
+        assert_eq!(scene::participants(&format!("{path}/")), None);
+        assert_eq!(scene::encounter(&path), None);
+    }
     use spacesafety_catalogue::assessment::LayerSource::*;
     for (key, source) in [
         ("cdm", Cdm),

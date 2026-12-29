@@ -332,7 +332,7 @@ impl Page<'_> {
             &r.alert_clocks.tip,
             true,
         );
-        self.participants(&mut badge, &r, db);
+        self.participants(&mut badge, &r, db, scene);
         self.review_map(&mut badge, &r);
         Ok((badge, self.safety_report(&r, scene)))
     }
@@ -514,7 +514,17 @@ impl Page<'_> {
             let _ = write!(out, "<small>{}</small></section>", t("safety.mapNote"));
         }
     }
-    fn participants(&self, html: &mut String, report: &Assessment, db: &Connection) {
+    fn participants(&self, html: &mut String, report: &Assessment, db: &Connection, scene: bool) {
+        use spacesafety_catalogue::assessment::ParticipantGroup;
+        // One read snapshot for the count and the clickable membership, even
+        // when an encounter expires while the dialog remains open.
+        let members = |ids: &[u32]| {
+            if scene {
+                format!(" data-ids='{}'", serde_json::to_string(ids).unwrap())
+            } else {
+                String::new()
+            }
+        };
         let layers = &report.encounter_layers;
         // Only label already public participants with a known designator gap.
         let mut unchecked = std::collections::BTreeSet::new();
@@ -536,6 +546,47 @@ impl Page<'_> {
             r#"<section id="participants" hidden><strong>{}</strong><div class="map-layers">"#,
             t("safety.locate")
         );
+        let coverage = &report.participant_coverage;
+        if coverage.sources >= 2 {
+            let note = t("safety.sharedObjects");
+            for (key, minimum, group, icon) in [
+                (
+                    "distinct",
+                    1,
+                    ParticipantGroup::Distinct,
+                    "M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16",
+                ),
+                (
+                    "shared",
+                    2,
+                    ParticipantGroup::Shared,
+                    "M8 6a6 6 0 1 0 0 12 6 6 0 1 0 0-12M16 6a6 6 0 1 0 0 12 6 6 0 1 0 0-12",
+                ),
+                (
+                    "triple",
+                    3,
+                    ParticipantGroup::Triple,
+                    "M12 2a6 6 0 1 0 0 12 6 6 0 1 0 0-12M8 9a6 6 0 1 0 0 12 6 6 0 1 0 0-12M16 9a6 6 0 1 0 0 12 6 6 0 1 0 0-12",
+                ),
+            ] {
+                let Some(ids) = coverage.ids(group) else {
+                    continue;
+                };
+                let n = ids.len();
+                let snapshot = members(&ids);
+                let label = format!("NORAD · ≥{minimum}/{}", coverage.sources);
+                let title = format!("{label} · {} {n} · {note}", t("entry.objects"));
+                let disabled = if n == 0 { " disabled" } else { "" };
+                let _ = write!(
+                    html,
+                    r#"<button data-encounter="{key}"{snapshot} data-name="{label}" title="{title}" aria-label="{title}" aria-pressed="false"{disabled}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{icon}"/></svg> ≥{minimum} · <bdi>{n}</bdi></button>"#
+                );
+            }
+            let _ = write!(
+                html,
+                r#"</div><small>{note}</small><div class="map-layers">"#
+            );
+        }
         for (key, label, layer) in [
             ("cdm", "CDM".to_owned(), &layers.cdm),
             ("socrates", "SOCRATES".to_owned(), &layers.socrates),
@@ -566,10 +617,11 @@ impl Page<'_> {
                 t("entry.objects"),
                 v.objects
             );
+            let snapshot = members(&v.ids);
             let disabled = if v.objects == 0 { " disabled" } else { "" };
             let _ = write!(
                 html,
-                r#"<button data-encounter="{key}" data-name="{label}" title="{title}" aria-label="{title}" aria-pressed="false"{disabled}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="4" ry="8"/><path d="M4 12h16"/></svg>{label} · {}</button>"#,
+                r#"<button data-encounter="{key}"{snapshot} data-name="{label}" title="{title}" aria-label="{title}" aria-pressed="false"{disabled}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="4" ry="8"/><path d="M4 12h16"/></svg>{label} · {}</button>"#,
                 v.objects
             );
         }

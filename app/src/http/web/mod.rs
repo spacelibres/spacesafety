@@ -336,6 +336,18 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
             .map_err(|_| Failure::internal())?;
         return Ok(asset("application/json", data));
     }
+    if let Some(group) = scene::participants(path) {
+        let mut db = database(false)?;
+        let tx = db.transaction()?;
+        let at = crate::store::now_ms().map_err(|_| Failure::internal())?;
+        let ids = spacesafety_catalogue::assessment::ParticipantCoverage::read(&tx, at)
+            .map_err(|_| Failure::internal())?
+            .ids(group);
+        return Ok(asset(
+            "application/json",
+            serde_json::to_vec(&ids).map_err(|_| Failure::internal())?,
+        ));
+    }
     if let Some(source) = scene::encounter(path) {
         let mut db = database(false)?;
         let tx = db.transaction()?;

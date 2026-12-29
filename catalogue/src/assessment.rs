@@ -10,7 +10,10 @@ pub use alerts::{AlertClock, AlertClocks, SyncState};
 mod encounters;
 mod layers;
 pub use encounters::{EncounterGroup, ObjectKind};
-pub use layers::{EncounterLayer, EncounterLayers, LayerSource, encounter_layer};
+pub use layers::{
+    EncounterLayer, EncounterLayers, LayerSource, ParticipantCoverage, ParticipantGroup,
+    encounter_layer,
+};
 mod pod;
 mod recheck;
 mod reentry;
@@ -123,6 +126,7 @@ pub struct Weather {
 }
 #[derive(Debug, Serialize)]
 pub struct Assessment {
+    pub participant_coverage: ParticipantCoverage,
     pub encounter_layers: EncounterLayers,
     pub alert_clocks: AlertClocks,
     pub recent_including_supgp: Option<usize>,
@@ -577,6 +581,7 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
     }
     encounter_layers.local = local_sweep.as_ref().map(EncounterLayer::local);
     Ok(Assessment {
+        participant_coverage: ParticipantCoverage::collect(&encounter_layers),
         encounter_layers,
         alert_clocks: AlertClocks::read(db, at, &fetched)?,
         recent_including_supgp,

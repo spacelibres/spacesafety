@@ -455,11 +455,15 @@ function bindScene(root) {
             flight=new AbortController();
             const {signal}=flight;
             output.textContent="…";
-            const url=source?"/encounters/"+source:"/bands/"+b.dataset.band+(age.value?"/"+age.value:"");
             try {
-              const response=await fetch(url,{signal,mode:"same-origin",redirect:"error"});
-              if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw Error();
-              const ids=await response.json();
+              let ids;
+              if(source) ids=JSON.parse(b.dataset.ids);
+              else {
+                const url="/bands/"+b.dataset.band+(age.value?"/"+age.value:"");
+                const response=await fetch(url,{signal,mode:"same-origin",redirect:"error"});
+                if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw Error();
+                ids=await response.json();
+              }
               if (signal.aborted || !dialog.open || !scene) return;
               if (!Array.isArray(ids) || !ids.every(id=>Number.isInteger(id)&&id>0)) throw Error();
               const indices=ids.map(id=>slots.get(String(id))).filter(Number.isInteger);

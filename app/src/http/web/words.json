@@ -1,5 +1,6 @@
 {
   "zh-CN": {
+    "safety.sharedObjects": "按来源数统计同一目标。各自时段不同，不能据此确认同一次交会。",
     "scene.retry": "重试",
     "compare.filtered": "同对同窗，未入严格筛选",
     "compare.other": "同一对，接近时间不同",
@@ -353,6 +354,7 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "safety.sharedObjects": "按來源數統計同一目標。各自時段不同，不能據此確認同一次交會。",
     "scene.retry": "重試",
     "compare.filtered": "同對同時窗，未納入嚴格篩選",
     "compare.other": "同一對，接近時間不同",
@@ -706,6 +708,7 @@
     "launch.status": "狀態"
   },
   "en": {
+    "safety.sharedObjects": "Sources per object. Different time windows may cover different encounters.",
     "scene.retry": "Retry",
     "compare.filtered": "Same pair and time window, outside strict selection",
     "compare.other": "Same pair at another time",
@@ -1059,6 +1062,7 @@
     "launch.status": "Status"
   },
   "ja": {
+    "safety.sharedObjects": "物体ごとの情報源数。対象期間が異なるため、同じ接近とは限りません。",
     "scene.retry": "再試行",
     "compare.filtered": "同じペア・時間枠で厳密な抽出対象外",
     "compare.other": "同じペアで接近時刻が異なる",
@@ -1412,6 +1416,7 @@
     "launch.status": "状態"
   },
   "ko": {
+    "safety.sharedObjects": "물체별 출처 수입니다. 기간이 달라 같은 근접 사건이 아닐 수 있습니다.",
     "scene.retry": "다시 시도",
     "compare.filtered": "동일 쌍과 시간대이나 엄격한 선별에서 제외",
     "compare.other": "같은 쌍이 다른 시각에 등장",
@@ -1765,6 +1770,7 @@
     "launch.status": "상태"
   },
   "es": {
+    "safety.sharedObjects": "Fuentes por objeto. Los periodos difieren y pueden incluir encuentros distintos.",
     "scene.retry": "Reintentar",
     "compare.filtered": "Mismo par e intervalo, fuera de la selección estricta",
     "compare.other": "Mismo par en otro momento",
@@ -2118,6 +2124,7 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "safety.sharedObjects": "Fontes por objeto. Os períodos diferem e podem incluir aproximações distintas.",
     "scene.retry": "Tentar novamente",
     "compare.filtered": "Mesmo par e intervalo, fora da seleção estrita",
     "compare.other": "Mesmo par noutro momento",
@@ -2471,6 +2478,7 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "safety.sharedObjects": "Sources par objet. Les périodes diffèrent et peuvent couvrir des rencontres distinctes.",
     "scene.retry": "Réessayer",
     "compare.filtered": "Même paire et créneau, hors sélection stricte",
     "compare.other": "Même paire à un autre moment",
@@ -2824,6 +2832,7 @@
     "launch.status": "État"
   },
   "de": {
+    "safety.sharedObjects": "Quellen je Objekt. Unterschiedliche Zeiträume können verschiedene Annäherungen umfassen.",
     "scene.retry": "Erneut versuchen",
     "compare.filtered": "Gleiches Paar und Zeitfenster, außerhalb der strengen Auswahl",
     "compare.other": "Gleiches Paar zu anderer Zeit",
@@ -3177,6 +3186,7 @@
     "launch.status": "Status"
   },
   "it": {
+    "safety.sharedObjects": "Fonti per oggetto. Intervalli diversi possono includere incontri diversi.",
     "scene.retry": "Riprova",
     "compare.filtered": "Stessa coppia e intervallo, fuori dalla selezione rigorosa",
     "compare.other": "Stessa coppia in un altro momento",
@@ -3530,6 +3540,7 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "safety.sharedObjects": "Число источников по объекту. В разные периоды сближения могут различаться.",
     "scene.retry": "Повторить",
     "compare.filtered": "Та же пара и интервал вне строгой выборки",
     "compare.other": "Та же пара в другое время",
@@ -3883,6 +3894,7 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "safety.sharedObjects": "عدد المصادر لكل جسم. قد تشمل الفترات المختلفة اقترابات مختلفة.",
     "scene.retry": "إعادة المحاولة",
     "compare.filtered": "نفس الزوج والفترة خارج الاختيار الصارم",
     "compare.other": "نفس الزوج في وقت آخر",
@@ -4236,6 +4248,7 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "safety.sharedObjects": "प्रति वस्तु स्रोतों की संख्या। अलग समयावधियों में अलग निकटताएँ हो सकती हैं।",
     "scene.retry": "फिर कोशिश करें",
     "compare.filtered": "वही जोड़ी और समयावधि, सख्त चयन से बाहर",
     "compare.other": "वही जोड़ी किसी अन्य समय पर",
@@ -4589,6 +4602,7 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "safety.sharedObjects": "Jumlah sumber per objek. Rentang waktu berbeda dapat mencakup perlintasan dekat yang berbeda.",
     "scene.retry": "Coba lagi",
     "compare.filtered": "Pasangan dan rentang waktu sama, di luar seleksi ketat",
     "compare.other": "Pasangan sama pada waktu lain",
@@ -4942,6 +4956,7 @@
     "launch.status": "Status"
   },
   "vi": {
+    "safety.sharedObjects": "Số nguồn cho mỗi vật thể. Các khoảng thời gian khác nhau có thể ghi nhận các lần tiếp cận khác nhau.",
     "scene.retry": "Thử lại",
     "compare.filtered": "Cùng cặp và khung giờ, ngoài bộ lọc nghiêm ngặt",
     "compare.other": "Cùng cặp vào thời điểm khác",
@@ -5295,6 +5310,7 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "safety.sharedObjects": "จำนวนแหล่งข้อมูลต่อวัตถุ ช่วงเวลาต่างกันอาจครอบคลุมการเข้าใกล้คนละครั้ง",
     "scene.retry": "ลองอีกครั้ง",
     "compare.filtered": "คู่และช่วงเวลาเดียวกัน แต่อยู่นอกเกณฑ์คัดกรองเข้มงวด",
     "compare.other": "คู่เดียวกันในเวลาอื่น",
@@ -5648,6 +5664,7 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "safety.sharedObjects": "Cisim başına kaynak sayısı. Farklı zaman aralıkları farklı yakınlaşmaları kapsayabilir.",
     "scene.retry": "Yeniden dene",
     "compare.filtered": "Aynı çift ve zaman aralığı, sıkı seçimin dışında",
     "compare.other": "Aynı çift başka bir zamanda",
@@ -6001,6 +6018,7 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "safety.sharedObjects": "Bronnen per object. Verschillende periodes kunnen verschillende naderingen omvatten.",
     "scene.retry": "Opnieuw proberen",
     "compare.filtered": "Zelfde paar en tijdvenster, buiten strikte selectie",
     "compare.other": "Zelfde paar op een ander tijdstip",
@@ -6354,6 +6372,7 @@
     "launch.status": "Status"
   },
   "pl": {
+    "safety.sharedObjects": "Liczba źródeł na obiekt. Różne okresy mogą obejmować różne zbliżenia.",
     "scene.retry": "Spróbuj ponownie",
     "compare.filtered": "Ta sama para i okno czasowe poza ścisłą selekcją",
     "compare.other": "Ta sama para w innym czasie",
@@ -6707,6 +6726,7 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "safety.sharedObjects": "تعداد منابع برای هر جسم. بازه‌های زمانی متفاوت ممکن است نزدیک‌شدن‌های متفاوتی را پوشش دهند.",
     "scene.retry": "تلاش دوباره",
     "compare.filtered": "همان جفت و بازه زمانی، خارج از گزینش سخت‌گیرانه",
     "compare.other": "همان جفت در زمانی دیگر",
@@ -7060,6 +7080,7 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "safety.sharedObjects": "Кількість джерел для об'єкта. Різні періоди можуть охоплювати різні зближення.",
     "scene.retry": "Спробувати ще раз",
     "compare.filtered": "Та сама пара й часовий проміжок поза суворим відбором",
     "compare.other": "Та сама пара в інший час",
@@ -7413,6 +7434,7 @@
     "launch.status": "Стан"
   },
   "he": {
+    "safety.sharedObjects": "מספר מקורות לכל עצם. חלונות זמן שונים עשויים לכלול התקרבויות שונות.",
     "scene.retry": "ניסיון חוזר",
     "compare.filtered": "אותו זוג וחלון זמן מחוץ לסינון המחמיר",
     "compare.other": "אותו זוג בזמן אחר",
