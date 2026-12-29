@@ -1,5 +1,9 @@
 # SpaceSafety Rust 库与调用入口
 
+### 环境对照
+
+全局与单星评估均提供 `last_observed` 和 `solar_xray`。也可在同一只读事务调用 `assessment::SolarFlux::read(&tx, utc_ms)?`。NOAA GOES 0.1–0.8 nm 的 `flux_w_m2` 以 W/m² 表示。过去 24 小时从评估时刻向前分 1440 个一分钟区间，计有样本的区间数。超过 30 分钟标旧，窗口外仍可查到最后观测，峰值为空。Rust 提供窗口内曲线样本，序列化仅保留摘要。地磁采用最近完整观测日，超过两天标旧。
+
 ### 预警时间
 
 `Assessment.alert_clocks` 包含 cdm、tip 和 socrates 的 AlertClock。confirmed 为最近成功或未变化的核验时间，SOCRATES 也可使用已接收快照的时间。latest_issued 为 CDM 或 TIP 表内不晚于评估时刻的最新签发时间，与具体交会的 issued 分开；SOCRATES 不提供此字段值。state 仅描述同步，分 current、stale、unconfirmed。超过 limit_minutes（分别 180、1560、960 分钟）标为过期。不能由同步正常推断目标安全或消息仍然有效。

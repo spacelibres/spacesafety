@@ -1,5 +1,6 @@
 {
   "zh-CN": {
+    "safety.weatherNote": "环境观测仅供参考，不能据此判断碰撞风险。",
     "scene.clearRefresh": "清除筛选后刷新",
     "safety.sharedObjects": "按来源数统计同一目标。各自时段不同，不能据此确认同一次交会。",
     "scene.retry": "重试",
@@ -355,6 +356,7 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "safety.weatherNote": "環境觀測僅供參考，不能據此判斷碰撞風險。",
     "scene.clearRefresh": "清除篩選後重新整理",
     "safety.sharedObjects": "按來源數統計同一目標。各自時段不同，不能據此確認同一次交會。",
     "scene.retry": "重試",
@@ -710,6 +712,7 @@
     "launch.status": "狀態"
   },
   "en": {
+    "safety.weatherNote": "Environmental readings alone do not determine collision risk.",
     "scene.clearRefresh": "Clear the filter to refresh",
     "safety.sharedObjects": "Sources per object. Different time windows may cover different encounters.",
     "scene.retry": "Retry",
@@ -1065,6 +1068,7 @@
     "launch.status": "Status"
   },
   "ja": {
+    "safety.weatherNote": "環境観測だけでは衝突リスクを判断できません。",
     "scene.clearRefresh": "絞り込みを解除して更新",
     "safety.sharedObjects": "物体ごとの情報源数。対象期間が異なるため、同じ接近とは限りません。",
     "scene.retry": "再試行",
@@ -1420,6 +1424,7 @@
     "launch.status": "状態"
   },
   "ko": {
+    "safety.weatherNote": "환경 관측만으로 충돌 위험을 판단할 수 없습니다.",
     "scene.clearRefresh": "필터를 해제한 후 새로고침",
     "safety.sharedObjects": "물체별 출처 수입니다. 기간이 달라 같은 근접 사건이 아닐 수 있습니다.",
     "scene.retry": "다시 시도",
@@ -1775,6 +1780,7 @@
     "launch.status": "상태"
   },
   "es": {
+    "safety.weatherNote": "Las observaciones ambientales por sí solas no determinan el riesgo de colisión.",
     "scene.clearRefresh": "Quita el filtro para actualizar",
     "safety.sharedObjects": "Fuentes por objeto. Los periodos difieren y pueden incluir encuentros distintos.",
     "scene.retry": "Reintentar",
@@ -2130,6 +2136,7 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "safety.weatherNote": "As medições ambientais por si só não determinam o risco de colisão.",
     "scene.clearRefresh": "Remova o filtro para atualizar",
     "safety.sharedObjects": "Fontes por objeto. Os períodos diferem e podem incluir aproximações distintas.",
     "scene.retry": "Tentar novamente",
@@ -2485,6 +2492,7 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "safety.weatherNote": "Les mesures environnementales seules ne déterminent pas le risque de collision.",
     "scene.clearRefresh": "Retirez le filtre pour actualiser",
     "safety.sharedObjects": "Sources par objet. Les périodes diffèrent et peuvent couvrir des rencontres distinctes.",
     "scene.retry": "Réessayer",
@@ -2840,6 +2848,7 @@
     "launch.status": "État"
   },
   "de": {
+    "safety.weatherNote": "Umweltdaten allein bestimmen das Kollisionsrisiko nicht.",
     "scene.clearRefresh": "Filter zum Aktualisieren entfernen",
     "safety.sharedObjects": "Quellen je Objekt. Unterschiedliche Zeiträume können verschiedene Annäherungen umfassen.",
     "scene.retry": "Erneut versuchen",
@@ -3195,6 +3204,7 @@
     "launch.status": "Status"
   },
   "it": {
+    "safety.weatherNote": "I soli dati ambientali non determinano il rischio di collisione.",
     "scene.clearRefresh": "Rimuovi il filtro per aggiornare",
     "safety.sharedObjects": "Fonti per oggetto. Intervalli diversi possono includere incontri diversi.",
     "scene.retry": "Riprova",
@@ -3550,6 +3560,7 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "safety.weatherNote": "По одним данным о среде нельзя оценить риск столкновения.",
     "scene.clearRefresh": "Снимите фильтр для обновления",
     "safety.sharedObjects": "Число источников по объекту. В разные периоды сближения могут различаться.",
     "scene.retry": "Повторить",
@@ -3905,6 +3916,7 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "safety.weatherNote": "لا تكفي القياسات البيئية وحدها لتحديد خطر الاصطدام.",
     "scene.clearRefresh": "أزل عامل التصفية للتحديث",
     "safety.sharedObjects": "عدد المصادر لكل جسم. قد تشمل الفترات المختلفة اقترابات مختلفة.",
     "scene.retry": "إعادة المحاولة",
@@ -4260,6 +4272,7 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "safety.weatherNote": "केवल पर्यावरण के माप से टक्कर का जोखिम तय नहीं होता।",
     "scene.clearRefresh": "रीफ़्रेश करने के लिए फ़िल्टर हटाएँ",
     "safety.sharedObjects": "प्रति वस्तु स्रोतों की संख्या। अलग समयावधियों में अलग निकटताएँ हो सकती हैं।",
     "scene.retry": "फिर कोशिश करें",
@@ -4615,6 +4628,7 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "safety.weatherNote": "Pengamatan lingkungan saja tidak menentukan risiko tabrakan.",
     "scene.clearRefresh": "Hapus filter untuk menyegarkan",
     "safety.sharedObjects": "Jumlah sumber per objek. Rentang waktu berbeda dapat mencakup perlintasan dekat yang berbeda.",
     "scene.retry": "Coba lagi",
@@ -4970,6 +4984,7 @@
     "launch.status": "Status"
   },
   "vi": {
+    "safety.weatherNote": "Chỉ dữ liệu môi trường chưa đủ để xác định nguy cơ va chạm.",
     "scene.clearRefresh": "Bỏ bộ lọc để làm mới",
     "safety.sharedObjects": "Số nguồn cho mỗi vật thể. Các khoảng thời gian khác nhau có thể ghi nhận các lần tiếp cận khác nhau.",
     "scene.retry": "Thử lại",
@@ -5325,6 +5340,7 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "safety.weatherNote": "ข้อมูลสิ่งแวดล้อมเพียงอย่างเดียวไม่สามารถระบุความเสี่ยงในการชนได้",
     "scene.clearRefresh": "ล้างตัวกรองเพื่อรีเฟรช",
     "safety.sharedObjects": "จำนวนแหล่งข้อมูลต่อวัตถุ ช่วงเวลาต่างกันอาจครอบคลุมการเข้าใกล้คนละครั้ง",
     "scene.retry": "ลองอีกครั้ง",
@@ -5680,6 +5696,7 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "safety.weatherNote": "Çevre ölçümleri tek başına çarpışma riskini belirlemez.",
     "scene.clearRefresh": "Yenilemek için filtreyi kaldırın",
     "safety.sharedObjects": "Cisim başına kaynak sayısı. Farklı zaman aralıkları farklı yakınlaşmaları kapsayabilir.",
     "scene.retry": "Yeniden dene",
@@ -6035,6 +6052,7 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "safety.weatherNote": "Omgevingsmetingen alleen bepalen het botsingsrisico niet.",
     "scene.clearRefresh": "Wis het filter om te vernieuwen",
     "safety.sharedObjects": "Bronnen per object. Verschillende periodes kunnen verschillende naderingen omvatten.",
     "scene.retry": "Opnieuw proberen",
@@ -6390,6 +6408,7 @@
     "launch.status": "Status"
   },
   "pl": {
+    "safety.weatherNote": "Same pomiary środowiskowe nie określają ryzyka kolizji.",
     "scene.clearRefresh": "Usuń filtr, aby odświeżyć",
     "safety.sharedObjects": "Liczba źródeł na obiekt. Różne okresy mogą obejmować różne zbliżenia.",
     "scene.retry": "Spróbuj ponownie",
@@ -6745,6 +6764,7 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "safety.weatherNote": "اندازه‌گیری‌های محیطی به‌تنهایی خطر برخورد را تعیین نمی‌کنند.",
     "scene.clearRefresh": "برای تازه‌سازی فیلتر را بردارید",
     "safety.sharedObjects": "تعداد منابع برای هر جسم. بازه‌های زمانی متفاوت ممکن است نزدیک‌شدن‌های متفاوتی را پوشش دهند.",
     "scene.retry": "تلاش دوباره",
@@ -7100,6 +7120,7 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "safety.weatherNote": "Лише за даними про середовище не можна визначити ризик зіткнення.",
     "scene.clearRefresh": "Зніміть фільтр для оновлення",
     "safety.sharedObjects": "Кількість джерел для об'єкта. Різні періоди можуть охоплювати різні зближення.",
     "scene.retry": "Спробувати ще раз",
@@ -7455,6 +7476,7 @@
     "launch.status": "Стан"
   },
   "he": {
+    "safety.weatherNote": "מדידות סביבתיות לבדן אינן קובעות את הסיכון להתנגשות.",
     "scene.clearRefresh": "יש להסיר את המסנן כדי לרענן",
     "safety.sharedObjects": "מספר מקורות לכל עצם. חלונות זמן שונים עשויים לכלול התקרבויות שונות.",
     "scene.retry": "ניסיון חוזר",

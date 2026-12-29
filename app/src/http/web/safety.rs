@@ -132,13 +132,10 @@ impl Page<'_> {
             stamp(r.as_of),
             stamp(r.until)
         );
-        self.tip_context(
-            &mut out,
-            r.tip.as_deref(),
-            r.last_observed.as_ref(),
-            &r.alert_clocks.tip,
-            false,
-        );
+        let _ = write!(out, "<details><summary>{}</summary>", t("env.title"));
+        self.weather_detail(&mut out, r.last_observed.as_ref(), r.solar_xray.as_ref());
+        out.push_str("</details>");
+        self.tip_context(&mut out, r.tip.as_deref(), &r.alert_clocks.tip, false);
         for (cdm, label, source, clock) in [
             (true, "Space-Track CDM", r.cdm.as_ref(), &r.alert_clocks.cdm),
             (
@@ -325,13 +322,7 @@ impl Page<'_> {
             .as_ref()
             .map(|c| self.alert_badge(c.within_24h, c.events, &r.alert_clocks.cdm))
             .unwrap_or_default();
-        self.tip_context(
-            &mut badge,
-            r.tip.as_deref(),
-            r.last_observed.as_ref(),
-            &r.alert_clocks.tip,
-            true,
-        );
+        self.tip_context(&mut badge, r.tip.as_deref(), &r.alert_clocks.tip, true);
         self.participants(&mut badge, &r, db, scene);
         self.review_map(&mut badge, &r);
         Ok((badge, self.safety_report(&r, scene)))
@@ -395,7 +386,6 @@ impl Page<'_> {
         &self,
         out: &mut String,
         rows: Option<&[assessment::Reentry]>,
-        weather: Option<&assessment::Weather>,
         clock: &AlertClock,
         scene: bool,
     ) {
@@ -498,17 +488,6 @@ impl Page<'_> {
                 out.push_str("</p>");
             }
             let _ = write!(out, "<small>{}</small></article>", t("safety.overlap"));
-        }
-        if let Some(w) = weather {
-            let _ = write!(
-                out,
-                r#"<p><a href="/environment">{}</a> · {} · {} UTC · <bdi>Kp max {:.1} · Ap {}</bdi></p>"#,
-                t("env.title"),
-                t("sky.observed"),
-                esc(&w.day),
-                w.max_kp,
-                w.ap.map_or("—".into(), |n| n.to_string())
-            );
         }
         if scene {
             let _ = write!(out, "<small>{}</small></section>", t("safety.mapNote"));
@@ -836,6 +815,69 @@ impl Page<'_> {
         }
         out.push_str("</small>");
     }
+    fn weather_detail(
+        &self,
+        out: &mut String,
+        weather: Option<&assessment::Weather>,
+        solar: Option<&assessment::SolarFlux>,
+    ) {
+        let t = |key| self.t(key);
+        let _ = write!(
+            out,
+            r#"<article><header><h3>{}</h3><a href="/environment">CelesTrak ↗</a></header>"#,
+            t("env.geo")
+        );
+        if let Some(w) = weather {
+            let _ = write!(
+                out,
+                "<p><bdi>Kp max {:.1} · Ap {}</bdi></p><small>{} · <bdi>{} UTC</bdi> · {} {} {}</small>",
+                w.max_kp,
+                w.ap.map_or("—".into(), |v| v.to_string()),
+                t("sky.observed"),
+                esc(&w.day),
+                t("env.age"),
+                w.age_days,
+                if w.stale {
+                    t("env.stale")
+                } else {
+                    String::new()
+                }
+            );
+        } else {
+            out.push_str(&t("sky.missing"))
+        }
+        let _ = write!(
+            out,
+            r#"</article><article><header><h3>{}</h3><a href="/observations">NOAA GOES ↗</a></header><small>0.1–0.8 nm</small>"#,
+            t("sky.solar")
+        );
+        if let Some(s) = solar {
+            let reading = |v: assessment::XraySample| {
+                format!(
+                    "<bdi>{:.2} nW/m² · GOES-{}</bdi> · {}",
+                    v.flux_w_m2 * 1e9,
+                    v.satellite,
+                    stamp(v.at)
+                )
+            };
+            let _ = write!(out, "<p>{}</p>", reading(s.latest));
+            for (show, key) in [(s.stale, "sky.older"), (s.cached, "sky.failed")] {
+                if show {
+                    let _ = write!(out, "<p>⚠ {}</p>", t(key));
+                }
+            }
+            let _ = write!(
+                out,
+                "<small>{} · <bdi>{} / 1440 min</bdi></small><p>max · {}</p>",
+                t("sky.chart"),
+                s.sampled_minutes_24h,
+                s.peak_24h.map_or_else(|| t("sky.missing"), reading)
+            );
+        } else {
+            out.push_str(&t("sky.missing"))
+        }
+        let _ = write!(out, "</article><small>{}</small>", t("safety.weatherNote"));
+    }
     fn comparison_panel(&self, html: &mut String, r: &Assessment) {
         let Some(review) = &r.cdm else { return };
         let Some(counts) = &review.screen_counts else {
@@ -988,6 +1030,22 @@ impl Page<'_> {
             count(r.tip.as_ref().map(Vec::len)),
             format!("TIP · 72 h{}", self.sync_warning(&r.alert_clocks.tip)),
         );
+        let kp = r.last_observed.as_ref().map_or("—".into(), |w| {
+            format!("{:.1}{}", w.max_kp, if w.stale { " ⚠" } else { "" })
+        });
+        let flux = r.solar_xray.as_ref().map_or("—".into(), |s| {
+            format!(
+                "{:.2} nW/m²{}",
+                s.latest.flux_w_m2 * 1e9,
+                if s.stale || s.cached { " ⚠" } else { "" }
+            )
+        });
+        let _ = write!(
+            html,
+            r#"<button class="leo-match weather-tile" data-open="weather" type="button" title="{}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg><span>{}</span><bdi>Kp max {kp}</bdi><small dir="ltr">GOES · {flux}</small></button>"#,
+            t("safety.weatherNote"),
+            t("env.title")
+        );
         if let Some(matched) = &r.encounter_layers.matched {
             let _ = write!(
                 html,
@@ -1021,6 +1079,9 @@ impl Page<'_> {
             html += &t("safety.overlap");
             html.push_str("</small>");
             self.comparison_panel(&mut html, r);
+            html.push_str(r#"<template data-topic="weather">"#);
+            self.weather_detail(&mut html, r.last_observed.as_ref(), r.solar_xray.as_ref());
+            html.push_str("</template>");
             html.push_str("<template data-topic=\"gp\">");
         } else {
             let tip = r
@@ -1499,24 +1560,8 @@ impl Page<'_> {
             html += "</details></article>";
         }
         if !scene {
-            let _ = write!(
-                html,
-                r#"<article id="leo-tip"><header><h3>{}</h3><a href="/environment">{} ↗</a></header>"#,
-                t("env.geo"),
-                t("env.title")
-            );
-            if let Some(w) = &r.last_observed {
-                let _ = write!(
-                    html,
-                    "<p><bdi>Kp max {:.1} · Ap {}</bdi></p><small>CelesTrak · {} · {} UTC</small>",
-                    w.max_kp,
-                    w.ap.map_or("—".into(), |n| n.to_string()),
-                    t("sky.observed"),
-                    esc(&w.day)
-                );
-            } else {
-                html += &t("sky.unavailable")
-            }
+            self.weather_detail(&mut html, r.last_observed.as_ref(), r.solar_xray.as_ref());
+            html.push_str(r#"<article id="leo-tip">"#);
             let _ = write!(
                 html,
                 r#"<header><h3>{}</h3><a href="/reentry">TIP ↗</a></header><small>Space-Track · {}</small>"#,

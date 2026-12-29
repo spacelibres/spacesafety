@@ -468,6 +468,38 @@ fn preview_avoids_unrelated_feeds() -> Result<()> {
     Ok(())
 }
 #[test]
+fn solar_window() -> Result<()> {
+    let db = Connection::open_in_memory()?;
+    db.execute_batch(
+        r#"CREATE TABLE observation_feed(source, checked_at, received_at,payload);
+    INSERT INTO observation_feed VALUES('solar',90000000,89999999,'[
+    {"at":90000001,"satellite":18,"flux":20},
+    {"at":90000000,"satellite":19,"flux":21},
+    {"at":89999999,"satellite":0,"flux":18},
+    {"at":89999999,"satellite":19,"flux":-4},
+    {"at":3600000,"satellite":18,"flux":9},
+    {"at":3600001,"satellite":18,"flux":3},
+    {"at":89999998,"satellite":19,"flux":2},
+    {"at":89999999,"satellite":19,"flux":1},
+    {"at":89999999,"satellite":19,"flux":10}]');"#,
+    )?;
+    assert!(SolarFlux::read(&db, 89999998)?.is_none());
+    let s = SolarFlux::read(&db, 90000000)?.unwrap();
+    assert!(s.cached && !s.stale);
+    assert_eq!(s.latest.flux_w_m2, 1.);
+    assert_eq!(s.peak_24h.unwrap().satellite, 18);
+    assert_eq!(s.samples.len(), 3);
+    assert_eq!(s.sampled_minutes_24h, 2);
+    assert!(serde_json::to_value(&s).unwrap().get("samples").is_none());
+    assert!(!SolarFlux::read(&db, 91799999)?.unwrap().stale);
+    assert!(SolarFlux::read(&db, 91800000)?.unwrap().stale);
+    let old = SolarFlux::read(&db, 176400000)?.unwrap();
+    assert!(old.samples.is_empty() && old.peak_24h.is_none());
+    db.execute_batch("UPDATE observation_feed SET payload='bad'")?;
+    assert!(SolarFlux::read(&db, 90000000)?.is_none());
+    Ok(())
+}
+#[test]
 fn latest_tip_and_observed_weather() -> Result<()> {
     let (db, at) = fixture()?;
     db.execute_batch("CREATE TABLE space_track_tip(norad_id,msg_epoch,decay_epoch,window_min);
@@ -494,7 +526,16 @@ fn latest_tip_and_observed_weather() -> Result<()> {
     assert_eq!(latest.len(), 1);
     assert!(latest[0].conflicting && latest[0].previous.is_none());
     assert_eq!(latest[0].norad, 7);
-    assert_eq!(r.last_observed.unwrap().max_kp, 2.);
+    let w = r.last_observed.unwrap();
+    assert_eq!(w.max_kp, 2.);
+    assert_eq!(w.age_days, 2);
+    assert!(!w.stale);
+    assert!(
+        weather(&db, assessment_time(at + 86400000)?)?
+            .unwrap()
+            .stale
+    );
+    assert!(r.solar_xray.is_none());
     Ok(())
 }
 #[test]

@@ -96,11 +96,16 @@ fn safety_missing_data_and_html() {
         assert!(snapshot.contains("data-encounter=\"cdm\" data-ids='[1,2]'"));
         assert!(!badge.contains("data-ids="));
         let head = overview.split("<template").next().unwrap();
-        assert_eq!(head.matches("data-open=").count(), 6);
+        assert_eq!(head.matches("data-open=").count(), 7);
+        assert!(
+            head.contains("data-open=\"weather\"")
+                && overview.contains("data-topic=\"weather\"")
+                && overview.contains(&page.t("safety.weatherNote"))
+        );
         assert!(!head.contains("leo-event") && !head.contains("data-locate"));
         assert!(head.contains("<bdi>—</bdi>") && head.contains(&page.t("safety.soon")));
-        assert_eq!(overview.matches("<template data-topic=").count(), 4);
-        assert_eq!(overview.matches("</template>").count(), 4);
+        assert_eq!(overview.matches("<template data-topic=").count(), 5);
+        assert_eq!(overview.matches("</template>").count(), 5);
         assert!(overview.contains("id=\"cdm-0\"") && overview.contains("id=\"leo-soc\""));
         assert!(!overview.contains("id=\"leo-tip\"") && !overview.contains("/globe?view=leo"));
         assert!(!html.contains("<template") && html.contains("id=\"leo-tip\""));
@@ -453,7 +458,7 @@ fn observations_with_gaps_and_failures() {
     let args = Words::new();
     let p = Page::parse("/", &args, "").unwrap();
     db.execute_batch(
-        r#"INSERT INTO observation_feed VALUES('solar',200,100,'[
+        r#"INSERT INTO observation_feed VALUES('solar',90000001,90000000,'[
     {"at":90000000,"flux":1e-7,"satellite":19},
     {"at":89940000,"flux":1e-7,"satellite":19},
     {"at":89820000,"flux":1e-7,"satellite":19},
@@ -463,7 +468,7 @@ fn observations_with_gaps_and_failures() {
     INSERT INTO observation_feed VALUES('radio',200,200,'bad');"#,
     )
     .unwrap();
-    let html = p.observations(&db, 90000000).unwrap();
+    let html = p.observations(&db, 90000001).unwrap();
     for expected in [
         &p.t("sky.failed"),
         &p.t("sky.missing"),
@@ -476,6 +481,8 @@ fn observations_with_gaps_and_failures() {
     }
     assert!(!html.contains(&p.t("sky.older")));
     assert!(!html.contains("NaN"));
+    let old = p.observations(&db, 176400000).unwrap();
+    assert!(old.contains(&p.t("sky.older")) && !old.contains("obs-plot"));
 }
 #[test]
 fn radio_cap_and_fallback() {

@@ -13,12 +13,7 @@ struct Radio {
     name: String,
     frames: u64,
 }
-#[derive(Deserialize)]
-struct Solar {
-    at: i64,
-    satellite: u64,
-    flux: f64,
-}
+use spacesafety_catalogue::assessment::{SolarFlux, XraySample};
 struct Snapshot<T> {
     failed: bool,
     samples: Vec<T>,
@@ -52,26 +47,27 @@ fn stamp(db: &Connection, at: i64) -> Api<String> {
     )?)
 }
 
-fn curve(rows: &[Solar], label: &str) -> String {
+fn curve(rows: &[XraySample], now: i64, label: &str) -> String {
     let Some(latest) = rows.first() else {
         return String::new();
     };
-    let mut low = latest.flux;
+    let mut low = latest.flux_w_m2;
     let mut high = low;
     for r in rows {
-        low = low.min(r.flux);
-        high = high.max(r.flux)
+        low = low.min(r.flux_w_m2);
+        high = high.max(r.flux_w_m2)
     }
     let mut path = String::with_capacity(rows.len() * 16);
     for (i, r) in rows.iter().enumerate() {
-        let x = 600. - (latest.at - r.at) as f64 / 144000.;
+        let x = 600. - (now - r.at.timestamp_millis()) as f64 / 144000.;
         let y = if high == low {
             50.
         } else {
-            96. - 92. * ((r.flux - low) / (high - low))
+            96. - 92. * ((r.flux_w_m2 - low) / (high - low))
         };
-        let joined =
-            i > 0 && rows[i - 1].at - r.at <= 60000 && rows[i - 1].satellite == r.satellite;
+        let joined = i > 0
+            && (rows[i - 1].at - r.at).num_milliseconds() <= 60000
+            && rows[i - 1].satellite == r.satellite;
         let cmd = if joined { 'L' } else { 'M' };
         write!(path, "{cmd}{x:.2},{y:.2}").unwrap();
         // Give isolated readings a visible round cap without interpolating a gap.
@@ -108,23 +104,11 @@ impl Page<'_> {
     }
     pub(super) fn observations(&self, db: &Connection, now: i64) -> Api<String> {
         let mut radio = Snapshot::<Radio>::load(db, "radio", 25)?;
-        let mut solar = Snapshot::<Solar>::load(db, "solar", 1440)?;
+        let solar = SolarFlux::read(db, now).map_err(|_| Failure::internal())?;
         radio.samples.retain(|r| {
             r.id > 0 && r.norad > 0 && r.frames > 0 && r.station > 0 && (1..=now).contains(&r.at)
         });
         radio.samples.sort_by_key(|r| std::cmp::Reverse(r.at));
-        solar.samples.retain(|r| {
-            r.satellite > 0
-                && (1..=now).contains(&r.at)
-                && r.flux > 0.
-                && (r.flux * 1e9).is_finite()
-        });
-        solar.samples.sort_by_key(|r| std::cmp::Reverse(r.at));
-        solar.samples.dedup_by_key(|r| r.at);
-        if let Some(latest) = solar.samples.first() {
-            let start = latest.at - 86400000;
-            solar.samples.retain(|r| r.at > start);
-        }
         let t = |k| self.t(k);
         let mut out = format!(
             r#"<section class="obs-section" id="observations"><h2>{}</h2><div class="obs-grid">
@@ -147,10 +131,11 @@ impl Page<'_> {
             out += &missing
         }
         write!(out,r#"</article><article><div class="sky-line"><h3>{}</h3><a href="https://www.swpc.noaa.gov/products/goes-x-ray-flux" target="_blank" rel="noreferrer">NOAA GOES ↗</a></div>"#,t("sky.solar")).unwrap();
-        if let Some(r) = solar.samples.first() {
-            out += &self.freshness(db, r.at, now, solar.failed)?;
-            write!(out,r#"<div class="obs-line"><a class="obs-value" dir="ltr" href="https://services.swpc.noaa.gov/json/goes/primary/xrays-1-day.json" target="_blank" rel="noreferrer">{:.2} nW/m²</a><small dir="ltr">GOES-{} · 0.1–0.8 nm</small></div>"#,r.flux*1e9,r.satellite).unwrap();
-            out += &curve(&solar.samples, &t("sky.chart"));
+        if let Some(solar) = solar {
+            let r = &solar.latest;
+            out += &self.freshness(db, r.at.timestamp_millis(), now, solar.cached)?;
+            write!(out,r#"<div class="obs-line"><a class="obs-value" dir="ltr" href="https://services.swpc.noaa.gov/json/goes/primary/xrays-1-day.json" target="_blank" rel="noreferrer">{:.2} nW/m²</a><small dir="ltr">GOES-{} · 0.1–0.8 nm</small></div>"#,r.flux_w_m2*1e9,r.satellite).unwrap();
+            out += &curve(&solar.samples, now, &t("sky.chart"));
         } else {
             out += &missing
         }

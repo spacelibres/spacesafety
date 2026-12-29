@@ -18,8 +18,10 @@ mod pod;
 mod recheck;
 mod reentry;
 mod screening;
+mod solar;
 pub use reentry::{TipChange, TipEncounters};
 pub use screening::{ScreenEvidence, ScreenStatus};
+pub use solar::{SolarFlux, XraySample};
 mod supplement;
 pub mod sweep;
 pub use pod::PodValidation;
@@ -120,6 +122,8 @@ pub struct Reentry {
 }
 #[derive(Debug, Serialize)]
 pub struct Weather {
+    pub age_days: i64,
+    pub stale: bool,
     pub day: String,
     pub max_kp: f64,
     pub ap: Option<f64>,
@@ -145,6 +149,7 @@ pub struct Assessment {
     pub socrates_within_1km: Option<Review>,
     pub tip: Option<Vec<Reentry>>,
     pub last_observed: Option<Weather>,
+    pub solar_xray: Option<SolarFlux>,
 }
 fn iso(t: Time) -> String {
     t.to_rfc3339_opts(SecondsFormat::Millis, true)
@@ -600,6 +605,7 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         identities: identities(db, &objects)?,
         cdm,
         last_observed: weather(db, at)?,
+        solar_xray: SolarFlux::read(db, at_ms)?,
     })
 }
 /// Independent source counts for one NORAD ID. Absence is not clearance.
@@ -607,6 +613,7 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
 pub struct TargetReview {
     pub tip: Option<Vec<Reentry>>,
     pub last_observed: Option<Weather>,
+    pub solar_xray: Option<SolarFlux>,
     pub norad: u32,
     pub as_of: Time,
     pub until: Time,
@@ -675,6 +682,7 @@ pub fn target_review(db: &Connection, at_ms: i64, norad: u32) -> Result<TargetRe
     Ok(TargetReview {
         tip,
         last_observed: weather(db, at)?,
+        solar_xray: SolarFlux::read(db, at_ms)?,
         norad,
         as_of: at,
         until,
@@ -842,7 +850,7 @@ fn weather(db: &Connection, at: Time) -> Result<Option<Weather>> {
     if !db.table_exists(None, "space_weather")? || !db.table_exists(None, "environment_driver")? {
         return Ok(None);
     }
-    let row=db.query_row("SELECT day,kp_json,ap_avg FROM space_weather JOIN environment_driver USING(day) WHERE day<? AND flux_quality='OBS' AND length(kp_json)<256 ORDER BY day DESC LIMIT 1",[at.date_naive().to_string()],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,Option<f64>>(2)?))).optional()?;
+    let row=db.query_row("SELECT day,kp_json,ap_avg FROM space_weather JOIN environment_driver USING(day) WHERE day<? AND date(day,'+0 days')=day AND flux_quality='OBS' AND length(kp_json)<256 ORDER BY day DESC LIMIT 1",[at.date_naive().to_string()],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,Option<f64>>(2)?))).optional()?;
     let Some((day, raw, ap)) = row else {
         return Ok(None);
     };
@@ -852,9 +860,15 @@ fn weather(db: &Connection, at: Time) -> Result<Option<Weather>> {
     if kp.iter().any(|k| !(0..=90).contains(k)) {
         return Ok(None);
     }
+    let Ok(date) = day.parse::<spacesafety_gp::chrono::NaiveDate>() else {
+        return Ok(None);
+    };
+    let age_days = (at.date_naive() - date).num_days();
     Ok(Some(Weather {
+        age_days,
+        stale: age_days > 2,
         day,
         max_kp: f64::from(kp.into_iter().max().unwrap()) / 10.,
-        ap: finite(ap),
+        ap: finite(ap).filter(|v| *v >= 0.),
     }))
 }
