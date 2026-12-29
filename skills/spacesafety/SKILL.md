@@ -18,6 +18,8 @@ CDM 的 `screen_counts` 对截短前的未来 72 小时事件做互斥分类。`
 
 环境对照用 `last_observed`（日 Kp 最大值、Ap、距今天数）和 `solar_xray`（GOES 最新及近 24 小时峰值，W/m²）。核对 stale、cached 与 sampled_minutes_24h，缺测不按零处理，不能据此判断碰撞概率。
 
+全局 `keeptrack_summary` 对照 KeepTrack 摘要和筛选前的 SOCRATES。核对两份快照时间与 stale，matched 和 unmatched 为空表示无法比较。两者同源，不能重复计数或据此解除预警。
+
 单星 `leo_assessment` 的 `orbit_comparison` 可在没有交会时对照多来源预测。检查 groups 的来源和历元、gaps 与 max_separation_km。相同根数合并，少于两组时最大差为空。differences 用从零开始的组下标。位置分歧不能当成实测误差或两星间距。
 
 用 `participant_epochs` 检查去重交会目标的根数时效，四组之和应等于 `participant_coverage.distinct`。优先复核 `shared_without_recent`，这是多源涉及且缺少近 24 小时历元的子集，不能另加，也不代表多源证实同一事件。null 表示缺少来源。时效不保证轨道精度。

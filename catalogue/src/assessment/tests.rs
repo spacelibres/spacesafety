@@ -136,6 +136,41 @@ fn target_before_ranking() -> Result<()> {
     Ok(())
 }
 #[test]
+fn keeptrack_republication_overlap() -> Result<()> {
+    let (db, ms) = fixture()?;
+    assert!(read(&db, ms)?.keeptrack_summary.is_none());
+    db.execute_batch(
+        "CREATE TABLE keeptrack_conjunction(sat1_norad,sat2_norad,tca,min_range_km,fetched_at);
+    INSERT INTO keeptrack_conjunction VALUES
+    (1,2,'2026-01-02T01:00:00Z',7,NULL),
+    (2,1,'2026-01-02T02:00:00+01:00',7,NULL),
+    (1,3,'2026-01-05T00:00:00Z',1,NULL),
+    (1,4,'2026-01-05T00:00:01Z',1,NULL),
+    (1,5,'2026-01-02T00:00:00Z',1,NULL),
+    (1,6,'bad',1,NULL),(2,2,'2026-01-02T01:00:00Z',1,NULL),
+    (3,4,'2026-01-02T01:00:00Z',1,NULL);
+    UPDATE keeptrack_conjunction SET fetched_at='2026-01-01T00:00:00Z';",
+    )?;
+    let k = read(&db, ms)?.keeptrack_summary.unwrap();
+    assert!(!k.stale && k.matched.is_none() && k.unmatched.is_none());
+    assert_eq!(k.events, 2);
+    db.execute_batch("CREATE TABLE socrates_event(norad1,norad2,tca,min_range_km,rel_speed_kms);
+    INSERT INTO socrates_event VALUES(2,1,'2026-01-02T01:10:00Z',7,2),(1,2,'2026-01-02T01:09:59Z',7,2),(3,1,'2026-01-04T23:49:59Z',0.4,2);
+    CREATE TABLE public_sync(feed,received);
+    INSERT INTO public_sync VALUES('socrates',strftime('%s','2026-01-01T23:00:00Z')*1000);
+    UPDATE keeptrack_conjunction SET fetched_at='2025-12-31T23:59:59Z';")?;
+    let r = read(&db, ms)?;
+    let k = r.keeptrack_summary.unwrap();
+    assert!(k.stale);
+    assert_eq!((k.matched, k.unmatched), (Some(1), Some(1)));
+    assert_eq!(k.unmatched_ids, [1, 3]);
+    assert!(serde_json::to_value(&k)?.get("unmatched_ids").is_none());
+    assert_eq!(r.participant_coverage.sources, 1);
+    db.execute_batch("UPDATE keeptrack_conjunction SET fetched_at='2026-01-02T00:00:01Z'")?;
+    assert!(read(&db, ms)?.keeptrack_summary.is_none());
+    Ok(())
+}
+#[test]
 fn single_orbit_comparison_without_encounters() -> Result<()> {
     let (db, at) = fixture()?;
     let read = || OrbitComparison::read(&db, at, 1);

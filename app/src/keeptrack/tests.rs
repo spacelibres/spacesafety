@@ -1,4 +1,28 @@
 use super::*;
+
+#[test]
+fn watch_is_opt_in_and_event_only() {
+    let parse = |args: &str, full| {
+        Options::parse(
+            &args
+                .split_whitespace()
+                .map(String::from)
+                .collect::<Vec<_>>(),
+            full,
+        )
+    };
+    let once = parse("", false).unwrap();
+    assert!(!once.vault && !once.watch);
+    let watched = parse("--windows-vault --only conjunctions --watch", false).unwrap();
+    assert!(watched.vault && watched.watch);
+    assert_eq!(watched.only, Some(Group::Conjunctions));
+    for arg in ["--watch", "--windows-vault"] {
+        assert!(parse(arg, true).is_err());
+        assert!(parse(&format!("{arg} {arg}"), false).is_err());
+    }
+    assert!(parse("--watch --archive-dir archive", false).is_err());
+    assert!(parse("--db --windows-vault", false).is_err());
+}
 #[test]
 fn nested_norad_total_is_atomic_and_compatible() -> Result<()> {
     let mut db = Connection::open_in_memory()?;

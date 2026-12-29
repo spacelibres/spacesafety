@@ -1438,6 +1438,29 @@ impl Page<'_> {
                 },
                 self.alert_time(clock, cdm)
             );
+            if !cdm && let Some(k) = &r.keeptrack_summary {
+                let note = t("safety.digest");
+                let stale = if k.stale {
+                    format!("⚠ {}", t("env.stale"))
+                } else {
+                    String::new()
+                };
+                let _ = write!(
+                    html,
+                    r#"<details class="digest"><summary title="{note}">KeepTrack · {} · <bdi>{} / {}</bdi> {stale}</summary>
+                <small>{note}</small><p>LEO · {} · <bdi>±10 min</bdi></p>
+                <p>{} · <bdi>{}</bdi></p><small>KeepTrack · {}<br>SOCRATES · {}</small><small>{}</small></details>"#,
+                    t("safety.forecastMatches"),
+                    count(k.matched),
+                    k.events,
+                    t("safety.horizon"),
+                    t("catalogue.noMatch"),
+                    count(k.unmatched),
+                    stamp(k.received_at),
+                    k.full_confirmed.map_or_else(|| t("sky.unavailable"), stamp),
+                    t("compare.note")
+                );
+            }
             if let Some(v) = review {
                 if !cdm {
                     let _ = write!(

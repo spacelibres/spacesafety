@@ -144,6 +144,10 @@ cargo run --manifest-path app/Cargo.toml --locked --release -- sync-keeptrack --
 
 离线复测可运行 `cargo test --manifest-path app/Cargo.toml --locked --release --test keeptrack_catalogue -- --ignored --nocapture`，输入为 50539 个模拟目标。测试结束后清理样本。
 
+## KeepTrack 事件持续更新
+
+Windows 可使用 `spacesafety sync-keeptrack-feeds --windows-vault --watch`。启动时优先用现有配置，缺少密钥才读取当前用户的 SpaceSafety/catalogue/keeptrack 条目，不读其他凭据。修改后重启该进程。省略 --watch 只执行一轮。每轮结束等待 15 分钟，真实请求仍受以下每日限制和失败退避约束。守护模式不能指定 --archive-dir。单组失败保留旧快照，其他组继续检查。此任务独立于四站编目，已启用完整 data-schedule 的部署无需再开。
+
 ## v0.1.155 授权事件源与全量 SOCRATES
 
 仅在本机环境或未提交的 `.env.local` 中设置 `SPACE_SAFETY_KEEPTRACK_KEY`。不要把密钥作为命令参数。统一调度启动时读取设置，配置后启用下表 5 组及上节物体编目。单独运行授权命令而缺少密钥时退出 1，不访问数据库或网络。

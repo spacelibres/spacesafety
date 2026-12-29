@@ -1,5 +1,6 @@
 {
   "zh-CN": {
+    "safety.digest": "KeepTrack 摘要与未筛选的 SOCRATES 数据同源，不重复计数。",
     "safety.positionNote": "相同根数合并计算。预测差异不能用作实测误差或两星间距。",
     "safety.positionSpread": "同一目标最大位置差",
     "safety.sharedGaps": "多个来源涉及，缺少近 24 小时的轨道根数",
@@ -359,6 +360,7 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "safety.digest": "KeepTrack 摘要與未篩選的 SOCRATES 資料同源，不重複計數。",
     "safety.positionNote": "相同根數合併計算。預測差異不能用作實測誤差或兩星間距。",
     "safety.positionSpread": "同一目標最大位置差",
     "safety.sharedGaps": "多個來源涉及，缺少近 24 小時的軌道根數",
@@ -718,6 +720,7 @@
     "launch.status": "狀態"
   },
   "en": {
+    "safety.digest": "The KeepTrack digest comes from unfiltered SOCRATES. It adds no independent evidence.",
     "safety.positionNote": "Identical inputs count once. Prediction differences cannot establish actual errors or distances between objects.",
     "safety.positionSpread": "Max position difference for this object",
     "safety.sharedGaps": "Multiple sources, no orbital elements in the last 24 h",
@@ -1077,6 +1080,7 @@
     "launch.status": "Status"
   },
   "ja": {
+    "safety.digest": "KeepTrack の要約は絞り込み前の SOCRATES と同じ情報源で、重複集計しません。",
     "safety.positionNote": "同じ軌道要素はまとめます。予測の差から実際の誤差や物体間距離は求められません。",
     "safety.positionSpread": "同一物体の最大位置差",
     "safety.sharedGaps": "複数の情報源に登場、過去24時間の軌道要素なし",
@@ -1436,6 +1440,7 @@
     "launch.status": "状態"
   },
   "ko": {
+    "safety.digest": "KeepTrack 요약은 필터링 전 SOCRATES와 출처가 같아 중복 집계하지 않습니다.",
     "safety.positionNote": "같은 궤도 요소는 한 번만 셉니다. 예측 차이로 실제 오차나 물체 간 거리를 알 수 없습니다.",
     "safety.positionSpread": "같은 물체의 최대 위치 차이",
     "safety.sharedGaps": "여러 출처에 등장하며 최근 24시간 궤도 요소 없음",
@@ -1795,6 +1800,7 @@
     "launch.status": "상태"
   },
   "es": {
+    "safety.digest": "El resumen de KeepTrack procede de SOCRATES sin filtrar y no se vuelve a contar.",
     "safety.positionNote": "Los datos idénticos se agrupan. La diferencia entre predicciones no mide el error real ni la distancia entre objetos.",
     "safety.positionSpread": "Diferencia máxima de posición del objeto",
     "safety.sharedGaps": "Varias fuentes, sin elementos orbitales en las últimas 24 h",
@@ -2154,6 +2160,7 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "safety.digest": "O resumo do KeepTrack vem do SOCRATES sem filtros e não é contado duas vezes.",
     "safety.positionNote": "Dados idênticos são agrupados. A diferença entre previsões não mede o erro real nem a distância entre objetos.",
     "safety.positionSpread": "Diferença máxima de posição do objeto",
     "safety.sharedGaps": "Várias fontes, sem elementos orbitais nas últimas 24 h",
@@ -2513,6 +2520,7 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "safety.digest": "Le résumé KeepTrack provient de SOCRATES sans filtre et ne compte pas deux fois.",
     "safety.positionNote": "Les données identiques sont regroupées. Cet écart de prévision ne mesure ni une erreur réelle ni une distance entre objets.",
     "safety.positionSpread": "Écart maximal de position de cet objet",
     "safety.sharedGaps": "Plusieurs sources, sans éléments orbitaux depuis 24 h",
@@ -2872,6 +2880,7 @@
     "launch.status": "État"
   },
   "de": {
+    "safety.digest": "Die KeepTrack-Übersicht stammt aus ungefilterten SOCRATES-Daten und zählt nicht doppelt.",
     "safety.positionNote": "Gleiche Daten zählen einmal. Die Differenz der Vorhersagen misst weder den tatsächlichen Fehler noch den Abstand zweier Objekte.",
     "safety.positionSpread": "Maximale Positionsdifferenz dieses Objekts",
     "safety.sharedGaps": "Mehrere Quellen, keine Bahnelemente der letzten 24 h",
@@ -3231,6 +3240,7 @@
     "launch.status": "Status"
   },
   "it": {
+    "safety.digest": "La sintesi KeepTrack proviene da SOCRATES senza filtri e non si conta due volte.",
     "safety.positionNote": "Dati identici contano una volta. Lo scarto fra previsioni non misura errori reali o distanze fra oggetti.",
     "safety.positionSpread": "Massima differenza di posizione dello stesso oggetto",
     "safety.sharedGaps": "Più fonti, nessun elemento orbitale nelle ultime 24 ore",
@@ -3590,6 +3600,7 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "safety.digest": "Сводка KeepTrack основана на исходных данных SOCRATES и не учитывается повторно.",
     "safety.positionNote": "Одинаковые данные объединены. Разница прогнозов не показывает реальную ошибку или расстояние между объектами.",
     "safety.positionSpread": "Максимальное расхождение позиций объекта",
     "safety.sharedGaps": "Несколько источников, нет орбитальных элементов за 24 ч",
@@ -3949,6 +3960,7 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "safety.digest": "ملخص KeepTrack مستمد من بيانات SOCRATES قبل التصفية ولا يُحسب مرتين.",
     "safety.positionNote": "تُحسب البيانات المتطابقة مرة واحدة. لا يقيس فرق التنبؤات الخطأ الفعلي أو المسافة بين جسمين.",
     "safety.positionSpread": "أقصى فرق في موقع الجسم نفسه",
     "safety.sharedGaps": "عدة مصادر، لا توجد عناصر مدارية لآخر 24 ساعة",
@@ -4308,6 +4320,7 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "safety.digest": "KeepTrack का सारांश मूल SOCRATES से आता है और दोबारा नहीं गिना जाता।",
     "safety.positionNote": "समान डेटा एक बार गिना जाता है। पूर्वानुमानों का अंतर वास्तविक त्रुटि या दो वस्तुओं की दूरी नहीं बताता।",
     "safety.positionSpread": "इसी वस्तु की स्थिति का अधिकतम अंतर",
     "safety.sharedGaps": "कई स्रोतों में दर्ज, पिछले 24 घंटों के कक्षीय तत्व उपलब्ध नहीं",
@@ -4667,6 +4680,7 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "safety.digest": "Ringkasan KeepTrack berasal dari SOCRATES tanpa filter dan tidak dihitung dua kali.",
     "safety.positionNote": "Data identik dihitung sekali. Selisih prediksi tidak mengukur galat aktual atau jarak antarobjek.",
     "safety.positionSpread": "Selisih posisi maksimum objek ini",
     "safety.sharedGaps": "Beberapa sumber, tanpa elemen orbit dalam 24 jam terakhir",
@@ -5026,6 +5040,7 @@
     "launch.status": "Status"
   },
   "vi": {
+    "safety.digest": "Tóm tắt KeepTrack lấy từ SOCRATES chưa lọc và không được tính hai lần.",
     "safety.positionNote": "Dữ liệu trùng chỉ tính một lần. Chênh lệch dự báo không cho biết sai số thực hay khoảng cách giữa hai vật thể.",
     "safety.positionSpread": "Chênh lệch vị trí lớn nhất của cùng vật thể",
     "safety.sharedGaps": "Nhiều nguồn, thiếu phần tử quỹ đạo trong 24 giờ qua",
@@ -5385,6 +5400,7 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "safety.digest": "ข้อมูลสรุป KeepTrack มาจาก SOCRATES ก่อนกรองและไม่นับซ้ำ",
     "safety.positionNote": "นับข้อมูลซ้ำเพียงครั้งเดียว ผลต่างของการคาดการณ์ไม่บอกความคลาดเคลื่อนจริงหรือระยะระหว่างวัตถุ",
     "safety.positionSpread": "ความต่างตำแหน่งสูงสุดของวัตถุเดียวกัน",
     "safety.sharedGaps": "พบในหลายแหล่ง ไม่มีข้อมูลองค์ประกอบวงโคจรใน 24 ชั่วโมงที่ผ่านมา",
@@ -5744,6 +5760,7 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "safety.digest": "KeepTrack özeti filtrelenmemiş SOCRATES verilerine dayanır ve iki kez sayılmaz.",
     "safety.positionNote": "Aynı veriler bir kez sayılır. Tahmin farkı gerçek hatayı veya cisimler arası uzaklığı ölçmez.",
     "safety.positionSpread": "Aynı cismin en büyük konum farkı",
     "safety.sharedGaps": "Birden fazla kaynakta, son 24 saatte yörünge elemanı yok",
@@ -6103,6 +6120,7 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "safety.digest": "Het KeepTrack-overzicht komt uit ongefilterde SOCRATES-gegevens en telt niet dubbel.",
     "safety.positionNote": "Gelijke gegevens tellen eenmaal. Het verschil tussen voorspellingen meet geen werkelijke fout of afstand tussen objecten.",
     "safety.positionSpread": "Maximaal positieverschil voor dit object",
     "safety.sharedGaps": "Meerdere bronnen, geen baanelementen van de laatste 24 uur",
@@ -6462,6 +6480,7 @@
     "launch.status": "Status"
   },
   "pl": {
+    "safety.digest": "Podsumowanie KeepTrack pochodzi z danych SOCRATES przed filtrowaniem i nie jest liczone podwójnie.",
     "safety.positionNote": "Identyczne dane liczą się raz. Różnica prognoz nie określa rzeczywistego błędu ani odległości między obiektami.",
     "safety.positionSpread": "Maksymalna różnica pozycji tego obiektu",
     "safety.sharedGaps": "Wiele źródeł, brak elementów orbitalnych z ostatnich 24 h",
@@ -6821,6 +6840,7 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "safety.digest": "خلاصه KeepTrack از داده‌های فیلترنشده SOCRATES است و دوباره شمرده نمی‌شود.",
     "safety.positionNote": "داده‌های یکسان یک بار شمرده می‌شوند. اختلاف پیش‌بینی‌ها خطای واقعی یا فاصله دو جسم را نشان نمی‌دهد.",
     "safety.positionSpread": "بیشترین اختلاف موقعیت همین جسم",
     "safety.sharedGaps": "چند منبع، بدون عناصر مداری در ۲۴ ساعت گذشته",
@@ -7180,6 +7200,7 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "safety.digest": "Зведення KeepTrack походить із невідфільтрованих даних SOCRATES і не враховується двічі.",
     "safety.positionNote": "Однакові дані враховано раз. Різниця прогнозів не визначає фактичну похибку чи відстань між тілами.",
     "safety.positionSpread": "Найбільша розбіжність положень одного тіла",
     "safety.sharedGaps": "Кілька джерел, немає орбітальних елементів за останні 24 год",
@@ -7539,6 +7560,7 @@
     "launch.status": "Стан"
   },
   "he": {
+    "safety.digest": "תקציר KeepTrack מבוסס על נתוני SOCRATES לפני סינון ואינו נספר פעמיים.",
     "safety.positionNote": "נתונים זהים נספרים פעם אחת. הפרש התחזיות אינו מודד שגיאה בפועל או מרחק בין עצמים.",
     "safety.positionSpread": "הפרש המיקום המרבי של אותו עצם",
     "safety.sharedGaps": "מספר מקורות, ללא נתוני מסלול מ־24 השעות האחרונות",

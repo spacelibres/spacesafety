@@ -1,5 +1,9 @@
 # SpaceSafety Rust 库与调用入口
 
+### KeepTrack 同源摘要
+
+全局 `keeptrack_summary` 比较 KeepTrack 交会摘要与未按距离或速度筛选的 SOCRATES。仅统计未来 72 小时、至少一方属于低轨编目的有效记录，按无序 NORAD 对和确切接近时间去重。匹配要求同对、同窗口、时差不超过 10 分钟。received_at 为摘要接收时间，超过 24 小时标旧。无可核验的完整表时 matched 和 unmatched 为空。摘要缺失、混批或超过 4096 行保护上限时不对照。Rust 可查 unmatched_ids，序列化只传统计。两份快照可能不同步，不能合计或视为独立观测。
+
 ### 单星多来源位置对照
 
 在同一只读事务调用 `assessment::OrbitComparison::read(&tx, utc_ms, norad)?`，或读取 `target_review` 的 `orbit_comparison`。只比较与 SATCAT 完整国际标识相符的普通 GP（不晚于评估时刻且不超过 7 天）和最近可选的 SupGP（不超过 24 小时）。使用 SGP4 在 as_of 的 TEME 位置求三维欧氏距离。完全相同的根数合并来源。differences 的 groups 为从零开始的两个组下标，网页从 1 编号。max_separation_km 在不足两组时为空。gaps 记录未参与的来源与原因。SupGP 只有未来段时无可选段。不能从来源数量推断独立性，或由分歧认定误差、机动或碰撞风险。

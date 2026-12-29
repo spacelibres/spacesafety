@@ -4,12 +4,9 @@ use keyring_core::{Entry, Error, api::CredentialStoreApi};
 use std::collections::HashMap;
 use windows_native_keyring_store::Store;
 
+const KEEPTRACK: (&str, &[&str]) = ("keeptrack", &[keeptrack::KEY]);
 const TRACK: (&str, &[&str]) = ("space-track", &[space_track::USER, space_track::PASS]);
-const GROUPS: [(&str, &[&str]); 3] = [
-    TRACK,
-    ("keeptrack", &[keeptrack::KEY]),
-    ("discos", &[discos::KEY]),
-];
+const GROUPS: [(&str, &[&str]); 3] = [TRACK, KEEPTRACK, ("discos", &[discos::KEY])];
 
 fn entry(name: &str) -> Result<Entry> {
     let target = format!("SpaceSafety/catalogue/{name}");
@@ -69,6 +66,12 @@ fn write(e: &Entry, keys: &[&'static str], s: &Settings) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn load_keeptrack(settings: &mut Settings) -> Result<()> {
+    if !access::present(settings, keeptrack::KEY) {
+        read(&entry(KEEPTRACK.0)?, KEEPTRACK.1, settings)?;
+    }
+    Ok(())
+}
 pub(super) fn load_track(settings: &mut Settings) -> Result<()> {
     if !TRACK.1.iter().any(|key| access::present(settings, key)) {
         read(&entry(TRACK.0)?, TRACK.1, settings)?;

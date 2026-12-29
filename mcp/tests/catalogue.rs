@@ -135,6 +135,10 @@ fn host_database_only() {
     );
     assert!(advertised(&review[0], "leo_assessment"));
     assert_eq!(
+        review[1]["result"]["structuredContent"].get("keeptrack_summary"),
+        Some(&serde_json::Value::Null)
+    );
+    assert_eq!(
         review[1]["result"]["structuredContent"].get("participant_epochs"),
         Some(&serde_json::Value::Null)
     );

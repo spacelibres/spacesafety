@@ -150,6 +150,8 @@ pub(crate) fn poll(
 
 #[derive(Default)]
 struct Options {
+    vault: bool,
+    watch: bool,
     db: Option<PathBuf>,
     only: Option<Group>,
     archive: Option<PathBuf>,
@@ -159,6 +161,17 @@ impl Options {
         let mut out = Self::default();
         let mut it = args.iter();
         while let Some(flag) = it.next() {
+            match flag.as_str() {
+                "--windows-vault" if !full && !out.vault => {
+                    out.vault = true;
+                    continue;
+                }
+                "--watch" if !full && !out.watch => {
+                    out.watch = true;
+                    continue;
+                }
+                _ => {}
+            }
             let value = it
                 .next()
                 .filter(|v| !v.is_empty() && !v.starts_with("--"))
@@ -176,6 +189,9 @@ impl Options {
                 }
                 _ => return Err("invalid sync options".into()),
             }
+        }
+        if out.watch && out.archive.is_some() {
+            return Err("watch does not archive".into());
         }
         Ok(out)
     }
@@ -227,12 +243,27 @@ pub(crate) fn run(cmd: &str, args: &[String]) -> Result<()> {
     }
     let full = cmd == "sync-socrates";
     let opts = Options::parse(args, full)?;
-    let settings = Settings::load()?;
+    let mut settings = Settings::load()?;
+    if opts.vault {
+        crate::schedule::catalogue::load_keeptrack(&mut settings)?;
+    }
     let key = settings.get(KEY).filter(|k| !k.trim().is_empty());
     if !full && key.is_none() {
         return Err("KeepTrack not configured: SPACE_SAFETY_KEEPTRACK_KEY".into());
     }
-    let path = database(opts.db, &settings);
+    let path = database(opts.db.clone(), &settings);
+    loop {
+        let result = run_round(&path, &opts, full, key.as_deref());
+        if !opts.watch {
+            return result;
+        }
+        if result.is_err() {
+            eprintln!("KeepTrack snapshot check incomplete; retaining previous data");
+        }
+        std::thread::sleep(Duration::from_secs(900));
+    }
+}
+fn run_round(path: &Path, opts: &Options, full: bool, key: Option<&str>) -> Result<()> {
     let mut db = Connection::open(path)?;
 
     db.busy_timeout(Duration::from_secs(5))?;
@@ -245,7 +276,7 @@ pub(crate) fn run(cmd: &str, args: &[String]) -> Result<()> {
             .into_iter()
             .filter(|g| opts.only.is_none_or(|chosen| chosen == *g))
         {
-            rows[group.name()] = poll(&mut db, group, &key, opts.archive.as_deref())
+            rows[group.name()] = poll(&mut db, group, key, opts.archive.as_deref())
                 .unwrap_or_else(|_| json!({"status":"local_error"}));
         }
     }

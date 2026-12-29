@@ -8,8 +8,10 @@ use std::collections::{BTreeMap, BTreeSet};
 mod alerts;
 pub use alerts::{AlertClock, AlertClocks, SyncState};
 mod encounters;
+mod keeptrack;
 mod layers;
 pub use encounters::{EncounterGroup, ObjectKind};
+pub use keeptrack::KeepTrackSummary;
 pub use layers::{
     EncounterLayer, EncounterLayers, LayerSource, ParticipantCoverage, ParticipantEpochs,
     ParticipantGroup, encounter_layer,
@@ -133,6 +135,7 @@ pub struct Weather {
 }
 #[derive(Debug, Serialize)]
 pub struct Assessment {
+    pub keeptrack_summary: Option<KeepTrackSummary>,
     pub participant_coverage: ParticipantCoverage,
     pub participant_epochs: Option<ParticipantEpochs>,
     pub encounter_layers: EncounterLayers,
@@ -596,6 +599,7 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         s.by_kind = Some(encounters::groups(s.map_events.iter().map(|e| e.kinds)));
     }
     Ok(Assessment {
+        keeptrack_summary: keeptrack::compare(db, at, &objects, fetched.get("socrates").copied())?,
         participant_coverage,
         participant_epochs,
         encounter_layers,
