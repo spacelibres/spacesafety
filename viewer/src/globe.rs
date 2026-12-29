@@ -21,6 +21,7 @@ pub struct Globe {
     pixels: Vec<u8>,
     screen: Vec<Option<(i32, i32, f32)>>,
     review: Vec<usize>,
+    visible: Vec<bool>,
     warning: Color,
 }
 #[wasm_bindgen]
@@ -45,6 +46,7 @@ impl Globe {
             pixels: vec![],
             screen: vec![],
             review: vec![],
+            visible: vec![],
             warning: colors[2],
         };
         view.center(0);
@@ -71,6 +73,25 @@ impl Globe {
         self.yaw -= dx;
         self.pitch = (self.pitch + dy).clamp(-1.57, 1.57);
         self.zoom = (self.zoom * scale).clamp(0.02, 6.);
+    }
+    /// Restrict drawing and picking without renumbering the live orbital scene.
+    /// An empty list restores all targets. Validate before replacing the mask.
+    pub fn filter_fleet(&mut self, indices: &[u32]) -> Result<(), String> {
+        if !self.fleet
+            || indices.len() > self.points.len()
+            || indices.iter().any(|&i| i as usize >= self.points.len())
+        {
+            return Err("invalid fleet filter".into());
+        }
+        self.screen.clear();
+        self.visible.clear();
+        if !indices.is_empty() {
+            self.visible.resize(self.points.len(), false);
+            for &i in indices {
+                self.visible[i as usize] = true;
+            }
+        }
+        Ok(())
     }
     /// Mark one source at a time, bounded by the 2048-pair local sweep.
     pub fn mark_review(&mut self, indices: &[u32], warning: &[u8]) -> Result<(), String> {
@@ -157,7 +178,11 @@ impl Globe {
             pixel[..3].copy_from_slice(&color);
         }
         self.screen.clear();
-        for &p in &self.points {
+        for (i, &p) in self.points.iter().enumerate() {
+            if !self.visible.is_empty() && !self.visible[i] {
+                self.screen.push(None);
+                continue;
+            }
             let x = p.dot(right);
             let y = p.dot(up);
             let z = p.dot(front);
@@ -289,6 +314,15 @@ mod tests {
         let (x, y, _) = g.screen[1].unwrap();
         let offset = ((y * 320 + x) * 4) as usize;
         assert_eq!(&pixels[offset..offset + 3], &[225, 175, 75]);
+        g.filter_fleet(&[0, 2]).unwrap();
+        assert_eq!(g.pick(160, 100), -1);
+        assert!(g.filter_fleet(&[4]).is_err());
+        g.render(320, 200, 1).unwrap();
+        assert!(g.screen[1].is_none() && g.screen[2].is_none());
+        assert_eq!(g.pick(160, 100), 0);
+        g.filter_fleet(&[]).unwrap();
+        g.render(320, 200, 3).unwrap();
+        assert_eq!(g.pick(160, 100), 1);
         g.mark_review(&[], &[1, 2, 3]).unwrap();
         assert_eq!(g.pick(160, 100), 0);
     }

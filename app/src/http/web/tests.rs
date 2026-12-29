@@ -51,6 +51,8 @@ fn safety_missing_data_and_html() {
         assert!(badge.contains("href=\"#cdm-0\"") && html.contains("id=\"cdm-0\""));
         assert!(badge.contains(&page.t("safety.mapNote")) && !badge.contains("<test>"));
         assert_eq!(html.matches("data-locate=").count(), 1);
+        assert_eq!(html.matches("data-band=").count(), 20);
+        assert!(html.contains("data-band=\"400\" data-total=\"1\""));
         assert!(badge.contains("data-gap-layer") && badge.contains("data-source=\"cdm\" data-gap"));
         assert!(
             html.contains("Spacebook · <bdi>#2</bdi>") && single.contains(&page.t("safety.noFit"))
@@ -136,12 +138,29 @@ fn local_map_all_languages_and_offsets() {
     assert!(html.contains("data-locate=\"11\""));
 }
 #[test]
+fn valid_band_routes() {
+    for n in (0..2000).step_by(100) {
+        assert_eq!(scene::band(&format!("/bands/{n}")), Some(n));
+    }
+    for p in [
+        "/bands/42",
+        "/bands/2000",
+        "/bands/-100",
+        "/bands/0100",
+        "/bands/100/",
+        "/bands/+100",
+    ] {
+        assert_eq!(scene::band(p), None);
+    }
+}
+#[test]
 fn scene_tools_in_every_language() {
     for lang in LANGS.keys() {
         let args = Words::from([("lang".into(), lang.clone())]);
         let page = Page::parse("/", &args, "").unwrap();
         let html = page.scene("globe".into(), "map".into(), "report".into());
-        assert_eq!(html.matches("aria-haspopup=\"dialog\"").count(), 11);
+        assert_eq!(html.matches("aria-haspopup=\"dialog\"").count(), 12);
+        assert!(html.contains("data-panel=\"bands\"") && html.contains(&page.t("safety.bands")));
         assert!(html.contains(&page.t("scene.close")));
         assert!(html.contains(&page.t("safety.title")));
         assert!(html.contains("data-panel=\"/observations\""));

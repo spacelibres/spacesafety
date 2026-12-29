@@ -136,6 +136,21 @@ fn fixture() -> Result<(Connection, i64)> {
     ))
 }
 #[test]
+fn band_boundaries_and_absence() -> Result<()> {
+    let (db, at) = fixture()?;
+    assert!(band_members(&db, 1999).is_err() && band_members(&db, 2000).is_err());
+    assert_eq!(band_members(&db, 400)?, [1]);
+    assert_eq!(band_members(&db, 800)?, [2]);
+    assert_eq!(band_members(&db, 1000)?, [5]);
+    assert!(band_members(&db, 1900)?.is_empty());
+    let a = read(&db, at)?;
+    assert!(a.bands.iter().all(|b| b.recent_including_supgp.is_none()));
+    for b in a.bands {
+        assert_eq!(b.objects, band_members(&db, b.lower_km)?.len())
+    }
+    Ok(())
+}
+#[test]
 fn population_and_evidence() -> Result<()> {
     let (db, at) = fixture()?;
     let a = read(&db, at)?;
@@ -274,6 +289,8 @@ fn comparable_operator_epochs_and_identity() -> Result<()> {
     let c = a.operator_coverage.unwrap();
     assert_eq!(a.recent_by_source["supgp"], 1);
     assert_eq!(a.recent_supgp_only, Some(0));
+    assert_eq!(a.bands[4].recent_including_supgp, Some(1));
+    assert_eq!(a.bands[4].recent_supgp_only, Some(0));
     assert_eq!(a.recent_including_supgp, Some(1));
     assert_eq!((c.matched_leo, c.compared_leo), (2, 1));
     let css = &c.feeds["supgp-css"];
@@ -295,6 +312,15 @@ fn comparable_operator_epochs_and_identity() -> Result<()> {
     let stale = read(&db, at)?;
     assert_eq!(stale.population.recent_elements, Some(0));
     assert_eq!(stale.recent_supgp_only, Some(1));
+    assert_eq!(stale.bands[4].recent_supgp_only, Some(1));
+    assert_eq!(
+        stale
+            .bands
+            .iter()
+            .filter_map(|b| b.recent_including_supgp)
+            .sum::<usize>(),
+        1
+    );
     assert_eq!(stale.recent_including_supgp, Some(1));
     db.execute_batch("UPDATE ct_supgp SET anomaly=5 WHERE feed='supgp-iss'")?;
     assert_eq!(read(&db, at)?.recent_supgp_only, Some(0));

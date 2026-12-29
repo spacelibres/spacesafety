@@ -29,6 +29,8 @@ pub struct Band {
     pub payloads: usize,
     pub unknown: usize,
     pub recent_elements: Option<usize>,
+    pub recent_supgp_only: Option<usize>,
+    pub recent_including_supgp: Option<usize>,
 }
 #[derive(Debug, Serialize, Clone)]
 pub struct Approach {
@@ -220,7 +222,13 @@ fn match_screen(db: &Connection, cdm: &mut Review) -> Result<()> {
     Ok(())
 }
 impl Band {
-    fn add(&mut self, kind: &str, recent: bool) {
+    fn add(&mut self, kind: &str, recent: bool, supplemental: bool) {
+        if let Some(n) = &mut self.recent_supgp_only {
+            *n += usize::from(supplemental && !recent);
+        }
+        if let Some(n) = &mut self.recent_including_supgp {
+            *n += usize::from(recent || supplemental);
+        }
         self.objects += 1;
         match ObjectKind::from(kind) {
             ObjectKind::Payload => self.payloads += 1,
@@ -351,6 +359,23 @@ fn inventory(
     }
     Ok((objects, classes))
 }
+fn band_index(perigee: f64, apogee: f64) -> usize {
+    ((perigee + apogee) / 200.).floor() as usize
+}
+/// SATCAT mean altitude, [lower_km, lower_km + 100). Only public LEO identifiers.
+pub fn band_members(db: &Connection, lower_km: u32) -> Result<Vec<u32>> {
+    if lower_km >= 2000 || !lower_km.is_multiple_of(100) {
+        return Err("invalid LEO altitude band".into());
+    }
+    let mut members = Vec::new();
+    inventory(db, |id, _, p, a| {
+        if band_index(p, a) == (lower_km / 100) as usize {
+            members.push(id)
+        }
+    })?;
+    members.sort_unstable();
+    Ok(members)
+}
 /// Call inside one read transaction. The time window is (as_of, as_of + 72h].
 pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
     let at = Time::from_timestamp_millis(at_ms)
@@ -358,7 +383,14 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         .ok_or("invalid assessment time")?;
     let until = at + Duration::hours(72);
     let sets = coverage(db, at)?;
+    let supplement = if db.table_exists(None, "ct_supgp")? {
+        Some(operator_inputs(db, at)?)
+    } else {
+        None
+    };
     let mut population = Band {
+        recent_supgp_only: supplement.as_ref().map(|_| 0),
+        recent_including_supgp: (!sets.is_empty() || supplement.is_some()).then_some(0),
         recent_elements: (!sets.is_empty()).then_some(0),
         ..Default::default()
     };
@@ -370,23 +402,12 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         .collect();
     let (objects, classes) = inventory(db, |id, kind, p, a| {
         let recent = sets.values().any(|s| s.contains(&id));
-        population.add(kind, recent);
-        bands[((p + a) / 200.).floor() as usize].add(kind, recent);
+        let supplemental = supplement.as_ref().is_some_and(|s| s.contains_key(&id));
+        population.add(kind, recent, supplemental);
+        bands[band_index(p, a)].add(kind, recent, supplemental);
     })?;
-    let supplement = if db.table_exists(None, "ct_supgp")? {
-        Some(operator_inputs(db, at)?)
-    } else {
-        None
-    };
-    let recent_supgp_only = supplement.as_ref().map(|fits| {
-        fits.keys()
-            .filter(|id| objects.contains_key(*id) && !sets.values().any(|set| set.contains(*id)))
-            .count()
-    });
-    let recent_including_supgp = match (population.recent_elements, recent_supgp_only) {
-        (None, None) => None,
-        (gp, op) => Some(gp.unwrap_or_default() + op.unwrap_or_default()),
-    };
+    let recent_supgp_only = population.recent_supgp_only;
+    let recent_including_supgp = population.recent_including_supgp;
     let mut recent_by_source: BTreeMap<String, usize> = sets
         .into_iter()
         .map(|(k, s)| (k, s.iter().filter(|x| objects.contains_key(*x)).count()))

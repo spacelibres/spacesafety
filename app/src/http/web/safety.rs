@@ -859,6 +859,21 @@ impl Page<'_> {
         for b in &r.bands {
             let lo = b.lower_km;
             let hi = lo + 100;
+            let label = format!(
+                "{lo}–{hi} km · {} {} · {} {} · {} {} / {}",
+                t("entry.objects"),
+                b.objects,
+                t("launch.debris"),
+                b.debris,
+                t("safety.recent"),
+                count(b.recent_including_supgp),
+                b.objects
+            );
+            let _ = write!(
+                html,
+                r#"<button disabled data-band="{lo}" data-total="{}" aria-label="{label}" title="{label}">"#,
+                b.objects
+            );
             let _ = write!(
                 html,
                 r#"<svg viewBox="0 0 20 100" preserveAspectRatio="none" role="img" aria-label="{lo}–{hi} km · {}"><title>{lo}–{hi} km · {}</title>"#,
@@ -878,29 +893,33 @@ impl Page<'_> {
                     r#"<rect x="1" width="18" y="{y:.3}" height="{h:.3}" class="{class}"/>"#
                 );
             }
-            html.push_str("</svg>");
+            html.push_str("</svg></button>");
         }
         let _ = write!(
             html,
-            r#"</div><div class="leo-axis" dir="ltr"><span>0</span><span>500</span><span>1,000</span><span>1,500</span><span>2,000 km</span></div><p class="sky-note">{}</p><details><summary>{}</summary><div class="env-scroll"><table><thead><tr><th>km</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>?</th></tr></thead><tbody>"#,
+            r#"</div><div class="leo-axis" dir="ltr"><span>0</span><span>500</span><span>1,000</span><span>1,500</span><span>2,000 km</span></div><p class="sky-note">{}</p><details><summary>{}</summary><div class="env-scroll"><table><thead><tr><th>km</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>?</th><th>{}</th><th>GP</th><th>+ SupGP</th></tr></thead><tbody>"#,
             t("safety.note"),
             t("safety.bands"),
             t("entry.objects"),
             t("launch.payload"),
             t("launch.debris"),
-            t("launch.rocket")
+            t("launch.rocket"),
+            t("safety.recent")
         );
         for b in &r.bands {
             let _ = write!(
                 html,
-                "<tr><th><bdi>{}–{}</bdi></th><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                "<tr><th><bdi>{}–{}</bdi></th><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
                 b.lower_km,
                 b.lower_km + 100,
                 b.objects,
                 b.payloads,
                 b.debris,
                 b.rocket_bodies,
-                b.unknown
+                b.unknown,
+                count(b.recent_including_supgp),
+                count(b.recent_elements),
+                count(b.recent_supgp_only)
             );
         }
         let _ = write!(

@@ -1,6 +1,11 @@
 //! Scene actions and accessible labels are rendered by Rust.
 use super::*;
 use std::fmt::Write;
+pub(super) fn band(path: &str) -> Option<u32> {
+    let s = path.strip_prefix("/bands/")?;
+    let n = s.parse::<u32>().ok()?;
+    (n < 2000 && n.is_multiple_of(100) && s == n.to_string()).then_some(n)
+}
 impl Page<'_> {
     pub(super) fn scene(&self, globe: String, badge: String, assessment: String) -> String {
         let mut tools = String::new();
@@ -19,6 +24,11 @@ impl Page<'_> {
                 "review",
                 "safety.map",
                 "M3 5q9 0 18 14M3 19q9 0 18-14M3 2v6M21 16v6M3 16v6M21 2v6",
+            ),
+            (
+                "bands",
+                "safety.bands",
+                "M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
             ),
             ("/environment", "env.title", "M2 12h5l3-9 4 18 3-9h5"),
             (
@@ -71,10 +81,13 @@ impl Page<'_> {
         let shield = self.target_shield(None);
         format!(
             r#"<div id="scene" class="world-frame">{globe}<nav class="scene-tools" aria-label="{}">{tools}</nav>
+<button id="band-reset" hidden title="{}" aria-label="{}"><bdi></bdi> ×</button>
 <dialog id="scene-dialog" aria-labelledby="scene-title" data-error="{}"><header><h2 id="scene-title"></h2><form method="dialog"><button aria-label="{}">×</button></form></header>
 <div id="scene-body"><section data-view="safety">{assessment}</section><section data-view="review">{badge}<a href="/screening/socrates">SOCRATES ↗</a></section>
-<section data-view="prefs"></section><section data-view="target">{shield}</section><section data-view="info"></section><section data-view="remote"></section></div></dialog></div>"#,
+<section data-view="bands" class="leo"><output id="band-status" role="status"></output></section><section data-view="prefs"></section><section data-view="target">{shield}</section><section data-view="info"></section><section data-view="remote"></section></div></dialog></div>"#,
             t("sky.overview"),
+            t("pop.any"),
+            t("pop.any"),
             t("sky.unavailable"),
             t("scene.close")
         )

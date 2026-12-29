@@ -13,6 +13,8 @@ function bindScene(root) {
       if (node) panel(name).append(node);
     }
   };
+  move("bands",["#leo-bands"]);
+  if (!panel("bands").querySelector("#leo-bands")) tool("bands").hidden=true;
   move("prefs",[".sky-nav .lang-picker","#prefs"]);
   move("info",[".world-info",".world article>small:last-child"]);
   move("target",[".world article>.sky-line","#transport"]);
@@ -69,6 +71,7 @@ function bindScene(root) {
       const target=document.getElementById(href.slice(1));
       if(!target)return;
       e.preventDefault();
+      if(panel("bands").contains(target)&&panel("bands").hidden)tool("bands").click();
       if(panel("safety").contains(target)&&panel("safety").hidden)tool("safety").click();
       for(let p=target.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;
       target.scrollIntoView({block:"start"});
@@ -103,9 +106,23 @@ function bindScene(root) {
   });
   const { tick, step } = instance.exports;
   let draw, frame, start, base, scene, timer;
+  let subset = null;
+  const activeIndex = () => subset ? subset[slider.valueAsNumber] : slider.valueAsNumber;
+  function resetBand() {
+    if (!subset) return;
+    const i = activeIndex();
+    scene.filter_fleet(new Uint32Array());
+    subset = null;
+    slider.max = last;
+    slider.value = i;
+    el("band-reset").hidden = true;
+    document.querySelectorAll("[data-band]").forEach(b=>b.setAttribute("aria-pressed","false"));
+  }
   function select(i) {
     const p = points[i];
-    slider.value = i;
+    const slot = subset ? subset.indexOf(i) : i;
+    if (slot < 0) resetBand();
+    slider.value = subset ? slot : i;
     if (fleet) {
       document.dispatchEvent(new CustomEvent("spaceeyes-focus",{detail:p[0]}));
       const label = "NORAD " + p[0];
@@ -147,7 +164,8 @@ function bindScene(root) {
   };
   function move(delta) {
     if (!fleet) stop();
-    select((fleet ? instance.exports.focus : step)(slider.valueAsNumber, delta, last));
+    const slot = (fleet ? instance.exports.focus : step)(slider.valueAsNumber, delta, subset ? subset.length-1 : last);
+    select(subset ? subset[slot] : slot);
   }
   el("back").onclick = () => move(-1);
   el("forward").onclick = () => move(1);
@@ -202,8 +220,47 @@ function bindScene(root) {
       return Array.from(ctx.getImageData(0,0,1,1).data.slice(0,3));
     });
     scene = new bindings.Globe(JSON.stringify(points),fleet?.dataset.frame || "",new Uint8Array(palette));
+    const slots = (tools || review) && new Map(points.map((p,i) => [String(p[0]),i]));
+    if (tools) {
+      const reset=el("band-reset"), dialog=el("scene-dialog"), status=el("band-status");
+      const buttons=Array.from(dialog.querySelectorAll("[data-band]"));
+      let flight;
+      dialog.addEventListener("close",()=>flight?.abort());
+      lifecycle.signal.addEventListener("abort",()=>flight?.abort());
+      reset.onclick=()=>{resetBand();request();};
+      for (const b of buttons) {
+        b.disabled = !Number(b.dataset.total);
+        b.setAttribute("aria-pressed","false");
+        b.onfocus=b.onmouseenter=()=>{status.textContent=b.title;};
+        b.onclick=async()=>{
+          flight?.abort();
+          flight=new AbortController();
+          const {signal}=flight;
+          status.textContent="…";
+          try {
+            const response=await fetch("/bands/"+b.dataset.band,{signal,mode:"same-origin",redirect:"error"});
+            if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw Error();
+            const ids=await response.json();
+            if (signal.aborted || !dialog.open || !scene) return;
+            if (!Array.isArray(ids) || !ids.every(id=>Number.isInteger(id)&&id>0)) throw Error();
+            const indices=ids.map(id=>slots.get(String(id))).filter(Number.isInteger);
+            const label=b.title.split(" · ")[0]+" · "+indices.length+" / "+ids.length;
+            if (!indices.length) {status.textContent=label+" · "+dialog.dataset.error;return;}
+            scene.filter_fleet(Uint32Array.from(indices));
+            subset=indices;
+            slider.max=indices.length-1;
+            select(indices[0]);
+            reset.querySelector("bdi").textContent=label;
+            reset.hidden=false;
+            buttons.forEach(btn=>btn.setAttribute("aria-pressed",String(btn===b)));
+            status.textContent=b.title;
+            dialog.close();
+          } catch { if (!signal.aborted) status.textContent=dialog.dataset.error; }
+        };
+      }
+      if (buttons.length) status.textContent=buttons.reduce((a,b)=>Number(a.dataset.total)>Number(b.dataset.total)?a:b).title;
+    }
     if (review) {
-      const slots = new Map(points.map((p,i) => [String(p[0]),i]));
       const menu = review.querySelector("select");
       const rows = Array.from(review.querySelectorAll("[data-review]"));
       const controls = Array.from(review.querySelectorAll("[data-point]"));
@@ -281,7 +338,7 @@ function bindScene(root) {
         const w = Math.max(1,Math.round(canvas.clientWidth*ratio));
         const h = Math.max(1,Math.round(canvas.clientHeight*ratio));
         if (canvas.width !== w || canvas.height !== h) { canvas.width=w; canvas.height=h; }
-        const bytes = scene.render(w,h,slider.valueAsNumber);
+        const bytes = scene.render(w,h,activeIndex());
         ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes.buffer,bytes.byteOffset,bytes.length),w,h),0,0);
         if (loading && !loading.hidden) loading.hidden = true;
       } catch (err) { fallback(err); }
@@ -315,7 +372,7 @@ function bindScene(root) {
       scene.orbit(0,0,Math.exp(-Math.sign(e.deltaY)*0.12));
       request();
     });
-    on("dblclick",()=>{scene.center(slider.valueAsNumber); request();});
+    on("dblclick",()=>{scene.center(activeIndex()); request();});
     observer = new ResizeObserver(request);
     observer.observe(canvas);
     window.addEventListener("pagehide",e=>{if (!e.persisted) dispose();},{signal:lifecycle.signal});
@@ -326,7 +383,7 @@ function bindScene(root) {
       review?.querySelector("[data-review]:not([hidden]) button:enabled")?.click();
       scene.orbit(0,0,review && slider.valueAsNumber !== 0 ? 1.12 : 1.5);
       request();
-    } else draw(slider.valueAsNumber);
+    } else draw(activeIndex());
     const motion = el("motion");
     if (fleet && motion) {
       const epoch = JSON.parse(fleet.dataset.frame).ms;
@@ -344,7 +401,7 @@ function bindScene(root) {
         }
         lastSecond = seconds;
         time.textContent = new Date(epoch+seconds*1000).toISOString().replace("T"," ").replace(".000Z"," UTC");
-        el("height").textContent = scene.altitude(slider.valueAsNumber) + " km";
+        el("height").textContent = scene.altitude(activeIndex()) + " km";
         request();
       };
       motion.hidden = false;

@@ -7,6 +7,8 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 ## 低轨安全评估
 
+`leo_assessment` 的 `bands` 按 SATCAT 近远地点平均高度分为 20 个左闭右开的 100 km 区间。`recent_including_supgp` 是 24 小时内 GP 和有效 SupGP 的去重覆盖数，`recent_supgp_only` 是仅由 SupGP 新增的数量。未接入时保留未知。根数新鲜度不代表定位精度或碰撞概率。首页按需请求 `GET /bands/{lower_km}` 获取编目编号数组（0 至 1900，步长 100），只在地球上显示场景中已有位置的交集。
+
 - 解释覆盖时逐来源核对 fit_coverage，unavailable、single、multiple 仅计 shortlist，unlisted 是未列入的事件。按 input_gaps 指出受影响的 norad_id、reason 和 epoch，identity 表示无法核实国际编号，不能把它解释为没有轨道数据。gaps 同时保留目标对层面的传播或窗口问题。不同根数组合不保证观测独立。
 
 - 指定目标时调用 `leo_assessment` 并传入 `{"norad_id":22366}` 这样的整数编号，或使用 `spacesafety leo-assessment 22366`。先核对返回的 norad 与 as_of。分别报告 cdm、socrates_within_1km 的 events、shortlist 和 earliest，以及 local 的实际窗口。按 ids 和 tca 核对 local.checks 与 local.events 的前十项。cross_check 或 check 内的 estimates 合并相同根数，说明 epochs、offset_s、miss_km、speed_km_s 与 gaps。不要把多站转载算成独立观测，不从几何距离推导概率。

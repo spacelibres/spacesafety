@@ -317,6 +317,16 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
     if let Some(css) = stylesheet(path) {
         return Ok(css);
     }
+    if let Some(lower) = scene::band(path) {
+        let mut db = database(false)?;
+        let tx = db.transaction()?;
+        let ids = spacesafety_catalogue::assessment::band_members(&tx, lower)
+            .map_err(|_| Failure::internal())?;
+        return Ok(asset(
+            "application/json",
+            serde_json::to_vec(&ids).map_err(|_| Failure::internal())?,
+        ));
+    }
     match path {
         "/orbit-dawn.webp" => {
             return Ok(asset(
