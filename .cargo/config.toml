@@ -1,0 +1,12 @@
+# Keep ordinary builds small, including invocations from nested packages.
+[build]
+incremental = false
+
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0
+
+[alias]
+verify-rust = ["run", "--locked", "--release", "--manifest-path", "tools/release/Cargo.toml", "--", "check-rust"]

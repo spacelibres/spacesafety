@@ -1380,8 +1380,8 @@ checksum = "d22c969bc4a6b2f5049b8dec2ead6e608b7edd62f0d8e709a1846680a294ae7a"
 
 [[package]]
 name = "spaceenv"
-version = "0.1.65"
-source = "git+https://github.com/spacelibres/STKCraft-SpaceEnv.git?branch=main#3598e1e0c0ab8f4e7b79a3b7e34ae9b3c6c11902"
+version = "0.1.66"
+source = "git+https://github.com/spacelibres/STKCraft-SpaceEnv.git?branch=main#08251346f41ce40197143d3887d43f47d69eaff2"
 dependencies = [
  "libm",
  "stkcraft-time",
@@ -1389,11 +1389,11 @@ dependencies = [
 
 [[package]]
 name = "spacesafety"
-version = "0.1.302"
+version = "0.1.303"
 
 [[package]]
 name = "spacesafety-catalogue"
-version = "0.1.302"
+version = "0.1.303"
 dependencies = [
  "rusqlite",
  "serde",
@@ -1404,7 +1404,7 @@ dependencies = [
 
 [[package]]
 name = "spacesafety-cli"
-version = "0.1.302"
+version = "0.1.303"
 dependencies = [
  "csv",
  "flate2",
@@ -1448,7 +1448,7 @@ dependencies = [
 
 [[package]]
 name = "spacesafety-gp"
-version = "0.1.302"
+version = "0.1.303"
 dependencies = [
  "chrono",
  "serde",

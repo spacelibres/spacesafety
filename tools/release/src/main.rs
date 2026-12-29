@@ -11,6 +11,7 @@ mod history;
 mod rules;
 #[cfg(test)]
 mod tests;
+mod validation;
 mod vi;
 mod viewer;
 
@@ -190,6 +191,9 @@ fn audit() -> Result<()> {
     if args.first().is_some_and(|s| s == "viewer-build") && args.len() <= 2 {
         return viewer::build(&root, args.get(1).map(Path::new));
     }
+    if args == ["check-rust"] {
+        return validation::check(&root);
+    }
     let repo = Repo(&root);
     if args == ["vi"] {
         return repo.vi();
@@ -198,7 +202,7 @@ fn audit() -> Result<()> {
         Some("candidate") => Mode::Candidate,
         Some("release") => Mode::Release,
         Some("verify") => Mode::Verify,
-        _ => return Err("usage: spacesafety-release candidate|release|verify|vi|viewer-build [spaceeyes.tar.gz]|viewer-assets <spaceeyes.tar.gz> <new-dir>".into()),
+        _ => return Err("usage: spacesafety-release candidate|release|verify|vi|check-rust|viewer-build [spaceeyes.tar.gz]|viewer-assets <spaceeyes.tar.gz> <new-dir>".into()),
     };
     let version = repo.manifests()?;
     repo.rules()?;

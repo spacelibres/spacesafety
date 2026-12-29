@@ -57,6 +57,33 @@ mod tests {
     }
 
     #[test]
+    fn monitor_has_only_six_public_feeds() -> Result<()> {
+        let mut db = Connection::open_in_memory()?;
+        let mut cycle = Cycle::read(&mut db, Authorization::default(), Lane::Monitor)?;
+        assert_eq!(cycle.scope, "monitor");
+        let mut ids = Vec::new();
+        cycle.execute(|e| {
+            for other in [Lane::Catalogue, Lane::Orbits, Lane::Alerts, Lane::Reference] {
+                assert!(!other.accepts(e));
+            }
+            ids.push(e.id());
+            Ok(json!({"status":"ok"}))
+        });
+        ids.sort();
+        assert_eq!(
+            ids,
+            [
+                "celestrak-eop-csv",
+                "celestrak-sw-csv",
+                "public-manifest",
+                "public-radio",
+                "public-socrates",
+                "public-solar"
+            ]
+        );
+        Ok(())
+    }
+    #[test]
     fn references_are_isolated() -> Result<()> {
         let mut db = Connection::open_in_memory()?;
         let mut cycle = Cycle::read(&mut db, Authorization::default(), Lane::Reference)?;

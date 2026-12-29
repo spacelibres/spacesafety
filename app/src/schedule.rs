@@ -286,9 +286,18 @@ enum Lane {
     Orbits,
     Alerts,
     Reference,
+    Monitor,
 }
 impl Lane {
     fn accepts(self, e: Endpoint) -> bool {
+        if self == Self::Monitor {
+            return matches!(
+                e,
+                Endpoint::Public(
+                    Source::Radio | Source::Solar | Source::Manifest | Source::Socrates
+                ) | Endpoint::Environment(Feed::Weather | Feed::Orientation)
+            );
+        }
         if self == Self::Reference {
             return match e {
                 Endpoint::Public(s) => public::reference::SOURCES.contains(&s),
@@ -368,7 +377,9 @@ impl Cycle {
         if auth.track.is_some() {
             cycle.scope.push_str("_space_track");
         }
-        if lane == Lane::Reference {
+        if lane == Lane::Monitor {
+            cycle.scope = "monitor".into();
+        } else if lane == Lane::Reference {
             cycle.scope = "reference".into();
         } else if lane == Lane::Catalogue {
             cycle.scope = "catalogue".into();
@@ -570,6 +581,13 @@ fn tick(path: &Path, live: bool, auth: Authorization, lane: Lane) -> Result<Cycl
 }
 pub fn run(args: &[String]) -> Result<()> {
     if let [flag, rest @ ..] = args
+        && flag == "--monitor"
+    {
+        let settings = Settings::load()?;
+        let mode = Mode::parse(rest, &settings)?;
+        return execute_schedule(&settings, mode, Authorization::default(), Lane::Monitor);
+    }
+    if let [flag, rest @ ..] = args
         && matches!(flag.as_str(), "--orbits" | "--alerts" | "--reference")
     {
         return orbits::run_scoped(
@@ -620,7 +638,10 @@ fn execute_schedule(
     }
     if let Mode::Loop(cap) = mode {
         drop(diagnostics::open(&path)?);
-        if matches!(lane, Lane::Orbits | Lane::Alerts | Lane::Reference) {
+        if matches!(
+            lane,
+            Lane::Orbits | Lane::Alerts | Lane::Reference | Lane::Monitor
+        ) {
             loop {
                 std::thread::sleep(refresh(&path, auth, lane, cap));
             }

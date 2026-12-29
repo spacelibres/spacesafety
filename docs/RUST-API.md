@@ -1,5 +1,11 @@
 # SpaceSafety Rust 库与调用入口
 
+### 一次性 Rust 验收
+
+在仓库根目录运行 `cargo verify-rust`。别名启动 release 工具的 check-rust 子命令。需要已安装 rustfmt、Clippy、wasm32-unknown-unknown 和已构建的 SpaceEyes 资源。工具将七个包的子进程 CARGO_TARGET_DIR 和 CARGO_BUILD_BUILD_DIR 指向同一个新建的系统临时目录，设置 CARGO_INCREMENTAL=0。应用另测 http 特性并打开 SPACE_SAFETY_WEB_ASSETS，MCP 另测 catalogue 特性。该命令不发布、推送或覆盖服务程序。
+
+运行前确认系统临时盘有冷编译空间，检查日志中 temporary verification cache 所示目录。普通失败也会清理，清理失败会报告路径。强行结束进程时先确认目录归属和是否还有使用者。不要删除其他任务的缓存。常规 cargo build 仍使用调用者指定的目标目录。
+
 ### 三维显示数据
 
 `data-schedule --reference` 可在无 HTTP 功能的 Rust 服务中维护最新的 EOP 显示片段。Web 进程以同一 SPACE_SAFETY_DB 读取。预报不进入 earth_orientation，不改变观测计算接口。

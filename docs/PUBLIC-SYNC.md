@@ -40,6 +40,10 @@ storage_full 表示 SQLite 报告容量上限，可能来自卷、临时库或�
 
 先同步 CelesTrak SATCAT、GP 和碎片组。Spacebook 只填补公开 GP 中完全没有的编号，要求两套编目与 OMM 的国际编号完全相同，双方均无再入日期。原有 GP 过期仍显示超窗。地球和 `spacesafety leo-coverage` 以相同的实测 EOP 参考时刻推算，按实际成功数量标注来源。分母仍为 CelesTrak 低轨编目。该补充不改变匿名 TLE、编目导出、跨源比对和交会筛查输入。
 
+## 六路公开数据监控
+
+`data-schedule --monitor --status` 只读预览无线电、太阳活动、发射清单、SOCRATES、空间天气和地球定向。使用 --once 或 --loop 时显式指定数据库。沿用每路请求记录，与编目、轨道、通报和参考调度隔离，不需要凭据。
+
 ## v0.1.302 定时更新低轨碎片
 
 显式设置 SPACE_SAFETY_DB 并确认 SATCAT 有碎片记录。先执行 `spacesafety sync-debris --status`，确认无待核查错误后运行 `spacesafety sync-debris --loop`。各组按最早到期时刻唤醒，每组间隔至少 120 分钟。未到期的任务不发请求。需要更长间隔时沿用 data_sources 中的 refresh_minutes。该进程独立于 data-schedule，休眠时释放数据库连接。
