@@ -61,7 +61,7 @@ mod tests {
         let mut db = Connection::open_in_memory()?;
         let mut cycle = Cycle::read(&mut db, Authorization::default(), Lane::Reference)?;
         assert_eq!(cycle.scope, "reference");
-        assert_eq!(cycle.rows.len(), 7);
+        assert_eq!(cycle.rows.len(), 9);
         assert_eq!(
             cycle
                 .rows
@@ -83,8 +83,10 @@ mod tests {
             ids,
             [
                 "spacebook-entity-tle",
+                "spacebook-eop",
                 "spacebook-omm-kvn",
                 "spacebook-omm-xml",
+                "spacebook-spaceweather",
                 "spacebook-xp-tle"
             ]
         );

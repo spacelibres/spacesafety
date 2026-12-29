@@ -20,6 +20,8 @@ CDM 的 `screen_counts` 对截短前的未来 72 小时事件做互斥分类。`
 
 全局 `debris_families` 对照 CelesTrak 的风云一号 C、铱星 33、宇宙 2251 三组低轨碎片。先按 source 核对 feed_checks。objects 是通过身份核验的目标数，participants 是参与交会的目标数，shared 是至少两个来源涉及的目标数。缺组或空值不可当零。各来源时段可能不同，不能由此推断同一次交会、碰撞概率或 ESA 事件成员关系。三维场景从待复核目标展开碎片图层。
 
+三维画面停在旧时刻时，先核对 SPACE_SAFETY_DB、Spacebook EOP 的成功时间及 CelesTrak 观测覆盖。参考调度同时维护地球定向与空间天气。预报片段仅供显示，不能用于交会评估。
+
 遇到 Spacebook 格式差异时，读取 `feed_checks[].orbit_reference` 及 json_received，按 shared、objects、json_objects 对照覆盖。编号重合不能证明轨道相同，同一供应商的四种编码不能算作四个独立观测来源。
 
 核对来源时同时检查 `feed_checks` 的 `confirmed`、`failure_after_confirmation` 和 `publication_failure`。storage_full 指 SQLite 容量上限，snapshot_rejected 不能推断具体原因。上次确认尚在时限内仍可能发生更新失败。

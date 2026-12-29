@@ -40,7 +40,7 @@ pub(crate) fn id(source: Source) -> Result<&'static str> {
     }
 }
 
-fn checked(
+pub(super) fn checked(
     db: &mut Connection,
     source: Source,
     input: &mut dyn Read,

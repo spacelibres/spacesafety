@@ -1,5 +1,9 @@
 # SpaceSafety Rust 库与调用入口
 
+### 三维显示数据
+
+`data-schedule --reference` 可在无 HTTP 功能的 Rust 服务中维护最新的 EOP 显示片段。Web 进程以同一 SPACE_SAFETY_DB 读取。预报不进入 earth_orientation，不改变观测计算接口。
+
 ### Spacebook 跨格式覆盖
 
 `feed_checks[].orbit_reference` 对应 `assessment::feeds::OrbitReference`。objects 是当前格式的编号数，json_objects 是对照时 JSON 投影的编号数，shared 是交集大小，json_received 是基准接收时刻。仅展示与该来源最近成功请求匹配的结果，不按不同格式累加卫星数量。

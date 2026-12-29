@@ -207,6 +207,20 @@ impl Options {
         Ok(newest)
     }
 }
+fn prepare_stage(db: &Connection, feed: Feed) -> Result<String> {
+    let body = feed.ddl()?.split_once('(').ok_or("invalid schema")?.1;
+    db.execute_batch(&format!(
+        "DROP TABLE IF EXISTS temp.st_stage; CREATE TEMP TABLE st_stage({body}"
+    ))?;
+    let count = db
+        .prepare("SELECT * FROM temp.st_stage LIMIT 0")?
+        .column_count();
+    let insert = format!(
+        "INSERT INTO temp.st_stage VALUES({}?)",
+        "?,".repeat(count - 1)
+    );
+    Ok(insert)
+}
 fn stage(db: &Connection, feed: Feed, path: &Path) -> Result<(i64, i64)> {
     let file = fs::File::open(path)?;
     let meta = file.metadata()?;
@@ -234,17 +248,7 @@ fn stage(db: &Connection, feed: Feed, path: &Path) -> Result<(i64, i64)> {
         }
         at
     };
-    let body = feed.ddl()?.split_once('(').ok_or("invalid schema")?.1;
-    db.execute_batch(&format!(
-        "DROP TABLE IF EXISTS temp.st_stage; CREATE TEMP TABLE st_stage({body}"
-    ))?;
-    let count = db
-        .prepare("SELECT * FROM temp.st_stage LIMIT 0")?
-        .column_count();
-    let insert = format!(
-        "INSERT INTO temp.st_stage VALUES({}?)",
-        "?,".repeat(count - 1)
-    );
+    let insert = prepare_stage(db, feed)?;
     let dataset = feed.dataset();
     {
         let mut stmt = db.prepare(dataset.map(Dataset::insert_sql).unwrap_or(&insert))?;
@@ -270,6 +274,23 @@ fn stage(db: &Connection, feed: Feed, path: &Path) -> Result<(i64, i64)> {
     let table = feed.table();
     db.execute_batch(&format!("DROP TABLE IF EXISTS temp.replay_{table};ALTER TABLE temp.st_stage RENAME TO replay_{table}"))?;
     Ok((ms, rows))
+}
+
+// Run inside the fetch transaction. Never promote the prediction block.
+pub(crate) fn merge_observed(
+    db: &rusqlite::Transaction,
+    eop: bool,
+    bytes: &[u8],
+    ms: i64,
+) -> Result<usize> {
+    let feed = if eop { Feed::Eop } else { Feed::Weather };
+    let insert = prepare_stage(db, feed)?;
+    let count = observed::scan(bytes, feed, Some(&mut db.prepare(&insert)?))?;
+    let table = feed.table();
+    db.execute_batch(&format!("DROP TABLE IF EXISTS temp.replay_{table};ALTER TABLE temp.st_stage RENAME TO replay_{table}"))?;
+    publish(db, feed, ms, false)?;
+    db.execute_batch(&format!("DROP TABLE temp.replay_{table}"))?;
+    Ok(count)
 }
 
 fn publish(db: &Connection, feed: Feed, ms: i64, check: bool) -> Result<Value> {

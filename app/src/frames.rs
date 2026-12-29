@@ -13,7 +13,6 @@ use sofars::{
     pnp::{c2ixys, c2tcio, pom00, sp00, xys06a},
 };
 use std::array::from_fn;
-#[cfg(feature = "http")]
 pub(crate) mod display;
 
 const DAY: f64 = 86400.;

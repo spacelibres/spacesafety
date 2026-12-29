@@ -6,6 +6,10 @@
 
 任务包含 Space-Track DECAY、BOXSCORE、LAUNCH_SITE 和 Spacebook 普通 TLE、XP-TLE、OMM KVN、OMM XML。Spacebook 核验流式读取完整响应，使用现有体积限制、格式检查、频率和请求互斥。内存中按编号去重比对，不生成归档文件，不覆盖 JSON 根数。与原归档流程共用请求间隔，需留原文供离线处理的部署应协调两者时间。
 
+参考调度另含 Spacebook EOP 和 SpaceWeather，共九个接口。两路环境响应在内存中校验，使用现有观测导入规则。reference_environment 按来源保留最新发布时间和摘要，仅 EOP 额外保留显示片段。该任务不写原文归档或归档检查点。
+
+本地验证时将 SS_TEST_EOP、SS_TEST_WEATHER 分别指向仍在有效期内的两份 KVN 文件，执行 `cargo test --manifest-path app/Cargo.toml --features http local_environment_pair -- --ignored --nocapture`。测试仅写内存数据库。
+
 检查 source_fetches 的状态、记录数与空路径，并对照 orbit_reference 的最新汇总。未取得完整 JSON 基准时没有重合数。不同格式的抓取时刻可能不同。
 
 ### Space-Track 轨道更新与存储

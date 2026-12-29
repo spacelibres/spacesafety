@@ -4,7 +4,10 @@ use super::*;
 use crate::schedule::download::Extra;
 use std::collections::BTreeSet;
 
-pub(crate) const SOURCES: [Source; 4] = [
+mod environment;
+pub(crate) const SOURCES: [Source; 6] = [
+    Source::BookExtra(Extra::Eop),
+    Source::BookExtra(Extra::Weather),
     Source::BookKvn,
     Source::BookXml,
     Source::BookExtra(Extra::Tle),
@@ -111,6 +114,10 @@ pub(crate) fn poll(db: &mut Connection, source: Source) -> Result<Value> {
     let Some(lease) = claim(db, source, now()?)? else {
         return Ok(json!({"status":"not_due"}));
     };
+    if let Source::BookExtra(Extra::Eop | Extra::Weather) = source {
+        let result = environment::refresh(db, source, &lease);
+        return complete(db, source, lease, result);
+    }
     let result = source
         .client()
         .stream(source.url(), &Validators::default(), source.limit(), |r| {
