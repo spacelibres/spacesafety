@@ -22,6 +22,8 @@ type Time = DateTime<Utc>;
 const DAY: i64 = 86_400_000;
 #[derive(Debug, Default, Serialize, Clone)]
 pub struct Band {
+    /// Remaining objects outside recent_including_supgp. None without feeds.
+    pub epoch_gaps: Option<EpochGaps>,
     pub lower_km: u32,
     pub objects: usize,
     pub debris: usize,
@@ -221,8 +223,45 @@ fn match_screen(db: &Connection, cdm: &mut Review) -> Result<()> {
     }
     Ok(())
 }
+#[derive(Debug, Default, Serialize, Clone)]
+pub struct EpochGaps {
+    pub over_24_to_72h: usize,
+    pub over_72h: usize,
+    pub unavailable: usize,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum EpochAge {
+    Recent,
+    Delayed,
+    Old,
+    Unavailable,
+}
+
+#[derive(Default)]
+struct Coverage {
+    sets: BTreeMap<String, BTreeSet<u32>>,
+    ages: BTreeMap<u32, EpochAge>,
+}
+impl Coverage {
+    fn age(&self, id: u32, supplemental: bool) -> EpochAge {
+        if supplemental {
+            EpochAge::Recent
+        } else {
+            self.ages.get(&id).copied().unwrap_or(EpochAge::Unavailable)
+        }
+    }
+}
 impl Band {
-    fn add(&mut self, kind: &str, recent: bool, supplemental: bool) {
+    fn add(&mut self, kind: &str, age: EpochAge, supplemental: bool) {
+        let recent = age == EpochAge::Recent;
+        if let Some(gaps) = &mut self.epoch_gaps {
+            match if supplemental { EpochAge::Recent } else { age } {
+                EpochAge::Recent => {}
+                EpochAge::Delayed => gaps.over_24_to_72h += 1,
+                EpochAge::Old => gaps.over_72h += 1,
+                EpochAge::Unavailable => gaps.unavailable += 1,
+            }
+        }
         if let Some(n) = &mut self.recent_supgp_only {
             *n += usize::from(supplemental && !recent);
         }
@@ -241,8 +280,8 @@ impl Band {
         }
     }
 }
-fn coverage(db: &Connection, at: Time) -> Result<BTreeMap<String, BTreeSet<u32>>> {
-    let mut sets = BTreeMap::new();
+fn coverage(db: &Connection, at: Time) -> Result<Coverage> {
+    let mut result = Coverage::default();
     let debris: bool = db.query_row(
         "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='view' AND name='ct_all_gp')",
         [],
@@ -272,14 +311,23 @@ fn coverage(db: &Connection, at: Time) -> Result<BTreeMap<String, BTreeSet<u32>>
                 .as_str_or_null()?
                 .and_then(|s| s.parse::<Time>().ok())
                 && t <= at
-                && t >= at - Duration::days(1)
             {
-                set.insert(r.get::<_, u32>(0)?);
+                let id = r.get::<_, u32>(0)?;
+                let age = if t >= at - Duration::days(1) {
+                    set.insert(id);
+                    EpochAge::Recent
+                } else if t >= at - Duration::days(3) {
+                    EpochAge::Delayed
+                } else {
+                    EpochAge::Old
+                };
+                let best = result.ages.entry(id).or_insert(age);
+                *best = (*best).min(age);
             }
         }
-        sets.insert(source.to_owned(), set);
+        result.sets.insert(source.to_owned(), set);
     }
-    Ok(sets)
+    Ok(result)
 }
 fn stamps(db: &Connection, at: Time) -> Result<BTreeMap<String, Time>> {
     let mut out = BTreeMap::new();
@@ -376,19 +424,40 @@ pub fn band_members(db: &Connection, lower_km: u32) -> Result<Vec<u32>> {
     members.sort_unstable();
     Ok(members)
 }
+/// Restrict public band members to one epoch class, using the same UTC as read.
+pub fn band_by_age(db: &Connection, lower_km: u32, at_ms: i64, age: EpochAge) -> Result<Vec<u32>> {
+    let at = assessment_time(at_ms)?;
+    let mut ids = band_members(db, lower_km)?;
+    let gp = coverage(db, at)?;
+    let fits = if db.table_exists(None, "ct_supgp")? {
+        Some(operator_inputs(db, at)?)
+    } else {
+        None
+    };
+    if gp.sets.is_empty() && fits.is_none() {
+        return Err("epoch coverage unavailable".into());
+    }
+    ids.retain(|&id| gp.age(id, fits.as_ref().is_some_and(|s| s.contains_key(&id))) == age);
+    Ok(ids)
+}
+fn assessment_time(at_ms: i64) -> Result<Time> {
+    Time::from_timestamp_millis(at_ms)
+        .filter(|_| (0..=4102444800000).contains(&at_ms))
+        .ok_or_else(|| "invalid assessment time".into())
+}
 /// Call inside one read transaction. The time window is (as_of, as_of + 72h].
 pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
-    let at = Time::from_timestamp_millis(at_ms)
-        .filter(|_| (0..=4102444800000).contains(&at_ms))
-        .ok_or("invalid assessment time")?;
+    let at = assessment_time(at_ms)?;
     let until = at + Duration::hours(72);
-    let sets = coverage(db, at)?;
+    let gp = coverage(db, at)?;
+    let sets = &gp.sets;
     let supplement = if db.table_exists(None, "ct_supgp")? {
         Some(operator_inputs(db, at)?)
     } else {
         None
     };
     let mut population = Band {
+        epoch_gaps: (!sets.is_empty() || supplement.is_some()).then(EpochGaps::default),
         recent_supgp_only: supplement.as_ref().map(|_| 0),
         recent_including_supgp: (!sets.is_empty() || supplement.is_some()).then_some(0),
         recent_elements: (!sets.is_empty()).then_some(0),
@@ -401,14 +470,15 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         })
         .collect();
     let (objects, classes) = inventory(db, |id, kind, p, a| {
-        let recent = sets.values().any(|s| s.contains(&id));
+        let recent = gp.age(id, false);
         let supplemental = supplement.as_ref().is_some_and(|s| s.contains_key(&id));
         population.add(kind, recent, supplemental);
         bands[band_index(p, a)].add(kind, recent, supplemental);
     })?;
     let recent_supgp_only = population.recent_supgp_only;
     let recent_including_supgp = population.recent_including_supgp;
-    let mut recent_by_source: BTreeMap<String, usize> = sets
+    let mut recent_by_source: BTreeMap<String, usize> = gp
+        .sets
         .into_iter()
         .map(|(k, s)| (k, s.iter().filter(|x| objects.contains_key(*x)).count()))
         .collect();

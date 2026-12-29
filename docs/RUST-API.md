@@ -26,6 +26,8 @@ CDM 与 SOCRATES 的 `fit_coverage` 仅统计 shortlist。unavailable、single�
 
 `leo_assessment` 的 `bands` 按 SATCAT 近远地点平均高度分为 20 个左闭右开的 100 km 区间。`recent_including_supgp` 是 24 小时内 GP 和有效 SupGP 的去重覆盖数，`recent_supgp_only` 是仅由 SupGP 新增的数量。未接入时保留未知。根数新鲜度不代表定位精度或碰撞概率。首页按需请求 `GET /bands/{lower_km}` 获取编目编号数组（0 至 1900，步长 100），只在地球上显示场景中已有位置的交集。
 
+时效筛选使用 `epoch_gaps`。按 NORAD 取三站最新、可解析、非未来的 GP 历元，合格 SupGP 只补近 24 小时。与 `recent_including_supgp` 互斥的三项分别为 `over_24_to_72h`、`over_72h` 和 `unavailable`，合计加近期数等于目标数。未接入时整个字段为空。按请求时间查询 `GET /bands/{lower_km}/{recent|delayed|old|unavailable}` 或调用 `assessment::band_by_age`。时效不验证身份和传播能力。弹窗柱高保留总体数量，选定时效后淡化无匹配的高度带，点击后显示可定位数量与该组总数。
+
 单星查询用 `spacesafety leo-assessment 22366` 或 MCP `leo_assessment` 参数 `{"norad_id":22366}`。传 1 至 999999999 的整数，不接受文件路径。Rust 调用 `spacesafety_catalogue::assessment::target_review(&tx, utc_ms, norad)`。公开交会按编号筛选后优先列出最多 100 条 CDM 与 12 条 SOCRATES，另有最早一项。每项 `cross_check` 给出未重复的双目标根数估计和缺口。本地 `local.events` 以距离排序，`local.checks` 按相同顺序核验前十项，可用 ids 与 tca 复核对应关系。SupGP 双目标复算仅用于本地短窗。缺数据不能推断安全，跨来源不加总。MCP 保留 384 KiB 限制。
 
 `leo-assessment` 与 MCP `leo_assessment` 的 `local_sweep` 只返回批次内仍未发生的事件数量及最近距离最小的十项。覆盖缺口按缺根数、身份、历元、传播或参数错误分列。匹配使用计算时库中任一公开 CDM 和 SOCRATES 记录，含修订，CDM 排除未来发布。比较不额外限制上游预测距离或速度。缺表返回空匹配统计，有表时的零只表示本地未匹配，另核对来源更新时间。

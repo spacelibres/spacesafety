@@ -1,10 +1,24 @@
 //! Scene actions and accessible labels are rendered by Rust.
 use super::*;
+use spacesafety_catalogue::assessment::EpochAge;
 use std::fmt::Write;
-pub(super) fn band(path: &str) -> Option<u32> {
-    let s = path.strip_prefix("/bands/")?;
+pub(super) fn band(path: &str) -> Option<(u32, Option<EpochAge>)> {
+    let suffix = path.strip_prefix("/bands/")?;
+    let (s, age) = match suffix.split_once('/') {
+        None => (suffix, None),
+        Some((s, k)) => (
+            s,
+            Some(match k {
+                "recent" => EpochAge::Recent,
+                "delayed" => EpochAge::Delayed,
+                "old" => EpochAge::Old,
+                "unavailable" => EpochAge::Unavailable,
+                _ => return None,
+            }),
+        ),
+    };
     let n = s.parse::<u32>().ok()?;
-    (n < 2000 && n.is_multiple_of(100) && s == n.to_string()).then_some(n)
+    (n < 2000 && n.is_multiple_of(100) && s == n.to_string()).then_some((n, age))
 }
 impl Page<'_> {
     pub(super) fn scene(&self, globe: String, badge: String, assessment: String) -> String {
@@ -84,12 +98,15 @@ impl Page<'_> {
 <button id="band-reset" hidden title="{}" aria-label="{}"><bdi></bdi> ×</button>
 <dialog id="scene-dialog" aria-labelledby="scene-title" data-error="{}"><header><h2 id="scene-title"></h2><form method="dialog"><button aria-label="{}">×</button></form></header>
 <div id="scene-body"><section data-view="safety">{assessment}</section><section data-view="review">{badge}<a href="/screening/socrates">SOCRATES ↗</a></section>
-<section data-view="bands" class="leo"><output id="band-status" role="status"></output></section><section data-view="prefs"></section><section data-view="target">{shield}</section><section data-view="info"></section><section data-view="remote"></section></div></dialog></div>"#,
+<section data-view="bands" class="leo"><label class="epoch-filter">{} <select id="band-age" disabled><option value="">{}</option><option value="recent">≤ 24 h</option><option value="delayed">24 &lt; Δt ≤ 72 h</option><option value="old">&gt; 72 h</option><option value="unavailable">{}</option></select></label><output id="band-status" role="status"></output></section><section data-view="prefs"></section><section data-view="target">{shield}</section><section data-view="info"></section><section data-view="remote"></section></div></dialog></div>"#,
             t("sky.overview"),
             t("pop.any"),
             t("pop.any"),
             t("sky.unavailable"),
-            t("scene.close")
+            t("scene.close"),
+            t("cat.epoch"),
+            t("pop.any"),
+            t("safety.unresolved")
         )
     }
 }

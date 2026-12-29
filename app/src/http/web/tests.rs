@@ -140,9 +140,16 @@ fn local_map_all_languages_and_offsets() {
 #[test]
 fn valid_band_routes() {
     for n in (0..2000).step_by(100) {
-        assert_eq!(scene::band(&format!("/bands/{n}")), Some(n));
+        assert_eq!(scene::band(&format!("/bands/{n}")), Some((n, None)));
+        for suffix in ["recent", "delayed", "old", "unavailable"] {
+            assert!(
+                matches!(scene::band(&format!("/bands/{n}/{suffix}")), Some((k,Some(_))) if k==n)
+            );
+        }
     }
     for p in [
+        "/bands/800/old/",
+        "/bands/300/missing",
         "/bands/42",
         "/bands/2000",
         "/bands/-100",

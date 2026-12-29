@@ -224,41 +224,57 @@ function bindScene(root) {
     if (tools) {
       const reset=el("band-reset"), dialog=el("scene-dialog"), status=el("band-status");
       const buttons=Array.from(dialog.querySelectorAll("[data-band]"));
-      let flight;
+      const age=el("band-age");
+      let flight,applied="";
+      for (const b of buttons) b.dataset.summary=b.title;
+      const size=b=>Number(b.dataset[age.value||"total"]);
+      const describe=b=>age.value ? b.dataset.summary.split(" · ")[0]+" · "+age.selectedOptions[0].textContent+" · "+size(b)+" / "+b.dataset.total : b.dataset.summary;
+      const refresh=()=>{
+        flight?.abort();
+        for(const b of buttons) {
+          b.disabled=!size(b);
+          b.title=describe(b);
+          b.setAttribute("aria-label",b.title);
+          b.setAttribute("aria-pressed",String(!reset.hidden && applied===age.value && reset.dataset.lower===b.dataset.band));
+        }
+        if (buttons.length) status.textContent=describe(buttons.reduce((a,b)=>size(a)>size(b)?a:b));
+      };
+      age.disabled=!buttons.some(b=>b.hasAttribute("data-recent"));
+      age.onchange=refresh;
       dialog.addEventListener("close",()=>flight?.abort());
       lifecycle.signal.addEventListener("abort",()=>flight?.abort());
       reset.onclick=()=>{resetBand();request();};
       for (const b of buttons) {
-        b.disabled = !Number(b.dataset.total);
-        b.setAttribute("aria-pressed","false");
-        b.onfocus=b.onmouseenter=()=>{status.textContent=b.title;};
+        b.onfocus=b.onmouseenter=()=>{status.textContent=describe(b);};
         b.onclick=async()=>{
           flight?.abort();
           flight=new AbortController();
           const {signal}=flight;
           status.textContent="…";
           try {
-            const response=await fetch("/bands/"+b.dataset.band,{signal,mode:"same-origin",redirect:"error"});
+            const response=await fetch("/bands/"+b.dataset.band+(age.value?"/"+age.value:""),{signal,mode:"same-origin",redirect:"error"});
             if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw Error();
             const ids=await response.json();
             if (signal.aborted || !dialog.open || !scene) return;
             if (!Array.isArray(ids) || !ids.every(id=>Number.isInteger(id)&&id>0)) throw Error();
             const indices=ids.map(id=>slots.get(String(id))).filter(Number.isInteger);
-            const label=b.title.split(" · ")[0]+" · "+indices.length+" / "+ids.length;
+            const label=b.dataset.summary.split(" · ")[0]+(age.value?" · "+age.selectedOptions[0].textContent:"")+" · "+indices.length+" / "+ids.length;
             if (!indices.length) {status.textContent=label+" · "+dialog.dataset.error;return;}
             scene.filter_fleet(Uint32Array.from(indices));
             subset=indices;
             slider.max=indices.length-1;
             select(indices[0]);
             reset.querySelector("bdi").textContent=label;
+            reset.dataset.lower=b.dataset.band;
+            applied=age.value;
             reset.hidden=false;
             buttons.forEach(btn=>btn.setAttribute("aria-pressed",String(btn===b)));
-            status.textContent=b.title;
+            status.textContent=describe(b);
             dialog.close();
           } catch { if (!signal.aborted) status.textContent=dialog.dataset.error; }
         };
       }
-      if (buttons.length) status.textContent=buttons.reduce((a,b)=>Number(a.dataset.total)>Number(b.dataset.total)?a:b).title;
+      refresh();
     }
     if (review) {
       const menu = review.querySelector("select");

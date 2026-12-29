@@ -859,6 +859,7 @@ impl Page<'_> {
         for b in &r.bands {
             let lo = b.lower_km;
             let hi = lo + 100;
+            let epochs=b.epoch_gaps.as_ref().map(|g| format!(r#" data-recent="{}" data-delayed="{}" data-old="{}" data-unavailable="{}""#,count(b.recent_including_supgp),g.over_24_to_72h,g.over_72h,g.unavailable)).unwrap_or_default();
             let label = format!(
                 "{lo}–{hi} km · {} {} · {} {} · {} {} / {}",
                 t("entry.objects"),
@@ -871,7 +872,7 @@ impl Page<'_> {
             );
             let _ = write!(
                 html,
-                r#"<button disabled data-band="{lo}" data-total="{}" aria-label="{label}" title="{label}">"#,
+                r#"<button disabled data-band="{lo}" data-total="{}"{epochs} aria-label="{label}" title="{label}">"#,
                 b.objects
             );
             let _ = write!(
@@ -897,19 +898,22 @@ impl Page<'_> {
         }
         let _ = write!(
             html,
-            r#"</div><div class="leo-axis" dir="ltr"><span>0</span><span>500</span><span>1,000</span><span>1,500</span><span>2,000 km</span></div><p class="sky-note">{}</p><details><summary>{}</summary><div class="env-scroll"><table><thead><tr><th>km</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>?</th><th>{}</th><th>GP</th><th>+ SupGP</th></tr></thead><tbody>"#,
+            r#"</div><div class="leo-axis" dir="ltr"><span>0</span><span>500</span><span>1,000</span><span>1,500</span><span>2,000 km</span></div><p class="sky-note">{}</p><details><summary>{}</summary><div class="env-scroll"><table><thead><tr><th>km</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>?</th><th>{}</th><th>GP</th><th>+ SupGP</th><th>24 &lt; Δt ≤ 72 h</th><th>&gt; 72 h</th><th>{} · {}</th></tr></thead><tbody>"#,
             t("safety.note"),
             t("safety.bands"),
             t("entry.objects"),
             t("launch.payload"),
             t("launch.debris"),
             t("launch.rocket"),
-            t("safety.recent")
+            t("safety.recent"),
+            t("cat.epoch"),
+            t("safety.unresolved")
         );
         for b in &r.bands {
+            let gaps = b.epoch_gaps.as_ref();
             let _ = write!(
                 html,
-                "<tr><th><bdi>{}–{}</bdi></th><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                "<tr><th><bdi>{}–{}</bdi></th><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
                 b.lower_km,
                 b.lower_km + 100,
                 b.objects,
@@ -919,7 +923,10 @@ impl Page<'_> {
                 b.unknown,
                 count(b.recent_including_supgp),
                 count(b.recent_elements),
-                count(b.recent_supgp_only)
+                count(b.recent_supgp_only),
+                count(gaps.map(|g| g.over_24_to_72h)),
+                count(gaps.map(|g| g.over_72h)),
+                count(gaps.map(|g| g.unavailable))
             );
         }
         let _ = write!(

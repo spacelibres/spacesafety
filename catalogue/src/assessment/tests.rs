@@ -136,6 +136,32 @@ fn fixture() -> Result<(Connection, i64)> {
     ))
 }
 #[test]
+fn epoch_age_partitions() -> Result<()> {
+    use EpochAge::*;
+    let (db, at) = fixture()?;
+    assert!(band_by_age(&db, 400, at, Unavailable).is_err());
+    db.execute_batch("CREATE TABLE ct_gp(norad,epoch);
+    INSERT INTO ct_gp VALUES (1,'2025-12-28T00:00:00Z'),(2,'2025-12-30T00:00:00Z'),(5,'bad');
+    CREATE TABLE sb_omm(norad,epoch);
+    INSERT INTO sb_omm VALUES(1,'2026-01-01T00:00:00Z'),(2,'2025-12-29T23:59:59Z'),(5,'2026-01-02T00:00:01Z');")?;
+    assert_eq!(band_by_age(&db, 400, at, Recent)?, [1]);
+    assert_eq!(band_by_age(&db, 800, at, Delayed)?, [2]);
+    assert_eq!(band_by_age(&db, 1000, at, Unavailable)?, [5]);
+    assert_eq!(band_by_age(&db, 800, at + 1, Old)?, [2]);
+    let p = read(&db, at)?.population;
+    let g = p.epoch_gaps.unwrap();
+    assert_eq!(
+        (
+            p.recent_including_supgp,
+            g.over_24_to_72h,
+            g.over_72h,
+            g.unavailable
+        ),
+        (Some(1), 1, 0, 1)
+    );
+    Ok(())
+}
+#[test]
 fn band_boundaries_and_absence() -> Result<()> {
     let (db, at) = fixture()?;
     assert!(band_members(&db, 1999).is_err() && band_members(&db, 2000).is_err());

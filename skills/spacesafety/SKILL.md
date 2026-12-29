@@ -7,6 +7,8 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 ## 低轨安全评估
 
+时效筛选使用 `epoch_gaps`。按 NORAD 取三站最新、可解析、非未来的 GP 历元，合格 SupGP 只补近 24 小时。与 `recent_including_supgp` 互斥的三项分别为 `over_24_to_72h`、`over_72h` 和 `unavailable`，合计加近期数等于目标数。未接入时整个字段为空。按请求时间查询 `GET /bands/{lower_km}/{recent|delayed|old|unavailable}` 或调用 `assessment::band_by_age`。时效不验证身份和传播能力。弹窗柱高保留总体数量，选定时效后淡化无匹配的高度带，点击后显示可定位数量与该组总数。
+
 `leo_assessment` 的 `bands` 按 SATCAT 近远地点平均高度分为 20 个左闭右开的 100 km 区间。`recent_including_supgp` 是 24 小时内 GP 和有效 SupGP 的去重覆盖数，`recent_supgp_only` 是仅由 SupGP 新增的数量。未接入时保留未知。根数新鲜度不代表定位精度或碰撞概率。首页按需请求 `GET /bands/{lower_km}` 获取编目编号数组（0 至 1900，步长 100），只在地球上显示场景中已有位置的交集。
 
 - 解释覆盖时逐来源核对 fit_coverage，unavailable、single、multiple 仅计 shortlist，unlisted 是未列入的事件。按 input_gaps 指出受影响的 norad_id、reason 和 epoch，identity 表示无法核实国际编号，不能把它解释为没有轨道数据。gaps 同时保留目标对层面的传播或窗口问题。不同根数组合不保证观测独立。

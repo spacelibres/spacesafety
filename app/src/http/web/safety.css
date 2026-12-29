@@ -120,6 +120,9 @@
 .leo-bars button:enabled {cursor:pointer}
 .leo-bars button:enabled:is(:hover,:focus-visible,[aria-pressed=true]) {background:var(--bg-elev2);outline:2px solid var(--primary);outline-offset:-1px}
 #scene .scene-tools button[hidden], #scene #leo-bands header a {display:none}
+.epoch-filter {display:flex;align-items:center;gap:12px;padding:0 10px 8px;color:var(--text)}
+.epoch-filter select {background:var(--bg);color:var(--text);padding:6px 12px;border:1px solid var(--muted);border-radius:var(--radius);font:inherit}
+#scene .leo-bars button:disabled {opacity:.25}
 #band-status {display:block;min-height:3em;color:var(--text);font:14px/1.5 var(--sans);padding-inline:10px}
 #band-reset:not([hidden]) {position:absolute;top:16px;right:18px;z-index:4;padding:10px 14px;background:var(--bg);color:var(--primary);border:1px solid var(--primary);border-radius:var(--radius);font:600 14px var(--sans);cursor:pointer}
 @media(max-width:520px){#band-reset:not([hidden]) {top:72px;right:10px;font-size:12px} #scene #leo-bands {padding:8px}}

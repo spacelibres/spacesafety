@@ -317,11 +317,20 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
     if let Some(css) = stylesheet(path) {
         return Ok(css);
     }
-    if let Some(lower) = scene::band(path) {
+    if let Some((lower, age)) = scene::band(path) {
+        use spacesafety_catalogue::assessment;
         let mut db = database(false)?;
         let tx = db.transaction()?;
-        let ids = spacesafety_catalogue::assessment::band_members(&tx, lower)
-            .map_err(|_| Failure::internal())?;
+        let ids = match age {
+            Some(age) => assessment::band_by_age(
+                &tx,
+                lower,
+                crate::store::now_ms().map_err(|_| Failure::internal())?,
+                age,
+            ),
+            None => assessment::band_members(&tx, lower),
+        }
+        .map_err(|_| Failure::internal())?;
         return Ok(asset(
             "application/json",
             serde_json::to_vec(&ids).map_err(|_| Failure::internal())?,
