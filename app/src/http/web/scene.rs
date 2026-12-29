@@ -68,11 +68,12 @@ impl Page<'_> {
             );
         }
         let t = |k| self.t(k);
+        let shield = self.target_shield(None);
         format!(
             r#"<div id="scene" class="world-frame">{globe}<nav class="scene-tools" aria-label="{}">{tools}</nav>
 <dialog id="scene-dialog" aria-labelledby="scene-title" data-error="{}"><header><h2 id="scene-title"></h2><form method="dialog"><button aria-label="{}">×</button></form></header>
 <div id="scene-body"><section data-view="safety">{assessment}</section><section data-view="review">{badge}<a href="/screening/socrates">SOCRATES ↗</a></section>
-<section data-view="prefs"></section><section data-view="target"></section><section data-view="info"></section><section data-view="remote"></section></div></dialog></div>"#,
+<section data-view="prefs"></section><section data-view="target">{shield}</section><section data-view="info"></section><section data-view="remote"></section></div></dialog></div>"#,
             t("sky.overview"),
             t("sky.unavailable"),
             t("scene.close")

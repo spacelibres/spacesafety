@@ -1,3 +1,10 @@
+.target-shield:not([hidden]) {display:inline-grid;place-items:center;vertical-align:middle;width:40px;height:40px;background:var(--bg-elev2);color:var(--primary);border-radius:var(--control-radius)}
+.target-shield svg {width:23px;height:23px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round}
+.target-shield:is(:hover,:focus-visible) {outline:2px solid var(--primary)}
+.target-report details {margin-block:10px;padding:12px;background:var(--bg-elev2);border-radius:var(--radius)}
+.target-report summary {cursor:pointer}
+.target-report small {display:block;color:var(--muted);margin-block:5px;overflow-wrap:anywhere}
+.target-report article {padding-block:10px;border-top:1px solid var(--line)}
 /* Full viewport, one persistent SpaceEyes canvas. */
 body:has(#scene) {overflow:hidden}
 .app:has(#scene) .sky-nav {position:fixed;inset:16px auto auto 16px;width:auto;background:none;border:0;box-shadow:none;z-index:5}

@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-mcp"
-version = "0.1.274"
+version = "0.1.275"
 edition = "2024"
 publish = false
 

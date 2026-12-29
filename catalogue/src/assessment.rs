@@ -298,23 +298,10 @@ fn stamps(db: &Connection, at: Time) -> Result<BTreeMap<String, Time>> {
     }
     Ok(out)
 }
-/// Call inside one read transaction. The time window is (as_of, as_of + 72h].
-pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
-    let at = Time::from_timestamp_millis(at_ms)
-        .filter(|_| (0..=4102444800000).contains(&at_ms))
-        .ok_or("invalid assessment time")?;
-    let until = at + Duration::hours(72);
-    let sets = coverage(db, at)?;
-    let mut population = Band {
-        recent_elements: (!sets.is_empty()).then_some(0),
-        ..Default::default()
-    };
-    let mut bands: Vec<_> = (0..20)
-        .map(|i| Band {
-            lower_km: i * 100,
-            ..population.clone()
-        })
-        .collect();
+fn inventory(
+    db: &Connection,
+    mut add: impl FnMut(u32, &str, f64, f64),
+) -> Result<(Objects, encounters::Classes)> {
     let mut objects = Objects::new();
     let mut classes = encounters::Classes::default();
     let mut q=db.prepare("SELECT norad,name,kind,center,orbit_type,decay,perigee,apogee FROM main.ct_satcat WHERE typeof(norad)='integer' AND norad BETWEEN 1 AND 999999999")?;
@@ -348,13 +335,35 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         {
             return Err("duplicate SATCAT identity".into());
         }
-        let recent = sets.values().any(|s| s.contains(&id));
-        population.add(e.kind, recent);
-        bands[((p + a) / 200.).floor() as usize].add(e.kind, recent);
+        add(id, e.kind, p, a);
     }
     if objects.is_empty() {
         return Err("no LEO catalogue".into());
     }
+    Ok((objects, classes))
+}
+/// Call inside one read transaction. The time window is (as_of, as_of + 72h].
+pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
+    let at = Time::from_timestamp_millis(at_ms)
+        .filter(|_| (0..=4102444800000).contains(&at_ms))
+        .ok_or("invalid assessment time")?;
+    let until = at + Duration::hours(72);
+    let sets = coverage(db, at)?;
+    let mut population = Band {
+        recent_elements: (!sets.is_empty()).then_some(0),
+        ..Default::default()
+    };
+    let mut bands: Vec<_> = (0..20)
+        .map(|i| Band {
+            lower_km: i * 100,
+            ..population.clone()
+        })
+        .collect();
+    let (objects, classes) = inventory(db, |id, kind, p, a| {
+        let recent = sets.values().any(|s| s.contains(&id));
+        population.add(kind, recent);
+        bands[((p + a) / 200.).floor() as usize].add(kind, recent);
+    })?;
     let supplement = if db.table_exists(None, "ct_supgp")? {
         Some(operator_inputs(db, at)?)
     } else {
@@ -380,9 +389,9 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         );
     }
     let fetched = stamps(db, at)?;
-    let mut cdm = review(db, &classes, &objects, at, until, true)?
+    let mut cdm = review(db, &classes, &objects, at, until, true, None)?
         .filter(|r| r.events > 0 || fetched.contains_key("space-track-cdm-public"));
-    let mut screens = review(db, &classes, &objects, at, until, false)?
+    let mut screens = review(db, &classes, &objects, at, until, false, None)?
         .filter(|r| r.events > 0 || fetched.contains_key("socrates"));
     if let Some(v) = &mut cdm
         && screens.is_some()
@@ -437,6 +446,63 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         last_observed: weather(db, at)?,
     })
 }
+/// Independent source counts for one NORAD ID. Absence is not clearance.
+#[derive(Debug, Serialize)]
+pub struct TargetReview {
+    pub norad: u32,
+    pub as_of: Time,
+    pub until: Time,
+    pub alert_clocks: AlertClocks,
+    pub cdm: Option<Review>,
+    pub socrates_within_1km: Option<Review>,
+    pub local: Option<TargetSweep>,
+}
+#[derive(Debug, Serialize)]
+pub struct TargetSweep {
+    pub start: Time,
+    pub until: Time,
+    pub events: Vec<sweep::Approach>,
+}
+/// Call in one read transaction. Filter before ranking, never from global shortlists.
+pub fn target_review(db: &Connection, at_ms: i64, norad: u32) -> Result<TargetReview> {
+    if !(1..=999999999).contains(&norad) {
+        return Err("invalid NORAD".into());
+    }
+    let at = Time::from_timestamp_millis(at_ms)
+        .filter(|_| (0..=4102444800000).contains(&at_ms))
+        .ok_or("invalid assessment time")?;
+    let until = at + Duration::hours(72);
+    let (objects, classes) = inventory(db, |_, _, _, _| {})?;
+    let fetched = stamps(db, at)?;
+    let mut cdm = review(db, &classes, &objects, at, until, true, Some(norad))?
+        .filter(|r| r.events > 0 || fetched.contains_key("space-track-cdm-public"));
+    let socrates_within_1km = review(db, &classes, &objects, at, until, false, Some(norad))?
+        .filter(|r| r.events > 0 || fetched.contains_key("socrates"));
+    if let Some(v) = &mut cdm
+        && socrates_within_1km.is_some()
+    {
+        match_screen(db, v)?;
+    }
+    let local = sweep::read(db, at)?.map(|batch| TargetSweep {
+        start: batch.start,
+        until: batch.until,
+        events: batch
+            .map_events
+            .into_iter()
+            .map(|e| e.approach)
+            .filter(|e| e.ids.contains(&norad))
+            .collect(),
+    });
+    Ok(TargetReview {
+        norad,
+        as_of: at,
+        until,
+        alert_clocks: AlertClocks::read(db, at, &fetched)?,
+        cdm,
+        socrates_within_1km,
+        local,
+    })
+}
 fn review(
     db: &Connection,
     classes: &encounters::Classes,
@@ -444,6 +510,7 @@ fn review(
     at: Time,
     until: Time,
     cdm: bool,
+    target: Option<u32>,
 ) -> Result<Option<Review>> {
     let (table, sql) = if cdm {
         (
@@ -478,7 +545,10 @@ fn review(
             continue;
         };
         let ids = [x.min(y), x.max(y)];
-        if x == y || !ids.iter().any(|id| objects.contains_key(id)) {
+        if x == y
+            || target.is_some_and(|n| !ids.contains(&n))
+            || !ids.iter().any(|id| objects.contains_key(id))
+        {
             continue;
         }
         let Ok(tca) = r.get_ref(2)?.as_str()?.parse::<Time>() else {

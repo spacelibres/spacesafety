@@ -41,6 +41,9 @@ impl Page<'_> {
         if matches!(self.path, "/statistics" | "/browse") {
             return self.population_page(db, None, false);
         }
+        if let Some(id) = safety::target_id(self.path) {
+            return self.target_safety(db, id);
+        }
         if let Some(id) = sources::id(self.path) {
             return self.sources(db, catalogue::anonymous(db, id)?, false);
         }

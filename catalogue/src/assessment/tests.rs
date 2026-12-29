@@ -1,4 +1,43 @@
 use super::*;
+#[test]
+fn target_before_ranking() -> Result<()> {
+    let (db, at) = fixture()?;
+    assert!(target_review(&db, at, 0).is_err());
+    assert!(target_review(&db, at, 1_000_000_000).is_err());
+    let missing = target_review(&db, at, 2)?;
+    assert!(
+        missing.cdm.is_none() && missing.local.is_none() && missing.socrates_within_1km.is_none()
+    );
+    db.execute_batch("CREATE TABLE source_fetches(source_id,finished_at,status);
+    INSERT INTO source_fetches VALUES('public-socrates','2026-01-01T00:00:00Z','ok');
+    CREATE TABLE socrates_event(norad1,norad2,tca,min_range_km,rel_speed_kms);
+    WITH RECURSIVE ids(n) AS (VALUES(11) UNION ALL SELECT n+1 FROM ids WHERE n<24)
+    INSERT INTO socrates_event SELECT 1,n,'2026-01-02T10:00:00Z',0.02,4 FROM ids;
+    INSERT INTO socrates_event VALUES(5,2,'2026-01-02T10:01:00Z',0.9,5),(4,99,'2026-01-02T12:00:00Z',0.1,5);
+    CREATE TABLE space_track_cdm_public(cdm_id,sat1_norad,sat2_norad,tca,min_range_km,created,pc,emergency);
+    INSERT INTO space_track_cdm_public VALUES(1,2,5,'2026-01-02T10:00:00Z',0.2,'2026-01-01T12:00:00Z',0.01,0),
+    (2,5,2,'2026-01-02T10:02:00Z',0.3,'2026-01-01T16:00:00Z',NULL,0);
+    PRAGMA query_only=ON;")?;
+    let global = read(&db, at)?.socrates_within_1km.unwrap();
+    assert_eq!(global.events, 15);
+    assert!(!global.shortlist.iter().any(|e| e.ids.contains(&2)));
+    let one = target_review(&db, at, 2)?;
+    assert_eq!(one.alert_clocks.socrates.state, SyncState::Stale);
+    assert_eq!(one.socrates_within_1km.unwrap().events, 1);
+    let c = one.cdm.unwrap();
+    assert_eq!(c.events, 1);
+    let e = &c.shortlist[0];
+    assert_eq!((e.reports, e.pc, e.miss_km), (2, None, Some(0.3)));
+    assert_eq!(e.matching_screen.as_ref().unwrap().miss_km, 0.9);
+    assert_eq!(
+        target_review(&db, at, 4)?
+            .socrates_within_1km
+            .unwrap()
+            .events,
+        0
+    );
+    Ok(())
+}
 fn fixture() -> Result<(Connection, i64)> {
     let db = Connection::open_in_memory()?;
     db.execute_batch("CREATE TABLE ct_satcat(norad INTEGER PRIMARY KEY,name,kind,center,orbit_type,decay,perigee,apogee,intl);

@@ -5,6 +5,22 @@ pub(super) fn fixture() -> Connection {
     db
 }
 #[test]
+fn target_route_rejects_invalid_ids() {
+    for path in [
+        "/catalogue/0/safety",
+        "/catalogue/-2/safety",
+        "/catalogue/1000000000/safety",
+        "/catalogue/1/safety/",
+        "/catalogue/1",
+    ] {
+        assert_eq!(safety::target_id(path), None);
+    }
+    assert_eq!(
+        safety::target_id("/catalogue/999999999/safety"),
+        Some(999999999)
+    );
+}
+#[test]
 fn safety_missing_data_and_html() {
     let db = Connection::open_in_memory().unwrap();
     db.execute_batch("CREATE TABLE ct_satcat(norad INTEGER PRIMARY KEY,name,kind,center,orbit_type,decay,perigee,apogee,intl);
@@ -15,6 +31,16 @@ fn safety_missing_data_and_html() {
         let args = Words::from([("lang".into(), lang.clone())]);
         let page = Page::parse("/", &args, "").unwrap();
         assert!(page.all_gp);
+        let single = Page::parse("/catalogue/2/safety", &args, "")
+            .unwrap()
+            .render(&db)
+            .unwrap();
+        assert!(single.contains("Space-Track CDM · 1") && single.contains("500 m"));
+        assert!(
+            single.contains("href=\"/catalogue/1\"") && single.contains(&page.t("safety.overlap"))
+        );
+        assert!(single.contains(&page.t("sky.unavailable")) && single.contains("0.00100%"));
+        assert!(page.target_shield(Some(2)).contains("/catalogue/2/safety"));
         let (badge, html) = page.safety(&db);
         assert!(
             badge.contains(&page.t("safety.checked"))
@@ -112,6 +138,7 @@ fn scene_tools_in_every_language() {
         assert!(html.contains(&page.t("scene.close")));
         assert!(html.contains(&page.t("safety.title")));
         assert!(html.contains("data-panel=\"/observations\""));
+        assert!(html.contains("class=\"target-shield\" hidden"));
         assert!(!html.contains("sky-hero") && !html.contains("<iframe"));
     }
 }

@@ -1,5 +1,6 @@
 {
   "zh-CN": {
+    "safety.overlap": "各来源可能重复。没有记录不代表没有风险。",
     "scene.close": "关闭",
     "scene.zoomIn": "放大",
     "scene.zoomOut": "缩小",
@@ -342,6 +343,7 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "safety.overlap": "各來源可能重複。沒有紀錄不代表沒有風險。",
     "scene.close": "關閉",
     "scene.zoomIn": "放大",
     "scene.zoomOut": "縮小",
@@ -684,6 +686,7 @@
     "launch.status": "狀態"
   },
   "en": {
+    "safety.overlap": "Sources may overlap. No records does not mean no risk.",
     "scene.close": "Close",
     "scene.zoomIn": "Zoom in",
     "scene.zoomOut": "Zoom out",
@@ -1026,6 +1029,7 @@
     "launch.status": "Status"
   },
   "ja": {
+    "safety.overlap": "情報源の間で重複する場合があります。記録がなくてもリスクは否定できません。",
     "scene.close": "閉じる",
     "scene.zoomIn": "拡大",
     "scene.zoomOut": "縮小",
@@ -1368,6 +1372,7 @@
     "launch.status": "状態"
   },
   "ko": {
+    "safety.overlap": "출처 간 기록이 중복될 수 있습니다. 기록이 없어도 위험을 배제할 수 없습니다.",
     "scene.close": "닫기",
     "scene.zoomIn": "확대",
     "scene.zoomOut": "축소",
@@ -1710,6 +1715,7 @@
     "launch.status": "상태"
   },
   "es": {
+    "safety.overlap": "Las fuentes pueden coincidir. La falta de registros no descarta el riesgo.",
     "scene.close": "Cerrar",
     "scene.zoomIn": "Acercar",
     "scene.zoomOut": "Alejar",
@@ -2052,6 +2058,7 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "safety.overlap": "As fontes podem se sobrepor. A ausência de registros não exclui o risco.",
     "scene.close": "Fechar",
     "scene.zoomIn": "Ampliar",
     "scene.zoomOut": "Reduzir",
@@ -2394,6 +2401,7 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "safety.overlap": "Les sources peuvent se recouper. L'absence de données n'exclut pas un risque.",
     "scene.close": "Fermer",
     "scene.zoomIn": "Agrandir",
     "scene.zoomOut": "Réduire",
@@ -2736,6 +2744,7 @@
     "launch.status": "État"
   },
   "de": {
+    "safety.overlap": "Quellen können sich überschneiden. Fehlende Meldungen schließen ein Risiko nicht aus.",
     "scene.close": "Schließen",
     "scene.zoomIn": "Vergrößern",
     "scene.zoomOut": "Verkleinern",
@@ -3078,6 +3087,7 @@
     "launch.status": "Status"
   },
   "it": {
+    "safety.overlap": "Le fonti possono sovrapporsi. L'assenza di dati non esclude il rischio.",
     "scene.close": "Chiudi",
     "scene.zoomIn": "Ingrandisci",
     "scene.zoomOut": "Riduci",
@@ -3420,6 +3430,7 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "safety.overlap": "Данные источников могут пересекаться. Отсутствие записей не исключает риск.",
     "scene.close": "Закрыть",
     "scene.zoomIn": "Приблизить",
     "scene.zoomOut": "Отдалить",
@@ -3762,6 +3773,7 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "safety.overlap": "قد تتداخل المصادر. غياب السجلات لا ينفي وجود خطر.",
     "scene.close": "إغلاق",
     "scene.zoomIn": "تكبير",
     "scene.zoomOut": "تصغير",
@@ -4104,6 +4116,7 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "safety.overlap": "स्रोतों में एक ही घटना दोहराई जा सकती है। रिकॉर्ड न होने पर भी जोखिम संभव है।",
     "scene.close": "बंद करें",
     "scene.zoomIn": "ज़ूम इन",
     "scene.zoomOut": "ज़ूम आउट",
@@ -4446,6 +4459,7 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "safety.overlap": "Data antar sumber dapat tumpang tindih. Tanpa catatan, risiko tetap mungkin ada.",
     "scene.close": "Tutup",
     "scene.zoomIn": "Perbesar",
     "scene.zoomOut": "Perkecil",
@@ -4788,6 +4802,7 @@
     "launch.status": "Status"
   },
   "vi": {
+    "safety.overlap": "Các nguồn có thể trùng lặp. Không có bản ghi không có nghĩa là không có rủi ro.",
     "scene.close": "Đóng",
     "scene.zoomIn": "Phóng to",
     "scene.zoomOut": "Thu nhỏ",
@@ -5130,6 +5145,7 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "safety.overlap": "ข้อมูลจากหลายแหล่งอาจซ้ำกัน การไม่มีบันทึกไม่ได้แปลว่าไม่มีความเสี่ยง",
     "scene.close": "ปิด",
     "scene.zoomIn": "ขยาย",
     "scene.zoomOut": "ย่อ",
@@ -5472,6 +5488,7 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "safety.overlap": "Kaynaklar örtüşebilir. Kayıt olmaması riski ortadan kaldırmaz.",
     "scene.close": "Kapat",
     "scene.zoomIn": "Yakınlaştır",
     "scene.zoomOut": "Uzaklaştır",
@@ -5814,6 +5831,7 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "safety.overlap": "Bronnen kunnen overlappen. Geen meldingen sluit risico niet uit.",
     "scene.close": "Sluiten",
     "scene.zoomIn": "Inzoomen",
     "scene.zoomOut": "Uitzoomen",
@@ -6156,6 +6174,7 @@
     "launch.status": "Status"
   },
   "pl": {
+    "safety.overlap": "Dane ze źródeł mogą się pokrywać. Brak wpisów nie wyklucza ryzyka.",
     "scene.close": "Zamknij",
     "scene.zoomIn": "Przybliż",
     "scene.zoomOut": "Oddal",
@@ -6498,6 +6517,7 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "safety.overlap": "ممکن است منابع هم‌پوشانی داشته باشند. نبود گزارش به معنای نبود خطر نیست.",
     "scene.close": "بستن",
     "scene.zoomIn": "بزرگ‌نمایی",
     "scene.zoomOut": "کوچک‌نمایی",
@@ -6840,6 +6860,7 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "safety.overlap": "Дані джерел можуть збігатися. Відсутність записів не виключає ризику.",
     "scene.close": "Закрити",
     "scene.zoomIn": "Наблизити",
     "scene.zoomOut": "Віддалити",
@@ -7182,6 +7203,7 @@
     "launch.status": "Стан"
   },
   "he": {
+    "safety.overlap": "ייתכן שיש חפיפה בין המקורות. היעדר רשומות אינו שולל סיכון.",
     "scene.close": "סגירה",
     "scene.zoomIn": "הגדלה",
     "scene.zoomOut": "הקטנה",

@@ -16,6 +16,7 @@ function bindScene(root) {
   move("prefs",[".sky-nav .lang-picker","#prefs"]);
   move("info",[".world-info",".world article>small:last-child"]);
   move("target",[".world article>.sky-line","#transport"]);
+  panel("target").querySelector("#target")?.after(panel("target").querySelector(".target-shield"));
   const alert = dialog.querySelector(".world-alert");
   if (alert) {
     const n = alert.querySelector("strong");
@@ -76,7 +77,7 @@ function bindScene(root) {
     const url=new URL(href,panel("remote").contains(a)?current:location.href);
     if(url.origin!==location.origin || !/^\/(catalogue|environment|screening|launches|reentry|docs|statistics|browse|observations)(\/|$)/.test(url.pathname))return;
     e.preventDefault();
-    load(url,a.textContent.trim().slice(0,90));
+    load(url,a.getAttribute("aria-label") || a.textContent.trim().slice(0,90));
   });
   panel("remote").addEventListener("submit",e=>{
     if(e.target.method!=="get")return;
@@ -111,6 +112,8 @@ function bindScene(root) {
       slider.setAttribute("aria-valuetext", label);
       el("target").textContent = label + " →";
       el("target").href = "/catalogue/" + p[0];
+      const shield=el("target").parentElement.querySelector(".target-shield");
+      if(shield) {shield.href=el("target").href+"/safety";shield.hidden=false;}
       el("height").textContent = (scene ? scene.altitude(i) : p[4]) + " km";
       if (draw) draw(i);
       return;

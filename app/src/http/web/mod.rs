@@ -333,7 +333,7 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
         | "/environment"
         | "/launches" => {}
         _ if launches::code(path).is_some() => {}
-        _ if sources::id(path).is_some() => {}
+        _ if sources::id(path).is_some() || safety::target_id(path).is_some() => {}
         "/statistics" | "/browse" | "/models" | "/feedback" | "/globe" => {}
         _ if docs::handles(path) => {}
         _ if trajectories::id(path).is_some() => {}

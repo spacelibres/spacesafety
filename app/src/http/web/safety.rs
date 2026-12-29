@@ -24,12 +24,35 @@ fn fit_key(status: FitStatus) -> &'static str {
         FitStatus::Unavailable => "safety.noFit",
     }
 }
+fn issued_stamp(t: DateTime<Utc>) -> String {
+    format!("<bdi>{} UTC</bdi>", t.format("%Y-%m-%d %H:%M:%S%.f"))
+}
+#[test]
+fn revisions_in_one_minute_are_distinct() {
+    let t = "2026-12-28T13:02:10.150Z".parse::<DateTime<Utc>>().unwrap();
+    assert!(issued_stamp(t).contains("13:02:10.150 UTC"));
+    assert_ne!(
+        issued_stamp(t),
+        issued_stamp(t + spacesafety_gp::chrono::Duration::milliseconds(1))
+    );
+}
 fn age(t: Option<DateTime<Utc>>, now: DateTime<Utc>, stale: &str) -> String {
+    timestamp_age(t, now, stale, stamp)
+}
+fn issue_age(t: Option<DateTime<Utc>>, now: DateTime<Utc>, stale: &str) -> String {
+    timestamp_age(t, now, stale, issued_stamp)
+}
+fn timestamp_age(
+    t: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+    stale: &str,
+    render: fn(DateTime<Utc>) -> String,
+) -> String {
     match t {
         Some(t) if (now - t).num_hours() >= 24 => {
-            format!("{} <strong class=\"leo-age\">{stale}</strong>", stamp(t))
+            format!("{} <strong class=\"leo-age\">{stale}</strong>", render(t))
         }
-        Some(t) => stamp(t),
+        Some(t) => render(t),
         None => "—".into(),
     }
 }
@@ -75,7 +98,160 @@ fn distance(km: Option<f64>) -> String {
         },
     )
 }
+pub(super) fn target_id(path: &str) -> Option<u32> {
+    let id = sources::id(path.strip_suffix("/safety")?)?;
+    (id <= 999999999).then_some(id as u32)
+}
+
+fn counterpart(ids: [u32; 2], target: u32) -> String {
+    let n = if ids[0] == target { ids[1] } else { ids[0] };
+    format!(r#"<a href="/catalogue/{n}"><bdi>NORAD {n}</bdi></a>"#)
+}
+
 impl Page<'_> {
+    pub(super) fn target_shield(&self, id: Option<i64>) -> String {
+        let link = match id {
+            Some(n @ 1..=999999999) => format!(r#"href="/catalogue/{n}/safety""#),
+            Some(_) => return String::new(),
+            None => "hidden".to_owned(),
+        };
+        let label = self.t("safety.title");
+        format!(
+            r#"<a class="target-shield" {link} aria-label="{label}" title="{label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 4v6q-1 6-9 10-8-4-9-10V6zM8 12l3 3 5-6"/></svg></a>"#
+        )
+    }
+    pub(super) fn target_safety(&self, db: &Connection, n: u32) -> Api<String> {
+        let t = |k| self.t(k);
+        let now = store::now_ms().map_err(|_| Failure::internal())?;
+        let r = assessment::target_review(db, now, n).map_err(|_| Failure::internal())?;
+        let mut out = format!(
+            r#"<section class="sky-wrap target-report"><h2><a href="/catalogue/{n}">NORAD {n}</a> · {}</h2><p>{} {}</p><small>{} → {}</small>"#,
+            t("safety.title"),
+            t("safety.overlap"),
+            t("safety.distanceNote"),
+            stamp(r.as_of),
+            stamp(r.until)
+        );
+        for (cdm, label, source, clock) in [
+            (true, "Space-Track CDM", r.cdm.as_ref(), &r.alert_clocks.cdm),
+            (
+                false,
+                "SOCRATES · ≤ 1 km · ≥ 1 km/s",
+                r.socrates_within_1km.as_ref(),
+                &r.alert_clocks.socrates,
+            ),
+        ] {
+            let Some(v) = source else {
+                let _ = write!(
+                    out,
+                    "<p>{label} · {}<small>{}</small></p>",
+                    t("sky.unavailable"),
+                    self.alert_time(clock, cdm)
+                );
+                continue;
+            };
+            let open = if v.events > 0 { " open" } else { "" };
+            let _ = write!(
+                out,
+                r#"<details{open}><summary><strong>{label} · {}</strong><small>{} · {} · {}</small></summary>"#,
+                v.events,
+                t("safety.soon"),
+                v.within_24h,
+                self.alert_time(clock, cdm)
+            );
+            if v.events > v.shortlist.len() {
+                let _ = write!(
+                    out,
+                    "<small>{} · {} / {}</small>",
+                    t("safety.review"),
+                    v.shortlist.len(),
+                    v.events
+                );
+            }
+            for e in &v.shortlist {
+                let _ = write!(
+                    out,
+                    "<article>{} · {} · <b>{}</b>",
+                    counterpart(e.ids, n),
+                    stamp(e.tca),
+                    distance(e.miss_km)
+                );
+                if cdm {
+                    if e.emergency {
+                        let _ = write!(
+                            out,
+                            r#"<strong class="leo-age"> ⚠ {}</strong>"#,
+                            t("safety.review")
+                        );
+                    }
+                    let _ = write!(
+                        out,
+                        "<small>{} {} · {} {}</small>",
+                        t("ops.pc"),
+                        probability(e.pc),
+                        t("safety.issued"),
+                        issue_age(e.issued, r.as_of, &t("env.stale"))
+                    );
+                    if let Some(prev) = &e.previous {
+                        let _ = write!(
+                            out,
+                            "<small>{} {} · {} · {} {}</small>",
+                            t("safety.prior"),
+                            issued_stamp(prev.issued),
+                            distance(prev.miss_km),
+                            t("ops.pc"),
+                            probability(prev.pc)
+                        );
+                    }
+                    if let Some(s) = &e.matching_screen {
+                        let _ = write!(
+                            out,
+                            "<small>SOCRATES · {} · {}</small>",
+                            stamp(s.tca),
+                            distance(Some(s.miss_km))
+                        );
+                    }
+                } else if let Some(speed) = e.speed_km_s {
+                    let _ = write!(
+                        out,
+                        "<small>{} {}</small>",
+                        t("ops.speed"),
+                        relative_speed(speed)
+                    );
+                }
+                out += "</article>";
+            }
+            out += "</details>";
+        }
+        let label = t("safety.sweep");
+        if let Some(local) = r.local {
+            let open = if local.events.is_empty() { "" } else { " open" };
+            let _ = write!(
+                out,
+                "<details{open}><summary><strong>{label} · {}</strong><small>{} → {}</small></summary>",
+                local.events.len(),
+                stamp(local.start),
+                stamp(local.until)
+            );
+            for e in local.events {
+                let _ = write!(
+                    out,
+                    "<article>{} · {} · <b>{}</b><small>{} · {} / {}</small></article>",
+                    counterpart(e.ids, n),
+                    stamp(e.tca),
+                    distance(Some(e.miss_km)),
+                    relative_speed(e.speed_km_s),
+                    orbit_origin(&e.sources[0]),
+                    orbit_origin(&e.sources[1])
+                );
+            }
+            out += "</details>";
+        } else {
+            let _ = write!(out, "<p>{label} · {}</p>", t("sky.unavailable"));
+        }
+        let _ = write!(out, "<small>{}</small></section>", t("safety.caution"));
+        Ok(out)
+    }
     fn sync_warning(&self, clock: &AlertClock) -> String {
         let label = match clock.state {
             SyncState::Current => return String::new(),
@@ -532,7 +708,7 @@ impl Page<'_> {
                 next.miss_km
                     .map_or("—".into(), |d| format!("{:.1} m", d * 1000.)),
                 t("safety.issued"),
-                age(next.issued, r.as_of, &t("env.stale")),
+                issue_age(next.issued, r.as_of, &t("env.stale")),
                 t("safety.verify")
             );
         }
@@ -972,14 +1148,14 @@ impl Page<'_> {
                     html,
                     "<small>{} · {}</small>",
                     t("safety.issued"),
-                    age(e.issued, report.as_of, &t("env.stale"))
+                    issue_age(e.issued, report.as_of, &t("env.stale"))
                 );
                 if let Some(old) = &e.previous {
                     let _ = write!(
                         html,
                         "<small>{} · {} · {} · Pc {}</small>",
                         t("safety.prior"),
-                        stamp(old.issued),
+                        issued_stamp(old.issued),
                         old.miss_km
                             .map_or("—".into(), |d| format!("{:.1} m", d * 1000.)),
                         probability(old.pc)

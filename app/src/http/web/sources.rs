@@ -157,6 +157,9 @@ impl Page<'_> {
             },
             self.t("cat.note")
         );
+        if !protected {
+            out += &self.target_shield(Some(n));
+        }
         if protected && n <= 999999999 {
             write!(
                 out,
