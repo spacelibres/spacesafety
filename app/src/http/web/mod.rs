@@ -317,6 +317,18 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
     if let Some(css) = stylesheet(path) {
         return Ok(css);
     }
+    if let Some(source) = scene::encounter(path) {
+        let mut db = database(false)?;
+        let tx = db.transaction()?;
+        let at = crate::store::now_ms().map_err(|_| Failure::internal())?;
+        let ids = spacesafety_catalogue::assessment::encounter_layer(&tx, at, source)
+            .map_err(|_| Failure::internal())?
+            .map(|layer| layer.ids);
+        return Ok(asset(
+            "application/json",
+            serde_json::to_vec(&ids).map_err(|_| Failure::internal())?,
+        ));
+    }
     if let Some((lower, age)) = scene::band(path) {
         use spacesafety_catalogue::assessment;
         let mut db = database(false)?;

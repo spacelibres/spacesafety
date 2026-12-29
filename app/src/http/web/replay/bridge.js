@@ -106,7 +106,7 @@ function bindScene(root) {
   });
   const { tick, step } = instance.exports;
   let draw, frame, start, base, scene, timer;
-  let subset = null;
+  let subset = null, encounterActive=false, updateRings;
   const activeIndex = () => subset ? subset[slider.valueAsNumber] : slider.valueAsNumber;
   function resetBand() {
     if (!subset) return;
@@ -116,7 +116,9 @@ function bindScene(root) {
     slider.max = last;
     slider.value = i;
     el("band-reset").hidden = true;
-    document.querySelectorAll("[data-band]").forEach(b=>b.setAttribute("aria-pressed","false"));
+    encounterActive=false;
+    updateRings?.();
+    document.querySelectorAll("[data-band],[data-encounter]").forEach(b=>b.setAttribute("aria-pressed","false"));
   }
   function select(i) {
     const p = points[i];
@@ -224,6 +226,9 @@ function bindScene(root) {
     if (tools) {
       const reset=el("band-reset"), dialog=el("scene-dialog"), status=el("band-status");
       const buttons=Array.from(dialog.querySelectorAll("[data-band]"));
+      const participants=el("participants");
+      const sources=Array.from(dialog.querySelectorAll("[data-encounter]"));
+      if (participants) participants.hidden=!sources.length;
       const age=el("band-age");
       let flight,applied="";
       for (const b of buttons) b.dataset.summary=b.title;
@@ -244,34 +249,41 @@ function bindScene(root) {
       dialog.addEventListener("close",()=>flight?.abort());
       lifecycle.signal.addEventListener("abort",()=>flight?.abort());
       reset.onclick=()=>{resetBand();request();};
-      for (const b of buttons) {
-        b.onfocus=b.onmouseenter=()=>{status.textContent=describe(b);};
+      for (const b of [...buttons,...sources]) {
+        const source=b.dataset.encounter;
+        const output=source?participants.querySelector("output"):status;
+        const summary=()=>source?b.title:describe(b);
+        b.onfocus=b.onmouseenter=()=>{output.textContent=summary();};
         b.onclick=async()=>{
           flight?.abort();
           flight=new AbortController();
           const {signal}=flight;
-          status.textContent="…";
+          output.textContent="…";
+          const url=source?"/encounters/"+source:"/bands/"+b.dataset.band+(age.value?"/"+age.value:"");
           try {
-            const response=await fetch("/bands/"+b.dataset.band+(age.value?"/"+age.value:""),{signal,mode:"same-origin",redirect:"error"});
+            const response=await fetch(url,{signal,mode:"same-origin",redirect:"error"});
             if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw Error();
             const ids=await response.json();
             if (signal.aborted || !dialog.open || !scene) return;
             if (!Array.isArray(ids) || !ids.every(id=>Number.isInteger(id)&&id>0)) throw Error();
             const indices=ids.map(id=>slots.get(String(id))).filter(Number.isInteger);
-            const label=b.dataset.summary.split(" · ")[0]+(age.value?" · "+age.selectedOptions[0].textContent:"")+" · "+indices.length+" / "+ids.length;
-            if (!indices.length) {status.textContent=label+" · "+dialog.dataset.error;return;}
+            const name=source?b.dataset.name:b.dataset.summary.split(" · ")[0]+(age.value?" · "+age.selectedOptions[0].textContent:"");
+            const label=name+" · "+indices.length+" / "+ids.length;
+            if (!indices.length) {output.textContent=label+" · "+dialog.dataset.error;return;}
             scene.filter_fleet(Uint32Array.from(indices));
             subset=indices;
+            encounterActive=Boolean(source);
+            updateRings?.();
             slider.max=indices.length-1;
             select(indices[0]);
             reset.querySelector("bdi").textContent=label;
-            reset.dataset.lower=b.dataset.band;
+            reset.dataset.lower=b.dataset.band||"";
             applied=age.value;
             reset.hidden=false;
-            buttons.forEach(btn=>btn.setAttribute("aria-pressed",String(btn===b)));
-            status.textContent=describe(b);
+            [...buttons,...sources].forEach(btn=>btn.setAttribute("aria-pressed",String(btn===b)));
+            output.textContent=summary();
             dialog.close();
-          } catch { if (!signal.aborted) status.textContent=dialog.dataset.error; }
+          } catch { if (!signal.aborted) output.textContent=dialog.dataset.error; }
         };
       }
       refresh();
@@ -291,11 +303,12 @@ function bindScene(root) {
       const layerOf = b => b.hasAttribute("data-gap-layer") ? "gap" : rows[b.dataset.layerStart].dataset.source;
       let layer;
       const matchesLayer = b => layer==="gap" ? b.parentElement.hasAttribute("data-gap") : b.parentElement.dataset.source===layer;
+      updateRings=()=>scene.mark_review(encounterActive?new Uint32Array():Uint32Array.from(located.filter(matchesLayer),index),warning);
       const show = (i,source=rows[i].dataset.source) => {
         if (layer !== source) {
           layer = source;
           menu.replaceChildren(...(source==="gap" ? gapOptions : groups));
-          scene.mark_review(Uint32Array.from(located.filter(matchesLayer),index),warning);
+          updateRings();
           for (const b of layers) b.setAttribute("aria-pressed",String(layerOf(b)===source));
           request();
         }
@@ -308,6 +321,7 @@ function bindScene(root) {
         b.onclick = () => select(index(b));
       }
       const focusRow = (i,source) => {
+        if (encounterActive) {resetBand();request();}
         show(i,source);
         const point = rows[i].querySelector("button:enabled");
         if (point) select(index(point));

@@ -310,6 +310,7 @@ impl Page<'_> {
                         self.sync_warning(&r.alert_clocks.cdm)
                     );
                 }
+                self.participants(&mut badge, &r);
                 self.review_map(&mut badge, &r);
                 (badge, self.safety_report(&r))
             }
@@ -377,6 +378,57 @@ impl Page<'_> {
             }
         }
         html.push_str("</span>");
+    }
+    fn participants(&self, html: &mut String, report: &Assessment) {
+        let layers = &report.encounter_layers;
+        let t = |key| self.t(key);
+        let _ = write!(
+            html,
+            r#"<section id="participants" hidden><strong>{}</strong><div class="map-layers">"#,
+            t("safety.locate")
+        );
+        for (key, label, layer) in [
+            ("cdm", "CDM".to_owned(), &layers.cdm),
+            ("socrates", "SOCRATES".to_owned(), &layers.socrates),
+            ("matched", "CDM ∩ SOCRATES".to_owned(), &layers.matched),
+            ("local", t("safety.sweep"), &layers.local),
+        ] {
+            let Some(v) = layer else { continue };
+            let note = match key {
+                "local" => report
+                    .local_sweep
+                    .as_ref()
+                    .map(|s| {
+                        format!(
+                            "{} – {} UTC",
+                            s.start.format("%Y-%m-%d %H:%M"),
+                            s.until.format("%Y-%m-%d %H:%M")
+                        )
+                    })
+                    .unwrap_or_default(),
+                "matched" => format!("{} · ±10 min", t("safety.horizon")),
+                "socrates" => format!("{} · ≤1 km · ≥1 km/s", t("safety.horizon")),
+                _ => t("safety.horizon"),
+            };
+            let title = format!(
+                "{label} · {note} · {} {} · {} {}",
+                t("ops.events"),
+                v.events,
+                t("entry.objects"),
+                v.objects
+            );
+            let disabled = if v.objects == 0 { " disabled" } else { "" };
+            let _ = write!(
+                html,
+                r#"<button data-encounter="{key}" data-name="{label}" title="{title}" aria-label="{title}" aria-pressed="false"{disabled}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="4" ry="8"/><path d="M4 12h16"/></svg>{label} · {}</button>"#,
+                v.objects
+            );
+        }
+        let _ = write!(
+            html,
+            r#"</div><output role="status">{}</output></section>"#,
+            t("safety.overlap")
+        );
     }
     fn review_map(&self, html: &mut String, report: &Assessment) {
         let cdm = report

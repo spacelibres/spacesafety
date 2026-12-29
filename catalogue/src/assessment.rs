@@ -8,7 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 mod alerts;
 pub use alerts::{AlertClock, AlertClocks, SyncState};
 mod encounters;
+mod layers;
 pub use encounters::{EncounterGroup, ObjectKind};
+pub use layers::{EncounterLayer, EncounterLayers, LayerSource, encounter_layer};
 mod pod;
 mod recheck;
 mod supplement;
@@ -106,6 +108,7 @@ pub struct Weather {
 }
 #[derive(Debug, Serialize)]
 pub struct Assessment {
+    pub encounter_layers: EncounterLayers,
     pub alert_clocks: AlertClocks,
     pub recent_including_supgp: Option<usize>,
     pub recent_supgp_only: Option<usize>,
@@ -489,10 +492,9 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         );
     }
     let fetched = stamps(db, at)?;
-    let mut cdm = review(db, &classes, &objects, at, until, true, None)?
-        .filter(|r| r.events > 0 || fetched.contains_key("space-track-cdm-public"));
-    let mut screens = review(db, &classes, &objects, at, until, false, None)?
-        .filter(|r| r.events > 0 || fetched.contains_key("socrates"));
+    let public = layers::Public::read(db, &classes, &objects, at, &fetched, None)?;
+    let mut encounter_layers = public.layers();
+    let (mut cdm, mut screens) = public.reviews(at);
     if let Some(v) = &mut cdm
         && screens.is_some()
     {
@@ -525,7 +527,9 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
             .collect();
         s.by_kind = Some(encounters::groups(s.map_events.iter().map(|e| e.kinds)));
     }
+    encounter_layers.local = local_sweep.as_ref().map(EncounterLayer::local);
     Ok(Assessment {
+        encounter_layers,
         alert_clocks: AlertClocks::read(db, at, &fetched)?,
         recent_including_supgp,
         recent_supgp_only,
@@ -576,10 +580,8 @@ pub fn target_review(db: &Connection, at_ms: i64, norad: u32) -> Result<TargetRe
     let until = at + Duration::hours(72);
     let (objects, classes) = inventory(db, |_, _, _, _| {})?;
     let fetched = stamps(db, at)?;
-    let mut cdm = review(db, &classes, &objects, at, until, true, Some(norad))?
-        .filter(|r| r.events > 0 || fetched.contains_key("space-track-cdm-public"));
-    let mut socrates_within_1km = review(db, &classes, &objects, at, until, false, Some(norad))?
-        .filter(|r| r.events > 0 || fetched.contains_key("socrates"));
+    let (mut cdm, mut socrates_within_1km) =
+        layers::Public::read(db, &classes, &objects, at, &fetched, Some(norad))?.reviews(at);
     if let Some(v) = &mut cdm
         && socrates_within_1km.is_some()
     {
@@ -621,7 +623,7 @@ pub fn target_review(db: &Connection, at_ms: i64, norad: u32) -> Result<TargetRe
         local,
     })
 }
-fn review(
+fn ranked(
     db: &Connection,
     classes: &encounters::Classes,
     objects: &Objects,
@@ -629,7 +631,7 @@ fn review(
     until: Time,
     cdm: bool,
     target: Option<u32>,
-) -> Result<Option<Review>> {
+) -> Result<Option<Vec<Approach>>> {
     let (table, sql) = if cdm {
         (
             "space_track_cdm_public",
@@ -745,6 +747,9 @@ fn review(
             })
             .then(a.tca.cmp(&b.tca))
     });
+    Ok(Some(list))
+}
+fn summarize(mut list: Vec<Approach>, at: Time, cdm: bool) -> Review {
     let mut result = Review {
         fit_coverage: FitCoverage::default(),
         by_kind: encounters::groups(list.iter().map(|e| e.kinds)),
@@ -768,7 +773,7 @@ fn review(
     };
     list.truncate(if cdm { 100 } else { 12 });
     result.shortlist = list;
-    Ok(Some(result))
+    result
 }
 fn reentries(db: &Connection, at: Time, until: Time) -> Result<Option<Vec<Reentry>>> {
     if !db.table_exists(None, "space_track_tip")? {

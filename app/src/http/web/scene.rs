@@ -2,6 +2,16 @@
 use super::*;
 use spacesafety_catalogue::assessment::EpochAge;
 use std::fmt::Write;
+pub(super) fn encounter(path: &str) -> Option<spacesafety_catalogue::assessment::LayerSource> {
+    use spacesafety_catalogue::assessment::LayerSource::*;
+    Some(match path {
+        "/encounters/cdm" => Cdm,
+        "/encounters/socrates" => Socrates,
+        "/encounters/matched" => Matched,
+        "/encounters/local" => Local,
+        _ => return None,
+    })
+}
 pub(super) fn band(path: &str) -> Option<(u32, Option<EpochAge>)> {
     let suffix = path.strip_prefix("/bands/")?;
     let (s, age) = match suffix.split_once('/') {

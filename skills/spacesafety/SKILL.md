@@ -7,6 +7,8 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 ## 低轨安全评估
 
+完整交会目标用 `leo_assessment.encounter_layers`，按 `cdm`、`socrates`、`matched`、`local` 分开读 `events` 和 `objects`。前两项覆盖未来 72 小时，SOCRATES 限 ≤1 km 且 ≥1 km/s。matched 统计同一无序目标对且接近时刻相差 ≤10 分钟的 CDM，每条归并后的 CDM 最多计一次。双方都须在窗口内。local 使用最近有效批次的剩余时段。双方编号去重，可能含非低轨对方。未接入或无可用批次为 null，零条不能推断安全。交会预报匹配不证明观测独立。MCP 省略编号数组。按需用 `assessment::encounter_layer` 或 `GET /encounters/{cdm|socrates|matched|local}` 读取编号，按请求 UTC 计算，快照位置不能当成交会位置。
+
 时效筛选使用 `epoch_gaps`。按 NORAD 取三站最新、可解析、非未来的 GP 历元，合格 SupGP 只补近 24 小时。与 `recent_including_supgp` 互斥的三项分别为 `over_24_to_72h`、`over_72h` 和 `unavailable`，合计加近期数等于目标数。未接入时整个字段为空。按请求时间查询 `GET /bands/{lower_km}/{recent|delayed|old|unavailable}` 或调用 `assessment::band_by_age`。时效不验证身份和传播能力。弹窗柱高保留总体数量，选定时效后淡化无匹配的高度带，点击后显示可定位数量与该组总数。
 
 `leo_assessment` 的 `bands` 按 SATCAT 近远地点平均高度分为 20 个左闭右开的 100 km 区间。`recent_including_supgp` 是 24 小时内 GP 和有效 SupGP 的去重覆盖数，`recent_supgp_only` 是仅由 SupGP 新增的数量。未接入时保留未知。根数新鲜度不代表定位精度或碰撞概率。首页按需请求 `GET /bands/{lower_km}` 获取编目编号数组（0 至 1900，步长 100），只在地球上显示场景中已有位置的交集。

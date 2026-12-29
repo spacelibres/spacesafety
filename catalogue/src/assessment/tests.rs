@@ -20,6 +20,12 @@ fn target_before_ranking() -> Result<()> {
     PRAGMA query_only=ON;")?;
     let global = read(&db, at)?.socrates_within_1km.unwrap();
     assert_eq!(global.events, 15);
+    let all = encounter_layer(&db, at, LayerSource::Socrates)?.unwrap();
+    assert_eq!((all.events, all.objects), (15, 17));
+    assert!(all.ids.contains(&2) && all.ids.contains(&5) && !all.ids.contains(&99));
+    let matches = encounter_layer(&db, at, LayerSource::Matched)?.unwrap();
+    assert_eq!((matches.events, matches.ids), (1, vec![2, 5]));
+    assert!(serde_json::to_value(all)?.get("ids").is_none());
     assert_eq!(
         (
             global.fit_coverage.unavailable,
@@ -134,6 +140,27 @@ fn fixture() -> Result<(Connection, i64)> {
         db,
         "2026-01-02T00:00:00Z".parse::<Time>()?.timestamp_millis(),
     ))
+}
+#[test]
+fn full_layers_match_after_revision_and_window_filter() -> Result<()> {
+    let (db, at) = fixture()?;
+    assert!(encounter_layer(&db, at, LayerSource::Matched)?.is_none());
+    db.execute_batch("CREATE TABLE space_track_cdm_public(cdm_id,sat1_norad,sat2_norad,tca,min_range_km,created,pc,emergency);
+    INSERT INTO space_track_cdm_public VALUES (1,1,2,'2026-01-02T01:00:00Z',0.4,NULL,NULL,0),(2,2,1,'2026-01-02T02:00:00Z',0.2,NULL,NULL,0),(3,1,5,'2026-01-02T00:00:00Z',0.3,NULL,NULL,0);
+    CREATE TABLE socrates_event(norad1,norad2,tca,min_range_km,rel_speed_kms);
+    INSERT INTO socrates_event VALUES (2,1,'2026-01-02T01:10:00Z',1,1),(1,2,'2026-01-02T02:10:01Z',0.6,2),(1,2,'2026-01-02T02:00:00Z',1.1,2),(1,5,'2026-01-02T00:03:00Z',0.7,3);")?;
+    let layers = read(&db, at)?.encounter_layers;
+    let c = layers.cdm.unwrap();
+    assert_eq!((c.events, c.objects), (2, 2));
+    assert_eq!(layers.matched.unwrap().events, 1);
+    db.execute_batch("DELETE FROM socrates_event WHERE tca='2026-01-02T01:10:00Z'")?;
+    assert_eq!(
+        encounter_layer(&db, at, LayerSource::Matched)?
+            .unwrap()
+            .events,
+        0
+    );
+    Ok(())
 }
 #[test]
 fn epoch_age_partitions() -> Result<()> {

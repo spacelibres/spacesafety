@@ -53,6 +53,11 @@ fn safety_missing_data_and_html() {
         assert_eq!(html.matches("data-locate=").count(), 1);
         assert_eq!(html.matches("data-band=").count(), 20);
         assert!(html.contains("data-band=\"400\" data-total=\"1\""));
+        assert!(
+            badge.contains("data-encounter=\"cdm\"")
+                && badge.contains(&format!("{} 2", page.t("entry.objects")))
+        );
+        assert!(!badge.contains("data-encounter=\"matched\""));
         assert!(badge.contains("data-gap-layer") && badge.contains("data-source=\"cdm\" data-gap"));
         assert!(
             html.contains("Spacebook · <bdi>#2</bdi>") && single.contains(&page.t("safety.noFit"))
@@ -136,6 +141,29 @@ fn local_map_all_languages_and_offsets() {
     assert!(badge.contains("data-layer-start=\"1\"") && badge.contains("href=\"#cdm-0\""));
     assert_eq!(html.matches("data-locate=").count(), 12);
     assert!(html.contains("data-locate=\"11\""));
+}
+#[test]
+fn encounter_routes() {
+    use spacesafety_catalogue::assessment::LayerSource::*;
+    for (key, source) in [
+        ("cdm", Cdm),
+        ("socrates", Socrates),
+        ("matched", Matched),
+        ("local", Local),
+    ] {
+        assert_eq!(
+            scene::encounter(&format!("/encounters/{key}")),
+            Some(source)
+        )
+    }
+    for path in [
+        "/encounters/",
+        "/encounters/cdm/",
+        "/encounters/all",
+        "/encounters/../local",
+    ] {
+        assert_eq!(scene::encounter(path), None)
+    }
 }
 #[test]
 fn valid_band_routes() {
