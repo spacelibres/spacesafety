@@ -103,6 +103,8 @@ SOCRATES 每次请求最多 900 秒，连接、等待响应头、单次读取分
 
 ```bash
 cargo run --manifest-path app/Cargo.toml --locked --release -- data-schedule --status
+# Windows 可显式读取已保存的 DISCOS 凭据，仅在当前进程使用，不写凭据、不读取其他站点。
+cargo run --manifest-path app/Cargo.toml --locked --release -- sync-discos --windows-vault --only fragmentations
 cargo run --manifest-path app/Cargo.toml --locked --release -- sync-discos --only fragmentations --max-pages 2
 cargo run --manifest-path app/Cargo.toml --locked --release -- sync-discos --only objects
 cargo run --manifest-path app/Cargo.toml --locked --release -- sync-discos

@@ -1,5 +1,9 @@
 # SpaceSafety Rust 库与调用入口
 
+### 低轨碎片分组
+
+全局 `assessment::read` 的 `debris_families` 对应公开 CelesTrak 专项分组。每个 `DebrisFamily` 提供 source、name、launch、objects、participants 和 shared。Rust 调用方可直接取 ids、participant_ids、shared_ids，按 NORAD 递增且去重。MCP 不序列化编号数组。用 source 查同一评估的 feed_checks。列表只含至少一条成功核对的组，缺组不能当成零碎片。
+
 ### 各来源核验时间
 
 在只读事务内调用 `spacesafety_catalogue::assessment::feeds::FeedCheck::read(&tx, at_ms)`。仅查询核验记录与周期配置，无须载入轨道、全量评估或联网。全局评估和 MCP `leo_assessment` 也返回 `feed_checks`。每项给出固定 id、label、group、confirmed、failure_after_confirmation、limit_minutes 和 state。state 为 current、stale 或 unconfirmed，后续失败单独记录。时间均为 UTC。

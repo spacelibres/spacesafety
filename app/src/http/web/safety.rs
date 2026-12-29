@@ -712,6 +712,66 @@ impl Page<'_> {
                 stamp(report.as_of)
             );
         }
+        if scene && !report.debris_families.is_empty() {
+            let _ = write!(
+                html,
+                r#"<details class="participant-epochs"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h5v5H4zM14 13h6v6h-6zM5 16l3 4m8-16 3 3M11 13h1"/></svg> {} · CelesTrak</summary>"#,
+                t("launch.debris")
+            );
+            for family in &report.debris_families {
+                let name = family.name;
+                let feed = report.feed_checks.iter().find(|c| c.id == family.source);
+                let status = match feed.map(|c| c.state) {
+                    Some(SyncState::Current) => t("safety.checked"),
+                    Some(SyncState::Stale) => t("env.stale"),
+                    _ => t("safety.unresolved"),
+                };
+                let time = feed
+                    .and_then(|c| c.confirmed)
+                    .map(stamp)
+                    .unwrap_or_default();
+                let _ = write!(
+                    html,
+                    r#"<div class="map-layers"><strong><bdi>{name}</bdi></strong>"#
+                );
+                for (key, icon, label, ids) in [
+                    (
+                        "all",
+                        "M4 5h5v5H4zM14 14h6v6h-6zM5 16l3 4m8-16 3 3",
+                        t("launch.debris"),
+                        Some(family.ids.as_slice()),
+                    ),
+                    (
+                        "review",
+                        "M3 5q9 0 18 14M3 19q9 0 18-14",
+                        t("safety.map"),
+                        family.participant_ids.as_deref(),
+                    ),
+                    (
+                        "shared",
+                        "M8 6a6 6 0 1 0 0 12 6 6 0 1 0 0-12M16 6a6 6 0 1 0 0 12 6 6 0 1 0 0-12",
+                        t("safety.sharedObjects"),
+                        family.shared_ids.as_deref(),
+                    ),
+                ] {
+                    let Some(ids) = ids else {
+                        continue;
+                    };
+                    let n = ids.len();
+                    let snapshot = members(ids);
+                    let disabled = if ids.is_empty() { " disabled" } else { "" };
+                    let title = format!("{name} · {label} · {n}");
+                    let short = if key == "shared" { "≥2" } else { &label };
+                    let _ = write!(
+                        html,
+                        r#"<button data-encounter="debris-{}-{key}"{snapshot} data-name="{name} · {short}" title="{title}" aria-label="{title}" aria-pressed="false"{disabled}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{icon}"/></svg> <bdi>{n}</bdi></button>"#,
+                        family.launch
+                    );
+                }
+                let _ = write!(html, "</div><small>{status} {time}</small>");
+            }
+            let _ = write!(html, "<p>{}</p></details>", t("safety.sharedObjects"));
+        }
         let _ = write!(
             html,
             r#"<output role="status">{}</output>

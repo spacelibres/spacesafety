@@ -134,6 +134,10 @@ fn host_database_only() {
         vec![json!({}), json!({"path":"private.sqlite"})],
     );
     assert!(advertised(&review[0], "leo_assessment"));
+    assert_eq!(
+        review[1]["result"]["structuredContent"]["debris_families"],
+        json!([])
+    );
     let feeds = review[1]["result"]["structuredContent"]["feed_checks"]
         .as_array()
         .unwrap();

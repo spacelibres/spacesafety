@@ -1,5 +1,48 @@
 use super::*;
 #[test]
+fn debris_requires_catalogue_and_group_evidence() -> Result<()> {
+    let db = Connection::open_in_memory()?;
+    db.execute_batch("CREATE TABLE ct_satcat(norad,kind,intl);
+ INSERT INTO ct_satcat VALUES(1,'DEB','1999-025A'),(2,'DEB','1999-025AA'),(3,'PAY','1999-025B'),(4,'DEB','1999-025C'),(5,'DEB','1993-036A'),(6,'DEB','1999-025'),(7,'DEB','1999-025F'),(8,'DEB','1999-025G');
+ CREATE TABLE ct_fengyun(norad,intl);
+ INSERT INTO ct_fengyun SELECT norad,intl FROM ct_satcat WHERE norad NOT IN (4,8);
+ INSERT INTO ct_fengyun VALUES(4,'1999-025D'),(1,'1999-025A');")?;
+    let leo = (1..=8)
+        .filter(|n| *n != 7)
+        .map(|id| (id, String::new()))
+        .collect();
+    let mut layers = EncounterLayers {
+        cdm: None,
+        socrates: None,
+        local: None,
+        matched: None,
+    };
+    let read =
+        |layers: &EncounterLayers| debris::read(&db, &leo, &ParticipantCoverage::collect(layers));
+    let list = read(&layers)?;
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].ids, [1, 2]);
+    assert_eq!(list[0].participants, None);
+    layers.cdm = Some(EncounterLayer {
+        objects: 2,
+        events: 1,
+        ids: vec![1, 3],
+    });
+    let list = read(&layers)?;
+    assert_eq!(list[0].participant_ids.as_deref(), Some([1].as_slice()));
+    assert_eq!(list[0].shared, None);
+    layers.socrates = Some(EncounterLayer {
+        objects: 2,
+        events: 1,
+        ids: vec![1, 2],
+    });
+    let list = read(&layers)?;
+    assert_eq!(list[0].participants, Some(2));
+    assert_eq!(list[0].shared_ids.as_deref(), Some([1].as_slice()));
+    Ok(())
+}
+
+#[test]
 fn source_membership_is_not_pair_matching() -> Result<()> {
     use ParticipantGroup::*;
     let layer = |ids: Vec<u32>| {

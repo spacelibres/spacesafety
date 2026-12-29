@@ -1,4 +1,22 @@
 use super::*;
+
+#[test]
+fn vault_access_requires_explicit_flag() {
+    let parse =
+        |args: &[&str]| Options::parse(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    assert!(!parse(&[]).unwrap().vault);
+    let o = parse(&[
+        "--only",
+        "fragmentations",
+        "--windows-vault",
+        "--max-pages",
+        "8",
+    ])
+    .unwrap();
+    assert!(o.vault && o.only == Some(Group::Fragmentations) && o.budget == Some(8));
+    assert!(parse(&["--windows-vault", "--windows-vault"]).is_err());
+    assert!(parse(&["--only", "--windows-vault"]).is_err());
+}
 fn page(n: u32, total: u32, data: Value) -> Reply {
     let body=serde_json::to_vec(&json!({"data":data,"meta":{"pagination":{"currentPage":n,"totalPages":total}},"links":{"next":(n<total).then_some("https://invalid.example/page/1")}})).unwrap();
     Reply::Page(body.clone(), body.len() as i64)

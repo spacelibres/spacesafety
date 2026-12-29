@@ -166,6 +166,7 @@ pub(crate) fn poll(db: &mut Connection, group: Group, key: &str, budget: u32) ->
 }
 #[derive(Default)]
 struct Options {
+    vault: bool,
     only: Option<Group>,
     budget: Option<u32>,
 }
@@ -174,6 +175,10 @@ impl Options {
         let mut o = Self::default();
         let mut args = args.iter();
         while let Some(option) = args.next() {
+            if option == "--windows-vault" && !o.vault {
+                o.vault = true;
+                continue;
+            }
             let arg = args.next().ok_or("missing option value")?;
             match option.as_str() {
                 "--only" if o.only.is_none() => {
@@ -191,7 +196,12 @@ impl Options {
                     }
                     o.budget = Some(n)
                 }
-                _ => return Err("expected sync-discos [--only GROUP] [--max-pages N]".into()),
+                _ => {
+                    return Err(
+                        "expected sync-discos [--windows-vault] [--only GROUP] [--max-pages N]"
+                            .into(),
+                    );
+                }
             }
         }
         Ok(o)
@@ -199,7 +209,10 @@ impl Options {
 }
 pub fn run(args: &[String]) -> Result<()> {
     let options = Options::parse(args)?;
-    let settings = Settings::load()?;
+    let mut settings = Settings::load()?;
+    if options.vault {
+        crate::schedule::catalogue::load_discos(&mut settings)?;
+    }
     let key = settings
         .get(KEY)
         .filter(|k| !k.trim().is_empty())

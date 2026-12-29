@@ -6,7 +6,15 @@ use windows_native_keyring_store::Store;
 
 const KEEPTRACK: (&str, &[&str]) = ("keeptrack", &[keeptrack::KEY]);
 const TRACK: (&str, &[&str]) = ("space-track", &[space_track::USER, space_track::PASS]);
-const GROUPS: [(&str, &[&str]); 3] = [TRACK, KEEPTRACK, ("discos", &[discos::KEY])];
+const DISCOS: (&str, &[&str]) = ("discos", &[discos::KEY]);
+const GROUPS: [(&str, &[&str]); 3] = [TRACK, KEEPTRACK, DISCOS];
+
+pub(super) fn load_discos(settings: &mut Settings) -> Result<()> {
+    if !access::present(settings, discos::KEY) {
+        read(&entry(DISCOS.0)?, DISCOS.1, settings)?;
+    }
+    Ok(())
+}
 
 fn entry(name: &str) -> Result<Entry> {
     let target = format!("SpaceSafety/catalogue/{name}");

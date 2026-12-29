@@ -170,6 +170,9 @@ fn overview_preserves_confirmed_zero_and_unknown() {
     db.execute_batch("INSERT INTO space_track_cdm_public VALUES(1,1,2,strftime('%Y-%m-%dT%H:%M:%SZ','now','+1 hour'),0.1,NULL,NULL,0);
     INSERT INTO socrates_event VALUES(2,1,strftime('%Y-%m-%dT%H:%M:%SZ','now','+1 hour'),2.5,2);").unwrap();
     db.execute_batch("CREATE TABLE keeptrack_conjunction(sat1_norad,sat2_norad,tca,min_range_km,fetched_at);
+    CREATE TABLE ct_iridium(norad,intl);
+    INSERT INTO ct_iridium VALUES(3,'1997-051ABB');
+    INSERT INTO ct_satcat VALUES(3,'IR','DEB','EA','ORB',NULL,705,720,'1997-051ABB');
     INSERT INTO keeptrack_conjunction SELECT norad2,norad1,tca,min_range_km,strftime('%Y-%m-%dT%H:%M:%SZ','now','-1 hour') FROM socrates_event;
     CREATE TABLE ct_gp(norad,intl,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar);
     INSERT INTO ct_gp VALUES(1,'2020-001A',strftime('%Y-%m-%dT%H:%M:%SZ','now','-36 hours'),15.1,0.0001,90.,0.,0.,90.,0,0.);").unwrap();
@@ -180,6 +183,9 @@ fn overview_preserves_confirmed_zero_and_unknown() {
         assert!(badge.contains(r#"data-encounter="epoch-delayed" data-ids='[1]'"#));
         assert!(badge.contains(r#"data-encounter="epoch-unknown" data-ids='[2]'"#));
         assert!(badge.contains(&p.t("safety.sharedGaps")));
+        assert!(badge.contains(r#"data-name="IRIDIUM 33 · ≥2""#));
+        assert!(badge.contains(r#"data-encounter="debris-1997-051-all" data-ids='[3]'"#));
+        assert!(badge.contains(r#"data-encounter="debris-1997-051-review" data-ids='[]'"#));
         assert!(html.contains("<bdi>0 / 1 CDM</bdi>"));
         assert!(
             html.contains(&p.t("safety.digest"))

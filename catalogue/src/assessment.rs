@@ -6,6 +6,8 @@ use spacesafety::catalogue::{Heights, SatcatEntry};
 use spacesafety_gp::chrono::{DateTime, Duration, SecondsFormat, Utc};
 use std::collections::{BTreeMap, BTreeSet};
 mod alerts;
+mod debris;
+pub use debris::DebrisFamily;
 pub mod feeds;
 pub use alerts::{AlertClock, AlertClocks, SyncState};
 mod encounters;
@@ -136,6 +138,7 @@ pub struct Weather {
 }
 #[derive(Debug, Serialize)]
 pub struct Assessment {
+    pub debris_families: Vec<DebrisFamily>,
     pub feed_checks: Vec<feeds::FeedCheck>,
     pub keeptrack_summary: Option<KeepTrackSummary>,
     pub participant_coverage: ParticipantCoverage,
@@ -601,6 +604,7 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         s.by_kind = Some(encounters::groups(s.map_events.iter().map(|e| e.kinds)));
     }
     Ok(Assessment {
+        debris_families: debris::read(db, &objects, &participant_coverage)?,
         feed_checks: feeds::FeedCheck::read(db, at_ms)?,
         keeptrack_summary: keeptrack::compare(db, at, &objects, fetched.get("socrates").copied())?,
         participant_coverage,

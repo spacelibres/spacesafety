@@ -18,6 +18,8 @@ CDM 的 `screen_counts` 对截短前的未来 72 小时事件做互斥分类。`
 
 环境对照用 `last_observed`（日 Kp 最大值、Ap、距今天数）和 `solar_xray`（GOES 最新及近 24 小时峰值，W/m²）。核对 stale、cached 与 sampled_minutes_24h，缺测不按零处理，不能据此判断碰撞概率。
 
+全局 `debris_families` 对照 CelesTrak 的风云一号 C、铱星 33、宇宙 2251 三组低轨碎片。先按 source 核对 feed_checks。objects 是通过身份核验的目标数，participants 是参与交会的目标数，shared 是至少两个来源涉及的目标数。缺组或空值不可当零。各来源时段可能不同，不能由此推断同一次交会、碰撞概率或 ESA 事件成员关系。三维场景从待复核目标展开碎片图层。
+
 全局 `feed_checks` 按 group 查看来源。优先报告 state 不为 current 或 failure_after_confirmation 非空的接口，附上 confirmed 和 limit_minutes。接口时效、观测时间和轨道历元分别核对，不能按接口数推断独立观测数量。三维场景可从信息图标内的核验图标查看。
 
 全局 `keeptrack_summary` 对照 KeepTrack 摘要和筛选前的 SOCRATES。核对两份快照时间与 stale，matched 和 unmatched 为空表示无法比较。两者同源，不能重复计数或据此解除预警。

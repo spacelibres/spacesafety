@@ -10,6 +10,18 @@ pub(crate) fn load_track(settings: &mut Settings) -> Result<()> {
     vault::load_track(settings)
 }
 
+pub(crate) fn load_discos(settings: &mut Settings) -> Result<()> {
+    #[cfg(windows)]
+    {
+        vault::load_discos(settings)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = settings;
+        Err("--windows-vault requires Windows".into())
+    }
+}
+
 pub(crate) fn load_keeptrack(settings: &mut Settings) -> Result<()> {
     #[cfg(windows)]
     {
