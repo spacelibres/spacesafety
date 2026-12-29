@@ -219,6 +219,7 @@ impl Page<'_> {
                         relative_speed(speed)
                     );
                 }
+                self.orbit_check(&mut out, &e.cross_check, None);
                 out += "</article>";
             }
             out += "</details>";
@@ -233,10 +234,20 @@ impl Page<'_> {
                 stamp(local.start),
                 stamp(local.until)
             );
-            for e in local.events {
+            if local.checks.len() < local.events.len() {
                 let _ = write!(
                     out,
-                    "<article>{} · {} · <b>{}</b><small>{} · {} / {}</small></article>",
+                    "<small>{} · {} / {} · {}</small>",
+                    t("safety.recheck"),
+                    local.checks.len(),
+                    local.events.len(),
+                    t("safety.smaller")
+                );
+            }
+            for (index, e) in local.events.iter().enumerate() {
+                let _ = write!(
+                    out,
+                    "<article>{} · {} · <b>{}</b><small>{} · {} / {}</small>",
                     counterpart(e.ids, n),
                     stamp(e.tca),
                     distance(Some(e.miss_km)),
@@ -244,6 +255,14 @@ impl Page<'_> {
                     orbit_origin(&e.sources[0]),
                     orbit_origin(&e.sources[1])
                 );
+                if let Some(v) = local
+                    .checks
+                    .get(index)
+                    .filter(|v| v.ids == e.ids && v.tca == e.tca)
+                {
+                    self.orbit_check(&mut out, &v.check, Some(v));
+                }
+                out += "</article>";
             }
             out += "</details>";
         } else {
@@ -1073,8 +1092,8 @@ impl Page<'_> {
                 s.offset_s,
                 relative_speed(s.speed_km_s),
                 t("cat.epoch"),
-                stamp(s.epochs[0]),
-                stamp(s.epochs[1])
+                issued_stamp(s.epochs[0]),
+                issued_stamp(s.epochs[1])
             );
         }
         for (site, gap) in &check.gaps {

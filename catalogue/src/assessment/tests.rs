@@ -29,12 +29,80 @@ fn target_before_ranking() -> Result<()> {
     let e = &c.shortlist[0];
     assert_eq!((e.reports, e.pc, e.miss_km), (2, None, Some(0.3)));
     assert_eq!(e.matching_screen.as_ref().unwrap().miss_km, 0.9);
+    assert_eq!(e.cross_check.gaps.len(), 3);
+    assert!(e.cross_check.gaps.values().all(|g| *g == Gap::Missing));
     assert_eq!(
         target_review(&db, at, 4)?
             .socrates_within_1km
             .unwrap()
             .events,
         0
+    );
+    Ok(())
+}
+#[test]
+fn target_checks_are_source_consistent_and_ranked_after_filtering() -> Result<()> {
+    let (mut db, at) = fixture()?;
+    let now = Time::from_timestamp_millis(at).unwrap();
+    db.execute_batch("CREATE TABLE ct_gp(norad,intl,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar);
+    INSERT INTO ct_gp VALUES
+      (1,'2020-001A','2026-01-02T00:00:00Z',15.1,0.0001,90.,0.,0.,90.,0,0.),
+      (2,'2020-002A','2026-01-02T00:00:00Z',15.1,0.0001,90.,180.,0.,90.,0,0.);
+    CREATE TABLE sb_omm AS SELECT * FROM ct_gp;
+    CREATE TABLE ct_supgp AS SELECT 'test' feed,* FROM ct_gp;
+    CREATE TABLE socrates_event(norad1,norad2,tca,min_range_km,rel_speed_kms);
+    INSERT INTO socrates_event VALUES(2,1,'2026-01-02T00:00:01Z',0.3,5);")?;
+    let batch = sweep::Batch {
+        start: now,
+        until: now + Duration::hours(1),
+        updated: None,
+        coverage: sweep::Coverage {
+            total: 3,
+            screened: 3,
+            celestrak: 3,
+            ..Default::default()
+        },
+        cdm_available: false,
+        socrates_available: false,
+        events: (0..12)
+            .map(|i| sweep::Approach {
+                ids: if i == 11 { [1, 2] } else { [1, 5] },
+                epochs: [now; 2],
+                sources: ["ct_gp".into(), "ct_gp".into()],
+                tca: now + Duration::seconds(12 - i),
+                miss_km: 0.05 * (i + 1) as f64,
+                speed_km_s: 2.,
+                altitude_km: 410.,
+                cdm: false,
+                socrates: false,
+            })
+            .collect(),
+    };
+    batch.save(&mut db)?;
+    let target = target_review(&db, at, 2)?;
+    let public = target.socrates_within_1km.unwrap();
+    for event in [&public.shortlist[0], public.earliest.as_ref().unwrap()] {
+        assert_eq!(event.cross_check.estimates.len(), 1);
+        assert_eq!(
+            event.cross_check.estimates[0].sources,
+            ["CelesTrak", "Spacebook"]
+        );
+    }
+    let local = target.local.unwrap();
+    assert_eq!((local.events.len(), local.checks.len()), (1, 1));
+    assert_eq!(local.checks[0].ids, [1, 2]);
+    assert_eq!(local.checks[0].tca, local.events[0].tca);
+    assert_eq!(
+        local.checks[0].check.estimates[0].sources,
+        ["CelesTrak", "Spacebook", "SupGP"]
+    );
+    let other = target_review(&db, at, 5)?.local.unwrap();
+    assert_eq!((other.events.len(), other.checks.len()), (11, 10));
+    db.execute_batch("UPDATE sb_omm SET intl='2020-002B' WHERE norad=2")?;
+    let changed = target_review(&db, at, 2)?.socrates_within_1km.unwrap();
+    assert_eq!(
+        changed.shortlist[0].cross_check.gaps["Spacebook"],
+        Gap::Identity
     );
     Ok(())
 }

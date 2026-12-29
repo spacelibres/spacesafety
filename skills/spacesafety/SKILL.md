@@ -7,6 +7,8 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 ## 低轨安全评估
 
+- 指定目标时调用 `leo_assessment` 并传入 `{"norad_id":22366}` 这样的整数编号，或使用 `spacesafety leo-assessment 22366`。先核对返回的 norad 与 as_of。分别报告 cdm、socrates_within_1km 的 events、shortlist 和 earliest，以及 local 的实际窗口。按 ids 和 tca 核对 local.checks 与 local.events 的前十项。cross_check 或 check 内的 estimates 合并相同根数，说明 epochs、offset_s、miss_km、speed_km_s 与 gaps。不要把多站转载算成独立观测，不从几何距离推导概率。
+
 - 先查 alert_clocks 的 cdm、tip、socrates。分别报告 confirmed 和 latest_issued，再核对单次通报 issued。state 为 stale 或 unconfirmed 时优先提示，不能据零事件推断安全。独立预警调度只读预览用 `spacesafety data-schedule --alerts --status`，Windows 可追加 --windows-vault，按授权使用 --once 或 --loop，避免重复启动。
 - 分别读取 local_sweep、cdm、socrates_within_1km 的 by_kind，检查组内 events 之和与来源总数一致。按类型对描述，避免跨来源相加。closest_kinds 与本地 closest 同下标，kinds 顺序跟随双方编号。payload 不表示在役，unknown 保留未知，禁止按名称猜测。
 - 近 24 小时覆盖按 `population.recent_elements`（普通根数）、`recent_supgp_only`（仅 SupGP 增量）和 `recent_including_supgp`（去重总量）区分。重筛使用相同目标集，读取 `local_sweep.comparison` 的 replaced、baseline_only、updated_only、both。unchanged 已包含在 both 内，不能重复相加。空值表示单轮。两轮共同记录展示较小距离，另一轮见同下标的 comparison.closest。注意单轮命中可能与时间窗、根数和时刻差有关。
@@ -25,7 +27,7 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 - 交会复核同时查看 cross_check.estimates 与 gaps。每组来源使用相同的双方传播参数，不能按站点数计票。offset_s 是相对原预报的秒差。复算只在前后 120 秒内查找局部最近点。保留原始距离与 Pc，说明差异和未能计算的原因。整合后的不同输入也可能来自同一观测系统。
 
-- 优先调用无参数的 `leo_assessment`，或运行 Rust CLI `leo-assessment`。只读主机选定的本地数据库。先说明 UTC 截止时刻、未来 72 小时需要复核的交会和数据缺口，再报告最拥挤高度带、碎片分布及地磁观测。TIP 再入预报是全球范围。
+- 全局概览调用无参数的 `leo_assessment`，或运行 Rust CLI `leo-assessment`。只读主机选定的本地数据库。先说明 UTC 截止时刻、未来 72 小时需要复核的交会和数据缺口，再报告最拥挤高度带、碎片分布及地磁观测。TIP 再入预报是全球范围。
 - 核对每条 CDM 的 issued、tca、pc 和 matching_screen。缺少 SOCRATES 对照不表示证伪，不能把两套预报次数相加。只引用上游概率，不用距离推导概率。先确认最新通报、轨迹及协方差，不能据此直接判断是否机动。
 - identities 表示与 CelesTrak 同编号且国际标识相符，不能推断为独立观测。recent_elements 只衡量最近 24 小时的根数历元覆盖。无来源时标注未知，禁止补零。
 

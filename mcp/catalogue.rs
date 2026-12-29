@@ -96,15 +96,31 @@ pub(super) fn enabled() -> bool {
 }
 #[cfg(feature = "catalogue")]
 pub(super) fn assessment(args: Value) -> Result<Value> {
-    if args != json!({}) {
-        return Err("Expected no arguments".into());
-    }
+    let norad = if args == json!({}) {
+        None
+    } else {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Target {
+            norad_id: u32,
+        }
+        let target: Target = serde_json::from_value(args).map_err(|_| "Expected only norad_id")?;
+        if !(1..=999999999).contains(&target.norad_id) {
+            return Err("Invalid NORAD number".into());
+        }
+        Some(target.norad_id)
+    };
     let ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|_| "Clock unavailable")?
         .as_millis();
     let mut db = database()?;
     let tx = db.transaction().map_err(|_| "Snapshot unavailable")?;
+    if let Some(id) = norad {
+        let value = spacesafety_catalogue::assessment::target_review(&tx, ms as i64, id)
+            .map_err(|_| "LEO assessment unavailable")?;
+        return bounded(serde_json::to_value(value)?);
+    }
     let value = spacesafety_catalogue::assessment::read(&tx, ms as i64)
         .map_err(|_| "LEO assessment unavailable")?;
     bounded(serde_json::to_value(value)?)

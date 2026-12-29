@@ -22,6 +22,8 @@ Rust 调用方通过 `assessment::read` 的 `local_sweep.map_events` 读取完�
 
 `spacesafety_gp::sweep::one_hour(&elements, start, || false)` 接受唯一 NORAD 的整组根数和 UTC 起点，返回相对于输入的索引。排除项见 `excluded_indices`。应用层运行 `spacesafety leo-sweep --dry-run` 只读试算，`--once` 写入唯一批次，`--loop` 每轮结束后等待半小时再算。内核每 512 个对象检查取消条件，90 秒为协作式预算。
 
+单星查询用 `spacesafety leo-assessment 22366` 或 MCP `leo_assessment` 参数 `{"norad_id":22366}`。传 1 至 999999999 的整数，不接受文件路径。Rust 调用 `spacesafety_catalogue::assessment::target_review(&tx, utc_ms, norad)`。公开交会按编号筛选后优先列出最多 100 条 CDM 与 12 条 SOCRATES，另有最早一项。每项 `cross_check` 给出未重复的双目标根数估计和缺口。本地 `local.events` 以距离排序，`local.checks` 按相同顺序核验前十项，可用 ids 与 tca 复核对应关系。SupGP 双目标复算仅用于本地短窗。缺数据不能推断安全，跨来源不加总。MCP 保留 384 KiB 限制。
+
 `leo-assessment` 与 MCP `leo_assessment` 的 `local_sweep` 只返回批次内仍未发生的事件数量及最近距离最小的十项。覆盖缺口按缺根数、身份、历元、传播或参数错误分列。匹配使用计算时库中任一公开 CDM 和 SOCRATES 记录，含修订，CDM 排除未来发布。比较不额外限制上游预测距离或速度。缺表返回空匹配统计，有表时的零只表示本地未匹配，另核对来源更新时间。
 
 使用 `spacesafety pod-validate 2026-12-22` 只读回测，追加 `--apply` 原子更新本地唯一一批摘要。需要对应 UTC 日的 Spacebook 2LE 归档、随后四日及次日零点的实测 EOP 和公开网络。每批读取 8 个列表与 8 份产品，每份分别限制 64 KiB 和 2 MiB。无定时下载，评估接口仅读 SQLite。

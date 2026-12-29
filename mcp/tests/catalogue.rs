@@ -139,6 +139,26 @@ fn host_database_only() {
         1
     );
     assert_eq!(review[2]["result"]["isError"], true);
+    let target = rpc(
+        Some(&path),
+        "leo_assessment",
+        vec![
+            json!({"norad_id":42}),
+            json!({"norad_id":null}),
+            json!({"norad_id":0}),
+            json!({"norad_id":1000000000}),
+            json!({"norad_id":42,"path":"private.sqlite"}),
+            json!({"norad_id":"42"}),
+        ],
+    );
+    let data = &target[1]["result"]["structuredContent"];
+    assert_eq!(data["norad"], 42);
+    assert!(data.get("population").is_none() && data.get("local").unwrap().is_null());
+    assert_eq!(target.len(), 7);
+    for invalid in &target[2..] {
+        assert_eq!(invalid["result"]["isError"], true);
+    }
+
     rusqlite::Connection::open(&path).unwrap().execute_batch("CREATE TABLE space_track_satcat(norad_id INTEGER PRIMARY KEY,sat_name TEXT,private TEXT);INSERT INTO space_track_satcat VALUES(42,'Example','never-print');
         ALTER TABLE space_track_satcat ADD COLUMN intl_des;
         ALTER TABLE space_track_satcat ADD COLUMN object_number TEXT;

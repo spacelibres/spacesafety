@@ -462,6 +462,8 @@ pub struct TargetSweep {
     pub start: Time,
     pub until: Time,
     pub events: Vec<sweep::Approach>,
+    /// First ten target encounters by miss distance, keyed by pair and TCA.
+    pub checks: Vec<sweep::PairReview>,
 }
 /// Call in one read transaction. Filter before ranking, never from global shortlists.
 pub fn target_review(db: &Connection, at_ms: i64, norad: u32) -> Result<TargetReview> {
@@ -476,23 +478,39 @@ pub fn target_review(db: &Connection, at_ms: i64, norad: u32) -> Result<TargetRe
     let fetched = stamps(db, at)?;
     let mut cdm = review(db, &classes, &objects, at, until, true, Some(norad))?
         .filter(|r| r.events > 0 || fetched.contains_key("space-track-cdm-public"));
-    let socrates_within_1km = review(db, &classes, &objects, at, until, false, Some(norad))?
+    let mut socrates_within_1km = review(db, &classes, &objects, at, until, false, Some(norad))?
         .filter(|r| r.events > 0 || fetched.contains_key("socrates"));
     if let Some(v) = &mut cdm
         && socrates_within_1km.is_some()
     {
         match_screen(db, v)?;
     }
-    let local = sweep::read(db, at)?.map(|batch| TargetSweep {
-        start: batch.start,
-        until: batch.until,
-        events: batch
+    for review in cdm.iter_mut().chain(socrates_within_1km.iter_mut()) {
+        recheck::populate(db, review, at)?;
+    }
+    let local = if let Some(mut batch) = sweep::read(db, at)? {
+        // The global top ten may contain no encounters for this object.
+        batch.map_events.retain(|e| e.approach.ids.contains(&norad));
+        let events = batch
             .map_events
-            .into_iter()
-            .map(|e| e.approach)
-            .filter(|e| e.ids.contains(&norad))
-            .collect(),
-    });
+            .iter()
+            .map(|e| e.approach.clone())
+            .collect();
+        batch.map_events.truncate(10);
+        recheck::local(db, &mut batch, at)?;
+        let checks = batch
+            .verification
+            .ok_or("missing target verification")?
+            .closest;
+        Some(TargetSweep {
+            start: batch.start,
+            until: batch.until,
+            events,
+            checks,
+        })
+    } else {
+        None
+    };
     Ok(TargetReview {
         norad,
         as_of: at,

@@ -83,6 +83,16 @@ fn run(args: &[String]) -> Result<Value> {
     let output = match (cmd.as_str(), a) {
         ("satcat-sample", args) => classify::sample::run(args)?,
         ("leo-coverage", []) => fleet::run()?,
+        ("leo-assessment", [id]) if id.bytes().all(|c| c.is_ascii_digit()) => {
+            let norad = id.parse::<u32>()?;
+            let mut db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
+            let tx = db.transaction()?;
+            serde_json::to_value(spacesafety_catalogue::assessment::target_review(
+                &tx,
+                store::now_ms()?,
+                norad,
+            )?)?
+        }
         ("leo-assessment", []) => {
             let mut db = diagnostics::open(&diagnostics::Settings::load()?.database())?;
             let tx = db.transaction()?;

@@ -107,6 +107,9 @@ fn local_map_all_languages_and_offsets() {
         let page = Page::parse("/", &args, "").unwrap();
         let (badge, html) = page.safety(&db);
         assert_eq!(badge.matches("data-point=").count(), 22);
+        let single = page.target_safety(&db, 2).unwrap();
+        assert_eq!(single.matches("SGP4 ±120 s").count(), 10);
+        assert!(single.contains("10 / 11") && single.contains(&page.t("globe.missing")));
         let pay = page.t("launch.payload");
         assert!(html.contains(&format!(r##"href="#gp-0">{pay} × {pay} <bdi>11</bdi>"##)));
         assert!(badge.contains(&format!("{pay} × {pay}")));
