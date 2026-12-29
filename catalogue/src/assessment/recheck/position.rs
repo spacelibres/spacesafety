@@ -177,52 +177,102 @@ impl ParticipantPositions {
         ids: Vec<u32>,
         supplemental: Option<&BTreeMap<u32, MeanElements>>,
     ) -> rusqlite::Result<Self> {
+        let mut out = Self::empty(at);
         let mut queries = source_queries(db, true)?;
-        let mut largest = Vec::<PositionPeak>::with_capacity(11);
-        let (mut compared_ids, mut one_fit_ids, mut unavailable_ids) = (vec![], vec![], vec![]);
         for norad in ids {
             let fit = supplemental
                 .and_then(|fits| fits.get(&norad))
                 .copied()
                 .map(Ok);
-            let r = OrbitComparison::compare(at, norad, &mut queries, fit);
-            let Some(pair) = r
-                .differences
-                .iter()
-                .max_by(|a, b| a.separation_km.total_cmp(&b.separation_km))
-            else {
-                if r.groups.len() == 1 {
-                    one_fit_ids.push(norad);
-                } else {
-                    unavailable_ids.push(norad);
-                }
-                continue;
-            };
-            compared_ids.push(norad);
-            let k = largest.partition_point(|p| p.separation_km >= pair.separation_km);
-            if k < 10 {
-                largest.insert(
-                    k,
-                    PositionPeak {
-                        norad,
-                        separation_km: pair.separation_km,
-                        sources: pair.groups.map(|i| r.groups[i].sources.clone()),
-                        epochs: pair.groups.map(|i| r.groups[i].epoch),
-                    },
-                );
-                largest.truncate(10);
-            }
+            out.record(
+                &OrbitComparison::compare(at, norad, &mut queries, fit),
+                None,
+            );
         }
-        Ok(Self {
+        Ok(out)
+    }
+    fn empty(at: Time) -> Self {
+        Self {
             as_of: at,
             frame: "TEME",
-            compared: compared_ids.len(),
-            one_fit: one_fit_ids.len(),
-            unavailable: unavailable_ids.len(),
-            largest,
-            compared_ids,
-            one_fit_ids,
-            unavailable_ids,
+            compared: 0,
+            one_fit: 0,
+            unavailable: 0,
+            largest: Vec::with_capacity(11),
+            compared_ids: vec![],
+            one_fit_ids: vec![],
+            unavailable_ids: vec![],
+        }
+    }
+    fn record(&mut self, r: &OrbitComparison, since: Option<Time>) {
+        let norad = r.norad;
+        let eligible = |g: &OrbitGroup| since.is_none_or(|t| g.epoch >= t);
+        let Some(pair) = r
+            .differences
+            .iter()
+            .filter(|d| d.groups.iter().all(|&i| eligible(&r.groups[i])))
+            .max_by(|a, b| a.separation_km.total_cmp(&b.separation_km))
+        else {
+            if r.groups.iter().filter(|g| eligible(g)).count() == 1 {
+                self.one_fit_ids.push(norad);
+                self.one_fit += 1;
+            } else {
+                self.unavailable_ids.push(norad);
+                self.unavailable += 1;
+            }
+            return;
+        };
+        self.compared_ids.push(norad);
+        self.compared += 1;
+        let k = self
+            .largest
+            .partition_point(|p| p.separation_km >= pair.separation_km);
+        if k < 10 {
+            self.largest.insert(
+                k,
+                PositionPeak {
+                    norad,
+                    separation_km: pair.separation_km,
+                    sources: pair.groups.map(|i| r.groups[i].sources.clone()),
+                    epochs: pair.groups.map(|i| r.groups[i].epoch),
+                },
+            );
+            self.largest.truncate(10);
+        }
+    }
+}
+
+/// Two comparisons of the same public LEO population, computed in one pass.
+#[derive(Debug, Serialize)]
+pub struct LeoPositions {
+    pub objects: usize,
+    /// GP up to seven days old, SupGP up to 24 hours old.
+    pub all: ParticipantPositions,
+    /// Both inputs of every compared pair are at most 24 hours old.
+    pub recent: ParticipantPositions,
+}
+impl LeoPositions {
+    /// Explicitly requested global scan. Use a single read transaction.
+    pub fn read(db: &Connection, at_ms: i64) -> crate::Result<Self> {
+        let at = super::super::assessment_time(at_ms)?;
+        let (objects, _) = super::super::inventory(db, |_, _, _, _| {})?;
+        let mut queries = source_queries(db, true)?;
+        if queries.iter().all(|q| q.1.is_none()) && !db.table_exists(None, "ct_supgp")? {
+            return Err("no GP sources".into());
+        }
+        let fits = operator_inputs(db, at)?;
+        let mut all = ParticipantPositions::empty(at);
+        let mut recent = ParticipantPositions::empty(at);
+        let since = at - Duration::hours(24);
+        for &id in objects.keys() {
+            let r = OrbitComparison::compare(at, id, &mut queries, fits.get(&id).copied().map(Ok));
+            all.record(&r, None);
+            recent.record(&r, Some(since));
+        }
+        Ok(Self {
+            objects: objects.len(),
+            all,
+            recent,
         })
     }
 }

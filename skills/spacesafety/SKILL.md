@@ -9,6 +9,8 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 首屏轻量查询用 `spacesafety leo-assessment --preview`、MCP `leo_assessment {"preview":true}` 或 Rust `spacesafety_catalogue::assessment::scene_preview(&tx, utc_ms)?`。不与单星编号合用。`cdm` 为近期交会计数，需结合 `cdm_clock` 判断时效。`marker_pairs` 最多取 100 对 CDM，无可用标记时可取最多 2048 对本地筛查结果，来源见 `marker_source`。缺失不代表安全。完整复核使用无参数查询。
 
+低轨全编目核查使用 Rust `assessment::LeoPositions::read(&tx, at_ms)?`、CLI `leo-assessment --positions` 或 MCP `leo_assessment {"positions":true}`。此模式单独调用，不与单星和预览参数混用。三维高度带窗口展开「同一目标最大位置差」后才请求。对同一批低轨 SATCAT 目标，`recent` 仅比较均在近 24 小时内的不同根数，`all` 允许普通 GP 最长七天，SupGP 仍限 24 小时。各自的 `compared + one_fit + unavailable` 均等于 `objects`。两组有重叠，不能相加。各自的 `largest` 是同一时刻预报分歧最大的至多十个目标，不能当成交会风险排名。缺少整个根数数据源时返回错误。
+
 用 Rust `assessment::read`、CLI `leo-assessment` 或 MCP `leo_assessment {}` 的 `participant_positions` 查看全部去重交会目标在 `as_of` 时刻的预报分歧，包含非低轨对端。未接入交会来源或根数表时为 null。普通 GP 限七天、SupGP 限 24 小时，排除未来历元、身份不符和无法传播的输入，相同根数合并。三组 `compared`、`one_fit`、`unavailable` 合计等于参与目标数。Rust 通过对应的 `*_ids()` 获取成员。仅有一组无法比较，不能记作零差异。按 `largest` 检查最多十项同一目标 SGP4/TEME 三维最大位置差（km），展开距离可查两组来源和历元。此差值与最近接近距离、实测误差和碰撞概率均不同。单星另查可能使用更晚的时刻。
 
 交会复核窗口的时钟图标下可按近期根数来源定位目标。读取 `participant_epochs.recent_providers`，四项之和等于 `participant_epochs.recent`，仅在有交会与历元覆盖信息时提供。Rust 用 `provider_ids(RecentProvider::Multiple)` 等取得该组去重编号，包含非低轨交会对端。根数分发站点和预警来源分开看。切勿把多站覆盖当成独立观测或轨道一致。

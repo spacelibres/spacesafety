@@ -33,8 +33,8 @@ mod supplement;
 pub mod sweep;
 pub use pod::PodValidation;
 pub use recheck::{
-    CrossCheck, Estimate, Gap, InputGap, OrbitComparison, OrbitGroup, ParticipantPositions,
-    PositionDifference, PositionPeak, operator_inputs,
+    CrossCheck, Estimate, Gap, InputGap, LeoPositions, OrbitComparison, OrbitGroup,
+    ParticipantPositions, PositionDifference, PositionPeak, operator_inputs,
 };
 pub use supplement::{FitDifference, FitSummary, OperatorCoverage};
 #[cfg(test)]

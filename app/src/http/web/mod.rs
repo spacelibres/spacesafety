@@ -327,6 +327,18 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
             serde_json::to_vec(&ids).map_err(|_| Failure::internal())?,
         ));
     }
+    if path == "/scene/positions" {
+        let args = lists::Query::parse(uri.query().unwrap_or_default())?.0;
+        let page = Page::parse("/", &args, cookies)?;
+        let mut db = database(false)?;
+        let tx = db.transaction()?;
+        let at = crate::store::now_ms().map_err(|_| Failure::internal())?;
+        let scan = spacesafety_catalogue::assessment::LeoPositions::read(&tx, at)
+            .map_err(|_| Failure::internal())?;
+        let data =
+            serde_json::to_vec(&page.leo_positions(&scan)).map_err(|_| Failure::internal())?;
+        return Ok(asset("application/json", data));
+    }
     if path == "/scene/safety" {
         let args = lists::Query::parse(uri.query().unwrap_or_default())?.0;
         let page = Page::parse("/", &args, cookies)?;

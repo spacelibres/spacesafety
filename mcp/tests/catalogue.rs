@@ -197,6 +197,32 @@ fn host_database_only() {
     assert!(data.get("cdm").unwrap().is_null() && data.get("population").is_none());
     assert_eq!(preview[2]["result"]["isError"], true);
     assert_eq!(preview[3]["result"]["isError"], true);
+    let positions = rpc(
+        Some(&path),
+        "leo_assessment",
+        vec![
+            json!({"positions":true}),
+            json!({"positions":true,"preview":true}),
+            json!({"positions":true,"norad_id":42}),
+        ],
+    );
+    for invalid in &positions[1..] {
+        assert_eq!(invalid["result"]["isError"], true);
+    }
+    rusqlite::Connection::open(&path).unwrap().execute_batch("CREATE TABLE ct_gp(norad INTEGER PRIMARY KEY,intl,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar);").unwrap();
+    let scan = rpc(
+        Some(&path),
+        "leo_assessment",
+        vec![json!({"positions":true})],
+    );
+    let result = &scan[1]["result"]["structuredContent"];
+    assert_eq!(result["objects"], 1);
+    assert_eq!(result["recent"]["unavailable"], 1);
+    assert_eq!(result["all"]["as_of"], result["recent"]["as_of"]);
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch("DROP TABLE ct_gp;")
+        .unwrap();
     let target = rpc(
         Some(&path),
         "leo_assessment",

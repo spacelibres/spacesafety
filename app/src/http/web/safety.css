@@ -8,7 +8,13 @@
 #unplaced .map-layers {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
 #unplaced select {max-width:100%;font:inherit;color:var(--text);background:var(--bg);border-radius:var(--control-radius);padding:6px}
 #unplaced a {align-self:center}
-#participants .participant-epochs summary {cursor:pointer;color:var(--primary);font-size:14px;padding:6px 0}
+#leo-positions {margin-block:6px 12px}
+#leo-positions>div {padding-inline-start:10px;border-inline-start:1px solid var(--line)}
+#leo-positions .map-layers {align-items:center;margin-block:8px}
+#leo-positions svg {width:18px;height:18px;vertical-align:middle;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
+#leo-positions small {display:block;overflow-wrap:anywhere}
+[data-position-set]:not(#scene[data-pairs-ready] *) {display:none}
+#leo-positions summary,#participants .participant-epochs summary {cursor:pointer;color:var(--primary);font-size:14px;padding:6px 0}
 #participants .map-layers {margin:10px 0}
 #participants button:disabled {opacity:.6;cursor:default}
 #participants button:is(:hover,:focus-visible) {outline:2px solid var(--primary)}

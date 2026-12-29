@@ -9,7 +9,8 @@ mod position;
 #[cfg(test)]
 mod tests;
 pub use position::{
-    OrbitComparison, OrbitGroup, ParticipantPositions, PositionDifference, PositionPeak,
+    LeoPositions, OrbitComparison, OrbitGroup, ParticipantPositions, PositionDifference,
+    PositionPeak,
 };
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]

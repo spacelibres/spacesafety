@@ -93,6 +93,26 @@ function bindScene(root) {
     body.scrollTop = 0;
   };
   const needsSafety=new Set(["safety","review","entry","bands"]);
+  const positions=panel("bands").querySelector("#leo-positions");
+  let scanning=false;
+  positions.ontoggle=async()=>{
+    if(!positions.open || scanning || positions.dataset.ready) return;
+    const host=positions.querySelector("[role=status]");
+    scanning=true;
+    host.textContent="…";
+    try {
+      const response=await fetch(positions.dataset.url,{
+        mode:"same-origin",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(30000)
+      });
+      if(!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw Error();
+      const html=await response.json();
+      if(typeof html!=="string" || !html.length) throw Error();
+      if(!root.isConnected) return;
+      host.innerHTML=html;
+      positions.dataset.ready="1";
+    } catch {host.textContent=dialog.dataset.error;}
+    finally {scanning=false;}
+  };
   const retry=root.querySelector("#scene-retry");
   let wanted,flight;
   retry.onclick=()=>ensureSafety(wanted.name,wanted.label);
@@ -234,6 +254,14 @@ function bindScene(root) {
     }
   }
   body.addEventListener("click",e=>{
+    const group=e.target.closest("[data-position-set]");
+    if(group && tool.filterCatalogue) {
+      const ids=JSON.parse(group.dataset.ids);
+      const label=group.dataset.name;
+      if(tool.filterCatalogue(ids,{label,shown:positions.dataset.shown})) dialog.close();
+      else tool.gaps(ids,label,true);
+      return;
+    }
     const pair=e.target.closest("[data-scene-pair]");
     if(pair && tool.filterCatalogue) {
       const ids=JSON.parse(pair.dataset.scenePair);

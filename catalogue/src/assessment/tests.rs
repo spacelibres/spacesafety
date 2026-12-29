@@ -274,6 +274,39 @@ fn single_orbit_comparison_without_encounters() -> Result<()> {
     Ok(())
 }
 #[test]
+fn global_positions_recompute_fresh_pairs_without_encounters() -> Result<()> {
+    let (db, ms) = fixture()?;
+    assert!(LeoPositions::read(&db, ms).is_err());
+    db.execute_batch("CREATE TABLE ct_gp(norad INTEGER PRIMARY KEY,intl,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar);
+    INSERT INTO ct_gp SELECT norad,intl,'2026-01-01T00:00:00Z',15.1,0.0001,90.,0.,0.,90.,0,0. FROM ct_satcat;
+    CREATE TABLE sb_omm AS SELECT * FROM ct_gp;
+    UPDATE sb_omm SET anomaly=91 WHERE norad=1;
+    CREATE TABLE ct_supgp AS SELECT 'supgp-test' feed,* FROM ct_gp WHERE norad=1;
+    UPDATE ct_supgp SET anomaly=92;
+    UPDATE ct_gp SET epoch='2025-12-31T23:59:59Z' WHERE norad=1;
+    UPDATE ct_gp SET epoch='2026-01-02T00:00:01Z' WHERE norad=5;
+    UPDATE sb_omm SET intl='2020-004A' WHERE norad=5;")?;
+    let scan = LeoPositions::read(&db, ms)?;
+    assert_eq!(scan.objects, 3);
+    for p in [&scan.all, &scan.recent] {
+        assert_eq!(p.compared_ids(), &[1]);
+        assert_eq!(p.one_fit_ids(), &[2]);
+        assert_eq!(p.unavailable_ids(), &[5]);
+        assert_eq!(p.largest.len(), 1);
+    }
+    assert_eq!(
+        scan.recent.largest[0].sources,
+        [vec!["Spacebook"], vec!["SupGP"]]
+    );
+    assert_eq!(
+        scan.all.largest[0].sources,
+        [vec!["CelesTrak"], vec!["SupGP"]]
+    );
+    assert_eq!(scan.all.as_of, scan.recent.as_of);
+    assert!(!serde_json::to_string(&scan)?.contains("_ids"));
+    Ok(())
+}
+#[test]
 fn participant_positions_rank_distinct_fits_at_one_instant() -> Result<()> {
     let (db, ms) = fixture()?;
     db.execute_batch("CREATE TABLE ct_gp(norad INTEGER PRIMARY KEY,intl,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar);

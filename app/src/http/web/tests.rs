@@ -234,6 +234,15 @@ fn overview_preserves_confirmed_zero_and_unknown() {
         assert!(badge.contains(r#"data-encounter="position-none" data-ids='[2]'"#));
         assert!(badge.contains(r#"data-encounter="peak-1" data-ids='[1]'"#));
         assert!(badge.contains(&p.t("safety.positionNote")));
+        let scan = spacesafety_catalogue::assessment::LeoPositions::read(
+            &db,
+            crate::store::now_ms().unwrap(),
+        )
+        .unwrap();
+        let global = p.leo_positions(&scan);
+        assert_eq!(global.matches(r#"data-position-set="peak-1""#).count(), 2);
+        assert!(!global.contains("data-encounter"));
+        assert!(global.contains("GP + SupGP ≤24 h") && global.contains("GP ≤7 d"));
         assert!(badge.contains(r#"data-encounter="provider-book" data-ids='[2]'"#));
         assert!(!badge.contains("data-encounter=\"provider-track\""));
         assert!(badge.contains(&p.t("scene.providerNote")));
@@ -413,6 +422,8 @@ fn scene_tools_in_every_language() {
         let page = Page::parse("/", &args, "").unwrap();
         let html = page.scene("globe".into(), None);
         assert!(html.contains(&format!("/scene/safety?lang={lang}")));
+        assert!(html.contains(&format!("/scene/positions?lang={lang}")));
+        assert!(!html.contains("data-position-set="));
         assert!(
             html.contains("id=\"scene-refresh\"")
                 && html.contains(&page.t("scene.clearRefresh"))

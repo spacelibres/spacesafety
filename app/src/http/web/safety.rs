@@ -828,7 +828,7 @@ impl Page<'_> {
             );
         }
         if scene && let Some(p) = &report.participant_positions {
-            self.position_filters(html, p);
+            self.position_filters(html, p, None);
         }
         if scene && !report.debris_families.is_empty() {
             let _ = write!(
@@ -896,12 +896,28 @@ impl Page<'_> {
             t("safety.overlap")
         );
     }
-    fn position_filters(&self, html: &mut String, p: &assessment::ParticipantPositions) {
+    pub(super) fn leo_positions(&self, scan: &assessment::LeoPositions) -> String {
+        let mut html = String::new();
+        self.position_filters(&mut html, &scan.recent, Some("GP + SupGP ≤24 h"));
+        self.position_filters(&mut html, &scan.all, Some("GP ≤7 d · SupGP ≤24 h"));
+        html
+    }
+    fn position_filters(
+        &self,
+        html: &mut String,
+        p: &assessment::ParticipantPositions,
+        window: Option<&str>,
+    ) {
         let total = p.compared + p.one_fit + p.unavailable;
         if total == 0 {
             return;
         }
-        let name = self.t("safety.positionSpread");
+        let name = window.map_or_else(|| self.t("safety.positionSpread"), str::to_owned);
+        let attr = if window.is_some() {
+            "data-position-set"
+        } else {
+            "data-encounter"
+        };
         let note = self.t("safety.positionNote");
         let _ = write!(
             html,
@@ -920,7 +936,8 @@ impl Page<'_> {
             let title = format!("{name} · {label} · {}", ids.len());
             let _ = write!(
                 html,
-                r#"<button data-encounter="position-{key}" data-ids='{ids:?}' data-name="{label}" title="{title}" aria-label="{title}" aria-pressed="false"><bdi>{label} · {}</bdi></button>"#,
+                r#"<button {attr}="position-{key}" data-ids='{}' data-name="{name} · {label}" title="{title}" aria-label="{title}" aria-pressed="false"><bdi>{label} · {}</bdi></button>"#,
+                serde_json::to_string(ids).unwrap(),
                 ids.len()
             );
         }
@@ -938,7 +955,7 @@ impl Page<'_> {
             };
             let _ = write!(
                 html,
-                r##"<div class="map-layers"><button data-encounter="peak-{id}" data-ids='[{id}]' data-name="#{id} · {name} · {delta}" title="{locate} · #{id}" aria-label="{locate} · #{id}" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></svg></button><a href="/catalogue/{id}/safety"><bdi>#{id}</bdi></a><details><summary><bdi>{delta}</bdi></summary><small><bdi>{}</bdi><br><bdi>{}</bdi></small></details></div>"##,
+                r##"<div class="map-layers"><button {attr}="peak-{id}" data-ids='[{id}]' data-name="#{id} · {name} · {delta}" title="{locate} · #{id}" aria-label="{locate} · #{id}" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></svg></button><a href="/catalogue/{id}/safety"><bdi>#{id}</bdi></a><details><summary><bdi>{delta}</bdi></summary><small><bdi>{}</bdi><br><bdi>{}</bdi></small></details></div>"##,
                 sources(0),
                 sources(1)
             );
