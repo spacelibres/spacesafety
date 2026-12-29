@@ -1,0 +1,37 @@
+/* Full viewport, one persistent SpaceEyes canvas. */
+body:has(#scene) {overflow:hidden}
+.app:has(#scene) .sky-nav {position:fixed;inset:16px auto auto 16px;width:auto;background:none;border:0;box-shadow:none;z-index:5}
+.app:has(#scene) .sky-nav .sky-wrap {margin:0;padding:0;height:auto;min-height:0}
+.app:has(#scene) .sky-nav :is(nav,.lang-picker,#prefs),#scene .world-search,#scene .world-info,#scene .world article>.sky-line,#scene .world #transport,#scene .world article>small {display:none}
+.app:has(#scene) .sky-logo {padding:9px 14px;border-radius:var(--radius);background:var(--bg);border:1px solid var(--line)}
+#scene {position:fixed;inset:0;overflow:hidden;background:var(--bg-elev2)}
+#scene .world,#scene .sky-replay,#scene .sky-stage {width:100%;max-width:none;height:100%;margin:0;padding:0;border:0;border-radius:0}
+#scene .scene-tools,#scene .world-zoom {position:absolute;inset:50% auto auto 18px;transform:translateY(-50%);z-index:3;display:flex;flex-direction:column;gap:3px;padding:5px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 6px 26px color-mix(in srgb,var(--text) 8%,transparent)}
+#scene .world-zoom {left:auto;right:18px}
+#scene :is(.scene-tools,.world-zoom,dialog>header) button {position:relative;display:grid;place-items:center;cursor:pointer;color:var(--text);background:none;border:0;width:40px;height:40px;padding:0;font:24px var(--sans);border-radius:var(--control-radius)}
+#scene .scene-tools svg {width:21px;height:21px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#scene :is(.scene-tools,.world-zoom,dialog>header) button:is(:hover,:focus-visible) {color:var(--primary);background:var(--bg-elev2)}
+#scene [data-count]::before {content:attr(data-count);position:absolute;top:0;right:-3px;min-width:17px;padding:2px;border-radius:12px;font:700 11px var(--mono);color:var(--bg);background:var(--warning)}
+#scene :is(.scene-tools,.world-zoom,dialog>header) button:is(:hover,:focus-visible)::after {content:attr(aria-label);position:absolute;left:calc(100% + 13px);top:50%;transform:translateY(-50%);width:max-content;max-width:min(260px,58vw);font:14px/1.4 var(--sans);background:var(--text);color:var(--bg);border-radius:var(--control-radius);padding:7px 11px;z-index:9;pointer-events:none}
+#scene :is(.world-zoom,dialog>header) button:is(:hover,:focus-visible)::after {left:auto;right:calc(100% + 13px)}
+#scene dialog {margin:auto;padding:0;border:1px solid var(--line);border-radius:var(--radius);color:var(--text);background:var(--bg);width:min(1040px,94vw);max-width:94vw;max-height:90dvh;overflow:hidden}
+#scene dialog::backdrop {background:color-mix(in srgb,var(--bg) 40%,transparent);backdrop-filter:blur(4px)}
+#scene dialog>header {display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 18px;border-bottom:1px solid var(--line)}
+#scene dialog>header h2 {font-size:18px;margin:0;overflow-wrap:anywhere}
+#scene dialog>header form {margin:0}
+#scene-body {max-height:calc(90dvh - 78px);overflow:auto;overscroll-behavior:contain;padding:18px}
+#scene-body>[hidden] {display:none}
+#scene dialog:has([data-view]:is([data-view=prefs],[data-view=info],[data-view=target]):not([hidden])) {width:min(490px,94vw)}
+#scene-body :is(.world-info,.global-themebar,.themebar-controls,.lang-picker,.sky-line,#transport:not([hidden])) {position:static;display:flex;flex-wrap:wrap;width:100%;max-height:none;gap:12px;align-items:center;padding:8px;margin:0}
+#scene-body .world-info {flex-direction:column;align-items:start}
+#scene-body .leo {margin:0}
+#scene-body .leo-layout {grid-template-columns:1fr}
+#scene-body input[type=range] {flex:1;min-width:60px}
+#scene-body #review-map {padding:10px 0}
+@media(max-height:680px),(max-width:640px){
+#scene .scene-tools {inset:auto 10px 12px;transform:none;flex-direction:row;flex-wrap:wrap;justify-content:center;max-width:560px;margin:auto}
+#scene .scene-tools button {width:36px;height:36px}
+#scene .scene-tools button:is(:hover,:focus-visible)::after {position:fixed;top:auto;bottom:115px;left:50%;transform:translateX(-50%)}
+#scene .world-zoom {right:8px}
+#scene-body {padding:10px}
+}

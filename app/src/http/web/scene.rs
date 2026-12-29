@@ -1,0 +1,81 @@
+//! Scene actions and accessible labels are rendered by Rust.
+use super::*;
+use std::fmt::Write;
+impl Page<'_> {
+    pub(super) fn scene(&self, globe: String, badge: String, assessment: String) -> String {
+        let mut tools = String::new();
+        for (name, key, path) in [
+            (
+                "/catalogue",
+                "sky.satellites",
+                "M17 17l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0",
+            ),
+            (
+                "safety",
+                "safety.title",
+                "M12 2l9 4v6q-1 6-9 10-8-4-9-10V6zM8 12l3 3 5-6",
+            ),
+            (
+                "review",
+                "safety.map",
+                "M3 5q9 0 18 14M3 19q9 0 18-14M3 2v6M21 16v6M3 16v6M21 2v6",
+            ),
+            ("/environment", "env.title", "M2 12h5l3-9 4 18 3-9h5"),
+            (
+                "/launches",
+                "launch.title",
+                "M8 14Q10 4 21 3q-1 11-11 13zM8 10l-5 1-1 4 5-1M14 16l-1 5-4 1 1-5M6 18l-3 3M15 9h.1",
+            ),
+            (
+                "/reentry",
+                "entry.title",
+                "M20 3L9 14m0-7v7h7M2 21q10-6 20 0",
+            ),
+            (
+                "/observations",
+                "sky.observed",
+                "M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0M6 6q-5 6 0 12M18 6q5 6 0 12M3 3q-6 9 0 18M21 3q6 9 0 18",
+            ),
+            (
+                "/docs",
+                "docs.title",
+                "M12 6Q7 3 2 4v15q5-1 10 2 5-3 10-2V4q-5-1-10 2v15",
+            ),
+            (
+                "prefs",
+                "palette.global",
+                "M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4h4v4H7zM13 10h4v4h-4zM7 16h4v4H7z",
+            ),
+            (
+                "target",
+                "globe.title",
+                "M12 2v5m0 10v5M2 12h5m10 0h5M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M12 12h.1",
+            ),
+            (
+                "info",
+                "sky.sync",
+                "M12 11v6m0-10h.01M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0",
+            ),
+        ] {
+            let label = if name == "prefs" {
+                format!("{} · {}", self.t("nav.language"), self.t(key))
+            } else {
+                self.t(key)
+            };
+            let _ = write!(
+                tools,
+                r#"<button type="button" data-panel="{name}" aria-haspopup="dialog" aria-label="{label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{path}"/></svg></button>"#
+            );
+        }
+        let t = |k| self.t(k);
+        format!(
+            r#"<div id="scene" class="world-frame">{globe}<nav class="scene-tools" aria-label="{}">{tools}</nav>
+<dialog id="scene-dialog" aria-labelledby="scene-title" data-error="{}"><header><h2 id="scene-title"></h2><form method="dialog"><button aria-label="{}">×</button></form></header>
+<div id="scene-body"><section data-view="safety">{assessment}</section><section data-view="review">{badge}<a href="/screening/socrates">SOCRATES ↗</a></section>
+<section data-view="prefs"></section><section data-view="target"></section><section data-view="info"></section><section data-view="remote"></section></div></dialog></div>"#,
+            t("sky.overview"),
+            t("sky.unavailable"),
+            t("scene.close")
+        )
+    }
+}

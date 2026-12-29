@@ -103,6 +103,19 @@ fn local_map_all_languages_and_offsets() {
     assert!(html.contains("data-locate=\"11\""));
 }
 #[test]
+fn scene_tools_in_every_language() {
+    for lang in LANGS.keys() {
+        let args = Words::from([("lang".into(), lang.clone())]);
+        let page = Page::parse("/", &args, "").unwrap();
+        let html = page.scene("globe".into(), "map".into(), "report".into());
+        assert_eq!(html.matches("aria-haspopup=\"dialog\"").count(), 11);
+        assert!(html.contains(&page.t("scene.close")));
+        assert!(html.contains(&page.t("safety.title")));
+        assert!(html.contains("data-panel=\"/observations\""));
+        assert!(!html.contains("sky-hero") && !html.contains("<iframe"));
+    }
+}
+#[test]
 fn complete_locales() {
     let db = fixture();
     assert_eq!(LANGS.len(), 22);
@@ -115,6 +128,7 @@ fn complete_locales() {
         for path in [
             "/",
             "/catalogue",
+            "/observations",
             "/globe",
             "/statistics",
             "/browse",

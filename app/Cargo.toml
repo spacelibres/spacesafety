@@ -1,6 +1,6 @@
 [package]
 name = "spacesafety-cli"
-version = "0.1.273"
+version = "0.1.274"
 edition = "2024"
 publish = false
 

@@ -15,6 +15,7 @@ mod population;
 mod reentry;
 mod replay;
 mod safety;
+mod scene;
 mod sources;
 #[cfg(test)]
 mod tests;
@@ -287,7 +288,9 @@ fn stylesheet(path: &str) -> Option<Reply> {
         "/sky.css" => concat!(
             include_str!("../../../../src/app/sky.css"),
             "\n",
-            include_str!("safety.css")
+            include_str!("safety.css"),
+            "\n",
+            include_str!("scene.css")
         ),
         "/vi-tokens.css" => COLORS[0].1,
         _ => {
@@ -322,7 +325,13 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
             ));
         }
 
-        "/" | "/catalogue" | "/screening/socrates" | "/reentry" | "/environment" | "/launches" => {}
+        "/"
+        | "/observations"
+        | "/catalogue"
+        | "/screening/socrates"
+        | "/reentry"
+        | "/environment"
+        | "/launches" => {}
         _ if launches::code(path).is_some() => {}
         _ if sources::id(path).is_some() => {}
         "/statistics" | "/browse" | "/models" | "/feedback" | "/globe" => {}

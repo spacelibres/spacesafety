@@ -1,8 +1,97 @@
 // Browser bindings for the Rust clock and SpaceEyes. No propagation in JS.
 "use strict";
+// Browser interop for the Rust scene controls. Preserve the live Wasm instance.
+function bindScene(root) {
+  const dialog = root.querySelector("dialog");
+  const body = dialog.querySelector("#scene-body");
+  const title = dialog.querySelector("h2");
+  const panel = name => body.querySelector('[data-view="'+name+'"]');
+  const tool = name => root.querySelector('[data-panel="'+name+'"]');
+  const move = (name,selectors) => {
+    for (const selector of selectors) {
+      const node = document.querySelector(selector);
+      if (node) panel(name).append(node);
+    }
+  };
+  move("prefs",[".sky-nav .lang-picker","#prefs"]);
+  move("info",[".world-info",".world article>small:last-child"]);
+  move("target",[".world article>.sky-line","#transport"]);
+  const alert = dialog.querySelector(".world-alert");
+  if (alert) {
+    const n = alert.querySelector("strong");
+    tool("safety").dataset.count = n.textContent;
+    tool("safety").setAttribute("aria-label",[tool("safety").getAttribute("aria-label"), ...Array.from(alert.children, el => el.textContent.trim())].join(" · "));
+    alert.remove();
+  }
+  let current,controller;
+  const show = (name,label) => {
+    controller?.abort();
+    title.textContent = label;
+    for (const part of body.children) part.hidden = part.dataset.view !== name;
+    if (!dialog.open) dialog.showModal();
+    body.scrollTop = 0;
+  };
+  const load = async (url,label) => {
+    if (url.origin !== location.origin) return;
+    show("remote",label);
+    current=url;
+    const dest=panel("remote");
+    dest.textContent="…";
+    controller=new AbortController();
+    const {signal}=controller;
+    try {
+      const response=await fetch(url,{signal,mode:"same-origin",redirect:"error"});
+      if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) throw Error();
+      const doc=new DOMParser().parseFromString(await response.text(),"text/html");
+      const node=doc.querySelector(".sky-content");
+      if (!node || signal.aborted) throw Error();
+      node.querySelectorAll("script,link").forEach(n=>n.remove());
+      dest.replaceChildren(...node.childNodes);
+      const id=url.pathname.match(/^\/catalogue\/(\d+)$/)?.[1];
+      if (id) document.dispatchEvent(new CustomEvent("spaceeyes-find",{detail:Number(id)}));
+      if (url.hash) dest.querySelector("#" + CSS.escape(url.hash.slice(1)))?.scrollIntoView();
+    } catch { if(!signal.aborted) dest.textContent=dialog.dataset.error; }
+  };
+  dialog.onclose=()=>controller?.abort();
+  for(const b of root.querySelectorAll("[data-panel]")) b.onclick=()=>{
+    const name=b.dataset.panel,label=b.getAttribute("aria-label");
+    if(name.startsWith("/")) return load(new URL(name,location.href),label);
+    show(name,label);
+  };
+  body.addEventListener("click",e=>{
+    if(e.target.closest("[data-locate],[data-point]:enabled")) {dialog.close();return;}
+    const a=e.target.closest("a[href]");
+    if(!a || e.ctrlKey || e.metaKey || e.shiftKey || a.hasAttribute("download"))return;
+    const href=a.getAttribute("href");
+    if(!href)return;
+    if(href.startsWith("#")) {
+      const target=document.getElementById(href.slice(1));
+      if(!target)return;
+      e.preventDefault();
+      if(panel("safety").contains(target)&&panel("safety").hidden)tool("safety").click();
+      for(let p=target.parentElement;p;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;
+      target.scrollIntoView({block:"start"});
+      return;
+    }
+    const url=new URL(href,panel("remote").contains(a)?current:location.href);
+    if(url.origin!==location.origin || !/^\/(catalogue|environment|screening|launches|reentry|docs|statistics|browse|observations)(\/|$)/.test(url.pathname))return;
+    e.preventDefault();
+    load(url,a.textContent.trim().slice(0,90));
+  });
+  panel("remote").addEventListener("submit",e=>{
+    if(e.target.method!=="get")return;
+    e.preventDefault();
+    const url=new URL(e.target.getAttribute("action")||current,current);
+    url.search=new URLSearchParams(new FormData(e.target));
+    load(url,title.textContent);
+  });
+  return tool;
+}
+
 (async () => {
   const el = id => document.getElementById(id);
   const version = new URL(document.currentScript.src).search;
+  const tools = el("scene") && bindScene(el("scene"));
   const fleet = document.querySelector("[data-fleet]");
   const points = JSON.parse(fleet ? fleet.dataset.fleet : document.querySelector("[data-track]").dataset.track);
   const slider = el("transport").querySelector("input");
@@ -61,6 +150,10 @@
   el("forward").onclick = () => move(1);
   slider.oninput = () => move(0);
   if (!fleet) document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
+  if (tools) document.addEventListener("spaceeyes-find",e=>{
+    const i=points.findIndex(p=>p[0]===e.detail);
+    if(i>=0)select(i);
+  });
   select(0);
   el("fallback").hidden = true;
   el("transport").hidden = false;
@@ -154,6 +247,7 @@
         b.hidden = false;
         b.onclick = () => {
           focusRow(i);
+          if(tools) return;
           menu.focus({preventScroll:true});
           review.closest(".world-frame").scrollIntoView({block:"center"});
         };
@@ -201,7 +295,7 @@
       if (drag?.id!==e.pointerId) return;
       if (!drag.moved && fleet) {
         const i=scene.pick(e.offsetX*canvas.width/canvas.clientWidth,e.offsetY*canvas.height/canvas.clientHeight);
-        if (i>=0) select(i);
+        if (i>=0) {select(i);if(tools)tools("target").click();}
       }
       drag=undefined;
     });

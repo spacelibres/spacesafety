@@ -246,12 +246,14 @@ impl Page<'_> {
             return Ok(out + &format!("<p>{}</p></article></section>", t("ops.empty")));
         };
         if home {
+            let zin = t("scene.zoomIn");
+            let zout = t("scene.zoomOut");
             out = format!(
                 r##"<section class="sky-globe world"><article class="sky-replay">
 <div class="world-search"><h1>{title} <bdi>3D</bdi></h1>
 <form action="/globe" class="sky-search"><input type="hidden" name="scope" value="all"><input type="search" name="q" maxlength="80" aria-label="{0}" placeholder="{0}"><button>{1}</button></form>
 <nav class="sky-switch"><a href="/globe?scope=all" aria-current="page">{2} GP</a><a href="/globe?scope=leo">LEO</a><a href="#leo">{3} ↓</a></nav></div>
-<div class="world-zoom"><button id="closer" aria-label="+">+</button><button id="farther" aria-label="−">−</button></div>
+<div class="world-zoom"><button id="closer" aria-label="{zin}">+</button><button id="farther" aria-label="{zout}">−</button></div>
 <div class="world-info"><strong>{shown} <bdi>{4} / {total}</bdi></strong>{clock}<details><summary>{5}</summary>{feeds} · SGP4 → ITRF<br>{6}<br>{missing} {7} · |Δt| &gt; 7 d {8} · {failed} {9}{10}</details></div>"##,
                 t("sky.find"),
                 t("nav.searchLabel"),

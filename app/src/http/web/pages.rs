@@ -66,6 +66,17 @@ impl Page<'_> {
         if self.path == "/screening/socrates" {
             return self.forecast(db, false);
         }
+        if self.path == "/observations" {
+            return self.observations(db, store::now_ms().map_err(|_| Failure::internal())?);
+        }
+        if self.path == "/"
+            && replay::resource("/viewer/clock.wasm").is_some()
+            && let Ok(globe) = self.globe(db)
+            && globe.contains("data-fleet=")
+        {
+            let (badge, assessment) = self.safety(db);
+            return Ok(self.scene(globe, badge, assessment));
+        }
         let s = Summary::read(db)?;
         let hero = format!(
             r#"<section class="sky-hero sky-panorama"><div class="sky-eyebrow">{}</div><h1>{}</h1>
@@ -82,24 +93,8 @@ impl Page<'_> {
             t("sky.browse"),
             t("globe.title")
         );
-        let mut out = if replay::resource("/viewer/clock.wasm").is_some() {
-            self.globe(db).unwrap_or_default()
-        } else {
-            String::new()
-        };
-        let interactive = out.contains("data-fleet=");
-        let (badge, assessment) = self.safety(db);
-        if interactive {
-            out = format!(r#"<div class="world-frame">{out}{badge}</div>"#);
-            out.push_str(r#"<div class="sky-wrap sky-home">"#);
-        } else {
-            out = hero.clone();
-        }
-        out += &assessment;
-        if interactive {
-            out += "</div>";
-            out += &hero;
-        }
+        let mut out = hero;
+        out += &self.safety(db).1;
         out += &self.observations(db, store::now_ms().map_err(|_| Failure::internal())?)?;
         out += &self.forecast(db, true)?;
         out += &format!(

@@ -1,5 +1,8 @@
 {
   "zh-CN": {
+    "scene.close": "关闭",
+    "scene.zoomIn": "放大",
+    "scene.zoomOut": "缩小",
     "globe.loading": "正在加载三维地球…",
     "safety.checked": "上次核验",
     "safety.latestMessage": "最新通报",
@@ -339,6 +342,9 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "scene.close": "關閉",
+    "scene.zoomIn": "放大",
+    "scene.zoomOut": "縮小",
     "globe.loading": "正在載入三維地球…",
     "safety.checked": "上次核驗",
     "safety.latestMessage": "最新通報",
@@ -678,6 +684,9 @@
     "launch.status": "狀態"
   },
   "en": {
+    "scene.close": "Close",
+    "scene.zoomIn": "Zoom in",
+    "scene.zoomOut": "Zoom out",
     "globe.loading": "Loading 3D Earth…",
     "safety.checked": "Last checked",
     "safety.latestMessage": "Latest message issued",
@@ -1017,6 +1026,9 @@
     "launch.status": "Status"
   },
   "ja": {
+    "scene.close": "閉じる",
+    "scene.zoomIn": "拡大",
+    "scene.zoomOut": "縮小",
     "globe.loading": "3D 地球を読み込み中…",
     "safety.checked": "最終確認",
     "safety.latestMessage": "最新の通報発行",
@@ -1356,6 +1368,9 @@
     "launch.status": "状態"
   },
   "ko": {
+    "scene.close": "닫기",
+    "scene.zoomIn": "확대",
+    "scene.zoomOut": "축소",
     "globe.loading": "3D 지구 로드 중…",
     "safety.checked": "마지막 확인",
     "safety.latestMessage": "최신 통보 발행",
@@ -1695,6 +1710,9 @@
     "launch.status": "상태"
   },
   "es": {
+    "scene.close": "Cerrar",
+    "scene.zoomIn": "Acercar",
+    "scene.zoomOut": "Alejar",
     "globe.loading": "Cargando la Tierra en 3D…",
     "safety.checked": "Última comprobación",
     "safety.latestMessage": "Último aviso emitido",
@@ -2034,6 +2052,9 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "scene.close": "Fechar",
+    "scene.zoomIn": "Ampliar",
+    "scene.zoomOut": "Reduzir",
     "globe.loading": "Carregando a Terra em 3D…",
     "safety.checked": "Última verificação",
     "safety.latestMessage": "Último aviso emitido",
@@ -2373,6 +2394,9 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "scene.close": "Fermer",
+    "scene.zoomIn": "Agrandir",
+    "scene.zoomOut": "Réduire",
     "globe.loading": "Chargement du globe 3D…",
     "safety.checked": "Dernière vérification",
     "safety.latestMessage": "Dernier avis émis",
@@ -2712,6 +2736,9 @@
     "launch.status": "État"
   },
   "de": {
+    "scene.close": "Schließen",
+    "scene.zoomIn": "Vergrößern",
+    "scene.zoomOut": "Verkleinern",
     "globe.loading": "3D-Globus wird geladen…",
     "safety.checked": "Zuletzt geprüft",
     "safety.latestMessage": "Letzte Meldung",
@@ -3051,6 +3078,9 @@
     "launch.status": "Status"
   },
   "it": {
+    "scene.close": "Chiudi",
+    "scene.zoomIn": "Ingrandisci",
+    "scene.zoomOut": "Riduci",
     "globe.loading": "Caricamento del globo 3D…",
     "safety.checked": "Ultima verifica",
     "safety.latestMessage": "Ultimo avviso emesso",
@@ -3390,6 +3420,9 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "scene.close": "Закрыть",
+    "scene.zoomIn": "Приблизить",
+    "scene.zoomOut": "Отдалить",
     "globe.loading": "Загрузка 3D-глобуса…",
     "safety.checked": "Последняя проверка",
     "safety.latestMessage": "Последнее сообщение",
@@ -3729,6 +3762,9 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "scene.close": "إغلاق",
+    "scene.zoomIn": "تكبير",
+    "scene.zoomOut": "تصغير",
     "globe.loading": "جارٍ تحميل الكرة الأرضية ثلاثية الأبعاد…",
     "safety.checked": "آخر تحقق",
     "safety.latestMessage": "آخر إشعار صادر",
@@ -4068,6 +4104,9 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "scene.close": "बंद करें",
+    "scene.zoomIn": "ज़ूम इन",
+    "scene.zoomOut": "ज़ूम आउट",
     "globe.loading": "3D पृथ्वी लोड हो रही है…",
     "safety.checked": "पिछली जाँच",
     "safety.latestMessage": "नवीनतम सूचना जारी",
@@ -4407,6 +4446,9 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "scene.close": "Tutup",
+    "scene.zoomIn": "Perbesar",
+    "scene.zoomOut": "Perkecil",
     "globe.loading": "Memuat Bumi 3D…",
     "safety.checked": "Terakhir diperiksa",
     "safety.latestMessage": "Pemberitahuan terakhir diterbitkan",
@@ -4746,6 +4788,9 @@
     "launch.status": "Status"
   },
   "vi": {
+    "scene.close": "Đóng",
+    "scene.zoomIn": "Phóng to",
+    "scene.zoomOut": "Thu nhỏ",
     "globe.loading": "Đang tải Trái Đất 3D…",
     "safety.checked": "Kiểm tra gần nhất",
     "safety.latestMessage": "Thông báo mới nhất",
@@ -5085,6 +5130,9 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "scene.close": "ปิด",
+    "scene.zoomIn": "ขยาย",
+    "scene.zoomOut": "ย่อ",
     "globe.loading": "กำลังโหลดโลก 3 มิติ…",
     "safety.checked": "ตรวจสอบล่าสุด",
     "safety.latestMessage": "ออกประกาศล่าสุด",
@@ -5424,6 +5472,9 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "scene.close": "Kapat",
+    "scene.zoomIn": "Yakınlaştır",
+    "scene.zoomOut": "Uzaklaştır",
     "globe.loading": "3B Dünya yükleniyor…",
     "safety.checked": "Son kontrol",
     "safety.latestMessage": "Son bildirim",
@@ -5763,6 +5814,9 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "scene.close": "Sluiten",
+    "scene.zoomIn": "Inzoomen",
+    "scene.zoomOut": "Uitzoomen",
     "globe.loading": "3D-wereldbol laden…",
     "safety.checked": "Laatst gecontroleerd",
     "safety.latestMessage": "Laatste melding",
@@ -6102,6 +6156,9 @@
     "launch.status": "Status"
   },
   "pl": {
+    "scene.close": "Zamknij",
+    "scene.zoomIn": "Przybliż",
+    "scene.zoomOut": "Oddal",
     "globe.loading": "Wczytywanie globu 3D…",
     "safety.checked": "Ostatnia kontrola",
     "safety.latestMessage": "Ostatni komunikat",
@@ -6441,6 +6498,9 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "scene.close": "بستن",
+    "scene.zoomIn": "بزرگ‌نمایی",
+    "scene.zoomOut": "کوچک‌نمایی",
     "globe.loading": "در حال بارگیری کرهٔ زمین سه‌بعدی…",
     "safety.checked": "آخرین بررسی",
     "safety.latestMessage": "آخرین اطلاعیه",
@@ -6780,6 +6840,9 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "scene.close": "Закрити",
+    "scene.zoomIn": "Наблизити",
+    "scene.zoomOut": "Віддалити",
     "globe.loading": "Завантаження 3D-глобуса…",
     "safety.checked": "Остання перевірка",
     "safety.latestMessage": "Останнє повідомлення",
@@ -7119,6 +7182,9 @@
     "launch.status": "Стан"
   },
   "he": {
+    "scene.close": "סגירה",
+    "scene.zoomIn": "הגדלה",
+    "scene.zoomOut": "הקטנה",
     "globe.loading": "טוען את כדור הארץ בתלת־ממד…",
     "safety.checked": "בדיקה אחרונה",
     "safety.latestMessage": "הודעה אחרונה",
