@@ -13,7 +13,7 @@ use spacesafety_catalogue::assessment::{
 };
 use spacesafety_gp::chrono::{DateTime, Utc};
 use std::fmt::Write;
-fn stamp(t: DateTime<Utc>) -> String {
+pub(super) fn stamp(t: DateTime<Utc>) -> String {
     format!("<bdi>{} UTC</bdi>", t.format("%Y-%m-%d %H:%M"))
 }
 fn fit_key(status: FitStatus) -> &'static str {

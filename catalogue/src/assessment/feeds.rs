@@ -1,0 +1,313 @@
+//! Public, fixed inventory. Never serialize database-supplied identifiers or errors.
+use super::{
+    AlertClock, BTreeMap, Connection, Result, Serialize, SyncState, Time, assessment_time,
+};
+
+#[test]
+fn confirmation_boundaries_and_recovery() {
+    let db = Connection::open_in_memory().unwrap();
+    let at = "2026-12-29T12:00:00Z"
+        .parse::<Time>()
+        .unwrap()
+        .timestamp_millis();
+    assert!(
+        FeedCheck::read(&db, at)
+            .unwrap()
+            .iter()
+            .all(|c| c.state == SyncState::Unconfirmed)
+    );
+    db.execute_batch(
+        "CREATE TABLE source_fetches(source_id,status,finished_at,error);
+    INSERT INTO source_fetches VALUES
+    ('space-track-cdm-public','ok','2026-12-29T08:00:00Z',NULL),
+    ('space-track-cdm-public','unchanged','2026-12-29T09:00:00Z',NULL),
+    ('space-track-cdm-public','ok','2026-12-29T10:00:00Z','hidden'),
+    ('space-track-cdm-public','ok','2026-12-29T12:01:00Z',NULL),
+    ('space-track-cdm-public','failed','malformed',NULL),
+    ('public-radio','failed','2026-12-29T09:00:00Z',NULL),
+    ('public-radio','ok','2026-12-29T11:30:00Z',NULL),
+    ('private','ok','2026-12-29T10:00:00Z',NULL);
+    CREATE TABLE data_sources(id,refresh_minutes);
+    INSERT INTO data_sources VALUES ('public-radio',30);",
+    )
+    .unwrap();
+    let checks = FeedCheck::read(&db, at).unwrap();
+    let c = &checks[0];
+    assert_eq!(c.state, SyncState::Current);
+    assert_eq!(
+        c.failure_after_confirmation.unwrap().timestamp_millis(),
+        at - 7200000
+    );
+    assert_eq!(
+        super::stamps(&db, assessment_time(at).unwrap()).unwrap()[c.id],
+        c.confirmed.unwrap()
+    );
+    let radio = checks.iter().find(|c| c.id == "public-radio").unwrap();
+    assert_eq!(radio.state, SyncState::Current);
+    assert!(radio.failure_after_confirmation.is_none());
+    assert!(!checks.iter().any(|c| c.id == "private"));
+    assert_eq!(
+        FeedCheck::read(&db, at + 1).unwrap()[0].state,
+        SyncState::Stale
+    );
+    assert!(
+        FeedCheck::read(&db, at + 60000).unwrap()[0]
+            .failure_after_confirmation
+            .is_none()
+    );
+}
+pub fn threshold(id: &str) -> i64 {
+    if id.starts_with("space-track-cdm") {
+        180
+    } else if id.starts_with("space-track-gp")
+        || id.starts_with("spacebook-xp")
+        || matches!(id, "spacebook-omm-json" | "spacebook-omm-kvn")
+    {
+        300
+    } else if id.starts_with("space-track-tip") {
+        1560
+    } else {
+        match id {
+            "public-radio" | "public-solar" => 10,
+            "public-manifest" | "public-gp" => 240,
+            "public-spacebook-omm" => 480,
+            _ if id.ends_with("-debris") => 240,
+            "public-socrates" => 960,
+            _ => 1800,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FeedGroup {
+    Safety,
+    Orbit,
+    SupGp,
+    Catalogue,
+    Environment,
+    Population,
+}
+
+#[derive(Debug, Serialize)]
+pub struct FeedCheck {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub group: FeedGroup,
+    pub confirmed: Option<Time>,
+    pub failure_after_confirmation: Option<Time>,
+    pub limit_minutes: i64,
+    pub state: SyncState,
+}
+const FEEDS: &[(&str, &str, FeedGroup)] = &[
+    (
+        "space-track-cdm-public",
+        "Space-Track CDM",
+        FeedGroup::Safety,
+    ),
+    ("public-socrates", "CelesTrak SOCRATES", FeedGroup::Safety),
+    (
+        "keeptrack-conjunctions",
+        "KeepTrack SOCRATES",
+        FeedGroup::Safety,
+    ),
+    ("space-track-tip", "Space-Track TIP", FeedGroup::Safety),
+    ("space-track-decay", "Space-Track DECAY", FeedGroup::Safety),
+    (
+        "keeptrack-reentries",
+        "KeepTrack Reentry",
+        FeedGroup::Safety,
+    ),
+    (
+        "discos-fragmentations",
+        "ESA DISCOS Fragmentation",
+        FeedGroup::Safety,
+    ),
+    ("space-track-gp", "Space-Track GP", FeedGroup::Orbit),
+    ("public-gp", "CelesTrak GP", FeedGroup::Orbit),
+    ("public-spacebook-omm", "Spacebook OMM", FeedGroup::Orbit),
+    ("public-manifest", "Starlink Manifest", FeedGroup::Orbit),
+    ("spacebook-entity-tle", "Spacebook TLE", FeedGroup::Orbit),
+    ("spacebook-xp-tle", "Spacebook XP TLE", FeedGroup::Orbit),
+    ("spacebook-omm-kvn", "Spacebook OMM KVN", FeedGroup::Orbit),
+    ("spacebook-omm-xml", "Spacebook OMM XML", FeedGroup::Orbit),
+    (
+        "public-cosmos-2251-debris",
+        "CelesTrak COSMOS-2251",
+        FeedGroup::Orbit,
+    ),
+    (
+        "public-fengyun-1c-debris",
+        "CelesTrak FENGYUN-1C",
+        FeedGroup::Orbit,
+    ),
+    (
+        "public-iridium-33-debris",
+        "CelesTrak IRIDIUM-33",
+        FeedGroup::Orbit,
+    ),
+    ("public-supgp-ast", "SupGP AST", FeedGroup::SupGp),
+    ("public-supgp-css", "SupGP CSS", FeedGroup::SupGp),
+    ("public-supgp-eumetsat", "SupGP EUMETSAT", FeedGroup::SupGp),
+    ("public-supgp-iridium", "SupGP IRIDIUM", FeedGroup::SupGp),
+    ("public-supgp-iss", "SupGP ISS", FeedGroup::SupGp),
+    ("public-supgp-kuiper", "SupGP KUIPER", FeedGroup::SupGp),
+    ("public-supgp-oneweb", "SupGP ONEWEB", FeedGroup::SupGp),
+    ("public-supgp-planet", "SupGP PLANET", FeedGroup::SupGp),
+    ("public-supgp-starlink", "SupGP STARLINK", FeedGroup::SupGp),
+    ("public-satcat", "CelesTrak SATCAT", FeedGroup::Catalogue),
+    (
+        "space-track-satcat",
+        "Space-Track SATCAT",
+        FeedGroup::Catalogue,
+    ),
+    ("discos-objects", "ESA DISCOS Objects", FeedGroup::Catalogue),
+    (
+        "keeptrack-catalogue",
+        "KeepTrack Catalogue",
+        FeedGroup::Catalogue,
+    ),
+    (
+        "public-spacebook-satcat",
+        "Spacebook SATCAT",
+        FeedGroup::Catalogue,
+    ),
+    (
+        "spacebook-satcat-csv",
+        "Spacebook SATCAT CSV",
+        FeedGroup::Catalogue,
+    ),
+    (
+        "spacebook-satcat-details",
+        "Spacebook Details",
+        FeedGroup::Catalogue,
+    ),
+    (
+        "spacebook-satcat-details-csv",
+        "Spacebook Details CSV",
+        FeedGroup::Catalogue,
+    ),
+    (
+        "spacebook-satcat-supplemental",
+        "Spacebook Supplemental",
+        FeedGroup::Catalogue,
+    ),
+    ("public-solar", "GOES XRS", FeedGroup::Environment),
+    ("public-radio", "SatNOGS", FeedGroup::Environment),
+    ("celestrak-sw-csv", "CelesTrak SW", FeedGroup::Environment),
+    ("celestrak-eop-csv", "CelesTrak EOP", FeedGroup::Environment),
+    (
+        "spacebook-spaceweather",
+        "Spacebook SW",
+        FeedGroup::Environment,
+    ),
+    ("spacebook-eop", "Spacebook EOP", FeedGroup::Environment),
+    (
+        "space-track-launch-site",
+        "Space-Track Launch Site",
+        FeedGroup::Population,
+    ),
+    (
+        "space-track-boxscore",
+        "Space-Track Boxscore",
+        FeedGroup::Population,
+    ),
+    (
+        "keeptrack-launches",
+        "KeepTrack Launches",
+        FeedGroup::Population,
+    ),
+    (
+        "keeptrack-upcoming",
+        "KeepTrack Upcoming",
+        FeedGroup::Population,
+    ),
+    (
+        "keeptrack-metrics",
+        "KeepTrack Metrics",
+        FeedGroup::Population,
+    ),
+];
+
+pub(super) fn error_guard(db: &Connection) -> Result<&'static str> {
+    Ok(
+        if db
+            .prepare("SELECT * FROM main.source_fetches LIMIT 0")?
+            .column_names()
+            .contains(&"error")
+        {
+            "coalesce(error,'')<>''"
+        } else {
+            "0"
+        },
+    )
+}
+
+impl FeedCheck {
+    /// Latest completed checks at or before the requested instant. A snapshot alone
+    /// is not evidence of a successful request. Use a read transaction for one view.
+    pub fn read(db: &Connection, at_ms: i64) -> Result<Vec<Self>> {
+        let at = assessment_time(at_ms)?;
+        let mut checks = BTreeMap::new();
+        for &(id, label, group) in FEEDS {
+            checks.insert(
+                id,
+                Self {
+                    id,
+                    label,
+                    group,
+                    confirmed: None,
+                    failure_after_confirmation: None,
+                    limit_minutes: threshold(id),
+                    state: SyncState::Unconfirmed,
+                },
+            );
+        }
+        if db.table_exists(None, "data_sources")? {
+            let q = db.prepare("SELECT * FROM main.data_sources LIMIT 0")?;
+            if ["id", "refresh_minutes"]
+                .iter()
+                .all(|k| q.column_names().contains(k))
+            {
+                let mut q=db.prepare("SELECT id,refresh_minutes FROM main.data_sources WHERE id LIKE 'public-%' AND typeof(refresh_minutes)='integer'")?;
+                let mut rows = q.query([])?;
+                while let Some(r) = rows.next()? {
+                    if let Some(c) = checks.get_mut(r.get_ref(0)?.as_str()?) {
+                        let interval: i64 = r.get(1)?;
+                        if (1..=525600).contains(&interval) {
+                            c.limit_minutes = c.limit_minutes.max(interval);
+                        }
+                    }
+                }
+            }
+        }
+        if db.table_exists(None, "source_fetches")? {
+            let mut q=db.prepare(&format!("SELECT source_id,finished_at,status='failed' OR ({}) FROM main.source_fetches WHERE status IN ('ok','unchanged','failed') AND typeof(finished_at)='text' AND typeof(source_id)='text'",error_guard(db)?))?;
+            let mut rows = q.query([])?;
+            while let Some(r) = rows.next()? {
+                if let Some(c) = checks.get_mut(r.get_ref(0)?.as_str()?)
+                    && let Ok(t) = r.get_ref(1)?.as_str()?.parse::<Time>()
+                    && t <= at
+                {
+                    let dest = if r.get(2)? {
+                        &mut c.failure_after_confirmation
+                    } else {
+                        &mut c.confirmed
+                    };
+                    *dest = (*dest).max(Some(t));
+                }
+            }
+        }
+        Ok(FEEDS
+            .iter()
+            .map(|(id, _, _)| {
+                let mut c = checks.remove(id).unwrap();
+                if c.failure_after_confirmation <= c.confirmed {
+                    c.failure_after_confirmation = None;
+                }
+                c.state = AlertClock::new(at, c.confirmed, None, c.limit_minutes).state;
+                c
+            })
+            .collect())
+    }
+}

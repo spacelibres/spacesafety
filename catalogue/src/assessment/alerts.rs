@@ -17,7 +17,7 @@ pub struct AlertClock {
     pub state: SyncState,
 }
 impl AlertClock {
-    fn new(
+    pub(super) fn new(
         at: Time,
         confirmed: Option<Time>,
         latest_issued: Option<Time>,

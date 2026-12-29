@@ -6,6 +6,7 @@ use spacesafety::catalogue::{Heights, SatcatEntry};
 use spacesafety_gp::chrono::{DateTime, Duration, SecondsFormat, Utc};
 use std::collections::{BTreeMap, BTreeSet};
 mod alerts;
+pub mod feeds;
 pub use alerts::{AlertClock, AlertClocks, SyncState};
 mod encounters;
 mod keeptrack;
@@ -135,6 +136,7 @@ pub struct Weather {
 }
 #[derive(Debug, Serialize)]
 pub struct Assessment {
+    pub feed_checks: Vec<feeds::FeedCheck>,
     pub keeptrack_summary: Option<KeepTrackSummary>,
     pub participant_coverage: ParticipantCoverage,
     pub participant_epochs: Option<ParticipantEpochs>,
@@ -343,7 +345,7 @@ fn stamps(db: &Connection, at: Time) -> Result<BTreeMap<String, Time>> {
         }
     }
     if db.table_exists(None, "source_fetches")? {
-        let mut q=db.prepare("SELECT source_id,finished_at FROM source_fetches WHERE source_id IN ('public-socrates','space-track-cdm-public','space-track-tip','space-track-gp','space-track-satcat','public-spacebook-satcat','discos-objects','keeptrack-catalogue') AND status IN ('ok','unchanged') AND finished_at IS NOT NULL")?;
+        let mut q=db.prepare(&format!("SELECT source_id,finished_at FROM source_fetches WHERE NOT ({}) AND source_id IN ('public-socrates','space-track-cdm-public','space-track-tip','space-track-gp','space-track-satcat','public-spacebook-satcat','discos-objects','keeptrack-catalogue') AND status IN ('ok','unchanged') AND typeof(finished_at)='text'",feeds::error_guard(db)?))?;
         let mut rows = q.query([])?;
         while let Some(r) = rows.next()? {
             if let Ok(t) = r.get_ref(1)?.as_str()?.parse::<Time>()
@@ -599,6 +601,7 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         s.by_kind = Some(encounters::groups(s.map_events.iter().map(|e| e.kinds)));
     }
     Ok(Assessment {
+        feed_checks: feeds::FeedCheck::read(db, at_ms)?,
         keeptrack_summary: keeptrack::compare(db, at, &objects, fetched.get("socrates").copied())?,
         participant_coverage,
         participant_epochs,

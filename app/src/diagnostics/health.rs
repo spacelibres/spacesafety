@@ -32,27 +32,7 @@ const TABLES: &[(&str, &str)] = &[
     ("space_weather", "空间天气"),
     ("earth_orientation", "地球定向参数"),
 ];
-fn threshold(id: &str) -> i64 {
-    if id.starts_with("space-track-cdm") {
-        180
-    } else if id.starts_with("space-track-gp")
-        || id.starts_with("spacebook-xp")
-        || matches!(id, "spacebook-omm-json" | "spacebook-omm-kvn")
-    {
-        300
-    } else if id.starts_with("space-track-tip") {
-        1560
-    } else {
-        match id {
-            "public-radio" | "public-solar" => 10,
-            "public-manifest" | "public-gp" => 240,
-            "public-spacebook-omm" => 480,
-            _ if id.ends_with("-debris") => 240,
-            "public-socrates" => 960,
-            _ => 1800,
-        }
-    }
-}
+use spacesafety_catalogue::assessment::feeds::threshold;
 struct Endpoint {
     enabled: bool,
     interval: i64,

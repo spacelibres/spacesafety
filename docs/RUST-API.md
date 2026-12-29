@@ -1,5 +1,9 @@
 # SpaceSafety Rust 库与调用入口
 
+### 各来源核验时间
+
+在只读事务内调用 `spacesafety_catalogue::assessment::feeds::FeedCheck::read(&tx, at_ms)`。仅查询核验记录与周期配置，无须载入轨道、全量评估或联网。全局评估和 MCP `leo_assessment` 也返回 `feed_checks`。每项给出固定 id、label、group、confirmed、failure_after_confirmation、limit_minutes 和 state。state 为 current、stale 或 unconfirmed，后续失败单独记录。时间均为 UTC。
+
 ### KeepTrack 同源摘要
 
 全局 `keeptrack_summary` 比较 KeepTrack 交会摘要与未按距离或速度筛选的 SOCRATES。仅统计未来 72 小时、至少一方属于低轨编目的有效记录，按无序 NORAD 对和确切接近时间去重。匹配要求同对、同窗口、时差不超过 10 分钟。received_at 为摘要接收时间，超过 24 小时标旧。无可核验的完整表时 matched 和 unmatched 为空。摘要缺失、混批或超过 4096 行保护上限时不对照。Rust 可查 unmatched_ids，序列化只传统计。两份快照可能不同步，不能合计或视为独立观测。

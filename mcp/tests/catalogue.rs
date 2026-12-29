@@ -134,6 +134,14 @@ fn host_database_only() {
         vec![json!({}), json!({"path":"private.sqlite"})],
     );
     assert!(advertised(&review[0], "leo_assessment"));
+    let feeds = review[1]["result"]["structuredContent"]["feed_checks"]
+        .as_array()
+        .unwrap();
+    assert!(
+        feeds
+            .iter()
+            .any(|c| c["id"] == "space-track-tip" && c["state"] == "unconfirmed")
+    );
     assert_eq!(
         review[1]["result"]["structuredContent"].get("keeptrack_summary"),
         Some(&serde_json::Value::Null)

@@ -1,6 +1,7 @@
 //! Loopback preview. No shared API router, write switch or network fetches.
 use super::*;
 use std::{collections::BTreeMap, sync::LazyLock};
+mod checks;
 mod docs;
 mod environment;
 mod feedback;
@@ -389,6 +390,7 @@ fn route(method: &Method, uri: &hyper::Uri, cookies: &str) -> Api<Reply> {
 
         "/"
         | "/observations"
+        | "/observations/checks"
         | "/catalogue"
         | "/screening/socrates"
         | "/reentry"

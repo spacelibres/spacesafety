@@ -32,6 +32,9 @@ impl Summary {
 }
 impl Page<'_> {
     pub(super) fn render(&self, db: &Connection) -> Api<String> {
+        if self.path == "/observations/checks" {
+            return self.checks(db);
+        }
         if self.path == "/globe" {
             return self.globe(db);
         }
