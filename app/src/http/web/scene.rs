@@ -155,6 +155,12 @@ impl Page<'_> {
         let t = |k| self.t(k);
         let shield = self.target_shield(None);
         let unplaced = t("scene.unplaced");
+        use spacesafety_catalogue::assessment::MarkerSource;
+        let marker_label = match preview.and_then(|p| p.marker_source.as_ref()) {
+            Some(MarkerSource::Cdm) => "Space-Track CDM".to_owned(),
+            Some(MarkerSource::Local) => t("safety.sweep"),
+            None => t("safety.map"),
+        };
         let missing_panel = format!(
             r#"<section id="unplaced" data-view="missing" hidden data-future="{}" data-stale="|Δt| &gt; 7 d" data-missing="{}" data-failed="SGP4 · {}" data-unknown="{}">
 <output role="status"></output><div class="map-layers"><button type="button" aria-label="{}" hidden>‹</button><select aria-label="NORAD"></select><button type="button" aria-label="{}" hidden>›</button>
@@ -169,7 +175,7 @@ impl Page<'_> {
         );
         let checks = format!("{}{warnings}", t("safety.checked"));
         format!(
-            r#"<div id="scene" class="world-frame" data-build="{build}" data-markers='{markers}' data-safety="/scene/safety?lang={lang}">{globe}<nav class="scene-tools" aria-label="{}">{tools}</nav>
+            r#"<div id="scene" class="world-frame" data-build="{build}" data-markers='{markers}' data-marker-label="{marker_label}" data-safety="/scene/safety?lang={lang}">{globe}<nav class="scene-tools" aria-label="{}">{tools}</nav>
 <button id="scene-refresh" type="button" hidden aria-label="{refresh}" data-stale="{stale}" data-clear="{clear}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button>
 <button id="missing-tool" type="button" hidden aria-label="{unplaced}" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3l18 18M9 5a7 7 0 0 1 10 9M5 7a7 7 0 0 0 0 7l7 8 4-5M10 10a3 3 0 0 0 4 4"/></svg></button>
 <button id="band-reset" hidden title="{}" aria-label="{}"><bdi></bdi> ×</button>

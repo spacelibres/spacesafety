@@ -93,6 +93,7 @@ fn safety_missing_data_and_html() {
             spacesafety_catalogue::assessment::scene_preview(&db, store::now_ms().unwrap())
                 .unwrap();
         let initial = page.scene("globe".into(), Some(&preview));
+        assert!(initial.contains(r#"data-marker-label="Space-Track CDM""#));
         assert!(initial.contains(r#"id="missing-tool" type="button" hidden"#));
         assert!(initial.contains(&page.t("scene.unplaced")));
         assert!(initial.contains(r#"id="unplaced" data-view="missing" hidden"#));

@@ -189,7 +189,7 @@ function bindScene(root) {
   tool.gaps=(ids,label,empty=false)=>{
     if(empty && ids.length) {openMissing(ids,label);return;}
     missing.hidden=!ids.length;
-    missing.setAttribute("aria-label",gapLabel+" · "+ids.length);
+    missing.setAttribute("aria-label",[gapLabel,label,ids.length].filter(Boolean).join(" · "));
     if(ids.length) missing.dataset.count=String(ids.length);
     else delete missing.dataset.count;
     missing.onclick=ids.length?()=>openMissing(ids,label):null;
@@ -532,7 +532,14 @@ async function startViewer(version, prepared) {
         const layerOf = b => b.hasAttribute("data-gap-layer") ? "gap" : rows[b.dataset.layerStart].dataset.source;
         let layer;
         const matchesLayer = b => layer==="gap" ? b.parentElement.hasAttribute("data-gap") : b.parentElement.dataset.source===layer;
-        updateRings=()=>scene.mark_review(encounterActive?new Uint32Array():Uint32Array.from(located.filter(matchesLayer),index),warning);
+        updateRings=()=>{
+          scene.mark_review(encounterActive?new Uint32Array():Uint32Array.from(located.filter(matchesLayer),index),warning);
+          if (!tools || subset) return;
+          const tab=Array.from(layers).find(b=>layerOf(b)===layer);
+          const label=tab?.getAttribute("aria-label") || tab?.textContent.trim();
+          const absent=controls.filter(b=>matchesLayer(b) && !slots.has(b.dataset.point));
+          tools.gaps([...new Set(absent.map(b=>Number(b.dataset.point)))],label);
+        };
         const show = (i,source=rows[i].dataset.source) => {
           if (layer !== source) {
             layer = source;
@@ -588,6 +595,7 @@ async function startViewer(version, prepared) {
         review.hidden = false;
         document.dispatchEvent(new CustomEvent("spaceeyes-focus",{detail:points[activeIndex()][0]}));
       } else if(tools) {
+        tools.gaps([]);
         scene.mark_review(new Uint32Array(),warning);
         request();
       }
@@ -599,8 +607,14 @@ async function startViewer(version, prepared) {
       else {
         const pairs=JSON.parse(el("scene").dataset.markers);
         const index=id=>slots.get(String(id));
-        initialIndex=pairs[0]?.map(index).find(i=>i!==undefined);
-        scene.mark_review(Uint32Array.from(pairs.flat().map(index).filter(i=>i!==undefined)),warning);
+        const indices=Uint32Array.from(new Set(pairs.flat().map(index).filter(Number.isInteger)));
+        initialIndex=indices[0];
+        const absent=JSON.parse(fleet.dataset.frame).unplaced || [];
+        updateRings=()=>{
+          scene.mark_review(encounterActive?new Uint32Array():indices,warning);
+          if (!subset) tools.gaps(absent,el("scene").dataset.markerLabel);
+        };
+        updateRings();
       }
     } else if(review) connectSafety();
     canvas.hidden = false;

@@ -1,6 +1,24 @@
 use super::*;
 
 #[test]
+fn review_gaps_use_rendered_ids_in_event_order() {
+    let mut frame = Snapshot::default();
+    let pairs = [[9, 4], [4, 7], [3, 9]];
+    assert_eq!(frame.unplaced(&pairs), [9, 4, 7, 3]);
+    for norad in [7, 9, u64::from(u32::MAX) + 5] {
+        frame.dots.push(Dot {
+            norad,
+            metres: [0; 3],
+            height_km: 500,
+            inertial_cm_s: [0; 3],
+        });
+    }
+    assert_eq!(frame.unplaced(&pairs), [4, 3]);
+    assert!(frame.unplaced(&[[9, 7]]).is_empty());
+    assert!(frame.unplaced(&[]).is_empty());
+}
+
+#[test]
 fn workspace_viewer_assets() {
     let db = super::super::tests::fixture();
     for path in [

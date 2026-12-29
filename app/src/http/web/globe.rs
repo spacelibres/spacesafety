@@ -20,6 +20,25 @@ struct Dot {
     inertial_cm_s: [i32; 3],
 }
 impl Snapshot {
+    // Keep only the review set in memory, in event order for the dialog.
+    fn unplaced(&self, pairs: &[[u32; 2]]) -> Vec<u32> {
+        let mut pending: std::collections::HashSet<_> = pairs.iter().flatten().copied().collect();
+        for dot in &self.dots {
+            if pending.is_empty() {
+                return Vec::new();
+            }
+            if let Ok(id) = u32::try_from(dot.norad) {
+                pending.remove(&id);
+            }
+        }
+        pairs
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|id| pending.remove(id))
+            .collect()
+    }
+
     fn total(&self) -> usize {
         self.coverage.counts.total()
     }
@@ -107,6 +126,14 @@ impl Page<'_> {
         self.render_globe(db, false)
     }
     pub(super) fn render_globe(&self, db: &Connection, protected: bool) -> Api<String> {
+        self.globe_with_markers(db, protected, &[])
+    }
+    pub(super) fn globe_with_markers(
+        &self,
+        db: &Connection,
+        protected: bool,
+        pairs: &[[u32; 2]],
+    ) -> Api<String> {
         let t = |key| self.t(key);
         let title = t("globe.title");
         let q = utf8_percent_encode(self.q, NON_ALPHANUMERIC);
@@ -304,7 +331,7 @@ impl Page<'_> {
             "{}".to_owned()
         };
         let fallback_hidden = if home { " hidden" } else { "" };
-        let frame = serde_json::json!({"ms":instant.timestamp_millis(),"axes":transform.axes(false),"motion":motion});
+        let frame = serde_json::json!({"ms":instant.timestamp_millis(),"axes":transform.axes(false),"motion":motion,"unplaced":snapshot.unplaced(pairs)});
         let id = first.norad;
         write!(out,r#"<div class="sky-stage" data-frame='{frame}' data-fleet='{data}' data-omitted='{excluded}' dir="ltr">{preview}<canvas id="earth" hidden aria-label="{title}"></canvas></div>
 <div class="sky-line"><a id="target" href="/catalogue/{id}">NORAD {id} →</a><span>{} ≈ <bdi id="height">{} km</bdi></span></div>

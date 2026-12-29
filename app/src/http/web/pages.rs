@@ -75,15 +75,18 @@ impl Page<'_> {
         if self.path == "/observations" {
             return self.observations(db, store::now_ms().map_err(|_| Failure::internal())?);
         }
-        if self.path == "/"
-            && replay::resource("/viewer/clock.wasm").is_some()
-            && let Ok(globe) = self.globe(db)
-            && globe.contains("data-fleet=")
-        {
+        if self.path == "/" && replay::resource("/viewer/clock.wasm").is_some() {
             let preview = store::now_ms()
                 .ok()
                 .and_then(|at| spacesafety_catalogue::assessment::scene_preview(db, at).ok());
-            return Ok(self.scene(globe, preview.as_ref()));
+            let pairs = preview
+                .as_ref()
+                .map_or(&[][..], |p| p.marker_pairs.as_slice());
+            if let Ok(globe) = self.globe_with_markers(db, false, pairs)
+                && globe.contains("data-fleet=")
+            {
+                return Ok(self.scene(globe, preview.as_ref()));
+            }
         }
         let s = Summary::read(db)?;
         let hero = format!(
