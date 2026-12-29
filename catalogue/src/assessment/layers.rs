@@ -46,8 +46,8 @@ pub struct EncounterLayers {
 }
 
 pub(super) struct Public {
-    cdm: Option<Vec<Approach>>,
-    screens: Option<Vec<Approach>>,
+    pub(super) cdm: Option<Vec<Approach>>,
+    pub(super) screens: Option<Vec<Approach>>,
 }
 impl Public {
     pub(super) fn read(

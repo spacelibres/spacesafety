@@ -60,11 +60,7 @@ impl Page<'_> {
                 "launch.title",
                 "M8 14Q10 4 21 3q-1 11-11 13zM8 10l-5 1-1 4 5-1M14 16l-1 5-4 1 1-5M6 18l-3 3M15 9h.1",
             ),
-            (
-                "/reentry",
-                "entry.title",
-                "M20 3L9 14m0-7v7h7M2 21q10-6 20 0",
-            ),
+            ("entry", "entry.title", "M20 3L9 14m0-7v7h7M2 21q10-6 20 0"),
             (
                 "/observations",
                 "sky.observed",
@@ -108,7 +104,7 @@ impl Page<'_> {
 <button id="band-reset" hidden title="{}" aria-label="{}"><bdi></bdi> ×</button>
 <dialog id="scene-dialog" aria-labelledby="scene-title" data-error="{}"><header><h2 id="scene-title"></h2><form method="dialog"><button aria-label="{}">×</button></form></header>
 <div id="scene-body"><section data-view="safety">{assessment}</section><section data-view="review">{badge}<a href="/screening/socrates">SOCRATES ↗</a></section>
-<section data-view="bands" class="leo"><label class="epoch-filter">{} <select id="band-age" disabled><option value="">{}</option><option value="recent">≤ 24 h</option><option value="delayed">24 &lt; Δt ≤ 72 h</option><option value="old">&gt; 72 h</option><option value="unavailable">{}</option></select></label><output id="band-status" role="status"></output></section><section data-view="prefs"></section><section data-view="target">{shield}</section><section data-view="info"></section><section data-view="remote"></section></div></dialog></div>"#,
+<section data-view="bands" class="leo"><label class="epoch-filter">{} <select id="band-age" disabled><option value="">{}</option><option value="recent">≤ 24 h</option><option value="delayed">24 &lt; Δt ≤ 72 h</option><option value="old">&gt; 72 h</option><option value="unavailable">{}</option></select></label><output id="band-status" role="status"></output></section><section data-view="entry"><a href="/reentry">{} ↗</a></section><section data-view="prefs"></section><section data-view="target">{shield}</section><section data-view="info"></section><section data-view="remote"></section></div></dialog></div>"#,
             t("sky.overview"),
             t("pop.any"),
             t("pop.any"),
@@ -116,7 +112,8 @@ impl Page<'_> {
             t("scene.close"),
             t("cat.epoch"),
             t("pop.any"),
-            t("safety.unresolved")
+            t("safety.unresolved"),
+            t("entry.title")
         )
     }
 }

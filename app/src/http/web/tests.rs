@@ -26,7 +26,9 @@ fn safety_missing_data_and_html() {
     db.execute_batch("CREATE TABLE ct_satcat(norad INTEGER PRIMARY KEY,name,kind,center,orbit_type,decay,perigee,apogee,intl);
       INSERT INTO ct_satcat VALUES(1,'<test>','PAY','EA','ORB',NULL,400,410,'2020-001A');
       CREATE TABLE space_track_cdm_public(cdm_id,sat1_norad,sat2_norad,tca,min_range_km,created,pc,emergency);
-      INSERT INTO space_track_cdm_public VALUES(1,1,2,strftime('%Y-%m-%dT%H:%M:%SZ','now','+1 hour'),0.5,strftime('%Y-%m-%dT%H:%M:%SZ','now','-25 hours'),0.00001,1);").unwrap();
+      INSERT INTO space_track_cdm_public VALUES(1,1,2,strftime('%Y-%m-%dT%H:%M:%SZ','now','+1 hour'),0.5,strftime('%Y-%m-%dT%H:%M:%SZ','now','-25 hours'),0.00001,1);
+      CREATE TABLE space_track_tip(norad_id,msg_epoch,decay_epoch,window_min);
+      INSERT INTO space_track_tip VALUES(2,strftime('%Y-%m-%dT%H:%M:%SZ','now','-1 hour'),strftime('%Y-%m-%dT%H:%M:%SZ','now','+30 minutes'),30);").unwrap();
     for lang in LANGS.keys() {
         let args = Words::from([("lang".into(), lang.clone())]);
         let page = Page::parse("/", &args, "").unwrap();
@@ -35,6 +37,8 @@ fn safety_missing_data_and_html() {
             .unwrap()
             .render(&db)
             .unwrap();
+        assert!(single.contains("TCA &gt; TIP × 1"));
+        assert!(single.contains(&page.t("entry.window")));
         assert!(single.contains("Space-Track CDM · 1") && single.contains("500 m"));
         assert!(
             single.contains("href=\"/catalogue/1\"") && single.contains(&page.t("safety.overlap"))
@@ -46,6 +50,7 @@ fn safety_missing_data_and_html() {
             badge.contains(&page.t("safety.checked"))
                 && html.contains(&page.t("safety.latestMessage"))
         );
+        assert!(badge.contains("data-tip=\"2\"") && badge.contains("data-tip-point"));
         assert!(badge.contains("<strong>1</strong>") && html.contains("leo-check"));
         assert!(badge.contains("data-point=\"1\"") && badge.contains("data-point=\"2\""));
         assert!(badge.contains("href=\"#cdm-0\"") && html.contains("id=\"cdm-0\""));

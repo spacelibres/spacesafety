@@ -132,6 +132,13 @@ impl Page<'_> {
             stamp(r.as_of),
             stamp(r.until)
         );
+        self.tip_context(
+            &mut out,
+            r.tip.as_deref(),
+            r.last_observed.as_ref(),
+            &r.alert_clocks.tip,
+            false,
+        );
         for (cdm, label, source, clock) in [
             (true, "Space-Track CDM", r.cdm.as_ref(), &r.alert_clocks.cdm),
             (
@@ -310,6 +317,13 @@ impl Page<'_> {
                         self.sync_warning(&r.alert_clocks.cdm)
                     );
                 }
+                self.tip_context(
+                    &mut badge,
+                    r.tip.as_deref(),
+                    r.last_observed.as_ref(),
+                    &r.alert_clocks.tip,
+                    true,
+                );
                 self.participants(&mut badge, &r, db);
                 self.review_map(&mut badge, &r);
                 (badge, self.safety_report(&r))
@@ -378,6 +392,129 @@ impl Page<'_> {
             }
         }
         html.push_str("</span>");
+    }
+    fn tip_context(
+        &self,
+        out: &mut String,
+        rows: Option<&[assessment::Reentry]>,
+        weather: Option<&assessment::Weather>,
+        clock: &AlertClock,
+        scene: bool,
+    ) {
+        let t = |k| self.t(k);
+        let unavailable = t("sky.unavailable");
+        let count = rows.map_or_else(|| unavailable.clone(), |v| v.len().to_string());
+        let rows = rows.unwrap_or_default();
+        let selected = rows.iter().position(|e| e.related()).unwrap_or(0);
+        if scene {
+            out.push_str(r#"<section id="tip-panel" hidden>"#);
+        }
+        let _ = write!(
+            out,
+            "<h3>Space-Track TIP · {} · {count}</h3><small>{}</small>",
+            t("safety.horizon"),
+            self.alert_time(clock, true)
+        );
+        if scene && !rows.is_empty() {
+            let _ = write!(
+                out,
+                r#"<select id="tip-choice" aria-label="{}">"#,
+                t("entry.title")
+            );
+            for (i, e) in rows.iter().enumerate() {
+                let _ = write!(
+                    out,
+                    r#"<option value="{}"{}>{}NORAD {} · {}</option>"#,
+                    e.norad,
+                    if i == selected { " selected" } else { "" },
+                    if e.related() || e.conflicting {
+                        "⚠ "
+                    } else {
+                        ""
+                    },
+                    e.norad,
+                    stamp(e.predicted)
+                );
+            }
+            out.push_str("</select>");
+        }
+        for (i, e) in rows.iter().enumerate() {
+            let _ = write!(
+                out,
+                r#"<article data-tip="{}"{}>"#,
+                e.norad,
+                if i != selected { " hidden" } else { "" }
+            );
+            if scene {
+                let label = t("safety.locate");
+                let _ = write!(
+                    out,
+                    r#"<div class="map-layers">{}<button data-tip-point disabled aria-label="{label}" title="{label}" data-missing="{unavailable}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 1v7m0 8v7M1 12h7m8 0h7"/></svg></button></div>"#,
+                    self.target_shield(Some(e.norad.into()))
+                );
+            }
+            if e.conflicting {
+                let _ = write!(out, "<strong>⚠ TIP ≠ TIP · {}</strong>", t("safety.verify"));
+            }
+            let _ = write!(
+                out,
+                "<p>{} · <bdi>{}</bdi> · {} {} min</p><small>{} · {}</small>",
+                t("safety.entry"),
+                stamp(e.predicted),
+                t("entry.window"),
+                e.window_min.map_or("—".into(), |n| n.to_string()),
+                t("safety.latestMessage"),
+                stamp(e.issued)
+            );
+            if let Some(p) = &e.previous {
+                let _ = write!(
+                    out,
+                    "<p>{} · <bdi>{} → Δ {:+.1} min</bdi></p>",
+                    t("safety.prior"),
+                    stamp(p.predicted),
+                    p.delta_seconds as f64 / 60.
+                );
+            }
+            for (name, source) in [
+                ("CDM", &e.cdm),
+                ("SOCRATES ≤ 1 km · ≥ 1 km/s", &e.socrates),
+                ("SpaceSafety", &e.local),
+            ] {
+                let _ = write!(out, "<p>{name} · ");
+                if let Some(s) = source {
+                    let _ = write!(out, "{}", s.events);
+                    if let Some(next) = s.next_tca {
+                        let _ = write!(
+                            out,
+                            " · {} TCA <bdi>{}</bdi>",
+                            t("safety.next"),
+                            stamp(next)
+                        );
+                        if let Some(n) = s.after_prediction {
+                            let _ = write!(out, " · <bdi>TCA &gt; TIP × {n}</bdi>");
+                        }
+                    }
+                } else {
+                    out.push_str(&unavailable)
+                }
+                out.push_str("</p>");
+            }
+            let _ = write!(out, "<small>{}</small></article>", t("safety.overlap"));
+        }
+        if let Some(w) = weather {
+            let _ = write!(
+                out,
+                r#"<p><a href="/environment">{}</a> · {} · {} UTC · <bdi>Kp max {:.1} · Ap {}</bdi></p>"#,
+                t("env.title"),
+                t("sky.observed"),
+                esc(&w.day),
+                w.max_kp,
+                w.ap.map_or("—".into(), |n| n.to_string())
+            );
+        }
+        if scene {
+            let _ = write!(out, "<small>{}</small></section>", t("safety.mapNote"));
+        }
     }
     fn participants(&self, html: &mut String, report: &Assessment, db: &Connection) {
         let layers = &report.encounter_layers;

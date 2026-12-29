@@ -13,6 +13,15 @@ function bindScene(root) {
       if (node) panel(name).append(node);
     }
   };
+  const tips=document.getElementById("tip-panel");
+  if(tips) {
+    panel("entry").prepend(tips);
+    tips.hidden=false;
+    const choice=tips.querySelector("select");
+    if(choice) choice.onchange=()=>{
+      for(const card of tips.querySelectorAll("[data-tip]")) card.hidden=card.dataset.tip!==choice.value;
+    };
+  }
   move("bands",["#leo-bands"]);
   if (!panel("bands").querySelector("#leo-bands")) tool("bands").hidden=true;
   move("prefs",[".sky-nav .lang-picker","#prefs"]);
@@ -228,6 +237,13 @@ function bindScene(root) {
     if (tools) {
       const reset=el("band-reset"), dialog=el("scene-dialog"), status=el("band-status");
       const buttons=Array.from(dialog.querySelectorAll("[data-band]"));
+      for(const card of dialog.querySelectorAll("#tip-panel [data-tip]")) {
+        const button=card.querySelector("[data-tip-point]");
+        const i=slots.get(card.dataset.tip);
+        if(i===undefined) {button.title+=" · "+button.dataset.missing;continue;}
+        button.disabled=false;
+        button.onclick=()=>{resetBand();select(i);dialog.close();};
+      }
       const participants=el("participants");
       const sources=Array.from(dialog.querySelectorAll("[data-encounter]"));
       if (participants) participants.hidden=!sources.length;

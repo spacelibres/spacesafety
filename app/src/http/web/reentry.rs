@@ -13,10 +13,10 @@ const HISTORY:&str="SELECT norad_id AS norad,name,decay_epoch AS epoch,country,r
 (SELECT *,row_number() OVER(PARTITION BY norad_id ORDER BY julianday(msg_epoch) DESC,msg_epoch DESC) AS rn
 FROM space_track_decay WHERE msg_type='Historical' AND julianday(msg_epoch)<=julianday(?1)) WHERE rn=1 AND decay_epoch<>'' AND julianday(decay_epoch)<=julianday(?1)";
 const TIP:&str="SELECT norad_id AS norad,NULL AS name,decay_epoch AS epoch,window_min AS minutes,direction,lat_deg AS lat,lon_deg AS lon,high_interest,msg_epoch,'Space-Track TIP' AS feed
-FROM (SELECT *,row_number() OVER(PARTITION BY norad_id,julianday(decay_epoch) ORDER BY julianday(msg_epoch) DESC,tip_id DESC) AS rn
-FROM space_track_tip WHERE julianday(decay_epoch)>=julianday(?1)) WHERE rn=1";
+FROM (SELECT *,dense_rank() OVER(PARTITION BY norad_id ORDER BY julianday(msg_epoch) DESC) AS rn
+FROM space_track_tip WHERE julianday(msg_epoch)<=julianday(?1)) WHERE rn=1 AND julianday(decay_epoch)>julianday(?1)";
 const KEEP:&str="SELECT norad_id AS norad,name,decay_epoch AS epoch,window_hours*60 AS minutes,direction,lat,lon,high_interest,msg_epoch,'KeepTrack' AS feed
-FROM keeptrack_reentry WHERE julianday(decay_epoch)>=julianday(?1)";
+FROM keeptrack_reentry WHERE julianday(decay_epoch)>julianday(?1) AND (msg_epoch IS NULL OR julianday(msg_epoch)<=julianday(?1))";
 
 fn text(r: &Row<'_>, key: &str) -> rusqlite::Result<String> {
     Ok(r.get::<_, Option<String>>(key)?
@@ -238,7 +238,9 @@ mod tests {
 CREATE TABLE space_track_tip(norad_id,msg_epoch,decay_epoch,window_min,direction,lat_deg,lon_deg,high_interest,tip_id);
 INSERT INTO space_track_tip VALUES(1,'2025-12-29','2026-01-01T01:00:00Z',45,'old',0,0,0,'a'),
 (1,'2025-12-30','2026-01-01T01:00:00.000Z',0,'<new>',0,NULL,1,'b'),
-(1,'2025-12-31','2025-12-31T23:59:59Z',0,'expired',0,0,0,'c');
+(1,'2026-01-02','2026-01-03',45,'unpublished',0,0,0,'d'),
+(3,'2025-12-30','2026-01-03',45,'superseded',0,0,0,'e'),
+(3,'2025-12-31','2025-12-31T23:59:59Z',0,'expired',0,0,0,'c');
 CREATE TABLE keeptrack_reentry(norad_id,name,decay_epoch,window_hours,direction,lat,lon,high_interest,msg_epoch);
 INSERT INTO keeptrack_reentry VALUES(1,'B','2026-01-01T01:00:00Z',1.5,NULL,NULL,0,0,NULL),
 (2,'oldkeep','2025-12-31',0,NULL,0,0,0,NULL);
@@ -267,6 +269,7 @@ INSERT INTO space_track_decay VALUES(7,'earlier','2024-01-01',NULL,NULL,'TIP','2
                 .contains("&lt;A&gt;")
         );
         let work = p.reentry_at(&db, true, NOW).unwrap();
+        assert!(!work.contains("superseded") && !work.contains("unpublished"));
         for v in [
             "90 min",
             "0 min",

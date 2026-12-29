@@ -17,8 +17,21 @@ fn target_before_ranking() -> Result<()> {
     CREATE TABLE space_track_cdm_public(cdm_id,sat1_norad,sat2_norad,tca,min_range_km,created,pc,emergency);
     INSERT INTO space_track_cdm_public VALUES(1,2,5,'2026-01-02T10:00:00Z',0.2,'2026-01-01T12:00:00Z',0.01,0),
     (2,5,2,'2026-01-02T10:02:00Z',0.3,'2026-01-01T16:00:00Z',NULL,0);
+    CREATE TABLE space_track_tip(norad_id,msg_epoch,decay_epoch,window_min);
+    INSERT INTO space_track_tip VALUES (2,'2026-01-01T01:00:00Z','2026-01-02T11:01:00Z',60),
+    (2,'2026-01-01T02:00:00Z','2026-01-02T10:01:00Z',30);
     PRAGMA query_only=ON;")?;
-    let global = read(&db, at)?.socrates_within_1km.unwrap();
+    let report = read(&db, at)?;
+    let row = &report.tip.as_ref().unwrap()[0];
+    assert!(row.related() && row.local.is_none());
+    assert_eq!(row.socrates.as_ref().unwrap().after_prediction, Some(0));
+    assert_eq!(row.cdm.as_ref().unwrap().after_prediction, Some(1));
+    assert_eq!(row.previous.as_ref().unwrap().delta_seconds, -3600);
+    assert_eq!(
+        serde_json::to_value(row)?,
+        serde_json::to_value(&target_review(&db, at, 2)?.tip.unwrap()[0])?
+    );
+    let global = report.socrates_within_1km.unwrap();
     assert_eq!(global.events, 15);
     let all = encounter_layer(&db, at, LayerSource::Socrates)?.unwrap();
     assert_eq!((all.events, all.objects), (15, 17));
@@ -321,6 +334,17 @@ fn latest_tip_and_observed_weather() -> Result<()> {
     let tips = r.tip.unwrap();
     assert_eq!(tips.len(), 1);
     assert_eq!(tips[0].norad, 9);
+    db.execute_batch(
+        "INSERT INTO space_track_tip VALUES
+    (9,'2026-01-02T00:00:00Z','2026-01-02T00:00:00Z',2),
+    (7,'2026-01-01T01:00:00Z','2026-01-05T00:00:00Z',30),
+    (7,'2026-01-01T02:00:00+01:00','2026-01-06T00:00:00Z',30),
+    (7,'2026-01-02T00:00:01Z','2026-01-07T00:00:00Z',30);",
+    )?;
+    let latest = read(&db, at)?.tip.unwrap();
+    assert_eq!(latest.len(), 1);
+    assert!(latest[0].conflicting && latest[0].previous.is_none());
+    assert_eq!(latest[0].norad, 7);
     assert_eq!(r.last_observed.unwrap().max_kp, 2.);
     Ok(())
 }

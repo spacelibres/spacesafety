@@ -13,6 +13,8 @@ pub use encounters::{EncounterGroup, ObjectKind};
 pub use layers::{EncounterLayer, EncounterLayers, LayerSource, encounter_layer};
 mod pod;
 mod recheck;
+mod reentry;
+pub use reentry::{TipChange, TipEncounters};
 mod supplement;
 pub mod sweep;
 pub use pod::PodValidation;
@@ -99,6 +101,11 @@ pub struct Reentry {
     pub predicted: Time,
     pub issued: Time,
     pub window_min: Option<f64>,
+    pub conflicting: bool,
+    pub previous: Option<TipChange>,
+    pub cdm: Option<TipEncounters>,
+    pub socrates: Option<TipEncounters>,
+    pub local: Option<TipEncounters>,
 }
 #[derive(Debug, Serialize)]
 pub struct Weather {
@@ -494,6 +501,16 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
     let fetched = stamps(db, at)?;
     let public = layers::Public::read(db, &classes, &objects, at, &fetched, None)?;
     let mut encounter_layers = public.layers();
+    let mut local_sweep = sweep::read(db, at)?;
+    let tip = reentry::read(
+        db,
+        at,
+        until,
+        &public,
+        local_sweep.as_ref(),
+        None,
+        fetched.contains_key("space-track-tip"),
+    )?;
     let (mut cdm, mut screens) = public.reviews(at);
     if let Some(v) = &mut cdm
         && screens.is_some()
@@ -509,7 +526,6 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         &objects,
         cdm.iter_mut().chain(screens.iter_mut()).collect(),
     )?;
-    let mut local_sweep = sweep::read(db, at)?;
     if let Some(s) = &mut local_sweep {
         recheck::local(db, s, at)?;
         for event in &mut s.map_events {
@@ -542,8 +558,7 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
         bands,
         recent_by_source,
         socrates_within_1km: screens,
-        tip: reentries(db, at, until)?
-            .filter(|r| !r.is_empty() || fetched.contains_key("space-track-tip")),
+        tip,
         fetched,
         identities: identities(db, &objects)?,
         cdm,
@@ -553,6 +568,8 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
 /// Independent source counts for one NORAD ID. Absence is not clearance.
 #[derive(Debug, Serialize)]
 pub struct TargetReview {
+    pub tip: Option<Vec<Reentry>>,
+    pub last_observed: Option<Weather>,
     pub norad: u32,
     pub as_of: Time,
     pub until: Time,
@@ -580,8 +597,18 @@ pub fn target_review(db: &Connection, at_ms: i64, norad: u32) -> Result<TargetRe
     let until = at + Duration::hours(72);
     let (objects, classes) = inventory(db, |_, _, _, _| {})?;
     let fetched = stamps(db, at)?;
-    let (mut cdm, mut socrates_within_1km) =
-        layers::Public::read(db, &classes, &objects, at, &fetched, Some(norad))?.reviews(at);
+    let public = layers::Public::read(db, &classes, &objects, at, &fetched, Some(norad))?;
+    let batch = sweep::read(db, at)?;
+    let tip = reentry::read(
+        db,
+        at,
+        until,
+        &public,
+        batch.as_ref(),
+        Some(norad),
+        fetched.contains_key("space-track-tip"),
+    )?;
+    let (mut cdm, mut socrates_within_1km) = public.reviews(at);
     if let Some(v) = &mut cdm
         && socrates_within_1km.is_some()
     {
@@ -590,7 +617,7 @@ pub fn target_review(db: &Connection, at_ms: i64, norad: u32) -> Result<TargetRe
     for review in cdm.iter_mut().chain(socrates_within_1km.iter_mut()) {
         recheck::populate(db, review, at)?;
     }
-    let local = if let Some(mut batch) = sweep::read(db, at)? {
+    let local = if let Some(mut batch) = batch {
         // The global top ten may contain no encounters for this object.
         batch.map_events.retain(|e| e.approach.ids.contains(&norad));
         let events = batch
@@ -614,6 +641,8 @@ pub fn target_review(db: &Connection, at_ms: i64, norad: u32) -> Result<TargetRe
         None
     };
     Ok(TargetReview {
+        tip,
+        last_observed: weather(db, at)?,
         norad,
         as_of: at,
         until,
@@ -774,33 +803,6 @@ fn summarize(mut list: Vec<Approach>, at: Time, cdm: bool) -> Review {
     list.truncate(if cdm { 100 } else { 12 });
     result.shortlist = list;
     result
-}
-fn reentries(db: &Connection, at: Time, until: Time) -> Result<Option<Vec<Reentry>>> {
-    if !db.table_exists(None, "space_track_tip")? {
-        return Ok(None);
-    }
-    let mut q=db.prepare("SELECT norad_id,msg_epoch,decay_epoch,window_min FROM space_track_tip WHERE decay_epoch>=?1 AND decay_epoch<?2 AND msg_epoch<=?3 AND NOT EXISTS(SELECT 1 FROM space_track_tip newer WHERE newer.norad_id=space_track_tip.norad_id AND newer.msg_epoch>space_track_tip.msg_epoch AND newer.msg_epoch<=?3) ORDER BY decay_epoch")?;
-    let mut rows = q.query(params![iso(at), iso(until + Duration::seconds(1)), iso(at)])?;
-    let mut out = vec![];
-    let mut seen = BTreeSet::new();
-    while let Some(r) = rows.next()? {
-        let (Ok(issued), Ok(predicted)) = (
-            r.get_ref(1)?.as_str()?.parse::<Time>(),
-            r.get_ref(2)?.as_str()?.parse::<Time>(),
-        ) else {
-            continue;
-        };
-        let norad = r.get(0)?;
-        if predicted > at && predicted <= until && issued <= at && seen.insert(norad) {
-            out.push(Reentry {
-                norad,
-                issued,
-                predicted,
-                window_min: finite(r.get(3)?),
-            });
-        }
-    }
-    Ok(Some(out))
 }
 fn weather(db: &Connection, at: Time) -> Result<Option<Weather>> {
     if !db.table_exists(None, "space_weather")? || !db.table_exists(None, "environment_driver")? {
