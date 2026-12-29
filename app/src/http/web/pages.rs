@@ -248,7 +248,7 @@ impl Page<'_> {
         } else {
             String::new()
         };
-        let mut stmt=db.prepare("SELECT name1,name2,tca,min_range_km FROM socrates_event WHERE tca>? AND rel_speed_kms>=1 AND min_range_km IS NOT NULL ORDER BY tca,rowid LIMIT ? OFFSET ?")?;
+        let mut stmt=db.prepare("SELECT name1,name2,tca,min_range_km,norad1,norad2 FROM socrates_event WHERE tca>? AND rel_speed_kms>=1 AND min_range_km IS NOT NULL ORDER BY tca,rowid LIMIT ? OFFSET ?")?;
         let limit = if home { 1 } else { SIZE };
         let mut rows = stmt.query(rusqlite::params![
             edge,
@@ -261,8 +261,17 @@ impl Page<'_> {
             if count > limit {
                 break;
             }
-            let a = esc(&row.get::<_, String>(0)?);
-            let b = esc(&row.get::<_, String>(1)?);
+            let ids = [row.get::<_, u32>(4)?, row.get::<_, u32>(5)?];
+            let object = |i: usize| -> Api<String> {
+                let name = esc(&row.get::<_, String>(i)?);
+                let id = ids[i];
+                Ok(if home || id == 0 {
+                    name
+                } else {
+                    format!(r#"<a href="/catalogue/{id}">{name} <bdi>#{id}</bdi></a>"#)
+                })
+            };
+            let (a, b) = (object(0)?, object(1)?);
             let at = esc(&row.get::<_, String>(2)?);
             let km = row.get::<_, f64>(3)?;
             let distance = if km > 0. && km < 0.001 {
@@ -279,7 +288,7 @@ impl Page<'_> {
                 if home {
                     t("sky.caution")
                 } else {
-                    String::new()
+                    self.pair_control(ids)
                 }
             );
             if !home {

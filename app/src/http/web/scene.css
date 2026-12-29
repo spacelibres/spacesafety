@@ -1,3 +1,5 @@
+[data-scene-pair]:not(#scene[data-pairs-ready] *) {display:none}
+#scene-body [data-scene-pair] {padding:0;border:1px solid var(--line);cursor:pointer}
 .target-shield:not([hidden]) {display:inline-grid;place-items:center;vertical-align:middle;width:40px;height:40px;background:var(--bg-elev2);color:var(--primary);border-radius:var(--control-radius)}
 .target-shield svg {width:23px;height:23px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round}
 .target-shield:is(:hover,:focus-visible) {outline:2px solid var(--primary)}

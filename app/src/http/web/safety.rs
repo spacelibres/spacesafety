@@ -849,6 +849,17 @@ impl Page<'_> {
             t("safety.overlap")
         );
     }
+    pub(super) fn pair_control(&self, [a, b]: [u32; 2]) -> String {
+        if a == b || a == 0 || b == 0 {
+            return String::new();
+        }
+        let label = format!("{} · #{a} × #{b}", self.t("safety.locate"));
+        let shown = self.t("globe.shown");
+        let note = self.t("safety.mapNote");
+        format!(
+            r##"<button type="button" class="target-shield" data-scene-pair="[{a},{b}]" data-label="#{a} × #{b}" data-shown="{shown}" title="{label} · {note}" aria-label="{label}"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h5m8 0h5M12 3v4m0 10v4"/><circle cx="9" cy="10" r="1.6"/><circle cx="15" cy="14" r="1.6"/></svg></button>"##
+        )
+    }
     fn review_map(&self, html: &mut String, report: &Assessment) {
         let cdm = report
             .cdm
@@ -858,7 +869,15 @@ impl Page<'_> {
             .local_sweep
             .as_ref()
             .map_or(&[][..], |s| s.map_events.as_slice());
-        if cdm.is_empty() && local.is_empty() {
+        let screens = report.socrates_within_1km.as_ref();
+        let soc = screens.map_or(&[][..], |s| s.shortlist.as_slice());
+        let soc_start = cdm.len() + local.len();
+        let soc_label = format!(
+            "SOCRATES · {} / {}",
+            soc.len(),
+            screens.map_or(0, |s| s.events)
+        );
+        if cdm.is_empty() && local.is_empty() && soc.is_empty() {
             return;
         }
         let t = |key| self.t(key);
@@ -901,6 +920,13 @@ impl Page<'_> {
                 local.len()
             );
         }
+        if !soc.is_empty() {
+            let _ = write!(
+                html,
+                r#"<button data-layer-start="{soc_start}" title="{} · ≤ 1 km · ≥ 1 km/s">{soc_label}</button>"#,
+                t("safety.horizon")
+            );
+        }
         let _ = write!(
             html,
             r#"</div><select aria-label="{}" dir="ltr">"#,
@@ -923,15 +949,20 @@ impl Page<'_> {
                 format!("{} · {}", t("safety.sweep"), local.len()),
                 local.len(),
             ),
+            ("soc", soc_label, soc.len()),
         ] {
             if n == 0 {
                 continue;
             }
             let _ = write!(html, r#"<optgroup label="{}">"#, esc(&label));
             for k in 0..n {
-                let (i, ids, names, tca, miss) = if kind == "cdm" {
-                    let e = &cdm[k];
-                    (k, e.ids, &e.names, e.tca, e.miss_km)
+                let (i, ids, names, tca, miss, types) = if kind != "gp" {
+                    let (start, e) = if kind == "cdm" {
+                        (0, &cdm[k])
+                    } else {
+                        (soc_start, &soc[k])
+                    };
+                    (start + k, e.ids, &e.names, e.tca, e.miss_km, e.kinds)
                 } else {
                     let e = &local[k].approach;
                     (
@@ -940,12 +971,8 @@ impl Page<'_> {
                         &local[k].names,
                         e.tca,
                         Some(e.miss_km),
+                        local[k].kinds,
                     )
-                };
-                let types = if kind == "cdm" {
-                    cdm[k].kinds
-                } else {
-                    local[k].kinds
                 };
                 let name = |j: usize| {
                     if names[j].trim().is_empty() {
@@ -979,6 +1006,7 @@ impl Page<'_> {
                         t("sky.unavailable")
                     );
                 }
+                rows.push_str(&self.pair_control(ids));
                 let note = if no_fit {
                     format!(r#"<strong> · {}</strong>"#, t("safety.noFit"))
                 } else if kind == "gp"
@@ -1561,6 +1589,13 @@ impl Page<'_> {
                 },
                 self.alert_time(clock, cdm)
             );
+            if !cdm {
+                let label = t("sky.near");
+                let _ = write!(
+                    html,
+                    r#"<a class="target-shield" href="/screening/socrates" title="SOCRATES · {label}" aria-label="SOCRATES · {label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h2m3 0h13M3 12h2m3 0h13M3 19h2m3 0h13"/></svg></a>"#
+                );
+            }
             if !cdm && let Some(k) = &r.keeptrack_summary {
                 let note = t("safety.digest");
                 let stale = if k.stale {
@@ -2000,7 +2035,11 @@ impl Page<'_> {
                     t("safety.locate")
                 );
             } else {
-                let _ = write!(html, r#"<div class="leo-event" id="soc-{i}"><div>"#);
+                let _ = write!(
+                    html,
+                    r#"<div class="leo-event" id="soc-{i}"><div>{}"#,
+                    self.pair_control(e.ids)
+                );
             }
             for j in 0..2 {
                 let n = e.ids[j];

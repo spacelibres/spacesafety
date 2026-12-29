@@ -232,6 +232,13 @@ function bindScene(root) {
     }
   }
   body.addEventListener("click",e=>{
+    const pair=e.target.closest("[data-scene-pair]");
+    if(pair && tool.filterCatalogue) {
+      const ids=JSON.parse(pair.dataset.scenePair);
+      if(tool.filterCatalogue(ids,pair.dataset)) dialog.close();
+      else tool.gaps(ids,pair.dataset.label,true);
+      return;
+    }
     if(e.target.closest("[data-locate],[data-point]:enabled")) {dialog.close();return;}
     const action=e.target.closest("[data-open]");
     if(action) {openTopic(action.dataset.open);return;}
@@ -409,6 +416,8 @@ async function startViewer(version, prepared) {
     if(tools) {
       const reset=el("band-reset");
       reset.onclick=()=>{resetBand();request();};
+      el("scene").setAttribute("data-pairs-ready","");
+      lifecycle.signal.addEventListener("abort",()=>el("scene").removeAttribute("data-pairs-ready"),{once:true});
       tools.filterCatalogue=(ids,{label,shown})=>{
         if(lifecycle.signal.aborted) throw Error();
         const indices=ids.map(id=>slots.get(String(id))).filter(Number.isInteger);

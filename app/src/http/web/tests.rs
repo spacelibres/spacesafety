@@ -295,6 +295,20 @@ fn local_map_all_languages_and_offsets() {
     assert!(!badge.contains("data-encounter=\"triple\""));
     assert_eq!(html.matches("data-locate=").count(), 12);
     assert!(html.contains("data-locate=\"11\""));
+    db.execute_batch(
+        "CREATE TABLE socrates_event(norad1,norad2,tca,min_range_km,rel_speed_kms);
+    INSERT INTO socrates_event VALUES(2,1,strftime('%Y-%m-%dT%H:%M:%SZ','now','+1 hour'),0.5,2);",
+    )
+    .unwrap();
+    let args = Words::new();
+    let page = Page::parse("/", &args, "").unwrap();
+    let (badge, html) = page.safety_view(&db, true);
+    assert!(badge.contains(r#"data-review="12" data-source="soc""#));
+    assert!(badge.contains(r#"data-layer-start="12""#));
+    assert!(badge.contains(r##"href="#soc-0""##) && html.contains(r#"id="soc-0""#));
+    assert!(html.contains(r#"data-scene-pair="[1,2]""#));
+    assert!(html.contains(r#"href="/screening/socrates""#));
+    assert!(page.pair_control([1, 1]).is_empty() && page.pair_control([0, 2]).is_empty());
 }
 #[test]
 fn encounter_routes() {
@@ -577,6 +591,9 @@ fn history_preserves_scope_and_time_filter() {
     let p = Page::parse("/screening/socrates", &args, "").unwrap();
     let html = p.shell(p.render(&db).unwrap());
     assert_eq!(html.matches("0.2 m").count(), 20);
+    assert_eq!(html.matches("data-scene-pair=").count(), 20);
+    assert!(html.contains(r#"data-scene-pair="[20,50]""#));
+    assert!(html.contains(r#"href="/catalogue/50""#));
     for expected in [
         &p.t("sky.sample"),
         "&lt;time&gt;",
