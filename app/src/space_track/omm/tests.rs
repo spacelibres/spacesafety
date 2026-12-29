@@ -59,6 +59,33 @@ fn scoped_numeric_snapshot_preserves_previous_on_failure() -> crate::Result<()> 
         Ok(())
     };
     check(&db)?;
+    // Use the same validated staging tables. Count actual writes, not input rows.
+    let tx = db.transaction()?;
+    let before = tx.total_changes();
+    assert_eq!(snapshot.publish(&tx, "repeat")?, 8000);
+    assert_eq!(tx.total_changes(), before);
+    tx.execute_batch(
+        "UPDATE temp.st_stage SET name='Corrected' WHERE norad_id=900000001;
+      UPDATE temp.st_omm SET bstar=0.5 WHERE norad_id=900000002;",
+    )?;
+    let before = tx.total_changes();
+    snapshot.publish(&tx, "changed")?;
+    assert_eq!(tx.total_changes() - before, 2);
+    assert!(tx.query_row(
+        "SELECT count(*)=1 FROM space_track_gp WHERE name='Corrected' AND updated_at='changed'",
+        [],
+        |r| r.get::<_, bool>(0)
+    )?);
+    assert!(tx.query_row("SELECT bstar=0.5 AND updated_at='now' FROM space_track_omm JOIN space_track_gp USING(norad_id) WHERE norad_id=900000002",[],|r|r.get::<_,bool>(0))?);
+    tx.execute_batch(
+        "UPDATE temp.st_stage SET epoch='1999-01-01',name='old' WHERE norad_id=900000001;
+      UPDATE temp.st_omm SET epoch='1999-01-01' WHERE norad_id=900000001;",
+    )?;
+    let before = tx.total_changes();
+    snapshot.publish(&tx, "older")?;
+    assert_eq!(tx.total_changes(), before);
+    tx.rollback()?;
+    check(&db)?;
     for bad in [
         json!([row(5), row(5)]),
         json!([row(6), {}]),

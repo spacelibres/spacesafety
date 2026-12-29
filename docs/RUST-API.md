@@ -1,5 +1,9 @@
 # SpaceSafety Rust 库与调用入口
 
+### 来源写入状态
+
+全局评估的 `feed_checks[].publication_failure` 对应 `assessment::feeds::PublicationFailure`。仅在最后确认之后有可明确归类的最新失败时提供，取值为 storage_full、storage_failed 或 snapshot_rejected。若同刻存在互相矛盾的失败类型则省略，成功重新确认后清除。缺失该字段时仍应核对 failure_after_confirmation 和 state。
+
 ### 低轨碎片分组
 
 全局 `assessment::read` 的 `debris_families` 对应公开 CelesTrak 专项分组。每个 `DebrisFamily` 提供 source、name、launch、objects、participants 和 shared。Rust 调用方可直接取 ids、participant_ids、shared_ids，按 NORAD 递增且去重。MCP 不序列化编号数组。用 source 查同一评估的 feed_checks。列表只含至少一条成功核对的组，缺组不能当成零碎片。

@@ -394,7 +394,13 @@ impl Session {
             }
             Ok(n)
         })
-        .map_err(|_| "snapshot rejected")?;
+        .map_err(|e| {
+            if e.is::<rusqlite::Error>() {
+                e
+            } else {
+                "snapshot rejected".into()
+            }
+        })?;
         if feed == Feed::Gp {
             report["tle_unavailable"] = json!(missing)
         }
@@ -485,6 +491,13 @@ impl Session {
                 }
                 .publish(db, |tx, _| batch.write(tx))
             })
-            .or_else(|_| lease.fail(db, "snapshot_rejected"))
+            .or_else(|e| {
+                let reason = if e.is::<rusqlite::Error>() {
+                    crate::transport::failure(e.as_ref())
+                } else {
+                    "snapshot_rejected"
+                };
+                lease.fail(db, reason)
+            })
     }
 }

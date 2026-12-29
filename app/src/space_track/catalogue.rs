@@ -125,11 +125,14 @@ impl Snapshot {
         if i64::try_from(self.count)? * 10 < before * 9 {
             return Err("excessive catalogue loss".into());
         }
-        // Keep an existing newer epoch for an individual object still in the feed.
+        // Keep newer rows. updated_at tracks GP row changes, while source_fetches
+        // records each successful confirmation even for an identical snapshot.
         if self.feed == Feed::Gp {
             tx.execute("DELETE FROM space_track_gp WHERE norad_id NOT IN (SELECT norad_id FROM temp.st_stage)",[])?;
             tx.execute("INSERT INTO space_track_gp SELECT norad_id,name,epoch,line1,line2,? FROM temp.st_stage WHERE true
-            ON CONFLICT(norad_id) DO UPDATE SET name=excluded.name,epoch=excluded.epoch,line1=excluded.line1,line2=excluded.line2,updated_at=excluded.updated_at WHERE excluded.epoch>=space_track_gp.epoch",[at])?;
+            ON CONFLICT(norad_id) DO UPDATE SET name=excluded.name,epoch=excluded.epoch,line1=excluded.line1,line2=excluded.line2,updated_at=excluded.updated_at WHERE excluded.epoch>=space_track_gp.epoch
+            AND (excluded.epoch,excluded.name,excluded.line1,excluded.line2)
+            IS NOT (space_track_gp.epoch,space_track_gp.name,space_track_gp.line1,space_track_gp.line2)",[at])?;
             super::omm::publish(tx)?;
         } else {
             tx.execute("DELETE FROM space_track_satcat", [])?;

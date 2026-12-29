@@ -22,8 +22,11 @@ pub(crate) fn failure(error: &(dyn std::error::Error + 'static)) -> &'static str
             _ => "transport_failed",
         };
     }
-    if error.is::<rusqlite::Error>() {
-        return "storage_failed";
+    if let Some(e) = error.downcast_ref::<rusqlite::Error>() {
+        return match e.sqlite_error_code() {
+            Some(rusqlite::ErrorCode::DiskFull) => "storage_full",
+            _ => "storage_failed",
+        };
     }
     if let Some(e) = error.downcast_ref::<std::io::Error>() {
         return match e.kind() {
@@ -40,6 +43,21 @@ pub(crate) fn failure(error: &(dyn std::error::Error + 'static)) -> &'static str
         "snapshot rejected" => "snapshot_rejected",
         _ => "invalid_response",
     }
+}
+
+#[test]
+fn reports_sqlite_capacity_without_leaking_diagnostics() {
+    let db = rusqlite::Connection::open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE sample(payload); PRAGMA max_page_count=2;")
+        .unwrap();
+    let e = db
+        .execute("INSERT INTO sample VALUES(zeroblob(1000000))", [])
+        .unwrap_err();
+    assert_eq!(failure(&e), "storage_full");
+    let e = db
+        .execute("INSERT INTO private_table VALUES(1)", [])
+        .unwrap_err();
+    assert_eq!(failure(&e), "storage_failed");
 }
 
 #[derive(Default, Clone, Debug)]

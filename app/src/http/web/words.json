@@ -1,5 +1,8 @@
 {
   "zh-CN": {
+    "scene.storageFull": "存储空间不足",
+    "scene.storageFailed": "存储失败",
+    "scene.snapshotRejected": "快照未应用",
     "scene.unplaced": "未在地球上显示的目标",
     "safety.gapReview": "资料待核",
     "scene.checks": "核验的是同步时间，非观测时间。分钟数表示核验时限。",
@@ -363,6 +366,9 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "scene.storageFull": "儲存空間不足",
+    "scene.storageFailed": "儲存失敗",
+    "scene.snapshotRejected": "快照未套用",
     "scene.unplaced": "未在地球上顯示的目標",
     "safety.gapReview": "資料待核",
     "scene.checks": "核驗的是同步時間，非觀測時間。分鐘數表示核驗時限。",
@@ -726,6 +732,9 @@
     "launch.status": "狀態"
   },
   "en": {
+    "scene.storageFull": "Storage full",
+    "scene.storageFailed": "Storage failure",
+    "scene.snapshotRejected": "Snapshot not applied",
     "scene.unplaced": "Objects missing from the globe",
     "safety.gapReview": "Data to verify",
     "scene.checks": "Sync check limits in minutes. Observation times may differ.",
@@ -1089,6 +1098,9 @@
     "launch.status": "Status"
   },
   "ja": {
+    "scene.storageFull": "空き容量不足",
+    "scene.storageFailed": "保存失敗",
+    "scene.snapshotRejected": "スナップショット未適用",
     "scene.unplaced": "地球上に表示されない物体",
     "safety.gapReview": "要確認データ",
     "scene.checks": "同期確認の有効期間（分）。観測時刻とは異なります。",
@@ -1452,6 +1464,9 @@
     "launch.status": "状態"
   },
   "ko": {
+    "scene.storageFull": "저장 공간 부족",
+    "scene.storageFailed": "저장 실패",
+    "scene.snapshotRejected": "스냅샷 미적용",
     "scene.unplaced": "지구본에 표시되지 않는 물체",
     "safety.gapReview": "확인할 데이터",
     "scene.checks": "동기화 확인 유효 기간(분). 관측 시간과 다를 수 있습니다.",
@@ -1815,6 +1830,9 @@
     "launch.status": "상태"
   },
   "es": {
+    "scene.storageFull": "Almacenamiento lleno",
+    "scene.storageFailed": "Error de almacenamiento",
+    "scene.snapshotRejected": "Instantánea no aplicada",
     "scene.unplaced": "Objetos no visibles en el globo",
     "safety.gapReview": "Datos por verificar",
     "scene.checks": "Plazo de verificación de sincronización en minutos. La hora de observación puede variar.",
@@ -2178,6 +2196,9 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "scene.storageFull": "Armazenamento cheio",
+    "scene.storageFailed": "Falha de armazenamento",
+    "scene.snapshotRejected": "Captura não aplicada",
     "scene.unplaced": "Objetos não exibidos no globo",
     "safety.gapReview": "Dados a verificar",
     "scene.checks": "Prazo de verificação da sincronização em minutos. A hora da observação pode variar.",
@@ -2541,6 +2562,9 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "scene.storageFull": "Stockage saturé",
+    "scene.storageFailed": "Erreur de stockage",
+    "scene.snapshotRejected": "Instantané non appliqué",
     "scene.unplaced": "Objets absents du globe",
     "safety.gapReview": "Données à vérifier",
     "scene.checks": "Validité du contrôle de synchronisation en minutes. Les heures des observations peuvent différer.",
@@ -2904,6 +2928,9 @@
     "launch.status": "État"
   },
   "de": {
+    "scene.storageFull": "Speicherplatz voll",
+    "scene.storageFailed": "Speicherfehler",
+    "scene.snapshotRejected": "Datenstand nicht übernommen",
     "scene.unplaced": "Auf dem Globus fehlende Objekte",
     "safety.gapReview": "Daten prüfen",
     "scene.checks": "Gültigkeit der Synchronisationsprüfung in Minuten. Beobachtungszeiten können abweichen.",
@@ -3267,6 +3294,9 @@
     "launch.status": "Status"
   },
   "it": {
+    "scene.storageFull": "Spazio esaurito",
+    "scene.storageFailed": "Errore di archiviazione",
+    "scene.snapshotRejected": "Istantanea non applicata",
     "scene.unplaced": "Oggetti non mostrati sul globo",
     "safety.gapReview": "Dati da verificare",
     "scene.checks": "Validità della verifica di sincronizzazione in minuti. Gli orari delle osservazioni possono differire.",
@@ -3630,6 +3660,9 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "scene.storageFull": "Хранилище заполнено",
+    "scene.storageFailed": "Ошибка хранения",
+    "scene.snapshotRejected": "Снимок не применён",
     "scene.unplaced": "Объекты, не показанные на глобусе",
     "safety.gapReview": "Проверить данные",
     "scene.checks": "Срок проверки синхронизации в минутах. Время наблюдения может отличаться.",
@@ -3993,6 +4026,9 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "scene.storageFull": "مساحة التخزين ممتلئة",
+    "scene.storageFailed": "فشل التخزين",
+    "scene.snapshotRejected": "لم تُطبّق اللقطة",
     "scene.unplaced": "أجسام غير معروضة على الكرة الأرضية",
     "safety.gapReview": "بيانات تحتاج إلى تحقق",
     "scene.checks": "مدة صلاحية فحص المزامنة بالدقائق. قد يختلف وقت الرصد.",
@@ -4356,6 +4392,9 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "scene.storageFull": "संग्रहण भर गया",
+    "scene.storageFailed": "संग्रहण विफल",
+    "scene.snapshotRejected": "स्नैपशॉट लागू नहीं हुआ",
     "scene.unplaced": "ग्लोब पर न दिखने वाली वस्तुएँ",
     "safety.gapReview": "जाँच योग्य डेटा",
     "scene.checks": "सिंक जाँच की वैधता मिनटों में। अवलोकन का समय अलग हो सकता है।",
@@ -4719,6 +4758,9 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "scene.storageFull": "Penyimpanan penuh",
+    "scene.storageFailed": "Penyimpanan gagal",
+    "scene.snapshotRejected": "Snapshot tidak diterapkan",
     "scene.unplaced": "Objek yang tidak ditampilkan di globe",
     "safety.gapReview": "Data perlu diperiksa",
     "scene.checks": "Batas pemeriksaan sinkronisasi dalam menit. Waktu pengamatan dapat berbeda.",
@@ -5082,6 +5124,9 @@
     "launch.status": "Status"
   },
   "vi": {
+    "scene.storageFull": "Hết dung lượng lưu trữ",
+    "scene.storageFailed": "Lỗi lưu trữ",
+    "scene.snapshotRejected": "Chưa áp dụng bản chụp",
     "scene.unplaced": "Vật thể không hiển thị trên địa cầu",
     "safety.gapReview": "Dữ liệu cần xác minh",
     "scene.checks": "Thời hạn kiểm tra đồng bộ tính bằng phút. Thời điểm quan sát có thể khác.",
@@ -5445,6 +5490,9 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "scene.storageFull": "พื้นที่จัดเก็บเต็ม",
+    "scene.storageFailed": "จัดเก็บไม่สำเร็จ",
+    "scene.snapshotRejected": "ไม่ได้นำสแนปชอตมาใช้",
     "scene.unplaced": "วัตถุที่ไม่แสดงบนลูกโลก",
     "safety.gapReview": "ข้อมูลที่ต้องตรวจสอบ",
     "scene.checks": "อายุผลตรวจการซิงค์เป็นนาที เวลาสังเกตการณ์อาจต่างกัน",
@@ -5808,6 +5856,9 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "scene.storageFull": "Depolama alanı dolu",
+    "scene.storageFailed": "Depolama hatası",
+    "scene.snapshotRejected": "Anlık görüntü uygulanmadı",
     "scene.unplaced": "Kürede gösterilmeyen nesneler",
     "safety.gapReview": "Doğrulanacak veriler",
     "scene.checks": "Eşitleme denetiminin dakika cinsinden süresi. Gözlem zamanı değişebilir.",
@@ -6171,6 +6222,9 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "scene.storageFull": "Opslag vol",
+    "scene.storageFailed": "Opslagfout",
+    "scene.snapshotRejected": "Momentopname niet toegepast",
     "scene.unplaced": "Objecten die niet op de globe staan",
     "safety.gapReview": "Te controleren gegevens",
     "scene.checks": "Geldigheid van de synchronisatiecontrole in minuten. Observatietijden kunnen afwijken.",
@@ -6534,6 +6588,9 @@
     "launch.status": "Status"
   },
   "pl": {
+    "scene.storageFull": "Brak miejsca",
+    "scene.storageFailed": "Błąd zapisu",
+    "scene.snapshotRejected": "Nie zastosowano migawki",
     "scene.unplaced": "Obiekty niewidoczne na globusie",
     "safety.gapReview": "Dane do weryfikacji",
     "scene.checks": "Ważność kontroli synchronizacji w minutach. Czas obserwacji może się różnić.",
@@ -6897,6 +6954,9 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "scene.storageFull": "فضای ذخیره‌سازی پر است",
+    "scene.storageFailed": "خطای ذخیره‌سازی",
+    "scene.snapshotRejected": "تصویر لحظه‌ای اعمال نشد",
     "scene.unplaced": "اجسام نمایش‌داده‌نشده روی کرهٔ زمین",
     "safety.gapReview": "داده‌های نیازمند بررسی",
     "scene.checks": "مدت اعتبار بررسی همگام‌سازی به دقیقه. زمان رصد ممکن است متفاوت باشد.",
@@ -7260,6 +7320,9 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "scene.storageFull": "Сховище заповнене",
+    "scene.storageFailed": "Помилка зберігання",
+    "scene.snapshotRejected": "Знімок не застосовано",
     "scene.unplaced": "Обʼєкти, не показані на глобусі",
     "safety.gapReview": "Дані для перевірки",
     "scene.checks": "Строк дії перевірки синхронізації у хвилинах. Час спостереження може відрізнятися.",
@@ -7623,6 +7686,9 @@
     "launch.status": "Стан"
   },
   "he": {
+    "scene.storageFull": "שטח האחסון מלא",
+    "scene.storageFailed": "כשל באחסון",
+    "scene.snapshotRejected": "תמונת המצב לא הוחלה",
     "scene.unplaced": "עצמים שאינם מוצגים על הגלובוס",
     "safety.gapReview": "נתונים לבדיקה",
     "scene.checks": "תוקף בדיקת הסנכרון בדקות. זמן התצפית עשוי להיות שונה.",

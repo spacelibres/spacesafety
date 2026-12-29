@@ -249,7 +249,9 @@ pub(super) fn publish(tx: &Transaction) -> Result<()> {
  INSERT INTO space_track_omm SELECT s.* FROM temp.st_omm s JOIN space_track_gp g USING(norad_id,epoch)
  WHERE true ON CONFLICT(norad_id) DO UPDATE SET epoch=excluded.epoch,motion=excluded.motion,
  eccentricity=excluded.eccentricity,inclination=excluded.inclination,raan=excluded.raan,argp=excluded.argp,
- anomaly=excluded.anomaly,ephemeris=excluded.ephemeris,bstar=excluded.bstar;"))?;
+ anomaly=excluded.anomaly,ephemeris=excluded.ephemeris,bstar=excluded.bstar
+ WHERE (epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar)
+ IS NOT (excluded.epoch,excluded.motion,excluded.eccentricity,excluded.inclination,excluded.raan,excluded.argp,excluded.anomaly,excluded.ephemeris,excluded.bstar);"))?;
     }
     if tx.table_exists(None, "space_track_omm")? {
         tx.execute("DELETE FROM space_track_omm WHERE NOT EXISTS(SELECT 1 FROM space_track_gp g WHERE g.norad_id=space_track_omm.norad_id AND g.epoch=space_track_omm.epoch)",[])?;

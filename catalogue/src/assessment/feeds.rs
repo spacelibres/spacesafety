@@ -4,6 +4,44 @@ use super::{
 };
 
 #[test]
+fn only_latest_unambiguous_publication_failure_is_exposed() {
+    use PublicationFailure::*;
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(
+        "CREATE TABLE source_fetches(source_id,status,finished_at,error);
+      INSERT INTO source_fetches VALUES
+      ('space-track-gp','failed','2026-12-29T04:00:00Z','storage_failed'),
+      ('space-track-gp','failed','2026-12-29T01:00:00Z','snapshot_rejected'),
+      ('space-track-gp','failed','2026-12-29T02:00:00Z','storage_full'),
+      ('space-track-gp','failed','2026-12-29T03:00:00Z','private-text'),
+      ('space-track-gp','failed','2026-12-29T05:00:00Z','storage_full'),
+      ('space-track-gp','failed','2026-12-29T05:00:00Z','snapshot_rejected'),
+      ('space-track-gp','ok','2026-12-29T06:00:00Z',NULL);",
+    )
+    .unwrap();
+    let at = |h| {
+        FeedCheck::read(
+            &db,
+            format!("2026-12-29T0{h}:00:00Z")
+                .parse::<Time>()
+                .unwrap()
+                .timestamp_millis(),
+        )
+        .unwrap()
+        .into_iter()
+        .find(|c| c.id == "space-track-gp")
+        .unwrap()
+    };
+    assert_eq!(at(1).publication_failure, Some(SnapshotRejected));
+    assert_eq!(at(2).publication_failure, Some(StorageFull));
+    assert_eq!(at(3).publication_failure, None);
+    assert_eq!(at(4).publication_failure, Some(StorageFailed));
+    assert_eq!(at(5).publication_failure, None);
+    assert_eq!(at(6).publication_failure, None);
+    assert!(at(6).failure_after_confirmation.is_none());
+}
+
+#[test]
 fn confirmation_boundaries_and_recovery() {
     let db = Connection::open_in_memory().unwrap();
     let at = "2026-12-29T12:00:00Z"
@@ -171,6 +209,15 @@ pub enum FeedGroup {
     Population,
 }
 
+/// Public classifications only. Never expose arbitrary text from the ledger.
+#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PublicationFailure {
+    StorageFull,
+    StorageFailed,
+    SnapshotRejected,
+}
+
 #[derive(Debug, Serialize)]
 pub struct FeedCheck {
     pub id: &'static str,
@@ -178,6 +225,8 @@ pub struct FeedCheck {
     pub group: FeedGroup,
     pub confirmed: Option<Time>,
     pub failure_after_confirmation: Option<Time>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub publication_failure: Option<PublicationFailure>,
     pub limit_minutes: i64,
     pub state: SyncState,
 }
@@ -340,6 +389,7 @@ impl FeedCheck {
                     group,
                     confirmed: None,
                     failure_after_confirmation: None,
+                    publication_failure: None,
                     limit_minutes: threshold(id),
                     state: SyncState::Unconfirmed,
                 },
@@ -364,19 +414,38 @@ impl FeedCheck {
             }
         }
         if db.table_exists(None, "source_fetches")? {
-            let mut q=db.prepare(&format!("SELECT source_id,finished_at,status='failed' OR ({}) FROM main.source_fetches WHERE status IN ('ok','unchanged','failed') AND typeof(finished_at)='text' AND typeof(source_id)='text'",error_guard(db)?))?;
+            let guard = error_guard(db)?;
+            let kind = if guard == "0" {
+                "NULL"
+            } else {
+                "CASE error WHEN 'storage_full' THEN 1 WHEN 'storage_failed' THEN 2 WHEN 'snapshot_rejected' THEN 3 END"
+            };
+            let mut q=db.prepare(&format!("SELECT source_id,finished_at,status='failed' OR ({guard}),{kind} FROM main.source_fetches WHERE status IN ('ok','unchanged','failed') AND typeof(finished_at)='text' AND typeof(source_id)='text'"))?;
             let mut rows = q.query([])?;
             while let Some(r) = rows.next()? {
                 if let Some(c) = checks.get_mut(r.get_ref(0)?.as_str()?)
                     && let Ok(t) = r.get_ref(1)?.as_str()?.parse::<Time>()
                     && t <= at
                 {
-                    let dest = if r.get(2)? {
-                        &mut c.failure_after_confirmation
+                    if r.get(2)? {
+                        let reason = match r.get::<_, Option<i64>>(3)? {
+                            Some(1) => Some(PublicationFailure::StorageFull),
+                            Some(2) => Some(PublicationFailure::StorageFailed),
+                            Some(3) => Some(PublicationFailure::SnapshotRejected),
+                            _ => None,
+                        };
+                        if c.failure_after_confirmation < Some(t) {
+                            c.failure_after_confirmation = Some(t);
+                            c.publication_failure = reason;
+                        } else if c.failure_after_confirmation == Some(t)
+                            && c.publication_failure != reason
+                        {
+                            // Tied conflicting records cannot establish one cause.
+                            c.publication_failure = None;
+                        }
                     } else {
-                        &mut c.confirmed
-                    };
-                    *dest = (*dest).max(Some(t));
+                        c.confirmed = c.confirmed.max(Some(t));
+                    }
                 }
             }
         }
@@ -386,6 +455,7 @@ impl FeedCheck {
                 let mut c = checks.remove(id).unwrap();
                 if c.failure_after_confirmation <= c.confirmed {
                     c.failure_after_confirmation = None;
+                    c.publication_failure = None;
                 }
                 c.state = AlertClock::new(at, c.confirmed, None, c.limit_minutes).state;
                 c

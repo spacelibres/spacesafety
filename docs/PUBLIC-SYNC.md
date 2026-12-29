@@ -1,5 +1,11 @@
 # SpaceSafety 多源同步计划与验收
 
+### Space-Track 轨道更新与存储
+
+继续按原周期核验全量 GP，保留完整性检查和原子提交。GP 按历元、名称和两行 TLE 比较，OMM 按历元和全部传播字段比较。同历元也允许更正。仅 OMM 变化时不改 GP 时间。判断来源新鲜度使用 source_fetches 的成功确认，不能取 GP 行 updated_at 代替。
+
+storage_full 表示 SQLite 报告容量上限，可能来自卷、临时库或数据库页数限制。storage_failed 表示其他 SQLite 错误。snapshot_rejected 只表示快照未应用。空间耗尽时失败记录本身也可能无法提交，缺少记录不能证明成功。
+
 ### 仅交会通报与再入预报
 
 `spacesafety data-schedule --alerts --status` 只读预览 CDM 和 TIP。Windows 可追加 `--windows-vault` 读取本机凭据，不提示输入。显式指定数据库后，用 `--once` 检查一次到期源或 `--loop` 按台账运行。CDM 至少间隔 60 分钟，TIP 至少间隔 360 分钟。与完整调度共享禁用、重试及互斥记录，避免同时部署重复任务。仅传输结构化通报，不触发 GP、OCM、编目或环境下载。缺少凭据时会报告 credentials_missing。

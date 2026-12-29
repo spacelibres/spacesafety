@@ -3,7 +3,7 @@ use super::safety::stamp;
 use super::*;
 use spacesafety_catalogue::assessment::{
     SyncState,
-    feeds::{FeedCheck, FeedGroup},
+    feeds::{FeedCheck, FeedGroup, PublicationFailure},
 };
 use std::fmt::Write;
 
@@ -21,7 +21,10 @@ fn scene_marks_only_primary_sync_gaps() {
     {
         db.execute("INSERT INTO source_fetches VALUES (?1,strftime('%Y-%m-%dT%H:%M:%SZ','now','-1 minute'),'ok',NULL)",[c.id]).unwrap();
     }
-    db.execute_batch("INSERT INTO source_fetches VALUES('public-radio',strftime('%Y-%m-%dT%H:%M:%SZ','now','-5 seconds'),'failed','hidden-message');").unwrap();
+    db.execute_batch("INSERT INTO source_fetches VALUES('public-radio',strftime('%Y-%m-%dT%H:%M:%SZ','now','-5 seconds'),'failed','hidden-message'),
+      ('spacebook-omm-xml',strftime('%Y-%m-%dT%H:%M:%SZ','now','-5 seconds'),'failed','storage_full'),
+      ('spacebook-omm-kvn',strftime('%Y-%m-%dT%H:%M:%SZ','now','-5 seconds'),'failed','storage_failed'),
+      ('space-track-decay',strftime('%Y-%m-%dT%H:%M:%SZ','now','-5 seconds'),'failed','snapshot_rejected');").unwrap();
     let snapshot =
         spacesafety_catalogue::assessment::scene_preview(&db, store::now_ms().unwrap()).unwrap();
     for lang in LANGS.keys() {
@@ -31,6 +34,13 @@ fn scene_marks_only_primary_sync_gaps() {
         assert!(scene.contains(r#"data-panel="info" data-count="2""#));
         assert!(scene.contains("2/11") && !scene.contains("hidden-message"));
         let html = p.render(&db).unwrap();
+        for key in [
+            "scene.storageFull",
+            "scene.storageFailed",
+            "scene.snapshotRejected",
+        ] {
+            assert!(html.contains(&p.t(key)));
+        }
         assert!(html.contains("GOES XRS · SatNOGS") && !html.contains("hidden-message"));
     }
 }
@@ -111,7 +121,13 @@ impl Page<'_> {
                 let time = c.confirmed.map(stamp).unwrap_or_default();
                 write!(out,r#"<div class="sky-line"><strong><bdi>{}</bdi></strong><span>{label} {time} · <bdi>{} min</bdi></span>"#,c.label,c.limit_minutes).unwrap();
                 if let Some(failed) = c.failure_after_confirmation {
-                    write!(out, "<span>△ {} {}</span>", t("ops.failed"), stamp(failed)).unwrap();
+                    let reason = match c.publication_failure {
+                        Some(PublicationFailure::StorageFull) => "scene.storageFull",
+                        Some(PublicationFailure::StorageFailed) => "scene.storageFailed",
+                        Some(PublicationFailure::SnapshotRejected) => "scene.snapshotRejected",
+                        None => "ops.failed",
+                    };
+                    write!(out, "<span>△ {} {}</span>", t(reason), stamp(failed)).unwrap();
                 }
                 out.push_str("</div>");
             }

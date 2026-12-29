@@ -437,6 +437,7 @@ impl Cycle {
                         | "timeout"
                         | "transport_failed"
                         | "storage_failed"
+                        | "storage_full"
                         | "invalid_response"
                         | "budget_exhausted"
                         | "response_too_large"
