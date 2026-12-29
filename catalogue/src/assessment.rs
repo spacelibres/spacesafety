@@ -25,7 +25,10 @@ pub use solar::{SolarFlux, XraySample};
 mod supplement;
 pub mod sweep;
 pub use pod::PodValidation;
-pub use recheck::{CrossCheck, Estimate, Gap, InputGap, operator_inputs};
+pub use recheck::{
+    CrossCheck, Estimate, Gap, InputGap, OrbitComparison, OrbitGroup, PositionDifference,
+    operator_inputs,
+};
 pub use supplement::{FitDifference, FitSummary, OperatorCoverage};
 #[cfg(test)]
 mod tests;
@@ -619,6 +622,7 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
 /// Independent source counts for one NORAD ID. Absence is not clearance.
 #[derive(Debug, Serialize)]
 pub struct TargetReview {
+    pub orbit_comparison: OrbitComparison,
     pub tip: Option<Vec<Reentry>>,
     pub last_observed: Option<Weather>,
     pub solar_xray: Option<SolarFlux>,
@@ -688,6 +692,7 @@ pub fn target_review(db: &Connection, at_ms: i64, norad: u32) -> Result<TargetRe
         None
     };
     Ok(TargetReview {
+        orbit_comparison: OrbitComparison::read(db, at_ms, norad)?,
         tip,
         last_observed: weather(db, at)?,
         solar_xray: SolarFlux::read(db, at_ms)?,

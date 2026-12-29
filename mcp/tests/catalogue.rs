@@ -179,6 +179,11 @@ fn host_database_only() {
     );
     let data = &target[1]["result"]["structuredContent"];
     assert_eq!(data["norad"], 42);
+    let comparison = &data["orbit_comparison"];
+    assert_eq!(comparison["frame"], "TEME");
+    assert_eq!(comparison["as_of"], data["as_of"]);
+    assert_eq!(comparison["groups"], json!([]));
+    assert!(comparison["max_separation_km"].is_null());
     assert!(data.get("population").is_none() && data.get("local").unwrap().is_null());
     assert_eq!(target.len(), 7);
     for invalid in &target[2..] {

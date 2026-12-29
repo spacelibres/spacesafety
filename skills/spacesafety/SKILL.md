@@ -18,6 +18,8 @@ CDM 的 `screen_counts` 对截短前的未来 72 小时事件做互斥分类。`
 
 环境对照用 `last_observed`（日 Kp 最大值、Ap、距今天数）和 `solar_xray`（GOES 最新及近 24 小时峰值，W/m²）。核对 stale、cached 与 sampled_minutes_24h，缺测不按零处理，不能据此判断碰撞概率。
 
+单星 `leo_assessment` 的 `orbit_comparison` 可在没有交会时对照多来源预测。检查 groups 的来源和历元、gaps 与 max_separation_km。相同根数合并，少于两组时最大差为空。differences 用从零开始的组下标。位置分歧不能当成实测误差或两星间距。
+
 用 `participant_epochs` 检查去重交会目标的根数时效，四组之和应等于 `participant_coverage.distinct`。优先复核 `shared_without_recent`，这是多源涉及且缺少近 24 小时历元的子集，不能另加，也不代表多源证实同一事件。null 表示缺少来源。时效不保证轨道精度。
 
 全局 `leo_assessment` 或 `spacesafety leo-assessment` 中，`participant_coverage` 给出可用来源数 `sources`，以及至少 1、2、3 个来源涉及的独立目标数 `distinct`、`shared`、`triple`。三项是包含关系，不可相加。CDM、严格 SOCRATES、有效本地短窗的对象分别去重后，对全部参与者按 NORAD 统计来自至少一个、两个、三个来源的目标数。只取各自原有时窗，来源不一定独立。matched 是事件对照结果，不能作为第四个来源。不同时间或不同对手也会产生同一目标，不能据此断言交会一致或风险高低。参与来源不足时返回缺失，区分确认空集。 Rust 读取编号用 `use spacesafety_catalogue::assessment::{ParticipantCoverage, ParticipantGroup};`，在同一读事务调用 `ParticipantCoverage::read(&tx, utc_ms)?.ids(ParticipantGroup::Shared)`，或复用已有报告的 `participant_coverage.ids(...)`。编号不随 MCP 返回。

@@ -120,6 +120,61 @@ impl Page<'_> {
             r#"<a class="target-shield" {link} aria-label="{label}" title="{label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 4v6q-1 6-9 10-8-4-9-10V6zM8 12l3 3 5-6"/></svg></a>"#
         )
     }
+    fn gap_reason(&self, gap: Gap) -> String {
+        let t = |k| self.t(k);
+        match gap {
+            Gap::Missing => t("globe.missing"),
+            Gap::Identity => format!("COSPAR · {}", t("safety.unresolved")),
+            Gap::Limit => "Δt &gt; 7 d".into(),
+            Gap::StaleOperator => "Δt &gt; 24 h".into(),
+            Gap::Invalid => t("ops.failed"),
+            Gap::Future => t("globe.future"),
+            Gap::Boundary => t("safety.edge"),
+        }
+    }
+    fn position_detail(&self, out: &mut String, r: &assessment::OrbitComparison) {
+        let name = self.t("safety.positionSpread");
+        let note = self.t("safety.positionNote");
+        let separation = |km| match km {
+            Some(km) if km > 0. && km < 0.0005 => "&lt;1 m".into(),
+            km => distance(km),
+        };
+        let value = separation(r.max_separation_km);
+        let _ = write!(
+            out,
+            r#"<details class="orbit-spread"><summary title="{note}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="4"/><circle cx="17" cy="12" r="4"/><path d="M7 5h10m-7-3L7 5l3 3m4-6 3 3-3 3"/></svg>{name} · <bdi>{value}</bdi></summary><small>{note}</small><small>SGP4 · TEME · {}</small>"#,
+            stamp(r.as_of)
+        );
+        for (i, g) in r.groups.iter().enumerate() {
+            let _ = write!(
+                out,
+                "<article><bdi>#{} · {}</bdi><small>{} · {}</small></article>",
+                i + 1,
+                g.sources.join(" + "),
+                self.t("cat.epoch"),
+                stamp(g.epoch)
+            );
+        }
+        for pair in &r.differences {
+            let [a, b] = pair.groups;
+            let _ = write!(
+                out,
+                "<div><bdi>#{} ↔ #{} · {}</bdi></div>",
+                a + 1,
+                b + 1,
+                separation(Some(pair.separation_km))
+            );
+        }
+        for (site, gap) in &r.gaps {
+            let _ = write!(
+                out,
+                "<small>{site} · {} {}</small>",
+                self.gap_reason(gap.reason),
+                gap.epoch.map(stamp).unwrap_or_default()
+            );
+        }
+        out.push_str("</details>");
+    }
     pub(super) fn target_safety(&self, db: &Connection, n: u32) -> Api<String> {
         let t = |k| self.t(k);
         let now = store::now_ms().map_err(|_| Failure::internal())?;
@@ -132,10 +187,18 @@ impl Page<'_> {
             stamp(r.as_of),
             stamp(r.until)
         );
+        self.position_detail(&mut out, &r.orbit_comparison);
         let _ = write!(out, "<details><summary>{}</summary>", t("env.title"));
         self.weather_detail(&mut out, r.last_observed.as_ref(), r.solar_xray.as_ref());
         out.push_str("</details>");
+        let _ = write!(
+            out,
+            "<details><summary>{} · {}</summary>",
+            t("entry.title"),
+            count(r.tip.as_ref().map(Vec::len))
+        );
         self.tip_context(&mut out, r.tip.as_deref(), &r.alert_clocks.tip, false);
+        out.push_str("</details>");
         for (cdm, label, source, clock) in [
             (true, "Space-Track CDM", r.cdm.as_ref(), &r.alert_clocks.cdm),
             (
@@ -154,10 +217,9 @@ impl Page<'_> {
                 );
                 continue;
             };
-            let open = if v.events > 0 { " open" } else { "" };
             let _ = write!(
                 out,
-                r#"<details{open}><summary><strong>{label} · {}</strong><small>{} · {} · {}</small></summary>"#,
+                r#"<details><summary><strong>{label} · {}</strong><small>{} · {} · {}</small></summary>"#,
                 v.events,
                 t("safety.soon"),
                 v.within_24h,
@@ -215,10 +277,9 @@ impl Page<'_> {
         }
         let label = t("safety.sweep");
         if let Some(local) = r.local {
-            let open = if local.events.is_empty() { "" } else { " open" };
             let _ = write!(
                 out,
-                "<details{open}><summary><strong>{label} · {}</strong><small>{} → {}</small></summary>",
+                "<details><summary><strong>{label} · {}</strong><small>{} → {}</small></summary>",
                 local.events.len(),
                 stamp(local.start),
                 stamp(local.until)
@@ -1752,15 +1813,7 @@ impl Page<'_> {
                 issued_stamp(s.epochs[1])
             );
         }
-        let reason = |gap: Gap| match gap {
-            Gap::Missing => t("globe.missing"),
-            Gap::Identity => format!("COSPAR · {}", t("safety.unresolved")),
-            Gap::Limit => "Δt &gt; 7 d".into(),
-            Gap::StaleOperator => "Δt &gt; 24 h".into(),
-            Gap::Invalid => t("ops.failed"),
-            Gap::Future => t("globe.future"),
-            Gap::Boundary => t("safety.edge"),
-        };
+        let reason = |gap| self.gap_reason(gap);
         for (site, gap) in &check.gaps {
             if let Some(inputs) = check.input_gaps.get(site) {
                 for input in inputs {

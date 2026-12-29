@@ -1,5 +1,7 @@
 {
   "zh-CN": {
+    "safety.positionNote": "相同根数合并计算。预测差异不能用作实测误差或两星间距。",
+    "safety.positionSpread": "同一目标最大位置差",
     "safety.sharedGaps": "多个来源涉及，缺少近 24 小时的轨道根数",
     "safety.weatherNote": "环境观测仅供参考，不能据此判断碰撞风险。",
     "scene.clearRefresh": "清除筛选后刷新",
@@ -357,6 +359,8 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "safety.positionNote": "相同根數合併計算。預測差異不能用作實測誤差或兩星間距。",
+    "safety.positionSpread": "同一目標最大位置差",
     "safety.sharedGaps": "多個來源涉及，缺少近 24 小時的軌道根數",
     "safety.weatherNote": "環境觀測僅供參考，不能據此判斷碰撞風險。",
     "scene.clearRefresh": "清除篩選後重新整理",
@@ -714,6 +718,8 @@
     "launch.status": "狀態"
   },
   "en": {
+    "safety.positionNote": "Identical inputs count once. Prediction differences cannot establish actual errors or distances between objects.",
+    "safety.positionSpread": "Max position difference for this object",
     "safety.sharedGaps": "Multiple sources, no orbital elements in the last 24 h",
     "safety.weatherNote": "Environmental readings alone do not determine collision risk.",
     "scene.clearRefresh": "Clear the filter to refresh",
@@ -1071,6 +1077,8 @@
     "launch.status": "Status"
   },
   "ja": {
+    "safety.positionNote": "同じ軌道要素はまとめます。予測の差から実際の誤差や物体間距離は求められません。",
+    "safety.positionSpread": "同一物体の最大位置差",
     "safety.sharedGaps": "複数の情報源に登場、過去24時間の軌道要素なし",
     "safety.weatherNote": "環境観測だけでは衝突リスクを判断できません。",
     "scene.clearRefresh": "絞り込みを解除して更新",
@@ -1428,6 +1436,8 @@
     "launch.status": "状態"
   },
   "ko": {
+    "safety.positionNote": "같은 궤도 요소는 한 번만 셉니다. 예측 차이로 실제 오차나 물체 간 거리를 알 수 없습니다.",
+    "safety.positionSpread": "같은 물체의 최대 위치 차이",
     "safety.sharedGaps": "여러 출처에 등장하며 최근 24시간 궤도 요소 없음",
     "safety.weatherNote": "환경 관측만으로 충돌 위험을 판단할 수 없습니다.",
     "scene.clearRefresh": "필터를 해제한 후 새로고침",
@@ -1785,6 +1795,8 @@
     "launch.status": "상태"
   },
   "es": {
+    "safety.positionNote": "Los datos idénticos se agrupan. La diferencia entre predicciones no mide el error real ni la distancia entre objetos.",
+    "safety.positionSpread": "Diferencia máxima de posición del objeto",
     "safety.sharedGaps": "Varias fuentes, sin elementos orbitales en las últimas 24 h",
     "safety.weatherNote": "Las observaciones ambientales por sí solas no determinan el riesgo de colisión.",
     "scene.clearRefresh": "Quita el filtro para actualizar",
@@ -2142,6 +2154,8 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "safety.positionNote": "Dados idênticos são agrupados. A diferença entre previsões não mede o erro real nem a distância entre objetos.",
+    "safety.positionSpread": "Diferença máxima de posição do objeto",
     "safety.sharedGaps": "Várias fontes, sem elementos orbitais nas últimas 24 h",
     "safety.weatherNote": "As medições ambientais por si só não determinam o risco de colisão.",
     "scene.clearRefresh": "Remova o filtro para atualizar",
@@ -2499,6 +2513,8 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "safety.positionNote": "Les données identiques sont regroupées. Cet écart de prévision ne mesure ni une erreur réelle ni une distance entre objets.",
+    "safety.positionSpread": "Écart maximal de position de cet objet",
     "safety.sharedGaps": "Plusieurs sources, sans éléments orbitaux depuis 24 h",
     "safety.weatherNote": "Les mesures environnementales seules ne déterminent pas le risque de collision.",
     "scene.clearRefresh": "Retirez le filtre pour actualiser",
@@ -2856,6 +2872,8 @@
     "launch.status": "État"
   },
   "de": {
+    "safety.positionNote": "Gleiche Daten zählen einmal. Die Differenz der Vorhersagen misst weder den tatsächlichen Fehler noch den Abstand zweier Objekte.",
+    "safety.positionSpread": "Maximale Positionsdifferenz dieses Objekts",
     "safety.sharedGaps": "Mehrere Quellen, keine Bahnelemente der letzten 24 h",
     "safety.weatherNote": "Umweltdaten allein bestimmen das Kollisionsrisiko nicht.",
     "scene.clearRefresh": "Filter zum Aktualisieren entfernen",
@@ -3213,6 +3231,8 @@
     "launch.status": "Status"
   },
   "it": {
+    "safety.positionNote": "Dati identici contano una volta. Lo scarto fra previsioni non misura errori reali o distanze fra oggetti.",
+    "safety.positionSpread": "Massima differenza di posizione dello stesso oggetto",
     "safety.sharedGaps": "Più fonti, nessun elemento orbitale nelle ultime 24 ore",
     "safety.weatherNote": "I soli dati ambientali non determinano il rischio di collisione.",
     "scene.clearRefresh": "Rimuovi il filtro per aggiornare",
@@ -3570,6 +3590,8 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "safety.positionNote": "Одинаковые данные объединены. Разница прогнозов не показывает реальную ошибку или расстояние между объектами.",
+    "safety.positionSpread": "Максимальное расхождение позиций объекта",
     "safety.sharedGaps": "Несколько источников, нет орбитальных элементов за 24 ч",
     "safety.weatherNote": "По одним данным о среде нельзя оценить риск столкновения.",
     "scene.clearRefresh": "Снимите фильтр для обновления",
@@ -3927,6 +3949,8 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "safety.positionNote": "تُحسب البيانات المتطابقة مرة واحدة. لا يقيس فرق التنبؤات الخطأ الفعلي أو المسافة بين جسمين.",
+    "safety.positionSpread": "أقصى فرق في موقع الجسم نفسه",
     "safety.sharedGaps": "عدة مصادر، لا توجد عناصر مدارية لآخر 24 ساعة",
     "safety.weatherNote": "لا تكفي القياسات البيئية وحدها لتحديد خطر الاصطدام.",
     "scene.clearRefresh": "أزل عامل التصفية للتحديث",
@@ -4284,6 +4308,8 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "safety.positionNote": "समान डेटा एक बार गिना जाता है। पूर्वानुमानों का अंतर वास्तविक त्रुटि या दो वस्तुओं की दूरी नहीं बताता।",
+    "safety.positionSpread": "इसी वस्तु की स्थिति का अधिकतम अंतर",
     "safety.sharedGaps": "कई स्रोतों में दर्ज, पिछले 24 घंटों के कक्षीय तत्व उपलब्ध नहीं",
     "safety.weatherNote": "केवल पर्यावरण के माप से टक्कर का जोखिम तय नहीं होता।",
     "scene.clearRefresh": "रीफ़्रेश करने के लिए फ़िल्टर हटाएँ",
@@ -4641,6 +4667,8 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "safety.positionNote": "Data identik dihitung sekali. Selisih prediksi tidak mengukur galat aktual atau jarak antarobjek.",
+    "safety.positionSpread": "Selisih posisi maksimum objek ini",
     "safety.sharedGaps": "Beberapa sumber, tanpa elemen orbit dalam 24 jam terakhir",
     "safety.weatherNote": "Pengamatan lingkungan saja tidak menentukan risiko tabrakan.",
     "scene.clearRefresh": "Hapus filter untuk menyegarkan",
@@ -4998,6 +5026,8 @@
     "launch.status": "Status"
   },
   "vi": {
+    "safety.positionNote": "Dữ liệu trùng chỉ tính một lần. Chênh lệch dự báo không cho biết sai số thực hay khoảng cách giữa hai vật thể.",
+    "safety.positionSpread": "Chênh lệch vị trí lớn nhất của cùng vật thể",
     "safety.sharedGaps": "Nhiều nguồn, thiếu phần tử quỹ đạo trong 24 giờ qua",
     "safety.weatherNote": "Chỉ dữ liệu môi trường chưa đủ để xác định nguy cơ va chạm.",
     "scene.clearRefresh": "Bỏ bộ lọc để làm mới",
@@ -5355,6 +5385,8 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "safety.positionNote": "นับข้อมูลซ้ำเพียงครั้งเดียว ผลต่างของการคาดการณ์ไม่บอกความคลาดเคลื่อนจริงหรือระยะระหว่างวัตถุ",
+    "safety.positionSpread": "ความต่างตำแหน่งสูงสุดของวัตถุเดียวกัน",
     "safety.sharedGaps": "พบในหลายแหล่ง ไม่มีข้อมูลองค์ประกอบวงโคจรใน 24 ชั่วโมงที่ผ่านมา",
     "safety.weatherNote": "ข้อมูลสิ่งแวดล้อมเพียงอย่างเดียวไม่สามารถระบุความเสี่ยงในการชนได้",
     "scene.clearRefresh": "ล้างตัวกรองเพื่อรีเฟรช",
@@ -5712,6 +5744,8 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "safety.positionNote": "Aynı veriler bir kez sayılır. Tahmin farkı gerçek hatayı veya cisimler arası uzaklığı ölçmez.",
+    "safety.positionSpread": "Aynı cismin en büyük konum farkı",
     "safety.sharedGaps": "Birden fazla kaynakta, son 24 saatte yörünge elemanı yok",
     "safety.weatherNote": "Çevre ölçümleri tek başına çarpışma riskini belirlemez.",
     "scene.clearRefresh": "Yenilemek için filtreyi kaldırın",
@@ -6069,6 +6103,8 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "safety.positionNote": "Gelijke gegevens tellen eenmaal. Het verschil tussen voorspellingen meet geen werkelijke fout of afstand tussen objecten.",
+    "safety.positionSpread": "Maximaal positieverschil voor dit object",
     "safety.sharedGaps": "Meerdere bronnen, geen baanelementen van de laatste 24 uur",
     "safety.weatherNote": "Omgevingsmetingen alleen bepalen het botsingsrisico niet.",
     "scene.clearRefresh": "Wis het filter om te vernieuwen",
@@ -6426,6 +6462,8 @@
     "launch.status": "Status"
   },
   "pl": {
+    "safety.positionNote": "Identyczne dane liczą się raz. Różnica prognoz nie określa rzeczywistego błędu ani odległości między obiektami.",
+    "safety.positionSpread": "Maksymalna różnica pozycji tego obiektu",
     "safety.sharedGaps": "Wiele źródeł, brak elementów orbitalnych z ostatnich 24 h",
     "safety.weatherNote": "Same pomiary środowiskowe nie określają ryzyka kolizji.",
     "scene.clearRefresh": "Usuń filtr, aby odświeżyć",
@@ -6783,6 +6821,8 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "safety.positionNote": "داده‌های یکسان یک بار شمرده می‌شوند. اختلاف پیش‌بینی‌ها خطای واقعی یا فاصله دو جسم را نشان نمی‌دهد.",
+    "safety.positionSpread": "بیشترین اختلاف موقعیت همین جسم",
     "safety.sharedGaps": "چند منبع، بدون عناصر مداری در ۲۴ ساعت گذشته",
     "safety.weatherNote": "اندازه‌گیری‌های محیطی به‌تنهایی خطر برخورد را تعیین نمی‌کنند.",
     "scene.clearRefresh": "برای تازه‌سازی فیلتر را بردارید",
@@ -7140,6 +7180,8 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "safety.positionNote": "Однакові дані враховано раз. Різниця прогнозів не визначає фактичну похибку чи відстань між тілами.",
+    "safety.positionSpread": "Найбільша розбіжність положень одного тіла",
     "safety.sharedGaps": "Кілька джерел, немає орбітальних елементів за останні 24 год",
     "safety.weatherNote": "Лише за даними про середовище не можна визначити ризик зіткнення.",
     "scene.clearRefresh": "Зніміть фільтр для оновлення",
@@ -7497,6 +7539,8 @@
     "launch.status": "Стан"
   },
   "he": {
+    "safety.positionNote": "נתונים זהים נספרים פעם אחת. הפרש התחזיות אינו מודד שגיאה בפועל או מרחק בין עצמים.",
+    "safety.positionSpread": "הפרש המיקום המרבי של אותו עצם",
     "safety.sharedGaps": "מספר מקורות, ללא נתוני מסלול מ־24 השעות האחרונות",
     "safety.weatherNote": "מדידות סביבתיות לבדן אינן קובעות את הסיכון להתנגשות.",
     "scene.clearRefresh": "יש להסיר את המסנן כדי לרענן",

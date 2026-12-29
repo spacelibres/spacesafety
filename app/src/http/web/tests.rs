@@ -72,6 +72,11 @@ fn safety_missing_data_and_html() {
             .render(&db)
             .unwrap();
         assert!(single.contains("TCA &gt; TIP × 1"));
+        assert!(
+            single.contains(&page.t("safety.positionSpread"))
+                && single.contains(&page.t("safety.positionNote"))
+        );
+        assert!(single.contains("SGP4 · TEME") && !single.contains("<details open>"));
         assert!(single.contains(&page.t("entry.window")));
         assert!(single.contains("Space-Track CDM · 1") && single.contains("500 m"));
         assert!(

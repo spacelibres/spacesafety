@@ -1,5 +1,9 @@
 # SpaceSafety Rust 库与调用入口
 
+### 单星多来源位置对照
+
+在同一只读事务调用 `assessment::OrbitComparison::read(&tx, utc_ms, norad)?`，或读取 `target_review` 的 `orbit_comparison`。只比较与 SATCAT 完整国际标识相符的普通 GP（不晚于评估时刻且不超过 7 天）和最近可选的 SupGP（不超过 24 小时）。使用 SGP4 在 as_of 的 TEME 位置求三维欧氏距离。完全相同的根数合并来源。differences 的 groups 为从零开始的两个组下标，网页从 1 编号。max_separation_km 在不足两组时为空。gaps 记录未参与的来源与原因。SupGP 只有未来段时无可选段。不能从来源数量推断独立性，或由分歧认定误差、机动或碰撞风险。
+
 ### 交会目标的轨道时效
 
 `assessment::read(&tx, utc_ms)?.participant_epochs` 对完整交会参与目标去重，包含非低轨对端。无交会来源或未接入根数表时为 None。取不晚于评估时刻的最新普通历元，合格 SupGP 可补入近期组。用 `ids(EpochAge::Recent)`、`Delayed`、`Old`、`Unavailable` 读取 ≤24 h、(24,72] h、>72 h、无可用历元四组编号。只有一个交会来源时 `shared_gaps()` 为 None，否则返回至少两源涉及且不属于近期组的编号。该子集与后三组重叠，不能相加。历元存在不保证可传播或可在公开地球定位。

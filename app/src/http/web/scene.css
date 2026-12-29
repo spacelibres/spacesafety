@@ -3,6 +3,8 @@
 .target-shield:is(:hover,:focus-visible) {outline:2px solid var(--primary)}
 .target-report details {margin-block:10px;padding:12px;background:var(--bg-elev2);border-radius:var(--radius)}
 .target-report summary {cursor:pointer}
+.target-report .orbit-spread svg {width:20px;height:20px;vertical-align:middle;stroke:var(--primary);fill:none;stroke-width:1.6;margin-inline-end:8px}
+.target-report .orbit-spread summary bdi {color:var(--primary);font-weight:700}
 .target-report small {display:block;color:var(--muted);margin-block:5px;overflow-wrap:anywhere}
 .target-report article {padding-block:10px;border-top:1px solid var(--line)}
 #scene [data-catalogue-map] {display:inline-grid;place-items:center;color:var(--primary);min-width:36px;min-height:36px}

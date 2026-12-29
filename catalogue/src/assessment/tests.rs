@@ -136,6 +136,44 @@ fn target_before_ranking() -> Result<()> {
     Ok(())
 }
 #[test]
+fn single_orbit_comparison_without_encounters() -> Result<()> {
+    let (db, at) = fixture()?;
+    let read = || OrbitComparison::read(&db, at, 1);
+    assert!(OrbitComparison::read(&db, at, 0).is_err());
+    assert!(OrbitComparison::read(&db, -1, 1).is_err());
+    assert_eq!(read()?.gaps.len(), 4);
+    db.execute_batch("CREATE TABLE ct_gp(norad,intl,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar);
+    INSERT INTO ct_gp VALUES(1,'2020-001A','2026-01-02T00:00:00Z',15.1,0.0001,90.,0.,0.,90.,0,0.);
+    CREATE TABLE sb_omm AS SELECT * FROM ct_gp;
+    CREATE TABLE ct_supgp AS SELECT 'supgp-test' feed,* FROM ct_gp;")?;
+    let one = target_review(&db, at, 1)?.orbit_comparison;
+    assert_eq!(one.groups.len(), 1);
+    assert_eq!(one.groups[0].sources, ["CelesTrak", "Spacebook", "SupGP"]);
+    assert!(one.max_separation_km.is_none());
+    db.execute_batch("UPDATE sb_omm SET anomaly=91;UPDATE ct_supgp SET anomaly=92;")?;
+    let three = read()?;
+    assert_eq!(three.differences.len(), 3);
+    assert_eq!(three.differences[1].groups, [0, 2]);
+    assert_eq!(
+        three.max_separation_km,
+        Some(three.differences[1].separation_km)
+    );
+    assert!((230.0..260.0).contains(&three.max_separation_km.unwrap()));
+    let json = serde_json::to_string(&three)?;
+    assert!(!json.contains("position_km") && !json.contains("anomaly"));
+    db.execute_batch("UPDATE sb_omm SET intl='2020-002B';UPDATE ct_gp SET epoch='2025-12-26T00:00:00Z';UPDATE ct_supgp SET epoch='2025-12-31T23:59:59Z'")?;
+    let one = read()?;
+    assert_eq!(one.gaps["Spacebook"].reason, Gap::Identity);
+    assert_eq!(one.gaps["SupGP"].reason, Gap::StaleOperator);
+    assert_eq!(one.groups.len(), 1);
+    db.execute_batch("UPDATE ct_gp SET epoch='2025-12-25T23:59:59Z';UPDATE sb_omm SET intl='2020-001A',epoch='2026-01-02T00:00:01Z'")?;
+    let none = read()?;
+    assert_eq!(none.gaps["CelesTrak"].reason, Gap::Limit);
+    assert_eq!(none.gaps["Spacebook"].reason, Gap::Future);
+    assert!(none.groups.is_empty());
+    Ok(())
+}
+#[test]
 fn participant_age_windows() -> Result<()> {
     let (db, at) = fixture()?;
     db.execute_batch("CREATE TABLE ct_gp(norad,intl,epoch,motion,eccentricity,inclination,raan,argp,anomaly,ephemeris,bstar);

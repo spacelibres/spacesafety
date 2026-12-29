@@ -5,8 +5,10 @@ use serde::Serialize;
 use spacesafety::catalogue::fusion::complete_cospar;
 use spacesafety_gp::{Frame, MeanElements, Orbit};
 use std::collections::{BTreeMap, BTreeSet};
+mod position;
 #[cfg(test)]
 mod tests;
+pub use position::{OrbitComparison, OrbitGroup, PositionDifference};
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -59,7 +61,7 @@ fn elements(
     stmt: &mut rusqlite::Statement<'_>,
     id: u32,
     now: Time,
-    tca: Time,
+    through: Time,
 ) -> Result<MeanElements, InputGap> {
     let mut seen = None;
     let row = stmt
@@ -78,7 +80,7 @@ fn elements(
             if epoch > now {
                 return Ok(Err(Gap::Future));
             }
-            if tca + Duration::seconds(WINDOW) - epoch > Duration::days(7) {
+            if through - epoch > Duration::days(7) {
                 return Ok(Err(Gap::Limit));
             }
             let e = MeanElements {
@@ -201,9 +203,16 @@ fn collect_fits(
     if wanted.is_some_and(BTreeSet::is_empty) || !db.table_exists(None, "ct_supgp")? {
         return Ok(fits);
     }
-    let mut q=db.prepare("SELECT s.norad,c.intl,s.intl,s.feed,s.epoch,s.motion,s.eccentricity,s.inclination,s.raan,s.argp,s.anomaly,s.ephemeris,s.bstar
-        FROM ct_supgp s LEFT JOIN ct_satcat c USING(norad)")?;
-    let mut rows = q.query([])?;
+    let single = wanted
+        .filter(|ids| ids.len() == 1)
+        .and_then(|ids| ids.first());
+    let mut sql=String::from("SELECT s.norad,c.intl,s.intl,s.feed,s.epoch,s.motion,s.eccentricity,s.inclination,s.raan,s.argp,s.anomaly,s.ephemeris,s.bstar
+        FROM ct_supgp s LEFT JOIN ct_satcat c USING(norad)");
+    if single.is_some() {
+        sql.push_str(" WHERE s.norad=?1");
+    }
+    let mut q = db.prepare(&sql)?;
+    let mut rows = q.query(rusqlite::params_from_iter(single))?;
     while let Some(r) = rows.next()? {
         let id = r.get::<_, u32>(0)?;
         if wanted.is_some_and(|ids| !ids.contains(&id)) {
@@ -239,11 +248,8 @@ fn collect_fits(
     }
     Ok(fits)
 }
-fn checker<'a>(
-    db: &'a Connection,
-    now: Time,
-    operators: Option<&'a OperatorFits>,
-) -> rusqlite::Result<impl FnMut([u32; 2], Time) -> CrossCheck + 'a> {
+type SourceQuery<'a> = (&'static str, Option<rusqlite::Statement<'a>>);
+fn source_queries(db: &Connection, strict: bool) -> rusqlite::Result<Vec<SourceQuery<'_>>> {
     let mut statements = vec![];
     let debris: bool = db.query_row(
         "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='view' AND name='ct_all_gp')",
@@ -260,10 +266,7 @@ fn checker<'a>(
             && !db.table_exists(None, "space_track_satcat")?
         {
             "NULL"
-        } else if operators.is_some()
-            && table == "sb_omm"
-            && db.table_exists(None, "sb_catalogue")?
-        {
+        } else if strict && table == "sb_omm" && db.table_exists(None, "sb_catalogue")? {
             "(SELECT intl FROM sb_catalogue k WHERE k.norad=g.norad AND k.intl=g.intl AND k.decay IS NULL)"
         } else {
             designator
@@ -277,6 +280,14 @@ fn checker<'a>(
         };
         statements.push((name, stmt));
     }
+    Ok(statements)
+}
+fn checker<'a>(
+    db: &'a Connection,
+    now: Time,
+    operators: Option<&'a OperatorFits>,
+) -> rusqlite::Result<impl FnMut([u32; 2], Time) -> CrossCheck + 'a> {
+    let mut statements = source_queries(db, operators.is_some())?;
     Ok(move |ids: [u32; 2], tca: Time| {
         let mut check = CrossCheck::default();
         let mut groups: Vec<([MeanElements; 2], Vec<&'static str>)> = vec![];
@@ -304,7 +315,7 @@ fn checker<'a>(
             add(
                 name,
                 ids.map(|id| match stmt.as_mut() {
-                    Some(s) => elements(s, id, now, tca),
+                    Some(s) => elements(s, id, now, tca + Duration::seconds(WINDOW)),
                     None => Err(missing(id)),
                 }),
             );
