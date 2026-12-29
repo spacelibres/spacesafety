@@ -77,7 +77,7 @@ impl Page<'_> {
             && let Ok(globe) = self.globe(db)
             && globe.contains("data-fleet=")
         {
-            let (badge, assessment) = self.safety(db);
+            let (badge, assessment) = self.safety_view(db, true);
             return Ok(self.scene(globe, badge, assessment));
         }
         let s = Summary::read(db)?;

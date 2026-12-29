@@ -1,5 +1,6 @@
 {
   "zh-CN": {
+    "scene.back": "返回",
     "safety.oneFit": "一组可复算",
     "safety.manyFits": "多组可复算",
     "safety.overlap": "各来源可能重复。没有记录不代表没有风险。",
@@ -345,6 +346,7 @@
     "launch.status": "状态"
   },
   "zh-TW": {
+    "scene.back": "返回",
     "safety.oneFit": "一組可複算",
     "safety.manyFits": "多組可複算",
     "safety.overlap": "各來源可能重複。沒有紀錄不代表沒有風險。",
@@ -690,6 +692,7 @@
     "launch.status": "狀態"
   },
   "en": {
+    "scene.back": "Back",
     "safety.oneFit": "One usable orbit pair",
     "safety.manyFits": "Multiple usable orbit pairs",
     "safety.overlap": "Sources may overlap. No records does not mean no risk.",
@@ -1035,6 +1038,7 @@
     "launch.status": "Status"
   },
   "ja": {
+    "scene.back": "戻る",
     "safety.oneFit": "再計算可能な軌道ペアが1組",
     "safety.manyFits": "再計算可能な軌道ペアが複数",
     "safety.overlap": "情報源の間で重複する場合があります。記録がなくてもリスクは否定できません。",
@@ -1380,6 +1384,7 @@
     "launch.status": "状態"
   },
   "ko": {
+    "scene.back": "뒤로",
     "safety.oneFit": "계산 가능한 궤도 쌍 1개",
     "safety.manyFits": "계산 가능한 궤도 쌍 여러 개",
     "safety.overlap": "출처 간 기록이 중복될 수 있습니다. 기록이 없어도 위험을 배제할 수 없습니다.",
@@ -1725,6 +1730,7 @@
     "launch.status": "상태"
   },
   "es": {
+    "scene.back": "Volver",
     "safety.oneFit": "Un par de órbitas válido",
     "safety.manyFits": "Varios pares de órbitas válidos",
     "safety.overlap": "Las fuentes pueden coincidir. La falta de registros no descarta el riesgo.",
@@ -2070,6 +2076,7 @@
     "launch.status": "Estado"
   },
   "pt": {
+    "scene.back": "Voltar",
     "safety.oneFit": "Um par de órbitas válido",
     "safety.manyFits": "Vários pares de órbitas válidos",
     "safety.overlap": "As fontes podem se sobrepor. A ausência de registros não exclui o risco.",
@@ -2415,6 +2422,7 @@
     "launch.status": "Estado"
   },
   "fr": {
+    "scene.back": "Retour",
     "safety.oneFit": "Une paire d'orbites exploitable",
     "safety.manyFits": "Plusieurs paires d'orbites exploitables",
     "safety.overlap": "Les sources peuvent se recouper. L'absence de données n'exclut pas un risque.",
@@ -2760,6 +2768,7 @@
     "launch.status": "État"
   },
   "de": {
+    "scene.back": "Zurück",
     "safety.oneFit": "Ein nutzbares Bahnpaar",
     "safety.manyFits": "Mehrere nutzbare Bahnpaare",
     "safety.overlap": "Quellen können sich überschneiden. Fehlende Meldungen schließen ein Risiko nicht aus.",
@@ -3105,6 +3114,7 @@
     "launch.status": "Status"
   },
   "it": {
+    "scene.back": "Indietro",
     "safety.oneFit": "Una coppia di orbite valida",
     "safety.manyFits": "Più coppie di orbite valide",
     "safety.overlap": "Le fonti possono sovrapporsi. L'assenza di dati non esclude il rischio.",
@@ -3450,6 +3460,7 @@
     "launch.status": "Stato"
   },
   "ru": {
+    "scene.back": "Назад",
     "safety.oneFit": "Одна пригодная пара орбит",
     "safety.manyFits": "Несколько пригодных пар орбит",
     "safety.overlap": "Данные источников могут пересекаться. Отсутствие записей не исключает риск.",
@@ -3795,6 +3806,7 @@
     "launch.status": "Статус"
   },
   "ar": {
+    "scene.back": "رجوع",
     "safety.oneFit": "زوج مدارات صالح واحد",
     "safety.manyFits": "عدة أزواج مدارات صالحة",
     "safety.overlap": "قد تتداخل المصادر. غياب السجلات لا ينفي وجود خطر.",
@@ -4140,6 +4152,7 @@
     "launch.status": "الحالة"
   },
   "hi": {
+    "scene.back": "वापस",
     "safety.oneFit": "एक उपयोगी कक्षा युग्म",
     "safety.manyFits": "कई उपयोगी कक्षा युग्म",
     "safety.overlap": "स्रोतों में एक ही घटना दोहराई जा सकती है। रिकॉर्ड न होने पर भी जोखिम संभव है।",
@@ -4485,6 +4498,7 @@
     "launch.status": "स्थिति"
   },
   "id": {
+    "scene.back": "Kembali",
     "safety.oneFit": "Satu pasangan orbit yang dapat digunakan",
     "safety.manyFits": "Beberapa pasangan orbit yang dapat digunakan",
     "safety.overlap": "Data antar sumber dapat tumpang tindih. Tanpa catatan, risiko tetap mungkin ada.",
@@ -4830,6 +4844,7 @@
     "launch.status": "Status"
   },
   "vi": {
+    "scene.back": "Quay lại",
     "safety.oneFit": "Một cặp quỹ đạo dùng được",
     "safety.manyFits": "Nhiều cặp quỹ đạo dùng được",
     "safety.overlap": "Các nguồn có thể trùng lặp. Không có bản ghi không có nghĩa là không có rủi ro.",
@@ -5175,6 +5190,7 @@
     "launch.status": "Trạng thái"
   },
   "th": {
+    "scene.back": "ย้อนกลับ",
     "safety.oneFit": "คู่วงโคจรที่ใช้ได้หนึ่งคู่",
     "safety.manyFits": "คู่วงโคจรที่ใช้ได้หลายคู่",
     "safety.overlap": "ข้อมูลจากหลายแหล่งอาจซ้ำกัน การไม่มีบันทึกไม่ได้แปลว่าไม่มีความเสี่ยง",
@@ -5520,6 +5536,7 @@
     "launch.status": "สถานะ"
   },
   "tr": {
+    "scene.back": "Geri",
     "safety.oneFit": "Tek kullanılabilir yörünge çifti",
     "safety.manyFits": "Birden fazla kullanılabilir yörünge çifti",
     "safety.overlap": "Kaynaklar örtüşebilir. Kayıt olmaması riski ortadan kaldırmaz.",
@@ -5865,6 +5882,7 @@
     "launch.status": "Durum"
   },
   "nl": {
+    "scene.back": "Terug",
     "safety.oneFit": "Eén bruikbaar paar banen",
     "safety.manyFits": "Meerdere bruikbare paren banen",
     "safety.overlap": "Bronnen kunnen overlappen. Geen meldingen sluit risico niet uit.",
@@ -6210,6 +6228,7 @@
     "launch.status": "Status"
   },
   "pl": {
+    "scene.back": "Wstecz",
     "safety.oneFit": "Jedna użyteczna para orbit",
     "safety.manyFits": "Wiele użytecznych par orbit",
     "safety.overlap": "Dane ze źródeł mogą się pokrywać. Brak wpisów nie wyklucza ryzyka.",
@@ -6555,6 +6574,7 @@
     "launch.status": "Stan"
   },
   "fa": {
+    "scene.back": "بازگشت",
     "safety.oneFit": "یک جفت مدار قابل استفاده",
     "safety.manyFits": "چند جفت مدار قابل استفاده",
     "safety.overlap": "ممکن است منابع هم‌پوشانی داشته باشند. نبود گزارش به معنای نبود خطر نیست.",
@@ -6900,6 +6920,7 @@
     "launch.status": "وضعیت"
   },
   "uk": {
+    "scene.back": "Назад",
     "safety.oneFit": "Одна придатна пара орбіт",
     "safety.manyFits": "Кілька придатних пар орбіт",
     "safety.overlap": "Дані джерел можуть збігатися. Відсутність записів не виключає ризику.",
@@ -7245,6 +7266,7 @@
     "launch.status": "Стан"
   },
   "he": {
+    "scene.back": "חזרה",
     "safety.oneFit": "זוג מסלולים שמיש אחד",
     "safety.manyFits": "כמה זוגות מסלולים שמישים",
     "safety.overlap": "ייתכן שיש חפיפה בין המקורות. היעדר רשומות אינו שולל סיכון.",

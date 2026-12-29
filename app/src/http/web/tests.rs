@@ -50,6 +50,16 @@ fn safety_missing_data_and_html() {
             badge.contains(&page.t("safety.checked"))
                 && html.contains(&page.t("safety.latestMessage"))
         );
+        let (_, overview) = page.safety_view(&db, true);
+        let head = overview.split("<template").next().unwrap();
+        assert_eq!(head.matches("data-open=").count(), 6);
+        assert!(!head.contains("leo-event") && !head.contains("data-locate"));
+        assert!(head.contains("<bdi>—</bdi>") && head.contains(&page.t("safety.soon")));
+        assert_eq!(overview.matches("<template data-topic=").count(), 4);
+        assert_eq!(overview.matches("</template>").count(), 4);
+        assert!(overview.contains("id=\"cdm-0\"") && overview.contains("id=\"leo-soc\""));
+        assert!(!overview.contains("id=\"leo-tip\"") && !overview.contains("/globe?view=leo"));
+        assert!(!html.contains("<template") && html.contains("id=\"leo-tip\""));
         assert!(badge.contains("data-tip=\"2\"") && badge.contains("data-tip-point"));
         assert!(badge.contains("<strong>1</strong>") && html.contains("leo-check"));
         assert!(badge.contains("data-point=\"1\"") && badge.contains("data-point=\"2\""));
@@ -74,6 +84,33 @@ fn safety_missing_data_and_html() {
         );
         assert!(html.contains(&page.t("sky.unavailable")));
     }
+}
+#[test]
+fn overview_preserves_confirmed_zero_and_unknown() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE ct_satcat(norad INTEGER PRIMARY KEY,name,kind,center,orbit_type,decay,perigee,apogee,intl);
+    INSERT INTO ct_satcat VALUES(1,'A','PAY','EA','ORB',NULL,400,410,'2020-001A');
+    CREATE TABLE space_track_cdm_public(cdm_id,sat1_norad,sat2_norad,tca,min_range_km,created,pc,emergency);
+    CREATE TABLE socrates_event(norad1,norad2,tca,min_range_km,rel_speed_kms);
+    CREATE TABLE source_fetches(source_id,finished_at,status);
+    INSERT INTO source_fetches VALUES('public-socrates',strftime('%Y-%m-%dT%H:%M:%SZ','now','-5 minutes'),'ok');").unwrap();
+    let args = Words::new();
+    let page = Page::parse("/", &args, "").unwrap();
+    let (_, html) = page.safety_view(&db, true);
+    let tile = |id: &str| {
+        html.split(&format!("data-open=\"{id}\""))
+            .nth(1)
+            .unwrap()
+            .split("</button>")
+            .next()
+            .unwrap()
+    };
+    assert!(tile("soc").contains("<bdi>0</bdi>"));
+    assert!(tile("cdm").contains("<bdi>—</bdi>"));
+    assert!(!html.contains("class=\"leo-match\""));
+    db.execute_batch("INSERT INTO source_fetches VALUES('space-track-cdm-public',strftime('%Y-%m-%dT%H:%M:%SZ','now','-5 minutes'),'ok');").unwrap();
+    let (_, html) = page.safety_view(&db, true);
+    assert!(html.contains("<bdi>0 / 0 CDM</bdi>"));
 }
 #[test]
 fn local_map_all_languages_and_offsets() {
@@ -202,6 +239,7 @@ fn scene_tools_in_every_language() {
         assert_eq!(html.matches("aria-haspopup=\"dialog\"").count(), 12);
         assert!(html.contains("data-panel=\"bands\"") && html.contains(&page.t("safety.bands")));
         assert!(html.contains(&page.t("scene.close")));
+        assert!(html.contains(&page.t("scene.back")) && html.contains("id=\"scene-back\" hidden"));
         assert!(html.contains(&page.t("safety.title")));
         assert!(html.contains("data-panel=\"/observations\""));
         assert!(html.contains("class=\"target-shield\" hidden"));

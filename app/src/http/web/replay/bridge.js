@@ -1,6 +1,12 @@
 // Browser bindings for the Rust clock and SpaceEyes. No propagation in JS.
 "use strict";
 // Browser interop for the Rust scene controls. Preserve the live Wasm instance.
+function locateButtons() {
+  const buttons=Array.from(document.querySelectorAll("[data-locate]"));
+  for (const template of document.querySelectorAll("template[data-topic]"))
+    buttons.push(...template.content.querySelectorAll("[data-locate]"));
+  return buttons;
+}
 function bindScene(root) {
   const dialog = root.querySelector("dialog");
   const body = dialog.querySelector("#scene-body");
@@ -31,20 +37,47 @@ function bindScene(root) {
   const alert = dialog.querySelector(".world-alert");
   if (alert) {
     const n = alert.querySelector("strong");
+    tool("safety").dataset.heading=tool("safety").getAttribute("aria-label");
     tool("safety").dataset.count = n.textContent;
     tool("safety").setAttribute("aria-label",[tool("safety").getAttribute("aria-label"), ...Array.from(alert.children, el => el.textContent.trim())].join(" · "));
     alert.remove();
   }
-  let current,controller;
+  const back=root.querySelector("#scene-back");
+  const history=[];
+  const topic=panel("topic");
+  const templates=new Map(Array.from(body.querySelectorAll("template[data-topic]"),node=>[node.dataset.topic,node]));
+  let current,controller,active,section;
+  // Keep the original nodes so selections, form values and disclosure state survive a return.
+  function remember() {
+    if (!dialog.open || !active) return;
+    const nodes=active==="remote" ? Array.from(panel("remote").childNodes) : null;
+    history.push({active,section,url:current,label:title.textContent,scroll:body.scrollTop,focus:document.activeElement,nodes});
+    if(history.length>6) history.shift();
+  }
+  function mount(name) {
+    if(section===name) return;
+    if(section) templates.get(section).content.append(...topic.childNodes);
+    section=name;
+    if(name) {
+      topic.append(templates.get(name).content);
+      const sweep=topic.querySelector("#leo-sweep");
+      if(sweep) sweep.open=true;
+    }
+  }
   const show = (name,label) => {
     controller?.abort();
+    if(name!=="topic") mount(null);
+    active=name;
+    back.hidden=!history.length;
     title.textContent = label;
     for (const part of body.children) part.hidden = part.dataset.view !== name;
     if (!dialog.open) dialog.showModal();
+    else title.focus({preventScroll:true});
     body.scrollTop = 0;
   };
   const load = async (url,label) => {
     if (url.origin !== location.origin) return;
+    remember();
     show("remote",label);
     current=url;
     const dest=panel("remote");
@@ -64,20 +97,53 @@ function bindScene(root) {
       if (url.hash) dest.querySelector("#" + CSS.escape(url.hash.slice(1)))?.scrollIntoView();
     } catch { if(!signal.aborted) dest.textContent=dialog.dataset.error; }
   };
-  dialog.onclose=()=>controller?.abort();
+  back.onclick=()=>{
+    const prior=history.pop();
+    if(!prior)return;
+    mount(prior.section);
+    show(prior.active,prior.label);
+    if(prior.nodes) panel("remote").replaceChildren(...prior.nodes);
+    current=prior.url;
+    body.scrollTop=prior.scroll;
+    if(prior.focus?.isConnected) prior.focus.focus({preventScroll:true});
+  };
+  dialog.onclose=()=>{
+    controller?.abort();
+    history.length=0;
+    active=null;
+    mount(null);
+    panel("remote").replaceChildren();
+  };
+  function openTopic(name) {
+    const button=body.querySelector('[data-open="'+name+'"]');
+    remember();
+    if(templates.has(name)) {
+      mount(name);
+      show("topic",templates.get(name).dataset.label||button.querySelector("span").textContent);
+    } else tool(name).click();
+  }
   for(const b of root.querySelectorAll("[data-panel]")) b.onclick=()=>{
-    const name=b.dataset.panel,label=b.getAttribute("aria-label");
+    const name=b.dataset.panel,label=b.dataset.heading||b.getAttribute("aria-label");
     if(name.startsWith("/")) return load(new URL(name,location.href),label);
     show(name,label);
   };
   body.addEventListener("click",e=>{
     if(e.target.closest("[data-locate],[data-point]:enabled")) {dialog.close();return;}
+    const action=e.target.closest("[data-open]");
+    if(action) {openTopic(action.dataset.open);return;}
     const a=e.target.closest("a[href]");
     if(!a || e.ctrlKey || e.metaKey || e.shiftKey || a.hasAttribute("download"))return;
     const href=a.getAttribute("href");
     if(!href)return;
     if(href.startsWith("#")) {
-      const target=document.getElementById(href.slice(1));
+      const id=href.slice(1);
+      const source=id.split("-")[0];
+      if(templates.get(source)?.content.getElementById(id)) openTopic(source);
+      const target=document.getElementById(id);
+      if(a.closest("[data-gap]")) {
+        const check=target?.querySelector(".leo-check");
+        if(check) check.open=true;
+      }
       if(!target)return;
       e.preventDefault();
       if(panel("bands").contains(target)&&panel("bands").hidden)tool("bands").click();
@@ -201,7 +267,7 @@ function bindScene(root) {
     if (el("motion")) el("motion").hidden = true;
     if (review) {
       review.hidden = true;
-      document.querySelectorAll("[data-locate]").forEach(button => button.hidden = true);
+      locateButtons().forEach(button => button.hidden = true);
     }
     lifecycle.abort();
     cancelAnimationFrame(pending);
@@ -374,7 +440,7 @@ function bindScene(root) {
         }
         located.forEach(b => b.setAttribute("aria-pressed",String(matches.includes(b))));
       },{signal:lifecycle.signal});
-      for (const b of document.querySelectorAll("[data-locate]")) {
+      for (const b of locateButtons()) {
         const i = Number(b.dataset.locate);
         if (!rows[i].querySelector("button:enabled")) continue;
         b.hidden = false;
@@ -385,7 +451,7 @@ function bindScene(root) {
           review.closest(".world-frame").scrollIntoView({block:"center"});
         };
       }
-      for (const link of review.querySelectorAll("a")) link.onclick = () => {
+      if(!tools) for (const link of review.querySelectorAll("a")) link.onclick = () => {
         const target = el(link.hash.slice(1));
         if (link.parentElement.hasAttribute("data-gap")) {
           const check=target.querySelector(".leo-check");

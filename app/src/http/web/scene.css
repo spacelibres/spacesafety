@@ -16,6 +16,29 @@ body:has(#scene) {overflow:hidden}
 #scene .scene-tools,#scene .world-zoom {position:absolute;inset:50% auto auto 18px;transform:translateY(-50%);z-index:3;display:flex;flex-direction:column;gap:3px;padding:5px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 6px 26px color-mix(in srgb,var(--text) 8%,transparent)}
 #scene .world-zoom {left:auto;right:18px}
 #scene :is(.scene-tools,.world-zoom,dialog>header) button {position:relative;display:grid;place-items:center;cursor:pointer;color:var(--text);background:none;border:0;width:40px;height:40px;padding:0;font:24px var(--sans);border-radius:var(--control-radius)}
+#scene dialog[open] {display:flex;flex-direction:column}
+#scene dialog>header {flex:none}
+#scene #scene-back[hidden] {display:none}
+#scene #scene-back {flex:none}
+#scene #scene-back:is(:hover,:focus-visible)::after {left:100%;right:auto}
+#scene #scene-title {flex:1}
+#scene [data-view=safety] .leo-numbers {grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#scene .leo-numbers button {display:grid;grid-template-columns:26px minmax(0,1fr);gap:9px;align-items:center;padding:16px;text-align:start;border-radius:var(--radius);border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer;overflow-wrap:anywhere;font:inherit}
+#scene .leo-numbers button:is(:focus-visible,:hover) {border-color:var(--primary);background:var(--bg-elev2)}
+#scene .leo-numbers button>bdi {grid-column:1/-1;font:bold clamp(18px,2vw,27px) var(--mono);color:var(--primary)}
+#scene .leo-numbers small {grid-column:1/-1;line-height:1.4}
+#scene .leo-numbers button:first-child :is(bdi,svg){color:var(--warning)}
+#scene .leo-numbers .leo-match {grid-column:1/-1;grid-template-columns:26px 1fr auto 1fr}
+#scene .leo-numbers .leo-match :is(bdi,small) {grid-column:auto;text-align:center}
+#scene .leo-numbers .leo-match bdi {font-size:17px}
+#scene :is(.leo-numbers,#scene-back) svg {width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;color:var(--primary)}
+[dir=rtl] #scene-back svg {transform:scaleX(-1)}
+@media(max-width:720px){
+#scene [data-view=safety] .leo-numbers {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#scene .leo-numbers button {padding:10px;gap:5px}
+#scene .leo-numbers .leo-match {grid-template-columns:26px 1fr auto}
+#scene .leo-numbers .leo-match small {grid-column:1/-1}
+}
 #scene .scene-tools svg {width:21px;height:21px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
 #scene :is(.scene-tools,.world-zoom,dialog>header) button:is(:hover,:focus-visible) {color:var(--primary);background:var(--bg-elev2)}
 #scene [data-count]::before {content:attr(data-count);position:absolute;top:0;right:-3px;min-width:17px;padding:2px;border-radius:12px;font:700 11px var(--mono);color:var(--bg);background:var(--warning)}

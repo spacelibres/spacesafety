@@ -300,6 +300,9 @@ impl Page<'_> {
         s
     }
     pub(super) fn safety(&self, db: &Connection) -> (String, String) {
+        self.safety_view(db, false)
+    }
+    pub(super) fn safety_view(&self, db: &Connection, scene: bool) -> (String, String) {
         let Ok(now) = store::now_ms() else {
             return Default::default();
         };
@@ -326,7 +329,7 @@ impl Page<'_> {
                 );
                 self.participants(&mut badge, &r, db);
                 self.review_map(&mut badge, &r);
-                (badge, self.safety_report(&r))
+                (badge, self.safety_report(&r, scene))
             }
             Err(_) => (
                 String::new(),
@@ -744,7 +747,106 @@ impl Page<'_> {
         html.push_str(&rows);
         html.push_str("</section>");
     }
-    fn safety_report(&self, r: &Assessment) -> String {
+    fn safety_tiles(&self, html: &mut String, r: &Assessment, lower: u32, coverage: String) {
+        let t = |k| self.t(k);
+        let mut tile = |name: &str, label: String, path: &str, value: String, scope: String| {
+            let _ = write!(
+                html,
+                r#"<button type="button" data-open="{name}" title="{label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{path}"/></svg><span>{label}</span><bdi>{value}</bdi><small>{scope}</small></button>"#
+            );
+        };
+        tile(
+            "cdm",
+            t("safety.soon"),
+            "M12 2l9 4v6q-1 6-9 10-8-4-9-10V6zM12 7v6m0 3v.1",
+            count(r.cdm.as_ref().map(|v| v.within_24h)),
+            format!(
+                "CDM · {} / 72 h{}",
+                count(r.cdm.as_ref().map(|v| v.events)),
+                self.sync_warning(&r.alert_clocks.cdm)
+            ),
+        );
+        tile(
+            "soc",
+            "SOCRATES".into(),
+            "M3 5q9 0 18 14M3 19q9 0 18-14M3 2v6M21 16v6",
+            count(r.socrates_within_1km.as_ref().map(|v| v.events)),
+            format!(
+                "72 h · ≤ 1 km · ≥ 1 km/s{}",
+                self.sync_warning(&r.alert_clocks.socrates)
+            ),
+        );
+        tile(
+            "gp",
+            t("safety.sweep"),
+            "M12 2v10l7-7M8 3a10 10 0 1 0 13 6M8 8a6 6 0 1 0 10 4",
+            count(r.local_sweep.as_ref().map(|v| v.events)),
+            r.local_sweep.as_ref().map_or_else(
+                || t("sky.unavailable"),
+                |s| {
+                    let pattern = if s.start.date_naive() == s.until.date_naive()
+                        && s.start.date_naive() == r.as_of.date_naive()
+                    {
+                        "%H:%M"
+                    } else {
+                        "%m-%d %H:%M"
+                    };
+                    format!(
+                        "<bdi>{} → {} UTC</bdi>",
+                        s.start.format(pattern),
+                        s.until.format(pattern)
+                    )
+                },
+            ),
+        );
+        tile(
+            "bands",
+            t("safety.peak"),
+            "M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
+            format!("{lower}–{} km", lower + 100),
+            r.bands.iter().find(|b| b.lower_km == lower).map_or_else(
+                || t("sky.unavailable"),
+                |b| {
+                    format!(
+                        "{} {} · {} {}",
+                        b.objects,
+                        t("entry.objects"),
+                        b.debris,
+                        t("launch.debris")
+                    )
+                },
+            ),
+        );
+        tile(
+            "data",
+            t("safety.recent"),
+            "M3 20h18M5 16v-4m7 4V4m7 12V8",
+            coverage,
+            format!(
+                "GP + SupGP · {} / {}",
+                count(r.recent_including_supgp),
+                r.population.objects
+            ),
+        );
+        tile(
+            "entry",
+            t("safety.entry"),
+            "M20 3L9 14m0-7v7h7M2 21q10-6 20 0",
+            count(r.tip.as_ref().map(Vec::len)),
+            format!("TIP · 72 h{}", self.sync_warning(&r.alert_clocks.tip)),
+        );
+        if let Some(matched) = &r.encounter_layers.matched {
+            let _ = write!(
+                html,
+                r#"<button class="leo-match" data-open="review" type="button" title="{}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6a7 7 0 1 0 0 12M13 6a7 7 0 1 1 0 12M12 7q-6 5 0 10 6-5 0-10"/></svg><span>{}</span><bdi>{} / {} CDM</bdi><small>SOCRATES · ±10 min</small></button>"#,
+                t("safety.map"),
+                t("safety.forecastMatches"),
+                matched.events,
+                count(r.cdm.as_ref().map(|c| c.events))
+            );
+        }
+    }
+    fn safety_report(&self, r: &Assessment, scene: bool) -> String {
         let t = |k| self.t(k);
         let p = &r.population;
         let Some(top) = r.bands.iter().max_by_key(|b| b.objects) else {
@@ -760,61 +862,68 @@ impl Page<'_> {
         let hp = r.recent_including_supgp.map_or("—".into(), |n| {
             format!("{:.1}%", n as f64 * 100. / p.objects as f64)
         });
-        let tip = r
-            .tip
-            .as_ref()
-            .and_then(|v| v.first())
-            .map_or("—".into(), |a| {
-                format!("NORAD {} · {}", a.norad, stamp(a.predicted))
-            });
-        for (href, label, value, sub) in [
-            (
-                "#leo-cdm",
-                t("safety.soon"),
-                count(r.cdm.as_ref().map(|v| v.within_24h)),
-                format!(
-                    "72 h · {} CDM · {} {}{}",
-                    count(r.cdm.as_ref().map(|v| v.events)),
-                    count(r.cdm.as_ref().map(|v| v.pairs)),
-                    t("safety.pairs"),
-                    self.sync_warning(&r.alert_clocks.cdm)
+        if scene {
+            self.safety_tiles(&mut html, r, top.lower_km, hp);
+            html.push_str("</div><small>");
+            html += &t("safety.overlap");
+            html.push_str("</small><template data-topic=\"gp\">");
+        } else {
+            let tip = r
+                .tip
+                .as_ref()
+                .and_then(|v| v.first())
+                .map_or("—".into(), |a| {
+                    format!("NORAD {} · {}", a.norad, stamp(a.predicted))
+                });
+            for (href, label, value, sub) in [
+                (
+                    "#leo-cdm",
+                    t("safety.soon"),
+                    count(r.cdm.as_ref().map(|v| v.within_24h)),
+                    format!(
+                        "72 h · {} CDM · {} {}{}",
+                        count(r.cdm.as_ref().map(|v| v.events)),
+                        count(r.cdm.as_ref().map(|v| v.pairs)),
+                        t("safety.pairs"),
+                        self.sync_warning(&r.alert_clocks.cdm)
+                    ),
                 ),
-            ),
-            (
-                "#leo-bands",
-                t("safety.peak"),
-                format!("{}–{} km", top.lower_km, top.lower_km + 100),
-                format!(
-                    "{} {} · {} {}",
-                    top.objects,
-                    t("entry.objects"),
-                    top.debris,
-                    t("launch.debris")
+                (
+                    "#leo-bands",
+                    t("safety.peak"),
+                    format!("{}–{} km", top.lower_km, top.lower_km + 100),
+                    format!(
+                        "{} {} · {} {}",
+                        top.objects,
+                        t("entry.objects"),
+                        top.debris,
+                        t("launch.debris")
+                    ),
                 ),
-            ),
-            (
-                "#leo-data",
-                t("safety.recent"),
-                hp,
-                format!(
-                    "{} / {} LEO · GP + SupGP",
-                    count(r.recent_including_supgp),
-                    p.objects
+                (
+                    "#leo-data",
+                    t("safety.recent"),
+                    hp,
+                    format!(
+                        "{} / {} LEO · GP + SupGP",
+                        count(r.recent_including_supgp),
+                        p.objects
+                    ),
                 ),
-            ),
-            (
-                "#leo-tip",
-                t("safety.entry"),
-                count(r.tip.as_ref().map(Vec::len)),
-                format!("{tip}{}", self.sync_warning(&r.alert_clocks.tip)),
-            ),
-        ] {
-            let _ = write!(
-                html,
-                r#"<a href="{href}"><span>{label}</span><bdi>{value}</bdi><small>{sub}</small></a>"#
-            );
+                (
+                    "#leo-tip",
+                    t("safety.entry"),
+                    count(r.tip.as_ref().map(Vec::len)),
+                    format!("{tip}{}", self.sync_warning(&r.alert_clocks.tip)),
+                ),
+            ] {
+                let _ = write!(
+                    html,
+                    r#"<a href="{href}"><span>{label}</span><bdi>{value}</bdi><small>{sub}</small></a>"#
+                );
+            }
+            html.push_str("</div>");
         }
-        html.push_str("</div>");
         if let Some(s) = &r.local_sweep {
             let c = &s.coverage;
             let _ = write!(
@@ -951,6 +1060,12 @@ impl Page<'_> {
                 s.map_events.iter().map(|e| e.kinds),
             );
         }
+        if scene {
+            if r.local_sweep.is_none() {
+                html += &t("sky.unavailable");
+            }
+            html.push_str(r#"</template><template data-topic="cdm" data-label="CDM · 72 h">"#);
+        }
         if let Some(next) = r.cdm.as_ref().and_then(|v| v.earliest.as_ref()) {
             let _ = write!(
                 html,
@@ -971,7 +1086,10 @@ impl Page<'_> {
                 t("safety.verify")
             );
         }
-        html.push_str("<div class=\"leo-layout\"><article id=\"leo-cdm\">");
+        if !scene {
+            html.push_str("<div class=\"leo-layout\">");
+        }
+        html.push_str("<article id=\"leo-cdm\">");
         for (cdm, source, clock, review) in [
             (true, "Space-Track CDM", &r.alert_clocks.cdm, r.cdm.as_ref()),
             (
@@ -981,6 +1099,11 @@ impl Page<'_> {
                 r.socrates_within_1km.as_ref(),
             ),
         ] {
+            if scene && !cdm {
+                html.push_str(
+                    r#"</article></template><template data-topic="soc" data-label="SOCRATES · 72 h"><article id="leo-soc">"#,
+                );
+            }
             let _ = write!(
                 html,
                 "<h3>{}</h3><small>{source} · {}</small>",
@@ -1033,11 +1156,20 @@ impl Page<'_> {
                 }
             );
         }
+        html += if scene {
+            "</article></template>"
+        } else {
+            "</article><div>"
+        };
         let _ = write!(
             html,
-            r#"</article><div><article id="leo-bands"><header><h3>{}</h3><a href="/globe?view=leo">{} ↗</a></header><div class="leo-types">"#,
+            r#"<article id="leo-bands"><header><h3>{}</h3>{}</header><div class="leo-types">"#,
             t("pop.stats"),
-            t("globe.title")
+            if scene {
+                String::new()
+            } else {
+                format!(r#"<a href="/globe?view=leo">{} ↗</a>"#, t("globe.title"))
+            }
         );
         for (key, n, class) in [
             ("launch.payload", p.payloads, "pay"),
@@ -1145,6 +1277,9 @@ impl Page<'_> {
             r#"</tbody></table></div><small>{}</small></details></article>"#,
             t("pop.note"),
         );
+        if scene {
+            html.push_str(r#"<template data-topic="data">"#);
+        }
         if let Some(first) = r.pod_validation.first() {
             let total: usize = r.pod_validation.iter().map(|v| v.samples).sum();
             let _ = write!(
@@ -1208,48 +1343,51 @@ impl Page<'_> {
             }
             html += "</details></article>";
         }
-        let _ = write!(
-            html,
-            r#"<article id="leo-tip"><header><h3>{}</h3><a href="/environment">{} ↗</a></header>"#,
-            t("env.geo"),
-            t("env.title")
-        );
-        if let Some(w) = &r.last_observed {
+        if !scene {
             let _ = write!(
                 html,
-                "<p><bdi>Kp max {:.1} · Ap {}</bdi></p><small>CelesTrak · {} · {} UTC</small>",
-                w.max_kp,
-                w.ap.map_or("—".into(), |n| n.to_string()),
-                t("sky.observed"),
-                esc(&w.day)
+                r#"<article id="leo-tip"><header><h3>{}</h3><a href="/environment">{} ↗</a></header>"#,
+                t("env.geo"),
+                t("env.title")
             );
-        } else {
-            html += &t("sky.unavailable")
-        }
-        let _ = write!(
-            html,
-            r#"<header><h3>{}</h3><a href="/reentry">TIP ↗</a></header><small>Space-Track · {}</small>"#,
-            t("safety.entry"),
-            self.alert_time(&r.alert_clocks.tip, true)
-        );
-        if let Some(list) = &r.tip {
-            for e in list.iter().take(4) {
+            if let Some(w) = &r.last_observed {
                 let _ = write!(
                     html,
-                    r#"<p class="leo-line"><a href="/catalogue/{}">NORAD {}</a> {} <small>{} · {} min</small></p>"#,
-                    e.norad,
-                    e.norad,
-                    stamp(e.predicted),
-                    t("entry.window"),
-                    e.window_min.map_or("—".into(), |n| n.to_string())
+                    "<p><bdi>Kp max {:.1} · Ap {}</bdi></p><small>CelesTrak · {} · {} UTC</small>",
+                    w.max_kp,
+                    w.ap.map_or("—".into(), |n| n.to_string()),
+                    t("sky.observed"),
+                    esc(&w.day)
                 );
+            } else {
+                html += &t("sky.unavailable")
             }
-        } else {
-            html += &t("sky.unavailable")
+            let _ = write!(
+                html,
+                r#"<header><h3>{}</h3><a href="/reentry">TIP ↗</a></header><small>Space-Track · {}</small>"#,
+                t("safety.entry"),
+                self.alert_time(&r.alert_clocks.tip, true)
+            );
+            if let Some(list) = &r.tip {
+                for e in list.iter().take(4) {
+                    let _ = write!(
+                        html,
+                        r#"<p class="leo-line"><a href="/catalogue/{}">NORAD {}</a> {} <small>{} · {} min</small></p>"#,
+                        e.norad,
+                        e.norad,
+                        stamp(e.predicted),
+                        t("entry.window"),
+                        e.window_min.map_or("—".into(), |n| n.to_string())
+                    );
+                }
+            } else {
+                html += &t("sky.unavailable")
+            }
+            html.push_str("</article>");
         }
         let _ = write!(
             html,
-            "</article><article id=\"leo-data\"><h3>{}</h3><small>{}</small>",
+            "<article id=\"leo-data\"><h3>{}</h3><small>{}</small>",
             t("safety.recent"),
             t("sky.sync")
         );
@@ -1306,7 +1444,11 @@ impl Page<'_> {
                 );
             }
         }
-        html += "</article></div></div></section>";
+        html += if scene {
+            "</article></template></section>"
+        } else {
+            "</article></div></div></section>"
+        };
         html
     }
     fn orbit_check(&self, html: &mut String, check: &CrossCheck, local: Option<&PairReview>) {
