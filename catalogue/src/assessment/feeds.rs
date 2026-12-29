@@ -56,6 +56,88 @@ fn confirmation_boundaries_and_recovery() {
             .is_none()
     );
 }
+/// Inputs for scene identity, state propagation, warnings and observations.
+/// Optional formats and re-published summaries cannot mask an input outage.
+const PRIMARY: &[&str] = &[
+    "public-satcat",
+    "public-gp",
+    "space-track-gp",
+    "public-spacebook-omm",
+    "space-track-cdm-public",
+    "public-socrates",
+    "space-track-tip",
+    "celestrak-sw-csv",
+    "celestrak-eop-csv",
+    "public-solar",
+    "public-radio",
+];
+
+#[derive(Debug, Serialize)]
+pub struct FeedSummary {
+    pub total: usize,
+    pub attention: usize,
+    pub primary_total: usize,
+    pub primary_attention: usize,
+    pub primary_issues: Vec<&'static str>,
+}
+
+impl FeedCheck {
+    pub fn primary(&self) -> bool {
+        PRIMARY.contains(&self.id)
+    }
+    pub fn attention(&self) -> bool {
+        self.state != SyncState::Current || self.failure_after_confirmation.is_some()
+    }
+}
+impl FeedSummary {
+    pub(super) fn collect(checks: &[FeedCheck]) -> Self {
+        let primary_issues: Vec<_> = checks
+            .iter()
+            .filter(|c| c.primary() && c.attention())
+            .map(|c| c.id)
+            .collect();
+        Self {
+            total: checks.len(),
+            attention: checks.iter().filter(|c| c.attention()).count(),
+            primary_total: checks.iter().filter(|c| c.primary()).count(),
+            primary_attention: primary_issues.len(),
+            primary_issues,
+        }
+    }
+}
+
+#[test]
+fn primary_and_optional_outages_are_separate() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE source_fetches(source_id,status,finished_at,error);")
+        .unwrap();
+    let now = "2026-12-29T12:00:00Z"
+        .parse::<Time>()
+        .unwrap()
+        .timestamp_millis();
+    let read = || FeedSummary::collect(&FeedCheck::read(&db, now).unwrap());
+    assert_eq!(read().primary_attention, PRIMARY.len());
+    for id in PRIMARY {
+        db.execute(
+            "INSERT INTO source_fetches VALUES (?1,'unchanged','2026-12-29T11:55:00Z',NULL)",
+            [id],
+        )
+        .unwrap();
+    }
+    assert_eq!(read().primary_attention, 0);
+    assert_eq!(read().attention, FEEDS.len() - PRIMARY.len());
+    db.execute_batch(
+        "INSERT INTO source_fetches VALUES
+        ('public-gp','failed','2026-12-29T11:56:00Z',NULL),
+        ('public-gp','failed','2026-12-29T11:57:00Z',NULL),
+        ('public-solar','ok','2026-12-29T11:59:00Z','err'),
+        ('public-socrates','failed','2026-12-29T12:01:00Z',NULL),
+        ('private','failed','2026-12-29T11:59:00Z',NULL);",
+    )
+    .unwrap();
+    assert_eq!(read().primary_issues, ["public-gp", "public-solar"]);
+}
+
 pub fn threshold(id: &str) -> i64 {
     if id.starts_with("space-track-cdm") {
         180

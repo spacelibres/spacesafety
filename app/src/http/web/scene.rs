@@ -62,6 +62,24 @@ impl Page<'_> {
         let stale = self.t("env.stale");
         let clear = self.t("scene.clearRefresh");
         let build = env!("CARGO_PKG_VERSION");
+        let health = preview.and_then(|p| p.feed_summary.as_ref());
+        let (indicator, warnings) = match health {
+            Some(h) if h.primary_attention == 0 => (String::new(), String::new()),
+            Some(h) => (
+                format!(r#" data-count="{}""#, h.primary_attention),
+                format!(
+                    " · {} · {} {}/{}",
+                    self.t("safety.title"),
+                    self.t("safety.review"),
+                    h.primary_attention,
+                    h.primary_total
+                ),
+            ),
+            None => (
+                r#" data-count="?""#.to_owned(),
+                format!(" · {}", self.t("safety.unresolved")),
+            ),
+        };
         let mut tools = String::new();
         for (name, key, path) in [
             (
@@ -117,19 +135,26 @@ impl Page<'_> {
                 "M12 11v6m0-10h.01M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0",
             ),
         ] {
-            let label = if name == "prefs" {
+            let count = if name == "info" {
+                indicator.as_str()
+            } else {
+                ""
+            };
+            let label = if name == "info" {
+                format!("{}{warnings}", self.t(key))
+            } else if name == "prefs" {
                 format!("{} · {}", self.t("nav.language"), self.t(key))
             } else {
                 self.t(key)
             };
             let _ = write!(
                 tools,
-                r#"<button type="button" data-panel="{name}" aria-haspopup="dialog" aria-label="{label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{path}"/></svg></button>"#
+                r#"<button type="button" data-panel="{name}"{count} aria-haspopup="dialog" aria-label="{label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{path}"/></svg></button>"#
             );
         }
         let t = |k| self.t(k);
         let shield = self.target_shield(None);
-        let checks = t("safety.checked");
+        let checks = format!("{}{warnings}", t("safety.checked"));
         format!(
             r#"<div id="scene" class="world-frame" data-build="{build}" data-markers='{markers}' data-safety="/scene/safety?lang={lang}">{globe}<nav class="scene-tools" aria-label="{}">{tools}</nav>
 <button id="scene-refresh" type="button" hidden aria-label="{refresh}" data-stale="{stale}" data-clear="{clear}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button>

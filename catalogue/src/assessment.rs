@@ -138,6 +138,7 @@ pub struct Weather {
 }
 #[derive(Debug, Serialize)]
 pub struct Assessment {
+    pub feed_summary: feeds::FeedSummary,
     pub debris_families: Vec<DebrisFamily>,
     pub feed_checks: Vec<feeds::FeedCheck>,
     pub keeptrack_summary: Option<KeepTrackSummary>,
@@ -453,6 +454,7 @@ fn assessment_time(at_ms: i64) -> Result<Time> {
 /// First-frame markers only. Never interpret absent evidence as zero events.
 #[derive(Debug, Serialize)]
 pub struct ScenePreview {
+    pub feed_summary: Option<feeds::FeedSummary>,
     pub as_of: Time,
     pub cdm_clock: AlertClock,
     pub cdm: Option<PreviewCounts>,
@@ -506,6 +508,9 @@ pub fn scene_preview(db: &Connection, at_ms: i64) -> Result<ScenePreview> {
         None
     };
     Ok(ScenePreview {
+        feed_summary: feeds::FeedCheck::read(db, at_ms)
+            .ok()
+            .map(|c| feeds::FeedSummary::collect(&c)),
         as_of: at,
         cdm_clock,
         cdm,
@@ -603,9 +608,11 @@ pub fn read(db: &Connection, at_ms: i64) -> Result<Assessment> {
             .collect();
         s.by_kind = Some(encounters::groups(s.map_events.iter().map(|e| e.kinds)));
     }
+    let feed_checks = feeds::FeedCheck::read(db, at_ms)?;
     Ok(Assessment {
+        feed_summary: feeds::FeedSummary::collect(&feed_checks),
         debris_families: debris::read(db, &objects, &participant_coverage)?,
-        feed_checks: feeds::FeedCheck::read(db, at_ms)?,
+        feed_checks,
         keeptrack_summary: keeptrack::compare(db, at, &objects, fetched.get("socrates").copied())?,
         participant_coverage,
         participant_epochs,

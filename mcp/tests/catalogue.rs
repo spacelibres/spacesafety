@@ -178,6 +178,9 @@ fn host_database_only() {
     );
     let data = &preview[1]["result"]["structuredContent"];
     assert_eq!(data["marker_pairs"], json!([]));
+    assert_eq!(data["feed_summary"]["primary_total"], 11);
+    assert_eq!(data["feed_summary"]["primary_attention"], 11);
+    assert!(data.get("feed_checks").is_none());
     assert!(data.get("cdm").unwrap().is_null() && data.get("population").is_none());
     assert_eq!(preview[2]["result"]["isError"], true);
     assert_eq!(preview[3]["result"]["isError"], true);
