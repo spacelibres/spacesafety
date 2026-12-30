@@ -51,22 +51,41 @@ impl Page<'_> {
             write!(out,r#"<div class="sky-item"><div class="sky-item-title"><strong><bdi>{}</bdi></strong></div>"#,source(key)).unwrap();
             match site["state"].as_str() {
                 Some("present") => {
+                    let audit = &enrichment["audit"][key];
                     for (group, label) in [
+                        ("confirmed", "cat.filled"),
+                        ("unverified", "safety.unresolved"),
                         ("native", "cat.native"),
-                        ("filled", "cat.filled"),
                         ("extended", "cat.extended"),
                     ] {
-                        let fields = site[group].as_object().ok_or_else(Failure::internal)?;
+                        let transfer = matches!(group, "confirmed" | "unverified");
+                        let fields = if transfer {
+                            &audit[group]
+                        } else {
+                            &site[group]
+                        };
+                        let fields = fields.as_object().ok_or_else(Failure::internal)?;
+                        if group == "unverified" && fields.is_empty() {
+                            continue;
+                        }
                         let label = self.t(label);
                         if fields.is_empty() {
                             write!(out, "<small>{label} · 0</small>").unwrap();
                             continue;
                         }
                         write!(out,r#"<details class="site-fields"><summary>{label} · <strong>{}</strong></summary><ul>"#,fields.len()).unwrap();
-                        for (name, index) in fields {
+                        for (name, entry) in fields {
+                            let index = if transfer {
+                                &site["filled"][name]
+                            } else {
+                                entry
+                            };
                             let i = index.as_u64().ok_or_else(Failure::internal)? as usize;
                             let row = &data["fields"][name]["evidence"][i];
-                            if !row.is_object() || !row["excluded"].is_null() {
+                            if !row.is_object()
+                                || !row["excluded"].is_null()
+                                || (transfer && entry != &row["provider"])
+                            {
                                 return Err(Failure::internal());
                             }
                             write!(
@@ -76,10 +95,43 @@ impl Page<'_> {
                                 self.field_label(name)
                             )
                             .unwrap();
-                            if group != "native" {
+                            if transfer {
+                                write!(
+                                    out,
+                                    " · <bdi dir=\"ltr\">{} {} {}</bdi> · <bdi>{} {}</bdi>",
+                                    provider(row),
+                                    if group == "confirmed" { "→" } else { "⇢ ?" },
+                                    source(key),
+                                    text(&row["value"]),
+                                    esc(data["fields"][name]["unit"].as_str().unwrap_or_default())
+                                )
+                                .unwrap();
+                                if data["fields"][name]["needs_review"] == true {
+                                    write!(out, " · ⚠ {}", self.t("cat.review")).unwrap();
+                                }
+                            } else if group != "native" {
                                 write!(out, " · <bdi>{}</bdi>", provider(row)).unwrap();
                             }
                             out.push_str("</a></li>");
+                        }
+                        out.push_str("</ul></details>");
+                    }
+                    let gaps = audit["missing"].as_array().ok_or_else(Failure::internal)?;
+                    if !gaps.is_empty() {
+                        write!(
+                            out,
+                            r#"<details class="site-fields"><summary>{} · {}</summary><ul>"#,
+                            self.t("cat.missing"),
+                            gaps.len()
+                        )
+                        .unwrap();
+                        for field in gaps {
+                            write!(
+                                out,
+                                "<li><bdi>{}</bdi></li>",
+                                self.field_label(field.as_str().ok_or_else(Failure::internal)?)
+                            )
+                            .unwrap();
                         }
                         out.push_str("</ul></details>");
                     }

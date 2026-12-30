@@ -175,6 +175,17 @@ mod tests {
             "10"
         );
         assert_eq!(partial["enrichment"]["missing"], json!(["inclination_deg"]));
+        for site in partial["enrichment"]["audit"].as_object().unwrap().values() {
+            assert!(site["confirmed"].as_object().unwrap().is_empty());
+            assert!(site["unverified"].as_object().unwrap().is_empty());
+            assert!(
+                site["missing"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|k| k == "inclination_deg")
+            );
+        }
     }
     #[test]
     fn inputs() {

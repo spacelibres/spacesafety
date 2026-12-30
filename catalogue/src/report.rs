@@ -14,7 +14,16 @@ pub fn tables() -> BTreeMap<&'static str, Fields> {
     out
 }
 
-fn enrichment(object: &Object, include: &dyn Fn(&str) -> bool) -> Value {
+/// A projection can be absent even when another table from the same site exists.
+/// Supplied rows do not establish which columns were available upstream.
+#[derive(Default)]
+struct FillAudit {
+    confirmed: BTreeMap<&'static str, &'static str>,
+    unverified: BTreeMap<&'static str, &'static str>,
+    missing: BTreeSet<&'static str>,
+}
+
+fn enrichment(object: &Object, inventory: &Value, include: &dyn Fn(&str) -> bool) -> Value {
     use spacesafety::catalogue::fusion::{ViewField, ViewState};
     let mut views = object.enrichment();
     views.missing.retain(|key| include(key));
@@ -26,7 +35,40 @@ fn enrichment(object: &Object, include: &dyn Fn(&str) -> bool) -> Value {
             .collect::<BTreeMap<_, _>>()
     };
     let mut providers = json!({});
+    let mut audit = BTreeMap::new();
     for (site, view) in views.providers {
+        if view.state == ViewState::Present {
+            let mut result = FillAudit::default();
+            let mut observed = BTreeSet::new();
+            for f in CATALOGUE_FIELDS.iter().filter(|f| f.provider() == site) {
+                let Some((table, column)) = f.projection else {
+                    continue;
+                };
+                if views.missing.contains(f.key) {
+                    result.missing.insert(f.key);
+                }
+                let row = &inventory[table];
+                if view.filled.contains_key(f.key)
+                    && matches!(row["state"].as_str(), Some("observed" | "linked"))
+                    && row["missing_columns"]
+                        .as_array()
+                        .is_some_and(|cols| !cols.iter().any(|c| c == column))
+                {
+                    observed.insert(f.key);
+                }
+            }
+            for (&key, donor) in &view.filled {
+                if include(key) {
+                    let group = if observed.contains(key) {
+                        &mut result.confirmed
+                    } else {
+                        &mut result.unverified
+                    };
+                    group.insert(key, donor.provider);
+                }
+            }
+            audit.insert(site, json!({"confirmed":result.confirmed,"unverified":result.unverified,"missing":result.missing}));
+        }
         let state = match view.state {
             ViewState::Present => "present",
             ViewState::Absent => "absent",
@@ -35,7 +77,7 @@ fn enrichment(object: &Object, include: &dyn Fn(&str) -> bool) -> Value {
         providers[site] = json!({"state":state,"native":indices(&view.native),
             "filled":indices(&view.filled),"extended":indices(&view.extended)});
     }
-    json!({"providers":providers,"missing":views.missing})
+    json!({"providers":providers,"missing":views.missing,"audit":audit})
 }
 
 pub fn render(
@@ -113,6 +155,6 @@ pub fn render(
         fields[key] = json!({"value":object.value(key),"unit":unit,"selected_index":index,"reason":reason,"differs":field.differs,"difference":difference.map(|d|d.code()),"needs_review":needs_review,"evidence":evidence});
     }
     Ok(
-        json!({"norad_id":id,"enrichment":enrichment(&object,include),"selected_fields":selected,"differing_fields":differing,"review_fields":review,"selected_providers":providers,"quarantine":object.quarantine,"unused_preferences":unused,"tables":inventory,"fields":fields}),
+        json!({"norad_id":id,"enrichment":enrichment(&object,&inventory,include),"selected_fields":selected,"differing_fields":differing,"review_fields":review,"selected_providers":providers,"quarantine":object.quarantine,"unused_preferences":unused,"tables":inventory,"fields":fields}),
     )
 }

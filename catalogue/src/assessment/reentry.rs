@@ -1,5 +1,25 @@
 use super::*;
 
+/// Forecasts in the next 72 hours. Ambiguous updates have no single time.
+#[derive(Debug, Serialize)]
+pub struct TipPreview {
+    pub events: usize,
+    pub conflicting: usize,
+    pub within_24h: usize,
+    pub next_prediction: Option<Time>,
+}
+impl TipPreview {
+    pub fn from_rows(rows: &[Reentry], at: Time) -> Self {
+        let agreed = rows.iter().filter(|e| !e.conflicting);
+        Self {
+            events: rows.len(),
+            conflicting: rows.iter().filter(|e| e.conflicting).count(),
+            within_24h: agreed.clone().filter(|e| e.within_day(at)).count(),
+            next_prediction: agreed.map(|e| e.predicted).min(),
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct TipChange {
     pub issued: Time,
@@ -15,6 +35,9 @@ pub struct TipEncounters {
 }
 
 impl Reentry {
+    pub fn within_day(&self, at: Time) -> bool {
+        !self.conflicting && self.predicted > at && self.predicted <= at + Duration::days(1)
+    }
     pub fn related(&self) -> bool {
         [&self.cdm, &self.socrates, &self.local]
             .into_iter()

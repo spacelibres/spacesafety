@@ -7,6 +7,8 @@ description: 使用 SpaceSafety Rust 库或同名 MCP 工具做四站卫星编�
 
 ## 低轨安全评估
 
+首屏预览中，结合 `cdm_clock` 读取 `cdm.next_tca` 和来源标记的 `cdm.emergency_events`。结合 `tip_clock` 读取未来 72 小时的 `tip`。总数包含冲突，`within_24h` 与 `next_prediction` 排除冲突。再入时间是预测值。区分 `last_observed` 的观测日与 `solar_xray.latest` 的观测时刻，核对各自时效。
+
 首屏轻量查询用 `spacesafety leo-assessment --preview`、MCP `leo_assessment {"preview":true}` 或 Rust `spacesafety_catalogue::assessment::scene_preview(&tx, utc_ms)?`。不与单星编号合用。`cdm` 为近期交会计数，需结合 `cdm_clock` 判断时效。`marker_pairs` 最多取 100 对 CDM，无可用标记时可取最多 2048 对本地筛查结果，来源见 `marker_source`。缺失不代表安全。完整复核使用无参数查询。
 
 低轨全编目核查使用 Rust `assessment::LeoPositions::read(&tx, at_ms)?`、CLI `leo-assessment --positions` 或 MCP `leo_assessment {"positions":true}`。此模式单独调用，不与单星和预览参数混用。三维高度带窗口展开「同一目标最大位置差」后才请求。对同一批低轨 SATCAT 目标，`recent` 仅比较均在近 24 小时内的不同根数，`all` 允许普通 GP 最长七天，SupGP 仍限 24 小时。各自的 `compared + one_fit + unavailable` 均等于 `objects`。两组有重叠，不能相加。各自的 `largest` 是同一时刻预报分歧最大的至多十个目标，不能当成交会风险排名。缺少整个根数数据源时返回错误。
@@ -163,7 +165,7 @@ CDM 的 `screen_counts` 对截短前的未来 72 小时事件做互斥分类。`
 - 统一编目的周期、倾角、远地点与近地点只取同一条记录。orbit_record 表示选取该记录的参数，orbit_withheld 表示其他行有可用值但未拼入。保留缺失和未生效偏好，不把站点视图的单项补充值组合为轨道。完整摘要也不能作为传播输入。
 - 解释差异时，区分 differing_fields 原文差异和 review_fields 待核项。same_day 只确认日历日相同，same_number 只表示同单位十进制相等。check_dimensions 需同时核对两站的长度和直径，禁止自动交换或拼接。paired_dimensions 表示统一选择来自同一条记录，仍需说明轴向待核。存在人工偏好时应逐项核对实际采用的来源。unknown_epoch 不能用采集时间代替轨道历元。check_codes、unparsed 和 different_value 均保留待核。没有差异不证明资料完整。
 - 已配置客户端证书的集成可以读取 `GET /api/v1/catalogue/{norad_id}/evidence`。按需查询示例为 `?fields=name,length_m,mass_kg`。有筛选条件时，选值和补全计数仅代表请求字段。只向有来源访问权限的调用方提供证据。
-- 按站解释编目补全时查看 enrichment.providers。present 下 native 是本站值，filled 是登记字段补缺，extended 是本站未登记的扩展值。每个键的整数指向 fields 同键的 evidence 数组，下标 0 有效。引用实际来源，说明差异和缺口。absent 和 quarantined 不得补造记录。enrichment.missing 是本对象在全部来源仍未选出的登记键。
+- 按站解释编目补全时先看 enrichment.audit。confirmed 与 unverified 分别给出已核对本站行列的补缺和仍待核验的候选，值为提供站。missing 只列本站登记但无全局选值的字段。手工输入无法证明原表结构。再查看 enrichment.providers。present 下 native 是本站值，filled 是登记字段的补缺候选，extended 是本站未登记的扩展值。每个键的整数指向 fields 同键的 evidence 数组，下标 0 有效。引用实际来源，说明差异和缺口。absent 和 quarantined 不得补造记录。enrichment.missing 是本对象在全部来源仍未选出的登记键。
 - 当 `catalogue_object` 返回 identity_link 时，说明该行是按唯一国际编号核对 Space-Track、Spacebook 和 CelesTrak 后关联。原始 KeepTrack 的 0 仅为占位。未通过核对的行保留待核，不要用名称、猜测编号或手工改写原值来补齐。
 - 检查 KeepTrack 批量样本可用 `spacesafety sync-keeptrack --dry-run --input sample.json`。解读 catalogue.field_audit 时区分未知摘要、无身份跳过和解析后为空。该统计含重复行，不能当作去重覆盖率。
 - 核对编目原件是否正确入库时，在项目根目录运行只读 `spacesafety catalogue-verify`，按 feeds 的状态分别说明相符、差异、缺档、不留档和核验失败。先查主键与缺行，再查单元格。空值一致不能算作已补齐。用 `catalogue-fields` 核实新增路径与未映射列。

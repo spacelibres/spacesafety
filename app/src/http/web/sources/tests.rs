@@ -97,6 +97,7 @@ fn operator_evidence() {
         INSERT INTO object_launch_info VALUES(42,0.2,2.8);
         CREATE TABLE discos_objects(norad_id,mass,mission);
         INSERT INTO discos_objects VALUES(42,80,'Research');
+        ALTER TABLE discos_objects ADD COLUMN name;
         CREATE TABLE sb_reference(norad_id,comspoc_id,name);
         INSERT INTO sb_reference VALUES(42,'uid','C');
         ALTER TABLE space_track_satcat ADD COLUMN launch;
@@ -119,6 +120,9 @@ fn operator_evidence() {
         let public = p.render(&tx).unwrap();
         assert!(!public.contains("private") && !public.contains("evidence=1"));
         let html = p.workspace(&tx, "owner").unwrap();
+        assert!(html.contains("Space-Track → ESA DISCOS"));
+        assert!(!public.contains("Space-Track → ESA DISCOS"));
+        assert!(html.contains(&p.t("safety.unresolved")));
         for needle in [
             "&lt;private&gt;",
             "A&lt;script&gt;",

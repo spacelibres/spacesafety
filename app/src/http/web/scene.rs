@@ -57,11 +57,7 @@ impl Page<'_> {
         preview: Option<&spacesafety_catalogue::assessment::ScenePreview>,
     ) -> String {
         let badge = preview
-            .and_then(|p| {
-                p.cdm
-                    .as_ref()
-                    .map(|c| self.alert_badge(c.within_24h, c.events, &p.cdm_clock))
-            })
+            .and_then(|p| p.cdm.as_ref().map(|c| self.alert_badge(c, &p.cdm_clock)))
             .unwrap_or_default();
         let markers =
             serde_json::to_string(preview.map_or(&[][..], |p| p.marker_pairs.as_slice())).unwrap();
@@ -91,6 +87,15 @@ impl Page<'_> {
                 format!(" · {}", self.t("safety.unresolved")),
             ),
         };
+        let (tip_count, tip_label) = self.tip_indicator(
+            preview.and_then(|p| p.tip.as_ref()),
+            preview.and_then(|p| p.tip_clock.as_ref()),
+        );
+        let tip_data = format!(
+            r#" data-count="{tip_count}" data-heading="{}""#,
+            self.t("entry.title")
+        );
+        let env_data = format!(r#" data-heading="{}""#, self.t("env.title"));
         let mut tools = String::new();
         for (name, key, path) in [
             (
@@ -146,12 +151,41 @@ impl Page<'_> {
                 "M12 11v6m0-10h.01M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0",
             ),
         ] {
-            let count = if name == "info" {
-                indicator.as_str()
-            } else {
-                ""
+            let count = match name {
+                "info" => indicator.as_str(),
+                "entry" => tip_data.as_str(),
+                "/environment" => env_data.as_str(),
+                _ => "",
             };
-            let label = if name == "info" {
+            let label = if name == "entry" {
+                tip_label.clone()
+            } else if name == "/environment" {
+                let mut label = self.t(key);
+                if let Some(w) = preview.and_then(|p| p.last_observed.as_ref()) {
+                    let _ = write!(
+                        label,
+                        " · Kp max {:.1} · {} UTC{}",
+                        w.max_kp,
+                        w.day,
+                        if w.stale { " ⚠" } else { "" }
+                    );
+                } else {
+                    label.push_str(" · Kp —");
+                }
+                if let Some(s) = preview.and_then(|p| p.solar_xray.as_ref()) {
+                    let _ = write!(
+                        label,
+                        " · GOES-{} · {:.2} nW/m² · {} UTC{}",
+                        s.latest.satellite,
+                        s.latest.flux_w_m2 * 1e9,
+                        s.latest.at.format("%Y-%m-%d %H:%M"),
+                        if s.cached || s.stale { " ⚠" } else { "" }
+                    );
+                } else {
+                    label.push_str(" · GOES —");
+                }
+                label
+            } else if name == "info" {
                 format!("{}{warnings}", self.t(key))
             } else if name == "prefs" {
                 format!("{} · {}", self.t("nav.language"), self.t(key))

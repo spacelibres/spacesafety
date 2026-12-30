@@ -79,6 +79,33 @@ fn combines_without_conflating() -> Result<()> {
     Ok(())
 }
 #[test]
+fn fill_audit_requires_a_matching_row_and_column() -> Result<()> {
+    let (db, _) = fixture()?;
+    let read = || lookup(&db, None, 42);
+    let first = read()?;
+    let audit = &first["enrichment"]["audit"]["spacebook"];
+    assert_eq!(audit["unverified"]["inclination_deg"], "space-track");
+    assert!(audit["confirmed"]["inclination_deg"].is_null());
+    assert!(
+        audit["missing"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("adopted_mass_kg"))
+    );
+    db.execute_batch("ALTER TABLE sb_reference ADD COLUMN inclination_deg")?;
+    let next = read()?;
+    let audit = &next["enrichment"]["audit"]["spacebook"];
+    assert_eq!(audit["confirmed"]["inclination_deg"], "space-track");
+    assert!(audit["unverified"]["inclination_deg"].is_null());
+    db.execute_batch("UPDATE sb_reference SET inclination_deg=0")?;
+    let native = read()?;
+    assert!(native["enrichment"]["audit"]["spacebook"]["confirmed"]["inclination_deg"].is_null());
+    assert!(
+        native["enrichment"]["providers"]["spacebook"]["native"]["inclination_deg"].is_number()
+    );
+    Ok(())
+}
+#[test]
 fn ambiguity_is_retained_and_never_selected() -> Result<()> {
     let (db, w) = fixture()?;
     db.execute_batch(
@@ -97,6 +124,7 @@ fn ambiguity_is_retained_and_never_selected() -> Result<()> {
     );
     assert_eq!(v["fields"]["mass_kg"]["reason"], "excluded");
     for site in ["discos", "spacebook", "keeptrack"] {
+        assert!(v["enrichment"]["audit"].get(site).is_none());
         assert_eq!(
             v["enrichment"]["providers"][site],
             json!({"state":"quarantined","native":{},"filled":{},"extended":{}})

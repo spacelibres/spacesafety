@@ -26,7 +26,7 @@ mod recheck;
 mod reentry;
 mod screening;
 mod solar;
-pub use reentry::{TipChange, TipEncounters};
+pub use reentry::{TipChange, TipEncounters, TipPreview};
 pub use screening::{ScreenEvidence, ScreenStatus};
 pub use solar::{SolarFlux, XraySample};
 mod supplement;
@@ -551,9 +551,13 @@ fn analyst_names(
     Some(labels)
 }
 
-/// First-frame markers only. Never interpret absent evidence as zero events.
+/// First-frame indicators and markers. Never interpret absent evidence as zero events.
 #[derive(Debug, Serialize)]
 pub struct ScenePreview {
+    pub tip: Option<TipPreview>,
+    pub tip_clock: Option<AlertClock>,
+    pub last_observed: Option<Weather>,
+    pub solar_xray: Option<SolarFlux>,
     /// Explicit Spacebook analyst labels among these markers. None if unavailable.
     pub spacebook_analyst_ids: Option<BTreeSet<u32>>,
     pub feed_summary: Option<feeds::FeedSummary>,
@@ -573,6 +577,18 @@ pub enum MarkerSource {
 pub struct PreviewCounts {
     pub within_24h: usize,
     pub events: usize,
+    pub next_tca: Option<Time>,
+    pub emergency_events: usize,
+}
+impl From<&Review> for PreviewCounts {
+    fn from(r: &Review) -> Self {
+        Self {
+            within_24h: r.within_24h,
+            events: r.events,
+            next_tca: r.earliest.as_ref().map(|e| e.tca),
+            emergency_events: r.emergency_events,
+        }
+    }
 }
 
 /// Use the same CDM selection and ranking as read(), without cross-fit or full coverage scans.
@@ -592,10 +608,24 @@ pub fn scene_preview(db: &Connection, at_ms: i64) -> Result<ScenePreview> {
     )?
     .filter(|events| !events.is_empty() || cdm_clock.confirmed.is_some())
     .map(|v| summarize(v, at, true));
-    let cdm = review.as_ref().map(|r| PreviewCounts {
-        within_24h: r.within_24h,
-        events: r.events,
-    });
+    let cdm = review.as_ref().map(PreviewCounts::from);
+    // Keep optional feeds isolated. Do not read encounter layers or fit orbits for TIP here.
+    let tip_clock = alerts::tip(db, at, &fetched).ok();
+    let tip = reentry::read(
+        db,
+        at,
+        at + Duration::hours(72),
+        &layers::Public {
+            cdm: None,
+            screens: None,
+        },
+        None,
+        None,
+        fetched.contains_key("space-track-tip"),
+    )
+    .ok()
+    .flatten()
+    .map(|rows| TipPreview::from_rows(&rows, at));
     let mut marker_pairs: Vec<_> = review
         .into_iter()
         .flat_map(|r| r.shortlist)
@@ -610,6 +640,10 @@ pub fn scene_preview(db: &Connection, at_ms: i64) -> Result<ScenePreview> {
         None
     };
     Ok(ScenePreview {
+        tip,
+        tip_clock,
+        last_observed: weather(db, at).ok().flatten(),
+        solar_xray: SolarFlux::read(db, at_ms).ok().flatten(),
         spacebook_analyst_ids: analyst_names(db, marker_pairs.iter().flatten().copied()).map(
             |names| {
                 names

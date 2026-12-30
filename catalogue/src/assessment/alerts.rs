@@ -73,17 +73,24 @@ pub(super) fn cdm(
         180,
     ))
 }
+pub(super) fn tip(
+    db: &Connection,
+    at: Time,
+    stamps: &BTreeMap<String, Time>,
+) -> Result<AlertClock> {
+    Ok(AlertClock::new(
+        at,
+        stamps.get("space-track-tip").copied(),
+        issued(db, at, "space_track_tip", "msg_epoch")?,
+        1560,
+    ))
+}
 impl AlertClocks {
     pub(super) fn read(db: &Connection, at: Time, stamps: &BTreeMap<String, Time>) -> Result<Self> {
         let get = |k: &str| stamps.get(k).copied();
         Ok(Self {
             cdm: cdm(db, at, stamps)?,
-            tip: AlertClock::new(
-                at,
-                get("space-track-tip"),
-                issued(db, at, "space_track_tip", "msg_epoch")?,
-                1560,
-            ),
+            tip: tip(db, at, stamps)?,
             socrates: AlertClock::new(at, get("socrates"), None, 960),
         })
     }

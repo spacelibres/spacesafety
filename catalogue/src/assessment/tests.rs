@@ -821,6 +821,7 @@ fn preview_avoids_unrelated_feeds() -> Result<()> {
     INSERT INTO source_fetches VALUES('space-track-cdm-public','2026-01-01T20:00:00Z','ok');",
     )?;
     let empty = scene_preview(&db, at)?;
+    assert!(empty.tip.is_none() && empty.tip_clock.is_none());
     assert_eq!(empty.cdm.unwrap().events, 0);
     assert_eq!(empty.cdm_clock.state, SyncState::Stale);
     db.execute_batch(
@@ -833,11 +834,12 @@ fn preview_avoids_unrelated_feeds() -> Result<()> {
     assert_eq!(p.marker_pairs, vec![[1, 2]]);
     let c = p.cdm.unwrap();
     assert_eq!((c.within_24h, c.events), (0, 1));
+    assert_eq!(c.next_tca.unwrap().timestamp_millis(), at + DAY + 1000);
     Ok(())
 }
 #[test]
 fn solar_window() -> Result<()> {
-    let db = Connection::open_in_memory()?;
+    let (db, _) = fixture()?;
     db.execute_batch(
         r#"CREATE TABLE observation_feed(source, checked_at, received_at,payload);
     INSERT INTO observation_feed VALUES('solar',90000000,89999999,'[
@@ -858,6 +860,14 @@ fn solar_window() -> Result<()> {
     assert_eq!(s.peak_24h.unwrap().satellite, 18);
     assert_eq!(s.samples.len(), 3);
     assert_eq!(s.sampled_minutes_24h, 2);
+    assert_eq!(
+        scene_preview(&db, 90000000)?
+            .solar_xray
+            .unwrap()
+            .latest
+            .flux_w_m2,
+        1.
+    );
     assert!(serde_json::to_value(&s).unwrap().get("samples").is_none());
     assert!(!SolarFlux::read(&db, 91799999)?.unwrap().stale);
     assert!(SolarFlux::read(&db, 91800000)?.unwrap().stale);
@@ -883,6 +893,15 @@ fn latest_tip_and_observed_weather() -> Result<()> {
     let tips = r.tip.unwrap();
     assert_eq!(tips.len(), 1);
     assert_eq!(tips[0].norad, 9);
+    let preview = scene_preview(&db, at)?;
+    let tip = preview.tip.unwrap();
+    assert_eq!(tip.next_prediction, Some(tips[0].predicted));
+    assert_eq!((tip.within_24h, tip.events, tip.conflicting), (1, 1, 0));
+    assert_eq!(preview.tip_clock.unwrap().state, SyncState::Unconfirmed);
+    assert_eq!(preview.last_observed.unwrap().day, "2025-12-31");
+    let boundary = tips[0].predicted - Duration::hours(24);
+    assert!(tips[0].within_day(boundary));
+    assert!(!tips[0].within_day(boundary - Duration::milliseconds(1)));
     db.execute_batch(
         "INSERT INTO space_track_tip VALUES
     (9,'2026-01-02T00:00:00Z','2026-01-02T00:00:00Z',2),
@@ -894,6 +913,9 @@ fn latest_tip_and_observed_weather() -> Result<()> {
     assert_eq!(latest.len(), 1);
     assert!(latest[0].conflicting && latest[0].previous.is_none());
     assert_eq!(latest[0].norad, 7);
+    let tip = scene_preview(&db, at)?.tip.unwrap();
+    assert_eq!((tip.within_24h, tip.events, tip.conflicting), (0, 1, 1));
+    assert!(tip.next_prediction.is_none());
     let w = r.last_observed.unwrap();
     assert_eq!(w.max_kp, 2.);
     assert_eq!(w.age_days, 2);

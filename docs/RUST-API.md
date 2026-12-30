@@ -95,6 +95,8 @@ fn compared(cdm: &Review) -> Option<usize> {
 }
 ```
 
+首屏预览中，结合 `cdm_clock` 读取 `cdm.next_tca` 和来源标记的 `cdm.emergency_events`。结合 `tip_clock` 读取未来 72 小时的 `tip`。总数包含冲突，`within_24h` 与 `next_prediction` 排除冲突。再入时间是预测值。区分 `last_observed` 的观测日与 `solar_xray.latest` 的观测时刻，核对各自时效。
+
 首屏轻量查询用 `spacesafety leo-assessment --preview`、MCP `leo_assessment {"preview":true}` 或 Rust `spacesafety_catalogue::assessment::scene_preview(&tx, utc_ms)?`。不与单星编号合用。`cdm` 为近期交会计数，需结合 `cdm_clock` 判断时效。`marker_pairs` 最多取 100 对 CDM，无可用标记时可取最多 2048 对本地筛查结果，来源见 `marker_source`。缺失不代表安全。完整复核使用无参数查询。
 
 低轨全编目核查使用 Rust `assessment::LeoPositions::read(&tx, at_ms)?`、CLI `leo-assessment --positions` 或 MCP `leo_assessment {"positions":true}`。此模式单独调用，不与单星和预览参数混用。三维高度带窗口展开「同一目标最大位置差」后才请求。对同一批低轨 SATCAT 目标，`recent` 仅比较均在近 24 小时内的不同根数，`all` 允许普通 GP 最长七天，SupGP 仍限 24 小时。各自的 `compared + one_fit + unavailable` 均等于 `objects`。两组有重叠，不能相加。各自的 `largest` 是同一时刻预报分歧最大的至多十个目标，不能当成交会风险排名。缺少整个根数数据源时返回错误。
@@ -788,6 +790,8 @@ catalogue-fields 的 latest_input 中，KeepTrack 的 pending.expected 对应 in
 客户端证书认证通过后，在浏览页选择“四站联合编目”，或打开 `/browse?evidence=1&q=81008`。纯数字精确匹配 NORAD，其他文本按已编号来源记录的名称、别名、载荷名或国际编号做字面子串匹配（ASCII 忽略大小写）。空查询列出全部有效编号，每页 20 项，`page` 从 1 开始。原始值命中只说明有候选，展示值以联合选值为准，隔离记录不能作为身份依据。匿名预览不开放此入口。
 
 在已配置客户端认证的 Rust HTTPS 服务上，从 `/catalogue/25544` 打开“全部字段与来源”，或直接访问 `/catalogue/25544?evidence=1`。展开单项可查看各来源的原值、字段路径、表列、时间与排除代码。分母为全部已投影语义键的数量，包含没有任何候选或候选全部被排除的键。各站卡片按本站已有、其他站补缺和其他站新增字段分组。展开非空分组后，选择字段可定位到该站视图使用的候选。本站有值时可能与统一选值不同。各站共享同一组字段，数量不可跨站相加。缺记录与身份隔离分别提示，仍无可用值的字段在卡片下方单独列出。差异按可用原文比较。沿用下述 CLI 的选择逻辑，常用对照页的公共源显示偏好不会改变四站选择。匿名预览不提供四站明细。单页按编号读取，不触发同步。
+
+单星编目按 `enrichment.audit.<接收站>` 核对。仅 present 有审计结果。confirmed 与 unverified 都按字段映射到提供站，两者互斥且并集为该站 filled。前者要求快照中有匹配记录及实际列，表示没有可采用的本站值，不证明提供方原始数据库为空。缺列、缺对应行或只提交手工数据时归入后者。missing 列出本站登记且全局无选值的键，包含轨道整组选择导致的暂缓项。它和整站缺失、extended 分开处理。通过 filled 下标查看 fields 的证据、原因与时间。
 
 在仓库根目录运行 `spacesafety catalogue-object 25544`。输入为 1 至 999999999 的十进制 NORAD 编号。只读访问现有基础库和可选宽表，不联网，不添加数据库文件。未知对象返回错误。此接口用于本地编目分析，不能直接发布含授权来源的结果。
 

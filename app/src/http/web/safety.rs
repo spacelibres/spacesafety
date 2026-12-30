@@ -207,7 +207,7 @@ impl Page<'_> {
             t("entry.title"),
             count(r.tip.as_ref().map(Vec::len))
         );
-        self.tip_context(&mut out, r.tip.as_deref(), &r.alert_clocks.tip, false);
+        self.tip_context(&mut out, r.tip.as_deref(), &r.alert_clocks.tip, None, false);
         out.push_str("</details>");
         for (cdm, label, source, clock) in [
             (true, "Space-Track CDM", r.cdm.as_ref(), &r.alert_clocks.cdm),
@@ -375,13 +375,22 @@ impl Page<'_> {
             )
         })
     }
-    pub(super) fn alert_badge(&self, soon: usize, total: usize, clock: &AlertClock) -> String {
+    pub(super) fn alert_badge(&self, c: &assessment::PreviewCounts, clock: &AlertClock) -> String {
+        let next = c
+            .next_tca
+            .map(|at| format!(" · TCA {}", stamp(at)))
+            .unwrap_or_default();
+        let urgent = if c.emergency_events > 0 {
+            format!(" · ⚠ {} {}", self.t("safety.emergency"), c.emergency_events)
+        } else {
+            String::new()
+        };
         format!(
-            r##"<a class="world-alert" href="#leo-cdm"><span>LEO · {}</span><strong>{}</strong><small>{} · {} CDM{} ↘</small></a>"##,
+            r##"<a class="world-alert" href="#leo-cdm"><span>LEO · {}</span><strong>{}</strong><small>{} · {} CDM{urgent}{next}{} ↘</small></a>"##,
             self.t("safety.soon"),
-            soon,
+            c.within_24h,
             self.t("safety.horizon"),
-            total,
+            c.events,
             self.sync_warning(clock)
         )
     }
@@ -391,9 +400,15 @@ impl Page<'_> {
         let mut badge = r
             .cdm
             .as_ref()
-            .map(|c| self.alert_badge(c.within_24h, c.events, &r.alert_clocks.cdm))
+            .map(|c| self.alert_badge(&c.into(), &r.alert_clocks.cdm))
             .unwrap_or_default();
-        self.tip_context(&mut badge, r.tip.as_deref(), &r.alert_clocks.tip, true);
+        self.tip_context(
+            &mut badge,
+            r.tip.as_deref(),
+            &r.alert_clocks.tip,
+            Some(r.as_of),
+            scene,
+        );
         self.participants(&mut badge, &r, db, scene);
         self.review_map(&mut badge, &r);
         Ok((badge, self.safety_report(&r, scene)))
@@ -453,20 +468,73 @@ impl Page<'_> {
         }
         html.push_str("</span>");
     }
+    pub(super) fn tip_indicator(
+        &self,
+        tip: Option<&assessment::TipPreview>,
+        clock: Option<&AlertClock>,
+    ) -> (String, String) {
+        let mut label = self.t("entry.title");
+        let Some(v) = tip else {
+            return (
+                "?".into(),
+                format!("{label} · TIP · {}", self.t("sky.unavailable")),
+            );
+        };
+        let _ = write!(
+            label,
+            " · TIP ≤24 h · {} · {} · {}",
+            v.within_24h,
+            self.t("safety.horizon"),
+            v.events
+        );
+        if let Some(t) = v.next_prediction {
+            let _ = write!(
+                label,
+                " · {} {} UTC",
+                self.t("entry.forecasts"),
+                t.format("%Y-%m-%d %H:%M")
+            );
+        }
+        let badge = match clock.map(|c| c.state) {
+            Some(SyncState::Current) => v.within_24h.to_string(),
+            state => {
+                let msg = if state == Some(SyncState::Stale) {
+                    "env.stale"
+                } else {
+                    "safety.unresolved"
+                };
+                let _ = write!(label, " · ⚠ {}", self.t(msg));
+                "?".into()
+            }
+        };
+        if v.conflicting > 0 {
+            let _ = write!(label, " · ⚠ TIP ≠ TIP · {}", v.conflicting);
+            return ("!".into(), label);
+        }
+        (badge, label)
+    }
     fn tip_context(
         &self,
         out: &mut String,
         rows: Option<&[assessment::Reentry]>,
         clock: &AlertClock,
-        scene: bool,
+        scene_at: Option<DateTime<Utc>>,
+        filters: bool,
     ) {
+        let scene = scene_at.is_some();
         let t = |k| self.t(k);
         let unavailable = t("sky.unavailable");
         let count = rows.map_or_else(|| unavailable.clone(), |v| v.len().to_string());
+        let preview =
+            scene_at.and_then(|at| rows.map(|v| assessment::TipPreview::from_rows(v, at)));
         let rows = rows.unwrap_or_default();
         let selected = rows.iter().position(|e| e.related()).unwrap_or(0);
         if scene {
-            out.push_str(r#"<section id="tip-panel" hidden>"#);
+            let (badge, label) = self.tip_indicator(preview.as_ref(), Some(clock));
+            let _ = write!(
+                out,
+                r#"<section id="tip-panel" hidden data-tip-label="{label}" data-tip-count="{badge}">"#
+            );
         }
         let _ = write!(
             out,
@@ -474,6 +542,49 @@ impl Page<'_> {
             t("safety.horizon"),
             self.alert_time(clock, true)
         );
+        if filters
+            && let Some(at) = scene_at
+            && !rows.is_empty()
+        {
+            out.push_str(r#"<div class="map-layers">"#);
+            let mut group = |key: &str, label: &str, ids: Vec<u32>| {
+                if ids.is_empty() {
+                    return;
+                }
+                let title = format!("{} · TIP · {label} · {}", t("safety.locate"), ids.len());
+                let _ = write!(
+                    out,
+                    r#"<button data-position-set="tip-{key}" data-ids='{}' data-name="TIP · {label}" aria-label="{title}" title="{title}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3q-8 9 0 18 8-9 0-18"/></svg> <bdi>{label} · {}</bdi></button>"#,
+                    serde_json::to_string(&ids).unwrap(),
+                    ids.len()
+                );
+            };
+            group(
+                "day",
+                "≤24 h",
+                rows.iter()
+                    .filter(|e| e.within_day(at))
+                    .map(|e| e.norad)
+                    .collect(),
+            );
+            group(
+                "later",
+                "24 &lt; Δt ≤ 72 h",
+                rows.iter()
+                    .filter(|e| !e.conflicting && !e.within_day(at))
+                    .map(|e| e.norad)
+                    .collect(),
+            );
+            group(
+                "conflict",
+                "TIP ≠ TIP",
+                rows.iter()
+                    .filter(|e| e.conflicting)
+                    .map(|e| e.norad)
+                    .collect(),
+            );
+            out.push_str("</div>");
+        }
         if scene && !rows.is_empty() {
             let _ = write!(
                 out,
@@ -492,7 +603,11 @@ impl Page<'_> {
                         ""
                     },
                     e.norad,
-                    stamp(e.predicted)
+                    if e.conflicting {
+                        "TIP ≠ TIP".into()
+                    } else {
+                        stamp(e.predicted)
+                    }
                 );
             }
             out.push_str("</select>");
@@ -513,18 +628,25 @@ impl Page<'_> {
                 );
             }
             if e.conflicting {
-                let _ = write!(out, "<strong>⚠ TIP ≠ TIP · {}</strong>", t("safety.verify"));
+                let _ = write!(
+                    out,
+                    "<strong>⚠ TIP ≠ TIP · {}</strong><small>{} · {}</small>",
+                    t("safety.verify"),
+                    t("safety.latestMessage"),
+                    stamp(e.issued)
+                );
+            } else {
+                let _ = write!(
+                    out,
+                    "<p>{} · <bdi>{}</bdi> · {} {} min</p><small>{} · {}</small>",
+                    t("safety.entry"),
+                    stamp(e.predicted),
+                    t("entry.window"),
+                    e.window_min.map_or("—".into(), |n| n.to_string()),
+                    t("safety.latestMessage"),
+                    stamp(e.issued)
+                );
             }
-            let _ = write!(
-                out,
-                "<p>{} · <bdi>{}</bdi> · {} {} min</p><small>{} · {}</small>",
-                t("safety.entry"),
-                stamp(e.predicted),
-                t("entry.window"),
-                e.window_min.map_or("—".into(), |n| n.to_string()),
-                t("safety.latestMessage"),
-                stamp(e.issued)
-            );
             if let Some(p) = &e.previous {
                 let _ = write!(
                     out,

@@ -83,6 +83,10 @@ fn supplied_only_and_conflicts() {
     assert_eq!(data["fields"]["diameter_m"]["reason"], "paired_dimensions");
     let providers = &data["enrichment"]["providers"];
     assert_eq!(
+        data["enrichment"]["audit"]["discos"]["unverified"]["name"],
+        "keeptrack"
+    );
+    assert_eq!(
         providers["discos"]["filled"]["name"],
         data["fields"]["name"]["selected_index"]
     );
@@ -191,6 +195,10 @@ fn host_database_only() {
     let data = &preview[1]["result"]["structuredContent"];
     assert_eq!(data["marker_pairs"], json!([]));
     assert_eq!(data.get("spacebook_analyst_ids"), Some(&Value::Null));
+    assert_eq!(data.get("tip"), Some(&Value::Null));
+    assert_eq!(data["tip_clock"]["state"], "unconfirmed");
+    assert_eq!(data.get("last_observed"), Some(&Value::Null));
+    assert_eq!(data.get("solar_xray"), Some(&Value::Null));
     assert_eq!(data["feed_summary"]["primary_total"], 11);
     assert_eq!(data["feed_summary"]["primary_attention"], 11);
     assert!(data.get("feed_checks").is_none());

@@ -99,6 +99,10 @@ fn safety_missing_data_and_html() {
                 .unwrap();
         let initial = page.scene("globe".into(), Some(&preview));
         assert!(initial.contains("data-analysts='[2]'"));
+        assert!(initial.contains(r#"data-panel="entry" data-count="?""#));
+        assert!(initial.contains("TIP ≤24 h · 1") && initial.contains("TCA "));
+        assert!(initial.contains(&page.t("safety.emergency")));
+        assert!(initial.contains("Kp —") && initial.contains("GOES —"));
         assert!(initial.contains(&page.t("scene.sole").replace("{source}", "Spacebook")));
         assert!(initial.contains(&page.t("scene.providerNote")));
         assert!(single.contains(&format!("Spacebook · {}", page.t("scene.analyst"))));
@@ -113,6 +117,8 @@ fn safety_missing_data_and_html() {
         assert!(!initial.contains("data-topic=") && !initial.contains("id=\"tip-panel\""));
         let (snapshot, overview) = page.safety_sections(&db, true).unwrap();
         assert!(snapshot.contains("data-encounter=\"cdm\" data-ids='[1,2]'"));
+        assert!(snapshot.contains(r#"data-position-set="tip-day" data-ids='[2]'"#));
+        assert!(snapshot.contains(r#"data-tip-count="?""#));
         assert!(!badge.contains("data-ids="));
         // The CDM window and epoch controls share a disclosure style.
         assert!(!snapshot.contains("data-encounter=\"epoch-"));

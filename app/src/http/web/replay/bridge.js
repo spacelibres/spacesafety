@@ -50,6 +50,8 @@ function bindScene(root) {
     for(const node of body.querySelectorAll("template[data-topic]")) templates.set(node.dataset.topic,node);
     const tips=document.getElementById("tip-panel");
     if(tips) {
+      tool("entry").setAttribute("aria-label",tips.dataset.tipLabel);
+      tool("entry").dataset.count=tips.dataset.tipCount;
       panel("entry").prepend(tips);
       tips.hidden=false;
       const choice=tips.querySelector("select");
