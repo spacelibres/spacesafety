@@ -7,6 +7,7 @@ use std::{
     process::{Command, ExitCode},
 };
 mod assets;
+mod evidence;
 mod history;
 mod rules;
 #[cfg(test)]
@@ -205,6 +206,7 @@ fn audit() -> Result<()> {
         _ => return Err("usage: spacesafety-release candidate|release|verify|vi|check-rust|viewer-build [spaceeyes.tar.gz]|viewer-assets <spaceeyes.tar.gz> <new-dir>".into()),
     };
     let version = repo.manifests()?;
+    evidence::check(&repo, &version)?;
     repo.rules()?;
     repo.vi()?;
     let count = repo.check(mode, &version)?;

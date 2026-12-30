@@ -4,6 +4,9 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use spaceenv::flux::{CelestrakFile, FluxQualifier};
 
+#[cfg(test)]
+mod baseline;
+
 pub(crate) fn open() -> Result<Connection> {
     connect(OpenFlags::SQLITE_OPEN_READ_WRITE)
 }

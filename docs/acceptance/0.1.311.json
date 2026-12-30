@@ -1,0 +1,77 @@
+{
+  "version": "0.1.311",
+  "snapshot_utc": "2026-12-30T01:20:39.680Z",
+  "method": "一次只读 SQLite 事务。复跑须配置本机 SPACE_SAFETY_DB，命令见 docs/LEO-SAFETY-COORDINATION.md。当前库会继续变化。",
+  "stages": [
+    {
+      "system": "catalogue",
+      "scope": "单星补缺证据与低轨分类对账",
+      "data": "CelesTrak SATCAT 低轨 29289 个。四站补缺检查取 25544、20580、44713、48274、30668、60843，含三站与四站样本。",
+      "algorithm": "分别汇总高度带与对象类型。沿 filled 索引反查证据，提供方必须有效且不同于接收方，仅可落入一个核验组。非有效站不得派生补缺记录。",
+      "reproduce": "store::baseline::leo_five_systems，核对 leo 与 transfers",
+      "checks": [
+        {"metric":"完成查询的样本","unit":"个","actual":6,"op":"eq","limit":6},
+        {"metric":"可回查的补缺候选","unit":"项","actual":5,"op":"ge","limit":1},
+        {"metric":"证据及分类对账错误","unit":"项","actual":0,"op":"eq","limit":0}
+      ],
+      "limitations": "六个样本不能代表全库所有字段的准确率。"
+    },
+    {
+      "system": "orbit",
+      "scope": "Sentinel 历史窗口统计与时序完整性",
+      "data": "2026-12-22 22:24:33 UTC 归档的轨道与 12 月 23 至 26 日 Sentinel-1C 和 1D AUX_RESORB 历史比较报告。8 份产品，每星 859 点。",
+      "algorithm": "读取以 60 秒间隔比较 SGP4 转地固位置和参考位置的历史三维距离。每星 RMS 取各窗口 RMS 平方按样本数加权平均后开方。按产品摘要去重，检查采样跨度、生成时间及同星窗口重叠。",
+      "reproduce": "store::baseline::leo_five_systems，核对 products、n、rms_m、max_m",
+      "measurements_m": {
+        "62261":{"rms":658.184870,"maximum":1138.171864},
+        "66315":{"rms":1269.778048,"maximum":2914.121673}
+      },
+      "checks": [
+        {"metric":"具备对照的指定目标","unit":"颗","actual":2,"op":"eq","limit":2},
+        {"metric":"唯一参考产品","unit":"份","actual":8,"op":"ge","limit":2},
+        {"metric":"不合规时间窗和重复产品","unit":"项","actual":0,"op":"eq","limit":0}
+      ],
+      "limitations": "复核已存统计量，未重新生成原始轨迹。事后地球定向与参考系近似影响残差。没有验证全库精度、协方差或碰撞概率。"
+    },
+    {
+      "system": "environment",
+      "scope": "历史大气密度样例的可计算性",
+      "data": "2026-10-01、11-01 的 OBS 中心 81 日窗和 Ap 历史。12 UTC，纬经度均为 0 弧度，指定地方太阳时 12 小时，高度 400 和 500 km。",
+      "algorithm": "SpaceEnv 0.1.66 NRLMSISE-00 的 GTD7D 有效质量密度。按日期分别检查有限正值与两高度间的大小关系。",
+      "reproduce": "store::baseline::leo_five_systems，按日期和高度读取 density 与 ap",
+      "density_kg_m3_400_then_500": {
+        "2026-10-01":[2.7536467194728747e-12,4.713794064445561e-13],
+        "2026-11-01":[3.6667938674582504e-12,6.662259168028749e-13]
+      },
+      "checks": [
+        {"metric":"有限正值","unit":"点","actual":4,"op":"eq","limit":4},
+        {"metric":"样例中高处密度低于低处的日期","unit":"日","actual":2,"op":"eq","limit":2}
+      ],
+      "limitations": "固定点模型输出，没有沿轨实测密度对照，不能归因于单一驱动。"
+    },
+    {
+      "system": "weather",
+      "scope": "输入完整性与时效",
+      "data": "最新日观测 2026-12-28，Kp 最大 2.3，中心窗 41/81 天。GOES-18 样本 2026-12-30 00:10 UTC。",
+      "algorithm": "中心 81 日要求实测齐全。按样本、接收、评估 UTC 时间排序，GOES 样本年龄超过 1800 秒标记过期。",
+      "reproduce": "store::baseline::leo_five_systems，核对 found 41 与 stale=true",
+      "checks": [
+        {"metric":"不完整历史窗拒算","unit":"次","actual":1,"op":"eq","limit":1},
+        {"metric":"GOES 时序和过期标记错误","unit":"项","actual":0,"op":"eq","limit":0}
+      ],
+      "limitations": "本次 GOES 已过期，不能用于实时态势。历史中心窗不能用作当日实时输入。"
+    },
+    {
+      "system": "debris",
+      "scope": "三个已编目碎片群的成员一致性",
+      "data": "CelesTrak FENGYUN 1C 1987 个、IRIDIUM 33 107 个、COSMOS 2251 580 个。低轨按类别标记碎片 9841 个。",
+      "algorithm": "专项名单与低轨对象、国际编号发射前缀交叉核对。使用 NORAD 编号集合复核列表长度和跨群重复，得到 2674 个不同成员。",
+      "reproduce": "store::baseline::leo_five_systems，核对三个 public 分组和 distinct_group_members",
+      "checks": [
+        {"metric":"有成员的指定群","unit":"群","actual":3,"op":"eq","limit":3},
+        {"metric":"群内外重复编号","unit":"个","actual":0,"op":"eq","limit":0}
+      ],
+      "limitations": "不涵盖未编目小碎片、ESA MASTER 通量或 ESA 碎片事件归属验证。"
+    }
+  ]
+}
